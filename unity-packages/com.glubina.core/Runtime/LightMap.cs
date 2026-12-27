@@ -16,12 +16,16 @@ namespace Glubina.Core
         readonly Queue<Cell> spread = new Queue<Cell>();
         readonly Queue<(Cell cell, byte level)> fade = new Queue<(Cell, byte)>();
 
+        /// <summary>Chunks whose look may have changed. The view clears it after rebuilding them.</summary>
+        public readonly HashSet<Cell> DirtyChunks = new HashSet<Cell>();
+
         public LightMap(World world)
         {
             this.world = world;
             sky = new byte[world.CellCount];
             lamp = new byte[world.CellCount];
             Rebuild();
+            DirtyChunks.Clear();
             world.Changed += OnChanged;
         }
 
@@ -60,8 +64,22 @@ namespace Glubina.Core
 
         void OnChanged(Cell c, Block old, Block now)
         {
+            Touch(c);
             Update(sky, true, c, 0);
             Update(lamp, false, c, Blocks.Info(now).Light);
+        }
+
+        // Faces read light and corners from the cells around them, so edge cells touch more chunks.
+        void Touch(Cell c)
+        {
+            const int size = World.ChunkSize;
+            int x0 = (c.X - 1) / size, x1 = (c.X + 1) / size;
+            int y0 = (c.Y - 1) / size, y1 = (c.Y + 1) / size;
+            int z0 = (c.Z - 1) / size, z1 = (c.Z + 1) / size;
+            for (int y = y0; y <= y1; y++)
+            for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+                DirtyChunks.Add(new Cell(x, y, z));
         }
 
         void Update(byte[] map, bool isSky, Cell c, byte source)
@@ -84,6 +102,7 @@ namespace Glubina.Core
                     if (nl < level || fell)
                     {
                         map[ni] = 0;
+                        Touch(n);
                         fade.Enqueue((n, nl));
                         byte own = isSky ? (byte)0 : Blocks.Info(world.Get(n)).Light;
                         if (own > 0)
@@ -137,6 +156,7 @@ namespace Glubina.Core
                     int ni = world.Index(n);
                     if (map[ni] >= next) continue;
                     map[ni] = (byte)next;
+                    Touch(n);
                     spread.Enqueue(n);
                 }
             }

@@ -305,5 +305,103 @@ namespace Glubina.Core.Tests
                 Assert.That(u[0] * v[1] - u[1] * v[0], Is.EqualTo(mesh.Normals[n + 2]).Within(1e-5));
             }
         }
+
+        [Test]
+        public void EveryChunkThatLooksDifferentIsMarkedDirty([Values(1, 2)] int seed)
+        {
+            var random = new Random(seed);
+            World world = Filled(48, 48, 48, Block.Stone, 40);
+            for (int i = 0; i < 30000; i++) world.Set(world.CellAt(random.Next(world.CellCount)), Block.Air);
+            var light = new LightMap(world);
+            var chunks = new List<Cell>();
+            for (int i = 0; i < 27; i++) chunks.Add(new Cell(i % 3, i / 9, i / 3 % 3));
+            string Look(Cell chunk)
+            {
+                var mesh = new MeshData();
+                Mesher.Build(world, light, chunk, mesh);
+                return string.Join(",", mesh.Tiles) + "|" + string.Join(",", mesh.Shade) + "|" + string.Join(",", mesh.Positions);
+            }
+            Dictionary<Cell, string> before = chunks.ToDictionary(c => c, Look);
+            Block[] choices = { Block.Air, Block.Stone, Block.Torch };
+            for (int round = 0; round < 15; round++)
+            {
+                light.DirtyChunks.Clear();
+                Cell c = world.CellAt(random.Next(world.CellCount));
+                world.Set(c, choices[round % 3]);
+                foreach (Cell chunk in chunks)
+                {
+                    string now = Look(chunk);
+                    if (now != before[chunk]) Assert.That(light.DirtyChunks, Does.Contain(chunk), $"edit {c}");
+                    before[chunk] = now;
+                }
+            }
+        }
+
+        [Test]
+        public void BodyStandsWalksAndStopsAtWalls()
+        {
+            World world = Filled(16, 32, 16, Block.Stone, 10);
+            world.Set(new Cell(8, 10, 5), Block.Stone);
+            world.Set(new Cell(8, 11, 5), Block.Stone);
+            var body = new Body(world, new Cell(5, 10, 5));
+            for (int i = 0; i < 120; i++) body.Step(4f, 0f, false, 1f / 60f);
+            Assert.That(body.Grounded, Is.True);
+            Assert.That(body.Y, Is.EqualTo(10f).Within(0.001f));
+            Assert.That(body.X, Is.InRange(7.6f, 7.7f));
+        }
+
+        [Test]
+        public void JumpClearsOneBlockButNotTwo([Values(1, 2)] int wall, [Values(30, 60, 144)] int fps)
+        {
+            World world = Filled(16, 32, 16, Block.Stone, 10);
+            for (int z = 0; z < 16; z++)
+            for (int h = 0; h < wall; h++)
+                world.Set(new Cell(8, 10 + h, z), Block.Stone);
+            var body = new Body(world, new Cell(6, 10, 5));
+            float highest = 0f;
+            for (int i = 0; i < fps * 2; i++)
+            {
+                body.Step(3f, 0f, true, 1f / fps);
+                highest = Math.Max(highest, body.X);
+            }
+            Assert.That(highest > 8.5f, Is.EqualTo(wall == 1));
+        }
+
+        [Test]
+        public void OnlyLongFallsHurt([Values(3, 10)] int drop)
+        {
+            World world = Filled(8, 40, 8, Block.Stone, 10);
+            var body = new Body(world, new Cell(4, 10 + drop, 4));
+            float damage = 0f;
+            for (int i = 0; i < 300; i++)
+            {
+                body.Step(0f, 0f, false, 1f / 30f);
+                damage += body.LandingDamage;
+            }
+            Assert.That(body.Y, Is.EqualTo(10f).Within(0.001f));
+            Assert.That(damage, Is.EqualTo(drop == 3 ? 0f : 54f).Within(0.01f));
+        }
+
+        [Test]
+        public void BodyClimbsOutFromUnderAFallenBlock()
+        {
+            World world = Filled(8, 32, 8, Block.Stone, 10);
+            var body = new Body(world, new Cell(4, 10, 4));
+            world.Set(new Cell(4, 10, 4), Block.Rubble);
+            body.Step(0f, 0f, false, 0.02f);
+            Assert.That(body.Feet, Is.EqualTo(new Cell(4, 11, 4)));
+        }
+
+        [Test]
+        public void SightFindsTheBlockAndTheCellInFront()
+        {
+            World world = Filled(16, 32, 16, Block.Stone, 10);
+            Assert.That(Sight.Find(world, 5.5f, 12.5f, 5.5f, 0f, -1f, 0f, 5f, out Cell hit, out Cell before), Is.True);
+            Assert.That(hit, Is.EqualTo(new Cell(5, 9, 5)));
+            Assert.That(before, Is.EqualTo(new Cell(5, 10, 5)));
+            Assert.That(Sight.Find(world, 5.5f, 12.5f, 5.5f, 0f, -1f, 0f, 2f, out _, out _), Is.False);
+            Assert.That(Sight.Find(world, 5.5f, 12.5f, 5.5f, 1f, -1f, 0.3f, 8f, out hit, out before), Is.True);
+            Assert.That(Math.Abs(hit.X - before.X) + Math.Abs(hit.Y - before.Y) + Math.Abs(hit.Z - before.Z), Is.EqualTo(1));
+        }
     }
 }

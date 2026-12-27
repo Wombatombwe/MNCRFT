@@ -1,0 +1,7 @@
+{
+  "name": "Glubina.Game.Editor",
+  "rootNamespace": "Glubina.Editor",
+  "references": ["Glubina.Game"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}

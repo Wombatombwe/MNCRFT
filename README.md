@@ -13,7 +13,7 @@
 | `unity-packages/com.glubina.core` | Правила игры на чистом C#, без зависимости от Unity, и тесты |
 | `tools/CoreTests` | Запуск тех же тестов без Unity |
 | `tools/assets` | Генераторы текстур, звуков и моделей |
-| `art` | Готовые ассеты |
+| `Glubina` | Проект Unity 6.3 LTS (6000.3.31f1), ассеты в `Assets/Game/Resources` |
 
 ## Команды
 ```bash
@@ -21,7 +21,7 @@ dotnet test tools/CoreTests
 ```
 Генераторам нужны `numpy`, `pillow`, `scipy` и `bpy`:
 ```bash
-python tools/assets/textures.py art/Textures
-python tools/assets/sounds.py art/Sounds
-python tools/assets/models.py art/Models
+python tools/assets/textures.py Glubina/Assets/Game/Resources/Textures
+python tools/assets/sounds.py Glubina/Assets/Game/Resources/Sounds
+python tools/assets/models.py Glubina/Assets/Game/Resources/Models
 ```
