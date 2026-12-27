@@ -38,9 +38,22 @@ namespace Glubina
             smoothY = body.Y;
             hand = new GameObject("Hand").transform;
             hand.SetParent(eye.transform, false);
-            lamp = Instantiate(Resources.Load<GameObject>("Models/Lamp"), hand).transform;
-            lamp.localPosition = new Vector3(-0.36f, -0.42f, 0.62f);
-            lamp.localScale *= 0.42f;
+            lamp = Instantiate(Art.Load<GameObject>("Models/Lamp"), hand).transform;
+            lamp.localPosition = new Vector3(-0.44f, -0.36f, 0.72f);
+            lamp.localScale *= 0.34f;
+            Place();
+        }
+
+        public void ShowHands(bool on) => hand.gameObject.SetActive(on);
+
+        /// <summary>For tests: stand in a cell and look in a direction.</summary>
+        internal void Stand(Cell feet, float newYaw, float newPitch)
+        {
+            body = new Body(run.World, feet);
+            smoothY = body.Y;
+            yaw = newYaw;
+            pitch = newPitch;
+            velocity = Vector2.zero;
             Place();
         }
 
@@ -51,10 +64,10 @@ namespace Glubina
             if (pick) Destroy(pick);
             var mount = new GameObject("Pick");
             mount.transform.SetParent(hand, false);
-            mount.transform.localPosition = new Vector3(0.38f, -0.5f, 0.6f);
-            mount.transform.localRotation = Quaternion.Euler(12f, 78f, 0f);
-            mount.transform.localScale = Vector3.one * 0.62f;
-            GameObject model = Instantiate(Resources.Load<GameObject>("Models/" + PickModels[shownTier]), mount.transform);
+            mount.transform.localPosition = new Vector3(0.4f, -0.46f, 0.72f);
+            mount.transform.localRotation = Quaternion.Euler(8f, 68f, 0f);
+            mount.transform.localScale = Vector3.one * 0.48f;
+            GameObject model = Instantiate(Art.Load<GameObject>("Models/" + PickModels[shownTier]), mount.transform);
             swing = model.GetComponentInChildren<Animation>();
             pick = mount;
         }

@@ -8,10 +8,15 @@ namespace Glubina.Editor
     {
         bool Ours => assetPath.StartsWith("Assets/Game/Resources/");
 
+        // Raise this after changing the rules below, so existing files are imported again.
+        public override uint GetVersion() => 2;
+
         void OnPreprocessTexture()
         {
             if (!Ours) return;
             var importer = (TextureImporter)assetImporter;
+            importer.textureType = TextureImporterType.Default;
+            importer.textureShape = TextureImporterShape.Texture2D;
             importer.filterMode = FilterMode.Point;
             importer.wrapMode = TextureWrapMode.Clamp;
             importer.mipmapEnabled = false;

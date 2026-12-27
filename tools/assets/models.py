@@ -79,10 +79,10 @@ def torch():
 
 
 def swing(obj):
-    """Pickaxe strike: wind up, hit, recover. 12 frames at 30 fps, loops while mining."""
+    """Pickaxe strike: wind up, hit, recover. the +X tip goes forward and down. 12 frames at 30 fps, loops while mining."""
     obj.rotation_mode = "XYZ"
-    for frame, degrees in ((1, 0), (4, 28), (7, -62), (9, -48), (13, 0)):
-        obj.rotation_euler = (math.radians(degrees), 0, 0)
+    for frame, degrees in ((1, 0), (4, -28), (7, 62), (9, 48), (13, 0)):
+        obj.rotation_euler = (0, math.radians(degrees), 0)
         obj.keyframe_insert("rotation_euler", frame=frame)
     obj.animation_data.action.name = "Swing"
 

@@ -19,6 +19,15 @@
 ```bash
 dotnet test tools/CoreTests
 ```
+Тесты в самом Unity на Linux. `Game` собирает игру, проходит её и сохраняет снимки:
+```bash
+tools/unity_tests.sh Rules /tmp/out
+```
+```bash
+tools/unity_tests.sh Game /tmp/out
+```
+Сборка для Windows: меню `Glubina → Build for Windows`, результат в `Glubina/Builds/Windows`.
+
 Генераторам нужны `numpy`, `pillow`, `scipy` и `bpy`:
 ```bash
 python tools/assets/textures.py Glubina/Assets/Game/Resources/Textures

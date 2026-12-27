@@ -41,16 +41,16 @@ namespace Glubina
         public void Show(Run newRun)
         {
             run = newRun;
-            Texture2D atlas = Resources.Load<Texture2D>("Textures/blocks");
+            Texture2D atlas = Art.Load<Texture2D>("Textures/blocks");
             blocks = new Material(Load("Blocks")) { mainTexture = atlas };
             blocks.SetTexture("_BaseMap", atlas);
             colours = new Material(Load("VertexColour"));
             cracks = new Material(Load("Cracks"));
-            cracks.SetTexture("_BaseMap", Resources.Load<Texture2D>("Textures/cracks"));
+            cracks.SetTexture("_BaseMap", Art.Load<Texture2D>("Textures/cracks"));
             crackProperties = new MaterialPropertyBlock();
             debrisProperties = new MaterialPropertyBlock();
-            torchModel = Resources.Load<GameObject>("Models/Torch");
-            torchSound = Resources.Load<AudioClip>("Sounds/torch_loop");
+            torchModel = Art.Load<GameObject>("Models/Torch");
+            torchSound = Art.Load<AudioClip>("Sounds/torch_loop");
             tileColours = AverageTiles();
             cube = MakeCube();
             debris = MakeDebris();
@@ -63,7 +63,7 @@ namespace Glubina
             run.World.Changed += OnChanged;
         }
 
-        static Shader Load(string shader) => Resources.Load<Shader>("Shaders/" + shader);
+        static Shader Load(string shader) => Art.Load<Shader>("Shaders/" + shader);
         public static Vector3 Centre(Cell c) => new Vector3(c.X + 0.5f, c.Y + 0.5f, c.Z + 0.5f);
 
         void OnDestroy()
@@ -228,7 +228,7 @@ namespace Glubina
         static Color32[] AverageTiles()
         {
             // The atlas is not readable in a build, so shrink it on the GPU: one pixel per tile.
-            Texture2D atlas = Resources.Load<Texture2D>("Textures/blocks");
+            Texture2D atlas = Art.Load<Texture2D>("Textures/blocks");
             var result = new Color32[Blocks.Count];
             RenderTexture small = RenderTexture.GetTemporary(Grid * 4, Grid * 4, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             RenderTexture before = RenderTexture.active;

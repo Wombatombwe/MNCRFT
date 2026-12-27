@@ -61,7 +61,7 @@ namespace Glubina
             health = Bar(root, "Здоровье", 92, new Color(0.78f, 0.25f, 0.2f));
             oil = Bar(root, "Масло", 46, new Color(0.93f, 0.66f, 0.26f));
 
-            Texture atlas = Resources.Load<Texture2D>("Textures/blocks");
+            Texture atlas = Art.Load<Texture2D>("Textures/blocks");
             for (int i = 0; i < Slots.Length; i++)
             {
                 float x = (i - (Slots.Length - 1) / 2f) * 84f;
@@ -74,7 +74,7 @@ namespace Glubina
                 counts[i] = Label(frames[i].transform, "Count", new Vector2(1, 0), new Vector2(-5, 2), new Vector2(70, 28), 22, TextAnchor.LowerRight);
             }
 
-            craft = Box(root, "Craft", Half, Half, new Vector2(0, 60), new Vector2(760, 330), Back).gameObject;
+            craft = Box(root, "Craft", Half, Half, new Vector2(0, 60), new Vector2(760, 330), new Color(0.05f, 0.045f, 0.05f, 0.93f)).gameObject;
             Label(craft.transform, "Title", new Vector2(0, 1), new Vector2(30, -22), new Vector2(700, 40), 30, TextAnchor.UpperLeft).text = "Сделать";
             for (int i = 0; i < Recipes.Length; i++)
                 recipeLines[i] = Label(craft.transform, "Recipe", new Vector2(0, 1), new Vector2(30, -80 - i * 46), new Vector2(700, 40), 26, TextAnchor.UpperLeft);

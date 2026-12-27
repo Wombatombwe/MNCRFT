@@ -25,6 +25,10 @@ namespace Glubina
         bool playing, warnedOil, warnedDark;
         float creakIn, deepest, time;
 
+        internal int Seed { set => seed = value; }
+        internal Run Run => run;
+        internal Player Player => player;
+
         void Start()
         {
             int used = seed != 0 ? seed : Random.Range(1, 1000000);
@@ -59,6 +63,7 @@ namespace Glubina
             Time.timeScale = on ? 0f : 1f;
             Cursor.lockState = on ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = on;
+            player.ShowHands(!on);
             if (!on) hud.HideScreen();
         }
 

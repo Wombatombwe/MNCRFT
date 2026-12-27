@@ -1,0 +1,9 @@
+{
+  "name": "Glubina.Game.Tests",
+  "rootNamespace": "Glubina.Tests",
+  "references": ["Glubina.Core", "Glubina.Game", "Unity.InputSystem", "UnityEngine.TestRunner"],
+  "overrideReferences": true,
+  "precompiledReferences": ["nunit.framework.dll"],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}

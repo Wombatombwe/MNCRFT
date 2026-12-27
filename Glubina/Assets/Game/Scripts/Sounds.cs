@@ -61,7 +61,7 @@ namespace Glubina
                 if (!clip) break;
                 found.Add(clip);
             }
-            if (found.Count == 0) Debug.LogWarning($"No sound called {sound}");
+            if (found.Count == 0) Debug.LogError($"No sound called {sound}");
             return clips[sound] = found.ToArray();
         }
 
@@ -71,7 +71,7 @@ namespace Glubina
             {
                 layer = now;
                 activeAmbience = 1 - activeAmbience;
-                ambience[activeAmbience].clip = Resources.Load<AudioClip>("Sounds/ambience_" + now.ToString().ToLowerInvariant());
+                ambience[activeAmbience].clip = Art.Load<AudioClip>("Sounds/ambience_" + now.ToString().ToLowerInvariant());
                 ambience[activeAmbience].Play();
             }
             for (int i = 0; i < 2; i++)
