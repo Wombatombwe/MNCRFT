@@ -1,0 +1,7 @@
+{
+  "name": "com.glubina.core",
+  "version": "0.1.0",
+  "displayName": "Glubina Core",
+  "description": "Engine-independent rules of the game: voxel world, light, cave-ins, mining and the run itself.",
+  "unity": "6000.0"
+}

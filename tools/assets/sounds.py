@@ -1,0 +1,158 @@
+"""Synthesises every sound effect and the ambient loops as WAV. Usage: sounds.py OUT_DIR"""
+import sys
+from pathlib import Path
+
+import numpy as np
+from scipy.io import wavfile
+from scipy.signal import butter, sosfilt
+
+RATE = 44100
+rng = np.random.default_rng(404)
+
+
+def t(seconds):
+    return np.arange(int(seconds * RATE)) / RATE
+
+
+def band(x, low, high):
+    return sosfilt(butter(2, [low, high], "band", fs=RATE, output="sos"), x)
+
+
+def low(x, cut):
+    return sosfilt(butter(2, cut, "low", fs=RATE, output="sos"), x)
+
+
+def hit(seconds, decay):
+    time = t(seconds)
+    return np.minimum(time / 0.002, 1) * np.exp(-time / decay)
+
+
+def white(seconds):
+    return rng.normal(0, 1, int(seconds * RATE))
+
+
+def unit(x):
+    return x / (np.abs(x).max() or 1)
+
+
+def tone(freq, seconds, decay, partials=((1, 1.0),)):
+    time = t(seconds)
+    return sum(a * np.sin(2 * np.pi * freq * k * time) * np.exp(-time * k ** 0.5 / decay) for k, a in partials)
+
+
+def mix(seconds, *parts):
+    out = np.zeros(int(seconds * RATE))
+    for start, x in parts:
+        i = int(start * RATE)
+        x = x[:len(out) - i]
+        out[i:i + len(x)] += x
+    return out
+
+
+def grains(seconds, count, low_hz, high_hz, bias=2.0):
+    """Loose debris: many tiny filtered clicks, denser at the start."""
+    parts = []
+    for _ in range(count):
+        start = seconds * 0.85 * rng.random() ** bias
+        centre = rng.uniform(low_hz, high_hz)
+        parts.append((start, rng.uniform(0.2, 1) * unit(band(white(0.05), centre * 0.7, centre * 1.4)) * hit(0.05, 0.012)))
+    return mix(seconds, *parts)
+
+
+def dig(kind):
+    v = rng.uniform(0.92, 1.08)
+    if kind == "soft":
+        return unit(low(white(0.22), 700 * v)) * hit(0.22, 0.05) + 0.4 * grains(0.22, 9, 500, 1600)
+    if kind == "wood":
+        return 0.8 * tone(210 * v, 0.25, 0.05, ((1, 1), (2.4, 0.5), (4.1, 0.2))) + 0.3 * unit(band(white(0.25), 700, 2500)) * hit(0.25, 0.02)
+    if kind == "crystal":
+        return 0.5 * tone(1480 * v, 0.6, 0.18, ((1, 1), (1.51, 0.6), (2.76, 0.35))) + 0.3 * unit(band(white(0.6), 3000, 8000)) * hit(0.6, 0.015)
+    return (unit(band(white(0.25), 900 * v, 3200 * v)) * hit(0.25, 0.025) + 0.6 * tone(150 * v, 0.25, 0.04)
+            + 0.35 * grains(0.25, 7, 1500, 4000))
+
+
+def footstep(kind):
+    v = rng.uniform(0.9, 1.1)
+    cut = 500 if kind == "soft" else 1400
+    return unit(low(white(0.16), cut * v)) * hit(0.16, 0.03) + 0.25 * grains(0.16, 5, cut, cut * 2.5)
+
+
+def creak():
+    """Timber and rock under load: a slow stick-slip rattle that rises in pitch."""
+    time = t(1.3)
+    rate = 28 + 45 * time + 8 * np.sin(2 * np.pi * 1.7 * time)
+    pulses = (np.diff(np.floor(np.cumsum(rate) / RATE), prepend=0) > 0) * rng.uniform(0.5, 1, len(time))
+    body = band(pulses, 260, 900) + 0.6 * band(pulses, 1200, 1900)
+    return unit(body) * np.sin(np.pi * time / 1.3) ** 0.6
+
+
+def collapse():
+    rumble = unit(low(white(2.4), 130)) * np.minimum(t(2.4) / 0.05, 1) * np.exp(-t(2.4) / 0.8)
+    return rumble + 0.7 * grains(2.4, 90, 250, 2200, 1.6)
+
+
+def loop(x, fade=1.0):
+    """Crossfades the tail into the head so the clip repeats without a click."""
+    n = int(fade * RATE)
+    w = np.sqrt(np.linspace(0, 1, n))
+    head = x[:n] * w + x[-n:] * w[::-1]
+    return np.concatenate([head, x[n:-n]])
+
+
+def ambience(root, wind, drip, chord):
+    seconds = 25
+    time = t(seconds)
+    swell = 0.6 + 0.4 * np.sin(2 * np.pi * time / 12 + rng.random() * 6)
+    x = 0.5 * unit(band(white(seconds), *wind)) * swell
+    for k, ratio in enumerate(chord):
+        drift = 0.5 + 0.5 * np.sin(2 * np.pi * time / (6 + 2 * k) + k)
+        x += 0.16 * np.sin(2 * np.pi * root * ratio * time + 0.4 * np.sin(2 * np.pi * 0.2 * time)) * drift
+    drops = [(rng.uniform(1.5, seconds - 2), rng.uniform(0.1, 0.25) * tone(rng.uniform(700, 1500), 0.5, 0.07)) for _ in range(drip)]
+    return loop(x + mix(seconds, *drops))
+
+
+def fire():
+    x = 0.35 * unit(band(white(6), 120, 700)) + 0.8 * mix(6, *[(rng.uniform(0, 5.8), rng.uniform(0.1, 0.6) * unit(band(white(0.03), 1500, 6000)) * hit(0.03, 0.005)) for _ in range(60)])
+    return loop(x, 0.5)
+
+
+def melody(notes, step, decay):
+    parts = [(i * step, tone(f, 1.8, decay, ((1, 1), (2, 0.4), (3, 0.15)))) for i, f in enumerate(notes)]
+    return mix(len(notes) * step + 1.8, *parts)
+
+
+def main(out):
+    out.mkdir(parents=True, exist_ok=True)
+
+    def save(name, x, peak):
+        x = unit(x - x.mean()) * peak
+        wavfile.write(out / f"{name}.wav", RATE, (x * 32767).astype(np.int16))
+
+    for kind in ("soft", "stone", "wood", "crystal"):
+        for n in range(1, 5):
+            save(f"dig_{kind}_{n}", dig(kind), 0.7)
+    for kind in ("soft", "stone"):
+        for n in range(1, 5):
+            save(f"step_{kind}_{n}", footstep(kind), 0.35)
+    save("break", unit(band(white(0.35), 300, 2500)) * hit(0.35, 0.05) + 0.6 * grains(0.35, 16, 600, 3000), 0.75)
+    save("place", 0.8 * tone(130, 0.2, 0.04) + 0.4 * unit(low(white(0.2), 1200)) * hit(0.2, 0.02), 0.6)
+    save("deny", tone(110, 0.2, 0.06, ((1, 1), (1.06, 0.8))), 0.4)
+    save("craft", mix(0.9, (0, tone(520, 0.6, 0.12, ((1, 1), (2.7, 0.5)))), (0.16, tone(780, 0.7, 0.16, ((1, 1), (2.7, 0.5))))), 0.5)
+    save("hurt", unit(low(white(0.3), 500)) * hit(0.3, 0.05) + 0.7 * tone(90, 0.3, 0.09), 0.7)
+    save("lamp_low", mix(0.8, (0, tone(440, 0.4, 0.12)), (0.25, tone(330, 0.5, 0.16))), 0.35)
+    for n in range(1, 4):
+        save(f"creak_{n}", creak(), 0.55)
+    for n in range(1, 3):
+        save(f"collapse_{n}", collapse(), 0.9)
+    save("torch_loop", fire(), 0.3)
+    save("ambience_surface", ambience(110, (300, 1200), 0, (1, 1.5, 2.25)), 0.3)
+    save("ambience_roots", ambience(82.4, (100, 500), 6, (1, 1.5, 1.78)), 0.3)
+    save("ambience_stone", ambience(65.4, (70, 350), 10, (1, 1.19, 1.5)), 0.3)
+    save("ambience_crystal", ambience(98, (400, 1600), 14, (1, 1.5, 2.8, 4.2)), 0.3)
+    save("ambience_ember", ambience(49, (40, 220), 0, (1, 1.06, 1.41)), 0.35)
+    save("win", melody((261.6, 329.6, 392, 523.3, 659.3), 0.18, 0.6), 0.6)
+    save("lose", melody((220, 196, 164.8, 110), 0.35, 0.6), 0.55)
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))

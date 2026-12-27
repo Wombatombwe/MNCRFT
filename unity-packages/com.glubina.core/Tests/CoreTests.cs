@@ -1,0 +1,309 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+
+namespace Glubina.Core.Tests
+{
+    public class CoreTests
+    {
+        static World Filled(int x, int y, int z, Block block, int solidRows)
+        {
+            var world = new World(x, y, z);
+            for (int i = 0; i < world.CellCount; i++)
+                if (world.CellAt(i).Y < solidRows) world.Set(world.CellAt(i), block);
+            return world;
+        }
+
+        static List<Fall> Settle(CaveIn caveIn, int limit = 200)
+        {
+            var falls = new List<Fall>();
+            for (int i = 0; i < limit; i++) caveIn.Tick(0.5f, falls);
+            Assert.That(caveIn.CrackingCount, Is.Zero, "the cave-in should come to rest");
+            return falls;
+        }
+
+        // Digs a room one row high, centred in a 32-wide block of stone.
+        static World WithRoom(out CaveIn caveIn, int half, Block block)
+        {
+            World world = Filled(32, 32, 32, block, 28);
+            caveIn = new CaveIn(world);
+            for (int x = -half; x <= half; x++)
+            for (int z = -half; z <= half; z++)
+                world.Set(new Cell(16 + x, 8, 16 + z), Block.Air);
+            return world;
+        }
+
+        [Test]
+        public void CellIndexRoundTrips()
+        {
+            var world = new World(5, 7, 3);
+            for (int i = 0; i < world.CellCount; i++)
+                Assert.That(world.Index(world.CellAt(i)), Is.EqualTo(i));
+        }
+
+        [Test]
+        public void SameSeedGivesSameWorldAndOtherSeedDoesNot()
+        {
+            World a = Generator.Create(7), b = Generator.Create(7), c = Generator.Create(8);
+            int different = 0;
+            for (int i = 0; i < a.CellCount; i++)
+            {
+                Cell cell = a.CellAt(i);
+                Assert.That(b.Get(cell), Is.EqualTo(a.Get(cell)));
+                if (c.Get(cell) != a.Get(cell)) different++;
+            }
+            Assert.That(different, Is.GreaterThan(1000));
+        }
+
+        [Test]
+        public void EverySeedCanBeWon([Range(1, 12)] int seed)
+        {
+            World world = Generator.Create(seed);
+            var found = new Dictionary<(Layer, Block), int>();
+            int tunnels = 0, ground = world.SizeY - Generator.SkyRows;
+            for (int i = 0; i < world.CellCount; i++)
+            {
+                Cell c = world.CellAt(i);
+                Block block = world.Get(c);
+                if (block == Block.Air && c.Y < ground) tunnels++;
+                var key = (Generator.LayerAt(world, c.Y), block);
+                found[key] = found.TryGetValue(key, out int n) ? n + 1 : 1;
+            }
+            int Has(Layer layer, Block block) => found.TryGetValue((layer, block), out int n) ? n : 0;
+
+            Assert.That(Has(Layer.Roots, Block.Timber), Is.GreaterThan(50));
+            Assert.That(Has(Layer.Roots, Block.Coal), Is.GreaterThan(50));
+            Assert.That(Has(Layer.Stone, Block.Iron), Is.GreaterThan(100));
+            Assert.That(Has(Layer.Crystal, Block.Crystal), Is.GreaterThan(100));
+            Assert.That(Has(Layer.Ember, Block.Heart), Is.EqualTo(1));
+            Assert.That(world.Get(Generator.HeartCell(world)), Is.EqualTo(Block.Heart));
+            Assert.That(tunnels, Is.InRange(1000, world.CellCount / 6));
+
+            Cell spawn = Generator.SpawnCell(world);
+            Assert.That(world.IsSolid(spawn), Is.False);
+            Assert.That(world.IsSolid(spawn.Down), Is.True);
+        }
+
+        [Test]
+        public void LightUpdatesMatchAFullRebuild([Values(1, 2, 3)] int seed)
+        {
+            var random = new Random(seed);
+            World world = Filled(20, 20, 20, Block.Stone, 14);
+            var light = new LightMap(world);
+            Block[] choices = { Block.Air, Block.Air, Block.Air, Block.Stone, Block.Torch, Block.Crystal };
+            for (int round = 0; round < 20; round++)
+            {
+                for (int i = 0; i < 100; i++)
+                    world.Set(world.CellAt(random.Next(world.CellCount)), choices[random.Next(choices.Length)]);
+                var fresh = new LightMap(world);
+                for (int i = 0; i < world.CellCount; i++)
+                {
+                    Cell c = world.CellAt(i);
+                    Assert.That(light.Sky(c), Is.EqualTo(fresh.Sky(c)), $"sky {c} round {round}");
+                    Assert.That(light.Lamp(c), Is.EqualTo(fresh.Lamp(c)), $"lamp {c} round {round}");
+                }
+            }
+        }
+
+        [Test]
+        public void TorchFadesOneLevelPerBlock()
+        {
+            var world = new World(20, 5, 5);
+            for (int x = 0; x < 20; x++)
+            for (int z = 0; z < 5; z++)
+                world.Set(new Cell(x, 4, z), Block.Stone);
+            var light = new LightMap(world);
+            world.Set(new Cell(2, 2, 2), Block.Torch);
+            Assert.That(light.Lamp(new Cell(2, 2, 2)), Is.EqualTo(14));
+            Assert.That(light.Lamp(new Cell(7, 2, 2)), Is.EqualTo(9));
+            world.Set(new Cell(2, 2, 2), Block.Air);
+            Assert.That(light.Lamp(new Cell(7, 2, 2)), Is.Zero);
+        }
+
+        [Test]
+        public void NarrowTunnelHoldsAndWideRoomFalls()
+        {
+            WithRoom(out CaveIn narrow, 2, Block.Stone);
+            Assert.That(Settle(narrow), Is.Empty);
+            WithRoom(out CaveIn wide, 6, Block.Stone);
+            Assert.That(Settle(wide), Is.Not.Empty);
+        }
+
+        [Test]
+        public void SupportsHoldTheSameRoom()
+        {
+            World world = WithRoom(out CaveIn caveIn, 6, Block.Stone);
+            world.Set(new Cell(16, 8, 16), Block.Support);
+            Assert.That(Settle(caveIn), Is.Empty);
+        }
+
+        [Test]
+        public void RemovingASupportDropsTheCeiling()
+        {
+            World world = WithRoom(out CaveIn caveIn, 6, Block.Stone);
+            world.Set(new Cell(16, 8, 16), Block.Support);
+            Settle(caveIn);
+            world.Set(new Cell(16, 8, 16), Block.Air);
+            Assert.That(Settle(caveIn), Is.Not.Empty);
+        }
+
+        [Test]
+        public void CaveInClosesIntoADome([Values(Block.Dirt, Block.Stone, Block.Slate, Block.Basalt)] Block block)
+        {
+            World world = WithRoom(out CaveIn caveIn, 7, block);
+            List<Fall> falls = Settle(caveIn);
+            Assert.That(falls, Is.Not.Empty);
+            Assert.That(falls.Max(f => f.From.Y), Is.LessThan(20), "must not climb to the surface");
+            for (int x = 0; x < 32; x++)
+            for (int z = 0; z < 32; z++)
+                Assert.That(world.IsSolid(new Cell(x, 27, z)), Is.True);
+        }
+
+        [Test]
+        public void FallingKeepsTheNumberOfBlocks()
+        {
+            World world = WithRoom(out CaveIn caveIn, 7, Block.Stone);
+            int Solid() => Enumerable.Range(0, world.CellCount).Count(i => world.IsSolid(world.CellAt(i)));
+            int before = Solid();
+            Settle(caveIn);
+            Assert.That(Solid(), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void CeilingCracksBeforeItFalls()
+        {
+            WithRoom(out CaveIn caveIn, 6, Block.Stone);
+            var falls = new List<Fall>();
+            caveIn.Tick(0.1f, falls);
+            Assert.That(falls, Is.Empty);
+            Assert.That(caveIn.CrackingCount, Is.GreaterThan(0));
+        }
+
+        static Run RunIn(World world) => new Run(world);
+        static readonly Cell Far = new Cell(1, 30, 1);
+
+        [Test]
+        public void MiningTakesTimeAndGivesTheBlock()
+        {
+            Run run = RunIn(Filled(8, 32, 8, Block.Stone, 20));
+            var c = new Cell(4, 19, 4);
+            Assert.That(run.Mine(c, 0.5f), Is.False);
+            Assert.That(run.MiningProgress, Is.EqualTo(0.5f).Within(0.001f));
+            Assert.That(run.Mine(c, 0.6f), Is.True);
+            Assert.That(run.Count(Block.Stone), Is.EqualTo(1));
+            Assert.That(run.World.Get(c), Is.EqualTo(Block.Air));
+        }
+
+        [Test]
+        public void SlateNeedsTheIronPick()
+        {
+            World world = Filled(8, 32, 8, Block.Slate, 20);
+            for (int x = 0; x < 3; x++) world.Set(new Cell(x, 19, 0), Block.Iron);
+            world.Set(new Cell(3, 19, 0), Block.Timber);
+            Run run = RunIn(world);
+            Assert.That(run.Mine(new Cell(5, 19, 5), 100f), Is.False);
+            Assert.That(run.Craft(Recipe.IronPick), Is.False);
+            for (int x = 0; x < 4; x++) Assert.That(run.Mine(new Cell(x, 19, 0), 100f), Is.True);
+            Assert.That(run.Craft(Recipe.IronPick), Is.True);
+            Assert.That(run.Count(Block.Iron), Is.Zero);
+            Assert.That(run.Mine(new Cell(5, 19, 5), 100f), Is.True);
+        }
+
+        [Test]
+        public void PlacingRespectsThePlayerAndNeedsAnAnchor()
+        {
+            Run run = RunIn(Filled(8, 32, 8, Block.Stone, 20));
+            var feet = new Cell(4, 20, 4);
+            Assert.That(run.Place(feet, Block.Support, feet), Is.False);
+            Assert.That(run.Place(feet.Up, Block.Support, feet), Is.False);
+            Assert.That(run.Place(new Cell(6, 25, 6), Block.Support, feet), Is.False);
+            Assert.That(run.Place(new Cell(6, 20, 6), Block.Support, feet), Is.True);
+            Assert.That(run.Count(Block.Support), Is.EqualTo(5));
+        }
+
+        [Test]
+        public void MiningUnderATorchReturnsIt()
+        {
+            Run run = RunIn(Filled(8, 32, 8, Block.Stone, 20));
+            var spot = new Cell(6, 20, 6);
+            Assert.That(run.Place(spot, Block.Torch, Far), Is.True);
+            Assert.That(run.Mine(spot.Down, 10f), Is.True);
+            Assert.That(run.World.Get(spot), Is.EqualTo(Block.Air));
+            Assert.That(run.Count(Block.Torch), Is.EqualTo(8));
+        }
+
+        [Test]
+        public void DarknessKillsOnlyWhenTheLampIsOut()
+        {
+            World world = Filled(8, 32, 8, Block.Stone, 32);
+            var feet = new Cell(4, 5, 4);
+            world.Set(feet, Block.Air);
+            world.Set(feet.Up, Block.Air);
+            Run run = RunIn(world);
+            for (int i = 0; i < 175; i++) run.Tick(1f, feet);
+            Assert.That(run.Health, Is.EqualTo(Run.MaxHealth));
+            for (int i = 0; i < 60; i++) run.Tick(1f, feet);
+            Assert.That(run.LampOn, Is.False);
+            Assert.That(run.State, Is.EqualTo(RunState.Lost));
+        }
+
+        [Test]
+        public void FallingBlockHurtsThePlayerBelow()
+        {
+            World world = Filled(32, 32, 32, Block.Gravel, 28);
+            var feet = new Cell(16, 8, 16);
+            Run run = RunIn(world);
+            Assert.That(run.Mine(feet, 10f), Is.True);
+            Assert.That(run.Mine(feet.Up, 10f), Is.True);
+            for (int i = 0; i < 5; i++) run.Tick(0.5f, feet);
+            Assert.That(run.Health, Is.LessThan(Run.MaxHealth));
+        }
+
+        [Test]
+        public void TakingTheHeartWins()
+        {
+            World world = Filled(16, 32, 16, Block.Stone, 20);
+            for (int i = 0; i < 3; i++)
+            {
+                world.Set(new Cell(i, 19, 0), Block.Iron);
+                world.Set(new Cell(i, 19, 1), Block.Crystal);
+            }
+            world.Set(new Cell(3, 19, 0), Block.Timber);
+            world.Set(new Cell(3, 19, 1), Block.Timber);
+            var heart = new Cell(8, 19, 8);
+            world.Set(heart, Block.Heart);
+            Run run = RunIn(world);
+            for (int i = 0; i < 4; i++) run.Mine(new Cell(i, 19, 0), 100f);
+            Assert.That(run.Craft(Recipe.IronPick), Is.True);
+            Assert.That(run.Mine(heart, 100f), Is.False);
+            for (int i = 0; i < 4; i++) run.Mine(new Cell(i, 19, 1), 100f);
+            Assert.That(run.Craft(Recipe.CrystalPick), Is.True);
+            Assert.That(run.Mine(heart, 100f), Is.True);
+            Assert.That(run.State, Is.EqualTo(RunState.Won));
+        }
+
+        [Test]
+        public void MeshFacesPointOutward()
+        {
+            var world = new World(16, 16, 16);
+            world.Set(new Cell(8, 8, 8), Block.Grass);
+            var mesh = new MeshData();
+            Mesher.Build(world, new LightMap(world), new Cell(0, 0, 0), mesh);
+            Assert.That(mesh.VertexCount, Is.EqualTo(24));
+            Assert.That(mesh.Triangles.Count, Is.EqualTo(36));
+            for (int t = 0; t < mesh.Triangles.Count; t += 3)
+            {
+                float[] P(int k) => mesh.Positions.Skip(mesh.Triangles[t + k] * 3).Take(3).ToArray();
+                float[] a = P(0), b = P(1), c = P(2);
+                float[] u = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+                float[] v = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+                int n = mesh.Triangles[t] * 3;
+                // Clockwise winding in Unity's left-handed space equals this cross product.
+                Assert.That(u[1] * v[2] - u[2] * v[1], Is.EqualTo(mesh.Normals[n]).Within(1e-5));
+                Assert.That(u[2] * v[0] - u[0] * v[2], Is.EqualTo(mesh.Normals[n + 1]).Within(1e-5));
+                Assert.That(u[0] * v[1] - u[1] * v[0], Is.EqualTo(mesh.Normals[n + 2]).Within(1e-5));
+            }
+        }
+    }
+}

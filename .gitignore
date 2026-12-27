@@ -1,0 +1,12 @@
+bin/
+obj/
+[Ll]ibrary/
+[Tt]emp/
+[Ll]ogs/
+[Bb]uild/
+[Bb]uilds/
+[Uu]ser[Ss]ettings/
+__pycache__/
+*.csproj.user
+.vs/
+.idea/

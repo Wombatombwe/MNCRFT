@@ -1,0 +1,104 @@
+namespace Glubina.Core
+{
+    // Values are saved in worlds and index the texture atlas: append only.
+    public enum Block : byte
+    {
+        Air = 0,
+        Grass = 1,
+        Dirt = 2,
+        Stone = 3,
+        Gravel = 4,
+        Rubble = 5,
+        Timber = 6,
+        Coal = 7,
+        Iron = 8,
+        Slate = 9,
+        Crystal = 10,
+        Basalt = 11,
+        Heart = 12,
+        Bedrock = 13,
+        Support = 14,
+        Torch = 15
+    }
+
+    public readonly struct BlockInfo
+    {
+        public readonly bool Solid;
+        /// <summary>Seconds to mine with a tool of the required tier.</summary>
+        public readonly float Hardness;
+        /// <summary>Lowest pickaxe tier that can mine it; -1 means never.</summary>
+        public readonly int Tier;
+        /// <summary>How many blocks from a pillar or wall the ceiling can reach; -1 never falls.</summary>
+        public readonly int Span;
+        public readonly byte Light;
+
+        public BlockInfo(bool solid, float hardness, int tier, int span, byte light = 0)
+        {
+            Solid = solid;
+            Hardness = hardness;
+            Tier = tier;
+            Span = span;
+            Light = light;
+        }
+    }
+
+    public static class Blocks
+    {
+        public const int Count = 16;
+
+        static readonly BlockInfo[] Infos =
+        {
+            new BlockInfo(false, 0f, -1, -1),        // Air
+            new BlockInfo(true, 0.5f, 0, 2),         // Grass
+            new BlockInfo(true, 0.45f, 0, 2),        // Dirt
+            new BlockInfo(true, 1.0f, 0, 4),         // Stone
+            new BlockInfo(true, 0.4f, 0, 0),         // Gravel
+            new BlockInfo(true, 0.6f, 0, 1),         // Rubble
+            new BlockInfo(true, 0.7f, 0, 4),         // Timber
+            new BlockInfo(true, 1.1f, 0, 4),         // Coal
+            new BlockInfo(true, 1.4f, 0, 4),         // Iron
+            new BlockInfo(true, 1.5f, 1, 3),         // Slate
+            new BlockInfo(true, 1.8f, 1, 4, 7),      // Crystal
+            new BlockInfo(true, 2.2f, 2, 3),         // Basalt
+            new BlockInfo(true, 4.0f, 2, -1, 12),    // Heart
+            new BlockInfo(true, 0f, -1, -1),         // Bedrock
+            new BlockInfo(true, 0.4f, 0, -1),        // Support
+            new BlockInfo(false, 0.1f, 0, -1, 14)    // Torch
+        };
+
+        public static BlockInfo Info(Block block) => Infos[(int)block];
+        public static bool IsSolid(Block block) => Infos[(int)block].Solid;
+    }
+
+    public readonly struct Cell : System.IEquatable<Cell>
+    {
+        public readonly int X, Y, Z;
+
+        public Cell(int x, int y, int z)
+        {
+            X = x;
+            Y = y;
+            Z = z;
+        }
+
+        public Cell Up => new Cell(X, Y + 1, Z);
+        public Cell Down => new Cell(X, Y - 1, Z);
+
+        public static readonly Cell[] Neighbours =
+        {
+            new Cell(1, 0, 0), new Cell(-1, 0, 0), new Cell(0, 1, 0),
+            new Cell(0, -1, 0), new Cell(0, 0, 1), new Cell(0, 0, -1)
+        };
+
+        public static readonly Cell[] Sideways =
+        {
+            new Cell(1, 0, 0), new Cell(-1, 0, 0), new Cell(0, 0, 1), new Cell(0, 0, -1)
+        };
+
+        public static Cell operator +(Cell a, Cell b) => new Cell(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+        public bool Equals(Cell o) => X == o.X && Y == o.Y && Z == o.Z;
+        public override bool Equals(object obj) => obj is Cell c && Equals(c);
+        public override int GetHashCode() => (X * 73856093) ^ (Y * 19349663) ^ (Z * 83492791);
+        public override string ToString() => $"({X}, {Y}, {Z})";
+    }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Glubina.Core",
+  "rootNamespace": "Glubina.Core",
+  "references": [],
+  "autoReferenced": true,
+  "noEngineReferences": true
+}

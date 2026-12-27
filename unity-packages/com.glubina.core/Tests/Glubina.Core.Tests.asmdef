@@ -1,0 +1,10 @@
+{
+  "name": "Glubina.Core.Tests",
+  "rootNamespace": "Glubina.Core.Tests",
+  "references": ["Glubina.Core"],
+  "includePlatforms": ["Editor"],
+  "overrideReferences": true,
+  "precompiledReferences": ["nunit.framework.dll"],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}
