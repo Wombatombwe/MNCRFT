@@ -25,16 +25,21 @@ namespace Glubina
         Vector2 velocity;
 
         public Cell Feet => body.Feet;
+        public Body Body => body;
+        public float Yaw => yaw;
+        public float Pitch => pitch;
         public Cell? Target { get; private set; }
 
-        public void Begin(Run newRun, WorldView newView, Sounds newSounds, Hud newHud, Camera camera)
+        public void Begin(Run newRun, WorldView newView, Sounds newSounds, Hud newHud, Camera camera, Body newBody, float newYaw, float newPitch)
         {
             run = newRun;
             view = newView;
             sounds = newSounds;
             hud = newHud;
             eye = camera;
-            body = new Body(run.World, Generator.SpawnCell(run.World));
+            body = newBody;
+            yaw = newYaw;
+            pitch = newPitch;
             smoothY = body.Y;
             hand = new GameObject("Hand").transform;
             hand.SetParent(eye.transform, false);

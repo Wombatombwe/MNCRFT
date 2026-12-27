@@ -1,8 +1,11 @@
+using System;
+using System.IO;
 using Glubina.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 using UnityEngine.SceneManagement;
+using Random = UnityEngine.Random;
 
 namespace Glubina
 {
@@ -14,6 +17,8 @@ namespace Glubina
             "ЛКМ — копать    ПКМ — поставить    Колесо или 1–8 — выбрать\n" +
             "Tab — сделать предмет    F — лампа    Esc — пауза";
 
+        const float SaveEvery = 30f;
+
         [Tooltip("0 picks a new mine every time.")]
         [SerializeField] int seed;
 
@@ -23,16 +28,31 @@ namespace Glubina
         Player player;
         Hud hud;
         bool playing, warnedOil, warnedDark;
-        float creakIn, deepest, time;
+        bool sureAboutNew;
+        float creakIn, deepest, time, saveIn = SaveEvery;
+        SaveSlot slot;
+        string pauseText;
 
         internal int Seed { set => seed = value; }
+        /// <summary>Tests point this elsewhere, so they never touch the player's own save.</summary>
+        internal static string SaveFolder;
         internal Run Run => run;
         internal Player Player => player;
 
         void Start()
         {
-            int used = seed != 0 ? seed : Random.Range(1, 1000000);
-            run = new Run(Generator.Create(used));
+            slot = new SaveSlot(SaveFolder ?? Application.persistentDataPath);
+            Save save = slot.Read(out string problem);
+            if (problem != null) Debug.LogWarning("Could not read a save. " + problem);
+            if (save == null)
+            {
+                int used = seed != 0 ? seed : Random.Range(1, 1000000);
+                run = new Run(Generator.Create(used));
+            }
+            else
+            {
+                run = save.Run;
+            }
             Camera eye = Camera.main;
             if (!eye)
             {
@@ -50,16 +70,23 @@ namespace Glubina
             hud = new GameObject("Hud").AddComponent<Hud>();
             player = new GameObject("Player").AddComponent<Player>();
             view.Show(run);
-            player.Begin(run, view, sounds, hud, eye);
-            deepest = player.Feet.Y;
-            hud.ShowScreen("Глубина", "На дне шахты бьётся Сердце. Спустись и достань его.\n" +
-                "Береги масло в лампе и ставь опоры: широкий потолок не держится сам.\n\n" + Controls + "\n\nEnter — начать");
+            Body body = save != null ? save.Body : new Body(run.World, Generator.SpawnCell(run.World));
+            player.Begin(run, view, sounds, hud, eye, body, save?.Yaw ?? 0f, save?.Pitch ?? 0f);
+            deepest = save?.Deepest ?? player.Feet.Y;
+            time = save?.Time ?? 0f;
+            if (save != null) hud.Select(save.Slot);
+            string choice = save == null ? "Enter — начать" : $"Enter — продолжить ({Progress()})    R — новая шахта";
+            if (save == null && problem != null) choice = "Прошлое сохранение повреждено и не открылось.\n" + choice;
+            pauseText = "На дне шахты бьётся Сердце. Спустись и достань его.\n" +
+                "Береги масло в лампе и ставь опоры: широкий потолок не держится сам.\n\n" + Controls + "\n\n" + choice;
+            hud.ShowScreen("Глубина", pauseText);
             Pause(true);
         }
 
         void Pause(bool on)
         {
             playing = !on;
+            sureAboutNew = false;
             Time.timeScale = on ? 0f : 1f;
             Cursor.lockState = on ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = on;
@@ -83,14 +110,26 @@ namespace Glubina
                 run.Tick(seconds, player.Feet);
                 if (run.Health < before - 5f) sounds.Play("hurt");
                 React(seconds);
+                saveIn -= seconds;
+                if (saveIn <= 0f && run.State == RunState.Playing && !Store()) hud.Say("Не удалось сохранить игру");
                 if (keys.escapeKey.wasPressedThisFrame && run.State == RunState.Playing)
                 {
                     Pause(true);
-                    hud.ShowScreen("Пауза", Controls + "\n\nEnter — продолжить    R — новая шахта    Q — выйти");
+                    pauseText = Controls + "\n\n" + (Store() ? "Игра сохранена" : "Не удалось сохранить игру") +
+                        "\nEnter — продолжить    R — новая шахта    Q — выйти";
+                    hud.ShowScreen("Пауза", pauseText);
                 }
             }
             else if (keys.rKey.wasPressedThisFrame && time > 0f)
             {
+                if (run.State == RunState.Playing && !sureAboutNew)
+                {
+                    sureAboutNew = true;
+                    hud.ShowScreen("Новая шахта?", $"Эта пропадёт: {Progress()}.\n\nR — да, начать новую    Enter — вернуться");
+                    return;
+                }
+                slot.Delete();
+                run = null;
                 Time.timeScale = 1f;
                 SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
                 return;
@@ -172,12 +211,42 @@ namespace Glubina
             warnedDark = dark;
 
             if (run.State == RunState.Playing) return;
+            slot.Delete();
             bool won = run.State == RunState.Won;
             sounds.Play(won ? "win" : "lose");
             Pause(true);
+            hud.ShowScreen(won ? "Сердце твоё" : "Шахта забрала тебя", "Итог: " + Progress() + "\n\nR — новая шахта    Q — выйти");
+        }
+
+        string Progress()
+        {
             int ground = run.World.SizeY - Generator.SkyRows;
-            string result = $"Глубина: {Mathf.Max(0f, ground - deepest):0} м    Время: {(int)time / 60}:{(int)time % 60:00}";
-            hud.ShowScreen(won ? "Сердце твоё" : "Шахта забрала тебя", result + "\n\nR — новая шахта    Q — выйти");
+            return $"глубина {Mathf.Max(0f, ground - deepest):0} м, время {(int)time / 60}:{(int)time % 60:00}";
+        }
+
+        bool Store()
+        {
+            saveIn = SaveEvery;
+            try
+            {
+                slot.Write(new Save
+                {
+                    Run = run, Body = player.Body, Yaw = player.Yaw, Pitch = player.Pitch,
+                    Time = time, Deepest = deepest, Slot = hud.Slot
+                });
+                return true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("Could not save. " + e.Message);
+                return false;
+            }
+        }
+
+        // Covers Alt+F4 and closing the window. A run that has not begun is not worth keeping.
+        void OnApplicationQuit()
+        {
+            if (run != null && run.State == RunState.Playing && time > 0f) Store();
         }
 
         void OnDestroy() => Time.timeScale = 1f;

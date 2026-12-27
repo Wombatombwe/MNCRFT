@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 
@@ -402,6 +403,100 @@ namespace Glubina.Core.Tests
             Assert.That(Sight.Find(world, 5.5f, 12.5f, 5.5f, 0f, -1f, 0f, 2f, out _, out _), Is.False);
             Assert.That(Sight.Find(world, 5.5f, 12.5f, 5.5f, 1f, -1f, 0.3f, 8f, out hit, out before), Is.True);
             Assert.That(Math.Abs(hit.X - before.X) + Math.Abs(hit.Y - before.Y) + Math.Abs(hit.Z - before.Z), Is.EqualTo(1));
+        }
+
+        // A run in the middle of things: dug, lit, hurt, falling, with a ceiling about to give way.
+        static Save Busy()
+        {
+            World world = Generator.Create(3);
+            var run = new Run(world);
+            for (int x = 14; x < 27; x++)
+            for (int z = 14; z < 27; z++)
+                world.Set(new Cell(x, 60, z), Block.Air);
+            world.Set(new Cell(15, 60, 15), Block.Torch);
+            var body = new Body(world, new Cell(20, 105, 20));
+            for (int i = 0; i < 5; i++)
+            {
+                body.Step(1f, 0f, false, 0.05f);
+                run.Tick(0.05f, body.Feet);
+            }
+            run.Damage(12.5f);
+            Assert.That(run.CaveIn.CrackingCount, Is.GreaterThan(0));
+            return new Save { Run = run, Body = body, Yaw = 30f, Pitch = -5f, Time = 77f, Deepest = 60f, Slot = 3 };
+        }
+
+        [Test]
+        public void SaveKeepsTheWholeRun()
+        {
+            Save before = Busy();
+            byte[] file = before.ToBytes();
+            Assert.That(file.Length, Is.LessThan(200000));
+            Save after = Save.FromBytes(file);
+            for (int i = 0; i < before.Run.World.CellCount; i++)
+            {
+                Cell c = before.Run.World.CellAt(i);
+                Assert.That(after.Run.World.Get(c), Is.EqualTo(before.Run.World.Get(c)));
+                Assert.That(after.Run.Light.Level(c), Is.EqualTo(before.Run.Light.Level(c)));
+            }
+            for (int i = 0; i < Blocks.Count; i++)
+                Assert.That(after.Run.Count((Block)i), Is.EqualTo(before.Run.Count((Block)i)));
+            Assert.That(after.Run.Health, Is.EqualTo(87.5f));
+            Assert.That(after.Run.Oil, Is.EqualTo(before.Run.Oil));
+            Assert.That((after.Yaw, after.Pitch, after.Time, after.Deepest, after.Slot), Is.EqualTo((30f, -5f, 77f, 60f, 3)));
+
+            // Both must go on the same way, including damage from the fall already begun.
+            float hurtBefore = 0f, hurtAfter = 0f;
+            for (int i = 0; i < 100; i++)
+            {
+                before.Body.Step(0f, 0f, false, 0.05f);
+                after.Body.Step(0f, 0f, false, 0.05f);
+                hurtBefore += before.Body.LandingDamage;
+                hurtAfter += after.Body.LandingDamage;
+            }
+            Assert.That(after.Body.Y, Is.EqualTo(before.Body.Y));
+            Assert.That(hurtAfter, Is.EqualTo(hurtBefore));
+            Assert.That(hurtAfter, Is.GreaterThan(0f));
+            Assert.That(Settle(after.Run.CaveIn), Is.Not.Empty, "the loose ceiling still falls");
+        }
+
+        [Test]
+        public void DamagedSavesAreRefused()
+        {
+            byte[] good = Busy().ToBytes();
+            var random = new Random(9);
+            for (int i = 0; i < 60; i++)
+            {
+                var bad = (byte[])good.Clone();
+                bad[random.Next(bad.Length)] ^= 0x55;
+                Assert.Throws<InvalidDataException>(() => Save.FromBytes(bad));
+                Assert.Throws<InvalidDataException>(() => Save.FromBytes(good.Take(random.Next(good.Length)).ToArray()));
+            }
+        }
+
+        [Test]
+        public void SlotFallsBackToTheSpareAndDeletesEverything()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            try
+            {
+                var slot = new SaveSlot(folder);
+                Assert.That(slot.Read(out string problem), Is.Null);
+                Assert.That(problem, Is.Null);
+                Save save = Busy();
+                slot.Write(save);
+                save.Time = 99f;
+                slot.Write(save);
+                Assert.That(slot.Read(out _).Time, Is.EqualTo(99f));
+                File.WriteAllBytes(Path.Combine(folder, "mine.save"), new byte[] { 1, 2, 3 });
+                Assert.That(slot.Read(out problem).Time, Is.EqualTo(77f));
+                Assert.That(problem, Is.Not.Null);
+                slot.Delete();
+                Assert.That(Directory.GetFiles(folder), Is.Empty);
+            }
+            finally
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
         }
     }
 }

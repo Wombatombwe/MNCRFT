@@ -20,6 +20,7 @@ namespace Glubina.Tests
         Keyboard keys;
         Mouse mouse;
         Game game;
+        string saves;
 
         Run Run => game.Run;
         World World => game.Run.World;
@@ -37,6 +38,8 @@ namespace Glubina.Tests
 #endif
             keys.MakeCurrent();
             mouse.MakeCurrent();
+            saves = Path.Combine(Application.temporaryCachePath, Guid.NewGuid().ToString("N"));
+            Game.SaveFolder = saves;
             SceneManager.sceneLoaded += Seed;
             SceneManager.LoadScene("Mine");
             yield return null;
@@ -56,6 +59,17 @@ namespace Glubina.Tests
             InputSystem.RemoveDevice(keys);
             InputSystem.RemoveDevice(mouse);
             Time.timeScale = 1f;
+            Game.SaveFolder = null;
+            if (Directory.Exists(saves)) Directory.Delete(saves, true);
+        }
+
+        IEnumerator Reload()
+        {
+            SceneManager.sceneLoaded += Seed;
+            SceneManager.LoadScene("Mine");
+            yield return null;
+            yield return null;
+            SceneManager.sceneLoaded -= Seed;
         }
 
         IEnumerator Tap(Key key)
@@ -127,6 +141,45 @@ namespace Glubina.Tests
             Assert.That(Time.timeScale, Is.Zero);
             yield return Tap(Key.Enter);
             Assert.That(Time.timeScale, Is.EqualTo(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator PausingSavesAndANewGameAsksFirst()
+        {
+            yield return Tap(Key.Enter);
+            var cave = new Cell(20, 65, 20);
+            Hollow(cave, 3, 3, 6);
+            World.Set(cave + new Cell(1, 0, 4), Block.Torch);
+            game.Player.Stand(cave + new Cell(1, 0, 1), 0f, 15f);
+            yield return Tap(Key.Digit2);
+            yield return new WaitForSeconds(0.5f);
+            yield return Tap(Key.Escape);
+            yield return Shot("11_pause");
+            float oil = Run.Oil;
+            Run first = Run;
+
+            yield return Reload();
+            Assert.That(Run, Is.Not.SameAs(first));
+            Assert.That(Run.Oil, Is.EqualTo(oil));
+            Assert.That(game.Player.Feet, Is.EqualTo(cave + new Cell(1, 0, 1)));
+            Assert.That(World.Get(cave + new Cell(1, 0, 4)), Is.EqualTo(Block.Torch));
+            yield return Shot("12_continue");
+            yield return Tap(Key.Enter);
+            Assert.That(Time.timeScale, Is.EqualTo(1f));
+            yield return Shot("13_continued");
+
+            yield return Tap(Key.Escape);
+            Run second = Run;
+            yield return Tap(Key.R);
+            Assert.That(Run, Is.SameAs(second), "one press only asks");
+            yield return Shot("14_sure");
+            SceneManager.sceneLoaded += Seed;
+            yield return Tap(Key.R);
+            yield return null;
+            SceneManager.sceneLoaded -= Seed;
+            Assert.That(Run, Is.Not.SameAs(second));
+            Assert.That(World.IsSolid(cave), Is.True, "a new mine is untouched");
+            Assert.That(Directory.GetFiles(saves), Is.Empty);
         }
 
         [UnityTest]

@@ -36,6 +36,7 @@ namespace Glubina
         float messageLeft, lastHealth = Run.MaxHealth, hurtShown;
 
         public Block Selected => Slots[selected];
+        public int Slot => selected;
         public bool CraftOpen => craft.activeSelf;
 
         void Awake()

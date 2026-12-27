@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 
 namespace Glubina.Core
 {
@@ -44,6 +45,28 @@ namespace Glubina.Core
 
         public IEnumerable<Cell> Cracking => cracking.Keys;
         public int CrackingCount => cracking.Count;
+
+        // Only which blocks are loose is saved; their warning starts over after loading.
+        internal void Write(BinaryWriter to)
+        {
+            to.Write(cracking.Count + toCheck.Count);
+            foreach (var pair in cracking) WriteLoose(to, pair.Key, pair.Value.row);
+            foreach (var pair in toCheck) WriteLoose(to, pair.Key, pair.Value);
+        }
+
+        static void WriteLoose(BinaryWriter to, Cell c, int row)
+        {
+            to.Write(c.X);
+            to.Write(c.Y);
+            to.Write(c.Z);
+            to.Write(row);
+        }
+
+        internal void Read(BinaryReader from)
+        {
+            for (int left = from.ReadInt32(); left > 0; left--)
+                Queue(new Cell(from.ReadInt32(), from.ReadInt32(), from.ReadInt32()), from.ReadInt32());
+        }
 
         public bool IsHeld(Cell c, int extraSpan = 0)
         {

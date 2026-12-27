@@ -60,6 +60,11 @@ namespace Glubina
             for (int z = 0; z * size < run.World.SizeZ; z++)
             for (int x = 0; x * size < run.World.SizeX; x++)
                 AddChunk(new Cell(x, y, z));
+            for (int i = 0; i < run.World.CellCount; i++)
+            {
+                Cell c = run.World.CellAt(i);
+                if (run.World.Get(c) == Block.Torch) AddTorch(c);
+            }
             run.World.Changed += OnChanged;
         }
 
@@ -131,7 +136,11 @@ namespace Glubina
                 Destroy(gone);
                 torches.Remove(c);
             }
-            if (now != Block.Torch) return;
+            if (now == Block.Torch) AddTorch(c);
+        }
+
+        void AddTorch(Cell c)
+        {
             var torch = Instantiate(torchModel, transform);
             torch.transform.position = new Vector3(c.X + 0.5f, c.Y, c.Z + 0.5f);
             Paint(torch, 0f, 0.9f, 1.4f);

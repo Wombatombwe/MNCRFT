@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace Glubina.Core
 {
@@ -47,6 +48,35 @@ namespace Glubina.Core
             CaveIn = new CaveIn(world);
             items[(int)Block.Support] = 6;
             items[(int)Block.Torch] = 8;
+        }
+
+        internal void Write(BinaryWriter to)
+        {
+            to.Write(items.Length);
+            foreach (int count in items) to.Write(count);
+            to.Write((byte)State);
+            to.Write(Health);
+            to.Write(Oil);
+            to.Write(LampOn);
+            to.Write(PickTier);
+            to.Write(InDark);
+            CaveIn.Write(to);
+        }
+
+        internal static Run Read(BinaryReader from, World world)
+        {
+            var run = new Run(world);
+            int known = from.ReadInt32();
+            if (known < 0 || known > run.items.Length) throw new InvalidDataException("Unknown items.");
+            for (int i = 0; i < run.items.Length; i++) run.items[i] = i < known ? from.ReadInt32() : 0;
+            run.State = (RunState)from.ReadByte();
+            run.Health = from.ReadSingle();
+            run.Oil = from.ReadSingle();
+            run.LampOn = from.ReadBoolean();
+            run.PickTier = from.ReadInt32();
+            run.InDark = from.ReadSingle();
+            run.CaveIn.Read(from);
+            return run;
         }
 
         public int Count(Block item) => items[(int)item];

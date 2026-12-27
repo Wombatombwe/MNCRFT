@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 namespace Glubina.Core
 {
@@ -35,6 +36,24 @@ namespace Glubina.Core
             Z = feet.Z + 0.5f;
             highest = Y;
         }
+
+        internal void Write(BinaryWriter to)
+        {
+            to.Write(X);
+            to.Write(Y);
+            to.Write(Z);
+            to.Write(FallSpeed);
+            to.Write(highest);
+        }
+
+        internal static Body Read(BinaryReader from, World world) => new Body(world, new Cell(0, 0, 0))
+        {
+            X = from.ReadSingle(),
+            Y = from.ReadSingle(),
+            Z = from.ReadSingle(),
+            FallSpeed = from.ReadSingle(),
+            highest = from.ReadSingle()
+        };
 
         public Cell Feet => new Cell(Floor(X), Floor(Y + 0.01f), Floor(Z));
 
