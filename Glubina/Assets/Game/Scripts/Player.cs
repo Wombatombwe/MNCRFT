@@ -21,7 +21,7 @@ namespace Glubina
         GameObject pick;
         Animation swing;
         int shownTier = -1;
-        float yaw, pitch, walked, stepAt, shake, digSoundIn, smoothY;
+        float yaw, pitch, walked, stepAt, digSoundIn, smoothY;
         Vector2 velocity;
 
         public Cell Feet => body.Feet;
@@ -144,7 +144,6 @@ namespace Glubina
                 {
                     sounds.Play("break", WorldView.Centre(hit));
                     view.Burst(hit, block, 18);
-                    shake = Mathf.Max(shake, 0.12f);
                 }
             }
             else
@@ -160,19 +159,16 @@ namespace Glubina
             }
         }
 
-        public void Shake(float strength) => shake = Mathf.Max(shake, strength);
-
         /// <summary>Puts the camera and hands where the body is.</summary>
         void Place()
         {
             ShowPick();
             // Steps up are smoothed, falls are not.
             smoothY = body.Y > smoothY ? Mathf.Lerp(smoothY, body.Y, 1f - Mathf.Exp(-Time.deltaTime * 18f)) : body.Y;
-            shake = Mathf.MoveTowards(shake, 0f, Time.deltaTime * 0.9f);
+            // The camera itself never sways or shakes, only the hands do.
             float bob = Mathf.Sin(walked * 3.3f) * 0.035f * Mathf.Clamp01(velocity.magnitude / WalkSpeed);
-            Vector3 jolt = Random.insideUnitSphere * (shake * shake);
             eye.transform.SetPositionAndRotation(
-                new Vector3(body.X, smoothY + Body.EyeHeight + bob, body.Z) + jolt,
+                new Vector3(body.X, smoothY + Body.EyeHeight, body.Z),
                 Quaternion.Euler(pitch, yaw, 0f));
             hand.localPosition = new Vector3(Mathf.Sin(walked * 1.65f) * 0.012f, -Mathf.Abs(bob) * 0.6f, 0f);
 

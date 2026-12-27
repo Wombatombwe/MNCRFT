@@ -196,7 +196,6 @@ namespace Glubina
                     if (++bursts <= 40) view.Burst(fall.To.Up, fall.Was, 10);
                 }
                 sounds.Play("collapse", where, Mathf.Clamp01(0.35f + run.Falls.Count * 0.06f));
-                player.Shake(Mathf.Clamp01(1f - nearest / 14f) * 0.55f);
             }
 
             bool lowOil = run.Oil < 30f;
