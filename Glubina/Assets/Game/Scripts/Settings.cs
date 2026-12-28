@@ -19,7 +19,7 @@ namespace Glubina
         public static Settings Now { get; private set; } = new Settings();
 
         // Percent, except where noted.
-        public int volume = 100, effects = 100, ambience = 100, mouse = 100, scale = 100;
+        public int volume = 100, effects = 100, music = 100, ambience = 100, mouse = 100, scale = 100;
         public bool invert;
         /// <summary>Degrees, from top to bottom.</summary>
         public int view = 75;
@@ -76,6 +76,7 @@ namespace Glubina
         {
             volume = Mathf.Clamp(volume, 0, 100);
             effects = Mathf.Clamp(effects, 0, 100);
+            music = Mathf.Clamp(music, 0, 100);
             ambience = Mathf.Clamp(ambience, 0, 100);
             mouse = Mathf.Clamp(mouse, 10, 300);
             scale = Mathf.Clamp(scale, 50, 100);

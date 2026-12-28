@@ -589,6 +589,91 @@ namespace Glubina.Tests
             Assert.That(turretShot, Is.True, "turrets");
         }
 
+        /// <summary>Real seconds: the music does not follow the game's clock.</summary>
+        IEnumerator Hear(Tune tune, float most)
+        {
+            float end = Time.realtimeSinceStartup + most;
+            while (game.Music.Conductor.Now != tune && Time.realtimeSinceStartup < end) yield return null;
+            Assert.That(game.Music.Conductor.Now, Is.EqualTo(tune));
+            yield return new WaitForSecondsRealtime(1f);
+            Assert.That(game.Music.Playing.isPlaying, Is.True, tune.ToString());
+            Assert.That(game.Music.Playing.clip.name, Does.StartWith(tune.ToString().ToLowerInvariant()));
+            Assert.That(game.Music.Playing.volume, Is.GreaterThan(0.1f));
+            Assert.That(game.Music.Playing.timeSamples, Is.GreaterThan(0), "the music goes on");
+        }
+
+        [UnityTest]
+        public IEnumerator MusicFollowsTheGame()
+        {
+            foreach (Tune tune in Enum.GetValues(typeof(Tune)))
+            {
+                if (tune == Tune.None) continue;
+                bool fight = Conductor.IsFight(tune);
+                foreach (string end in Conductor.HasTakes(tune) ? new[] { "_1", "_2" } : fight ? new[] { "", "_high" } : new[] { "" })
+                {
+                    var clip = Resources.Load<AudioClip>("Music/" + tune.ToString().ToLowerInvariant() + end);
+                    Assert.That(clip, Is.Not.Null, tune + end);
+                    Assert.That((clip.channels, clip.frequency), Is.EqualTo((2, 44100)));
+                    if (fight) Assert.That(clip.samples, Is.EqualTo(tune == Tune.Siege ? 2822400 : 2257920), "whole bars, or the loop limps");
+                }
+            }
+
+            yield return Hear(Tune.Menu, 5f);
+            yield return Tap(Key.Enter);
+            yield return Hear(Tune.Surface, 12f);
+            float late = Time.realtimeSinceStartup + 20f;
+            while (game.Music.Playing.volume < 1f && Time.realtimeSinceStartup < late) yield return null;
+            Assert.That(game.Music.Playing.volume, Is.EqualTo(1f));
+            yield return Tap(Key.Escape);
+            while (game.Music.Playing.volume > 0.451f && Time.realtimeSinceStartup < late) yield return null;
+            Assert.That(game.Music.Playing.volume, Is.EqualTo(0.45f).Within(0.01f), "quieter behind the menu");
+            Assert.That(game.Music.Playing.isPlaying, Is.True);
+            yield return Tap(Key.N);
+            yield return Down(2);
+            for (int i = 0; i < 10; i++) yield return Tap(Key.LeftArrow);
+            Assert.That(Settings.Now.music, Is.Zero);
+            Assert.That(game.Music.Playing.volume, Is.Zero);
+            yield return Shot("44_music_off");
+            for (int i = 0; i < 10; i++) yield return Tap(Key.RightArrow);
+            yield return Tap(Key.Escape);
+            yield return Tap(Key.Enter);
+
+            // The mix adds the second part to the first, sample by sample, and goes round without a gap.
+            Blend blend = game.Music.BlendOf(Tune.Siege), other = game.Music.BlendOf(Tune.Keeper);
+            Assert.That((blend.Length, other.Length), Is.EqualTo((2822400, 2257920)));
+            float[] Mixed(float heat)
+            {
+                var data = new float[2000];
+                other.Rewind(heat);
+                other.MoveTo(other.Length - 500);
+                other.Read(data);
+                return data;
+            }
+            float[] calm = Mixed(0f), half = Mixed(0.5f), hot = Mixed(1f);
+            Assert.That(hot, Is.Not.EqualTo(calm));
+            for (int i = 0; i < calm.Length; i++) Assert.That(half[i], Is.EqualTo((calm[i] + hot[i]) / 2f).Within(0.0001f));
+
+            game.Siege.Begin();
+            yield return Hear(Tune.Siege, 2f);
+            Assert.That(game.Music.Playing.loop, Is.True);
+            Assert.That(blend.Heat, Is.LessThan(0.3f), "nobody is near yet");
+            float until = Time.realtimeSinceStartup + 90f, loudest = 0f;
+            var heard = new float[1024];
+            while (blend.Heat < 1f && Time.realtimeSinceStartup < until)
+            {
+                Run.Rest(100f, 100f);
+                AudioListener.GetOutputData(heard, 0);
+                loudest = Mathf.Max(loudest, heard.Max(x => Mathf.Abs(x)));
+                yield return null;
+            }
+            TestContext.WriteLine($"Loudest sample heard: {loudest:0.00}");
+            Assert.That(blend.Heat, Is.EqualTo(1f), "the second part joins when they come close");
+            Assert.That(loudest, Is.InRange(0.05f, 1f));
+
+            game.Player.Stand(World.Heart + new Cell(0, 0, -6), 0f, 2f);
+            yield return Hear(Tune.Keeper, 5f);
+        }
+
         IEnumerator Down(int times)
         {
             for (int i = 0; i < times; i++) yield return Tap(Key.DownArrow);
@@ -608,7 +693,7 @@ namespace Glubina.Tests
             Assert.That(Settings.Now.volume, Is.EqualTo(100), "already full");
             yield return Tap(Key.LeftArrow);
             Assert.That(AudioListener.volume, Is.EqualTo(0.9f).Within(0.001f));
-            yield return Down(5);
+            yield return Down(6);
             yield return Tap(Key.RightArrow);
             Assert.That(Camera.main.fieldOfView, Is.EqualTo(80f).Within(0.01f));
             yield return Down(1);

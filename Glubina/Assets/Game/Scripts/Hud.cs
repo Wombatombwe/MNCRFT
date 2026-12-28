@@ -41,7 +41,7 @@ namespace Glubina
         readonly Image[] enemyMarks = new Image[MaxEnemyMarks];
         const int MaxCards = 4;
         const float CardStep = 490f, CardWidth = 460f;
-        const int MaxRows = 12;
+        const int MaxRows = 13;
         const float ValueWidth = 260f;
         readonly Image[] rows = new Image[MaxRows];
         readonly Text[] rowTitles = new Text[MaxRows], rowTexts = new Text[MaxRows], rowValues = new Text[MaxRows];
@@ -217,7 +217,7 @@ namespace Glubina
         {
             title.rectTransform.anchoredPosition = new Vector2(0, 430);
             details.rectTransform.anchoredPosition = new Vector2(0, 325);
-            footer.rectTransform.anchoredPosition = new Vector2(0, -410);
+            footer.rectTransform.anchoredPosition = new Vector2(0, shown.Count < MaxRows ? -410 : -440);
             foreach (Image card in cards) card.gameObject.SetActive(false);
             list.SetActive(true);
             for (int i = 0; i < MaxRows; i++)

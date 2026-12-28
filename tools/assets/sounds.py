@@ -142,21 +142,10 @@ def chirp(start, end, seconds):
     return (np.sin(phase) + 0.4 * np.sin(2 * phase)) * hit(seconds, seconds / 4)
 
 
-def drums(beat=0.5, drone=(49, 73.5)):
-    """Eight bars that repeat exactly: the tail of the last beat wraps to the start."""
-    beats = 32
-    length = int(beat * beats * RATE)
-    out = np.zeros(length)
-    for n in range(beats * 2):
-        strength = {0: 1.0, 3: 0.55, 6: 0.8}.get(n % 8, 0.9 if n % 32 in (28, 30, 31) else 0)
-        if strength:
-            x = strength * (tone(62 if n % 8 == 0 else 84, 0.9, 0.16) + 0.25 * unit(low(white(0.9), 500)) * hit(0.9, 0.03))
-            out[(int(n * beat / 2 * RATE) + np.arange(len(x))) % length] += x
-    time = np.arange(length) / RATE
-    # Whole numbers of cycles, so the drone has no seam either.
-    for freq, level in zip(drone, (0.16, 0.09)):
-        out += level * np.sin(2 * np.pi * round(freq * length / RATE) * time * RATE / length) * (0.7 + 0.3 * np.sin(2 * np.pi * 4 * time * RATE / length))
-    return out
+def skip_drums():
+    """The drums of a fight are in music.py now. Uses up their share of chance, so that the sounds after them stay the same."""
+    for _ in range(28):
+        white(0.9)
 
 
 def main(out):
@@ -186,7 +175,7 @@ def main(out):
     save("ambience_surface", ambience(110, (300, 1200), 0, (1, 1.5, 2.25)), 0.3)
     save("ambience_roots", ambience(82.4, (100, 500), 6, (1, 1.5, 1.78)), 0.3)
     save("ambience_stone", ambience(65.4, (70, 350), 10, (1, 1.19, 1.5)), 0.3)
-    save("ambience_crystal", ambience(98, (400, 1600), 14, (1, 1.5, 2.8, 4.2)), 0.3)
+    save("ambience_crystal", ambience(98, (400, 1600), 14, (1, 1.5, 2.83, 4.5)), 0.3)
     save("ambience_ember", ambience(49, (40, 220), 0, (1, 1.06, 1.41)), 0.35)
     save("win", melody((261.6, 329.6, 392, 523.3, 659.3), 0.18, 0.6), 0.6)
     save("lose", melody((220, 196, 164.8, 110), 0.35, 0.6), 0.55)
@@ -205,7 +194,7 @@ def main(out):
     save("recall", mix(1.4, (0, tone(392, 1.2, 0.35, ((1, 1), (2, 0.3)))), (0.12, tone(587, 1.2, 0.4, ((1, 1), (2, 0.3))))), 0.5)
     save("siege_begins", mix(4.2, (0, horn(98, 2.2)), (1.7, 1.2 * horn(116.5, 2.4))), 0.8)
     save("siege_ends", melody((196, 261.6, 329.6, 392), 0.2, 0.6), 0.55)
-    save("ambience_siege", drums(), 0.45)
+    skip_drums()
 
     # Bow and staff.
     for n in range(1, 3):
@@ -225,7 +214,7 @@ def main(out):
     for n in range(1, 3):
         save(f"keeper_warns_{n}", growl(rng.uniform(88, 104), 0.7, 1.35), 0.6)
     save("keeper_dies", mix(4.6, (0, growl(84, 2.4, 0.35)), (1.2, collapse()), (2.0, 0.6 * collapse())), 0.9)
-    save("ambience_keeper", drums(0.38, (41.2, 58.3)), 0.5)
+    skip_drums()
 
 
     # The sapper and the shop between runs.

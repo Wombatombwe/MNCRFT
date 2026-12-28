@@ -9,7 +9,7 @@ namespace Glubina.Editor
         bool Ours => assetPath.StartsWith("Assets/Game/Resources/");
 
         // Raise this after changing the rules below, so existing files are imported again.
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 5;
 
         void OnPreprocessTexture()
         {
@@ -40,11 +40,16 @@ namespace Glubina.Editor
             if (!Ours) return;
             var importer = (AudioImporter)assetImporter;
             AudioImporterSampleSettings settings = importer.defaultSampleSettings;
-            bool stream = assetPath.Contains("ambience");
-            settings.loadType = stream ? AudioClipLoadType.Streaming : AudioClipLoadType.DecompressOnLoad;
+            bool music = assetPath.Contains("/Music/"), stream = music || assetPath.Contains("ambience");
+            // The two parts of a fight are read as numbers and mixed by the game, which needs them unpacked for a moment.
+            bool fight = music && (assetPath.Contains("siege") || assetPath.Contains("keeper"));
+            settings.loadType = stream && !fight ? AudioClipLoadType.Streaming : AudioClipLoadType.DecompressOnLoad;
+            settings.preloadAudioData = !fight;
+            importer.loadInBackground = fight;
             settings.compressionFormat = stream ? AudioCompressionFormat.Vorbis : AudioCompressionFormat.ADPCM;
+            if (music) settings.quality = 0.6f;
             importer.defaultSampleSettings = settings;
-            importer.forceToMono = true;
+            importer.forceToMono = !music;
         }
     }
 }

@@ -26,7 +26,8 @@ namespace Glubina
             {
                 ("Громкость", "Общая", () => Now.volume + "%", by => Now.volume = Step(Now.volume, by, 10, 0, 100)),
                 ("Звуки", "Удары, шаги, враги", () => Now.effects + "%", by => Now.effects = Step(Now.effects, by, 10, 0, 100)),
-                ("Фон", "Гул шахты и барабаны осады", () => Now.ambience + "%", by => Now.ambience = Step(Now.ambience, by, 10, 0, 100)),
+                ("Музыка", "", () => Now.music + "%", by => Now.music = Step(Now.music, by, 10, 0, 100)),
+                ("Фон", "Ветер наверху и гул шахты", () => Now.ambience + "%", by => Now.ambience = Step(Now.ambience, by, 10, 0, 100)),
                 ("Скорость мыши", "", () => Now.mouse + "%", by => Now.mouse = Step(Now.mouse, by, 10, 10, 300)),
                 ("Мышь вверх-вниз", "", () => Now.invert ? "Наоборот" : "Обычно", by => Now.invert = !Now.invert),
                 ("Угол обзора", "", () => Now.view + "°", by => Now.view = Step(Now.view, by, 5, 60, 100)),

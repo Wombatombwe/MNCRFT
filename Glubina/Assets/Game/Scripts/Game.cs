@@ -60,6 +60,7 @@ namespace Glubina
         internal Run Run => run;
         internal Siege Siege => siege;
         internal Player Player => player;
+        internal Music Music { get; private set; }
         internal Legacy Legacy => legacy;
 
         void Start()
@@ -93,6 +94,7 @@ namespace Glubina
 
             view = new GameObject("World").AddComponent<WorldView>();
             sounds = new GameObject("Sounds").AddComponent<Sounds>();
+            Music = new GameObject("Music").AddComponent<Music>();
             hud = new GameObject("Hud").AddComponent<Hud>();
             player = new GameObject("Player").AddComponent<Player>();
             view.Show(run);
@@ -548,7 +550,8 @@ namespace Glubina
             }
 
             Layer layer = Generator.LayerAt(run.World, player.Feet.Y);
-            sounds.Follow(layer, siege.Attacked && layer == Layer.Surface, siege.Keeper != null);
+            sounds.Follow(layer);
+            Music.Follow(Conductor.Wanted(run, siege, player.Body, time > 0f), Conductor.HeatOf(siege, player.Body, run.World.Hearth), !playing && time > 0f);
             siegeView.Draw(playing ? seconds : 0f, player.Body);
             hud.Prompt(Invitation());
             float power = run.LampOn ? Mathf.Clamp01(0.35f + run.Oil / 40f) : 0f;

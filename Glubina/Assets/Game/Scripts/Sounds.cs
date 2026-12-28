@@ -66,10 +66,10 @@ namespace Glubina
             return clips[sound] = found.ToArray();
         }
 
-        /// <summary>Fades to the ambience of a layer, or to the drums of a fight.</summary>
-        public void Follow(Layer layer, bool siege, bool keeper)
+        /// <summary>Fades to the ambience of a layer.</summary>
+        public void Follow(Layer layer)
         {
-            string now = keeper ? "keeper" : siege ? "siege" : layer.ToString().ToLowerInvariant();
+            string now = layer.ToString().ToLowerInvariant();
             if (scene != now)
             {
                 scene = now;
