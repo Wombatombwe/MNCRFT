@@ -784,7 +784,15 @@ namespace Glubina.Tests
             yield return new WaitForSeconds(1f);
             Assert.That(Run.Fluids.Pumps[0].Working, Is.True);
             yield return Shot("99b_pump");
-            for (float t = 0f; t < 220f && Run.Fluids.Pumps[0].Working; t += 0.05f) Hurry(siege);
+            // It rests for a moment whenever it is dry right beside it, until more flows there.
+            float spent = 0f;
+            int rests = 0;
+            for (; spent < 220f && World.Water(room + new Cell(2, 0, 0)) >= 2; spent += 0.05f)
+            {
+                Hurry(siege);
+                if (!Run.Fluids.Pumps[0].Working) rests++;
+            }
+            TestContext.WriteLine($"Pumped dry in {spent:0} s, rested {rests} times");
             Assert.That(World.Water(room + new Cell(2, 0, 0)), Is.LessThan(2));
 
             // Gas under the ceiling, a lamp in it, and then the fire.
