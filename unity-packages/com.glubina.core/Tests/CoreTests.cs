@@ -288,27 +288,77 @@ namespace Glubina.Core.Tests
             Assert.That(run.State, Is.EqualTo(RunState.Won));
         }
 
+        static (float x, float y, float z) Corner(MeshData mesh, int triangle, Cell chunk)
+        {
+            int at = mesh.Triangles[triangle] * 3;
+            const int size = World.ChunkSize;
+            return (mesh.Positions[at] + chunk.X * size, mesh.Positions[at + 1] + chunk.Y * size, mesh.Positions[at + 2] + chunk.Z * size);
+        }
+
         [Test]
-        public void MeshFacesPointOutward()
+        public void MeshFacesPointOutwardAndEdgesAreRound()
         {
             var world = new World(16, 16, 16);
             world.Set(new Cell(8, 8, 8), Block.Grass);
             var mesh = new MeshData();
             Mesher.Build(world, new LightMap(world), new Cell(0, 0, 0), mesh);
-            Assert.That(mesh.VertexCount, Is.EqualTo(24));
-            Assert.That(mesh.Triangles.Count, Is.EqualTo(36));
             for (int t = 0; t < mesh.Triangles.Count; t += 3)
             {
-                float[] P(int k) => mesh.Positions.Skip(mesh.Triangles[t + k] * 3).Take(3).ToArray();
-                float[] a = P(0), b = P(1), c = P(2);
-                float[] u = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
-                float[] v = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
-                int n = mesh.Triangles[t] * 3;
+                var (ax, ay, az) = Corner(mesh, t, default);
+                var (bx, by, bz) = Corner(mesh, t + 1, default);
+                var (cx, cy, cz) = Corner(mesh, t + 2, default);
+                float ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
                 // Clockwise winding in Unity's left-handed space equals this cross product.
-                Assert.That(u[1] * v[2] - u[2] * v[1], Is.EqualTo(mesh.Normals[n]).Within(1e-5));
-                Assert.That(u[2] * v[0] - u[0] * v[2], Is.EqualTo(mesh.Normals[n + 1]).Within(1e-5));
-                Assert.That(u[0] * v[1] - u[1] * v[0], Is.EqualTo(mesh.Normals[n + 2]).Within(1e-5));
+                float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+                Assert.That(nx * (ax - 8.5f) + ny * (ay - 8.5f) + nz * (az - 8.5f), Is.GreaterThan(0f), "faces out of the block");
+                for (int k = 0; k < 3; k++)
+                {
+                    int n = mesh.Triangles[t + k] * 3;
+                    Assert.That(nx * mesh.Normals[n] + ny * mesh.Normals[n + 1] + nz * mesh.Normals[n + 2], Is.GreaterThan(0f));
+                }
             }
+            for (int i = 0; i < mesh.VertexCount; i++)
+            {
+                double away = Math.Sqrt(Math.Pow(mesh.Positions[i * 3] - 8.5, 2) + Math.Pow(mesh.Positions[i * 3 + 1] - 8.5, 2) + Math.Pow(mesh.Positions[i * 3 + 2] - 8.5, 2));
+                Assert.That(away, Is.InRange(0.45, 0.68), "the corner of a sharp block is at 0.87");
+            }
+        }
+
+        [Test]
+        public void TheGroundHasNoGaps([Values(1, 2, 3)] int seed)
+        {
+            // Every edge of the surface must have as many triangles on one side as on the other, over the borders of chunks too.
+            var random = new Random(seed);
+            var world = new World(48, 48, 48);
+            Block[] kinds = { Block.Stone, Block.Dirt, Block.Support, Block.Hearth, Block.Spikes, Block.Torch };
+            for (int i = 0; i < world.CellCount; i++)
+            {
+                Cell c = world.CellAt(i);
+                bool inside = c.X > 0 && c.Y > 0 && c.Z > 0 && c.X < 47 && c.Y < 47 && c.Z < 47;
+                // Loose single blocks below, plains, steps and large lumps above.
+                bool fill = c.Y < 20 ? random.Next(3) == 0 : c.Y < 30 + c.X / 9 - c.Z / 13 || Math.Sin(c.X * 0.5) + Math.Sin(c.Y * 0.6) + Math.Sin(c.Z * 0.4) > 1.2;
+                if (inside && fill) world.Set(c, random.Next(4) > 0 ? Block.Stone : kinds[random.Next(kinds.Length)]);
+            }
+            var light = new LightMap(world);
+            var mesh = new MeshData();
+            var edges = new Dictionary<((float, float, float), (float, float, float)), int>();
+            for (int i = 0; i < 27; i++)
+            {
+                var chunk = new Cell(i % 3, i / 9, i / 3 % 3);
+                Mesher.Build(world, light, chunk, mesh);
+                for (int t = 0; t < mesh.Triangles.Count; t += 3)
+                for (int k = 0; k < 3; k++)
+                {
+                    var a = Corner(mesh, t + k, chunk);
+                    var b = Corner(mesh, t + (k + 1) % 3, chunk);
+                    bool turned = a.CompareTo(b) > 0;
+                    var edge = turned ? (b, a) : (a, b);
+                    edges.TryGetValue(edge, out int sum);
+                    edges[edge] = sum + (turned ? -1 : 1);
+                }
+            }
+            Assert.That(edges.Count, Is.GreaterThan(50000));
+            Assert.That(edges.Count(e => e.Value != 0), Is.Zero);
         }
 
         [Test]

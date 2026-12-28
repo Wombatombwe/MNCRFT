@@ -80,6 +80,9 @@ def block(s, tile, atlas):
         for i in face.loop_indices:
             p = cube.data.vertices[cube.data.loops[i].vertex_index].co + Vector((0.5, 0.5, 0.5))
             uv[i].uv = (p.x, p.y) if abs(n.z) > 0.5 else (p.y, p.z) if abs(n.x) > 0.5 else (p.x, p.z)
+    bevel = cube.modifiers.new("Round", "BEVEL")
+    bevel.width, bevel.segments = 0.07 if tile in CRAFTED else 0.17, 6
+    bpy.ops.object.shade_smooth()
     return [cube]
 
 

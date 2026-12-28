@@ -79,10 +79,10 @@ namespace Glubina
                 if (!run.World.IsSolid(c + side)) open = c + side;
             if (!open.HasValue) return;
             Vector2 shade = Shade(run, open.Value);
-            float turn = Next() * 90f, size = 1.5f + Next() * 0.3f;
-            for (int i = 0; i < 2; i++)
+            float turn = Next() * 90f, size = 1.6f + Next() * 0.4f;
+            for (int i = 0; i < 3; i++)
             {
-                Quaternion look = Quaternion.Euler(Next() * 30f - 15f, turn + i * 90f, Next() * 360f);
+                Quaternion look = Quaternion.Euler(Next() * 30f - 15f, turn + i * 60f, Next() * 360f);
                 Quad(at, look * Vector3.right * size, look * Vector3.up * size, -0.5f, Sprig, shade, 0.5f, 0.5f);
             }
         }
@@ -107,7 +107,8 @@ namespace Glubina
                 // Lit like the ground below it, a little rounded.
                 Normals.Add((Vector3.up + reach.normalized * 0.45f).normalized);
                 Uvs.Add(new Vector2((picture + Mathf.Lerp(0.004f, 0.996f, u)) / Pictures, Mathf.Lerp(0.004f, 0.985f, v)));
-                Reaches.Add(new Vector4(reach.x, reach.y, reach.z, v > 0f ? swayHigh : swayLow));
+                // Below zero for leaves: the crown of a tree is seen from further away than grass.
+                Reaches.Add(new Vector4(reach.x, reach.y, reach.z, picture == Sprig ? -0.5f : v > 0f ? swayHigh : swayLow));
                 Shades.Add(shade);
             }
             Corners.Add(first);

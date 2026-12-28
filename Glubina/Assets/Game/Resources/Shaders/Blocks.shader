@@ -47,7 +47,7 @@ Shader "Glubina/Blocks"
             {
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
-                nointerpolation half3 normalWS : TEXCOORD1;
+                half3 normalWS : TEXCOORD1;
                 float2 uv : TEXCOORD2;
                 nointerpolation float2 kind : TEXCOORD3;
                 half4 shade : TEXCOORD4;
@@ -86,16 +86,21 @@ Shader "Glubina/Blocks"
 
             half4 Fragment(Varyings i) : SV_Target
             {
-                float3 face = i.normalWS;
+                float3 face = normalize(i.normalWS);
+                float axis = floor(i.kind.x / 64.0 + 0.001);
                 // Relief is drawn along these two directions of the world.
-                float3 right = abs(face.x) > 0.5 ? float3(0, 0, 1) : float3(1, 0, 0);
-                float3 up = abs(face.y) > 0.5 ? float3(0, 0, 1) : float3(0, 1, 0);
-                float tile = round(i.kind.x), perMetre = i.kind.y;
+                float3 right = axis < 0.5 ? float3(0, 0, 1) : float3(1, 0, 0);
+                float3 up = axis > 0.5 && axis < 1.5 ? float3(0, 0, 1) : float3(0, 1, 0);
+                float tile = round(i.kind.x - axis * 64.0), perMetre = i.kind.y;
                 bool side = tile == SIDE_OF_GRASS;
                 float base = side ? DIRT : tile;
+                // Around a rounded edge the picture follows the surface.
+                right = normalize(right - face * dot(right, face));
+                up = normalize(up - face * dot(up, face));
                 float2 uv = i.uv, dx = ddx(uv), dy = ddy(uv);
                 float3 toEye = _WorldSpaceCameraPos - i.positionWS;
                 float away = length(toEye);
+                float2 lawn = i.positionWS.xz * perMetre, lawnX = ddx(lawn), lawnY = ddy(lawn);
 
 #if !defined(GLUBINA_PLAIN)
                 UNITY_BRANCH
@@ -120,6 +125,15 @@ Shader "Glubina/Blocks"
                     half there = blades.a;
                     colour.rgb = lerp(colour.rgb * lerp(1.0, 0.55, shade), blades.rgb, there);
                     relief = lerp(relief, bent, there);
+                    // Grass grows on over the rounded brow and at the foot, so a step never looks like a dark crack.
+                    half4 turf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Colours, sampler_Colours, lawn, 1.0, lawnX, lawnY);
+                    half4 turfBent = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, lawn, 1.0, lawnX, lawnY);
+                    half over = saturate((face.y - 0.34 + turfBent.a * 0.24) * 5.0);
+                    // From above and nearly edge-on the hanging blades hide the earth.
+                    float3 seen = toEye / away;
+                    over = max(over, saturate(1.5 - dot(seen, face) * 4.0) * saturate(seen.y * 4.0 - 1.0));
+                    colour.rgb = lerp(colour.rgb, turf.rgb, over);
+                    relief = lerp(relief, turfBent, over);
                     glow = 0.0;
                 }
 
@@ -132,12 +146,12 @@ Shader "Glubina/Blocks"
                 bool green = tile == 1.0 || side || tile == 17.0;
                 if (green) colour.rgb *= lerp(half3(1.0, 1.0, 1.0), half3(1.14, 1.02, 0.78), saturate(GlubinaNoise(i.positionWS * 0.08 + 7.0) * 1.6 - 0.5));
 #endif
-                // Blocks stay readable: a thin worn line where two of them meet.
+                // Blocks stay countable: a hint of a line where two of them meet.
                 if (perMetre < 0.9)
                 {
                     float2 place = abs(frac(i.uv / perMetre) - 0.5);
                     float wide = 0.012 + away * 0.0012;
-                    colour.rgb *= 1.0 - 0.16 * smoothstep(0.5 - wide, 0.5, max(place.x, place.y)) * saturate(1.5 - away / 24.0);
+                    colour.rgb *= 1.0 - 0.07 * smoothstep(0.5 - wide, 0.5, max(place.x, place.y)) * saturate(1.5 - away / 24.0);
                 }
 
                 float2 bend = relief.xy * 2.0 - 1.0;

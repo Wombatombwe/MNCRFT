@@ -38,6 +38,7 @@ namespace Glubina
         readonly Dictionary<Cell, MeshRenderer> plants = new Dictionary<Cell, MeshRenderer>();
         readonly List<(float away, Vector3 at)> near = new List<(float, Vector3)>();
         readonly Vector4[] fires = new Vector4[Fires];
+        readonly Dictionary<Cell, Mesh> cracked = new Dictionary<Cell, Mesh>();
         readonly MeshData data = new MeshData();
         readonly List<Vector3> positions = new List<Vector3>();
         readonly List<Vector3> normals = new List<Vector3>();
@@ -145,6 +146,7 @@ namespace Glubina
                 if (mesh) Destroy(mesh);
             foreach (MeshRenderer green in plants.Values)
                 if (green) Destroy(green.GetComponent<MeshFilter>().sharedMesh);
+            DropShells();
             Destroy(blocks);
             Destroy(plantLook);
             Destroy(sparkLook);
@@ -179,7 +181,7 @@ namespace Glubina
                     if (away < Sight(chunk) && !chunks.ContainsKey(chunk)) wanted.Add((away, chunk));
                 }
                 wanted.Sort((a, b) => a.away.CompareTo(b.away));
-                foreach (KeyValuePair<Cell, MeshRenderer> green in plants) green.Value.enabled = Away(green.Key, from) < PlantsSeen + size * 2;
+                foreach (KeyValuePair<Cell, MeshRenderer> green in plants) green.Value.enabled = Away(green.Key, from) < PlantsSeen * 1.9f + size * 2;
             }
             watch.Restart();
             while (nextWanted < wanted.Count)
@@ -270,11 +272,12 @@ namespace Glubina
                 normals.Add(normal);
                 shades.Add(new Vector4(data.Shade[i * 3], data.Shade[i * 3 + 1], data.Shade[i * 3 + 2], data.Uvs[i * 2 + 1]));
                 int tile = data.Tiles[i];
-                if (tile == (int)Block.Timber && normal.y != 0f) tile = EndOfTimber;
+                int side = data.Sides[i], axis = side < 2 ? 0 : side < 4 ? 1 : 2;
+                if (tile == (int)Block.Timber && axis == 1) tile = EndOfTimber;
                 // The picture lies along the world, so it runs on from block to block. A chunk is an even number of blocks.
                 float perMetre = Crafted(tile) ? 1f : 0.5f;
-                float along = normal.x != 0f ? at.z : at.x, up = normal.y != 0f ? at.z : at.y;
-                uvs.Add(new Vector4(along * perMetre, up * perMetre, tile, perMetre));
+                float along = axis == 0 ? at.z : at.x, up = axis == 1 ? at.z : at.y;
+                uvs.Add(new Vector4(along * perMetre, up * perMetre, tile + axis * Grid * Grid, perMetre));
             }
             mesh.Clear();
             mesh.SetVertices(positions);
@@ -298,6 +301,7 @@ namespace Glubina
 
         void OnChanged(Cell c, Block old, Block now)
         {
+            DropShells();
             if (old == Block.Torch && torches.TryGetValue(c, out GameObject gone))
             {
                 Destroy(gone);
@@ -471,13 +475,40 @@ namespace Glubina
             }
         }
 
+        /// <summary>The skin of one block, for cracks to lie on. Kept until the ground changes.</summary>
+        Mesh Shell(Cell cell)
+        {
+            if (cracked.TryGetValue(cell, out Mesh shell)) return shell;
+            Mesher.BuildOne(run.World, run.Light, cell, data);
+            var vertices = new List<Vector3>();
+            var coordinates = new List<Vector2>();
+            for (int i = 0; i < data.VertexCount; i++)
+            {
+                var outward = new Vector3(data.Normals[i * 3], data.Normals[i * 3 + 1], data.Normals[i * 3 + 2]);
+                vertices.Add(new Vector3(data.Positions[i * 3], data.Positions[i * 3 + 1], data.Positions[i * 3 + 2]) + outward * 0.003f);
+                coordinates.Add(new Vector2(data.Uvs[i * 2], data.Uvs[i * 2 + 1]));
+            }
+            shell = new Mesh { name = "Cracks" };
+            shell.SetVertices(vertices);
+            shell.SetUVs(0, coordinates);
+            shell.SetTriangles(data.Triangles, 0);
+            shell.RecalculateBounds();
+            return cracked[cell] = shell;
+        }
+
+        void DropShells()
+        {
+            foreach (Mesh shell in cracked.Values) Destroy(shell);
+            cracked.Clear();
+        }
+
         void DrawCrack(Cell cell, int stage, Color tint)
         {
             crackProperties.Clear();
             crackProperties.SetFloat(StageId, stage);
             crackProperties.SetColor(TintId, tint);
             var parameters = new RenderParams(cracks) { matProps = crackProperties };
-            Graphics.RenderMesh(parameters, cube, 0, Matrix4x4.TRS(Centre(cell), Quaternion.identity, Vector3.one * 1.004f));
+            Graphics.RenderMesh(parameters, Shell(cell), 0, Matrix4x4.Translate(new Vector3(cell.X, cell.Y, cell.Z)));
         }
 
         static Color32[] AverageTiles()
@@ -515,10 +546,12 @@ namespace Glubina
             var shape = new MeshData();
             Mesher.Build(one, new LightMap(one), new Cell(0, 0, 0), shape);
             var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
             var coordinates = new List<Vector2>();
             for (int i = 0; i < shape.VertexCount; i++)
             {
                 vertices.Add(new Vector3(shape.Positions[i * 3], shape.Positions[i * 3 + 1], shape.Positions[i * 3 + 2]) - Vector3.one * 1.5f);
+                normals.Add(new Vector3(shape.Normals[i * 3], shape.Normals[i * 3 + 1], shape.Normals[i * 3 + 2]));
                 coordinates.Add(new Vector2(shape.Uvs[i * 2], shape.Uvs[i * 2 + 1]));
             }
             var mesh = new Mesh { name = "Cube" };
@@ -529,7 +562,7 @@ namespace Glubina
             for (int i = 0; i < vertices.Count; i++) colours.Add(colour);
             mesh.SetColors(colours);
             mesh.SetTriangles(shape.Triangles, 0);
-            mesh.RecalculateNormals();
+            mesh.SetNormals(normals);
             mesh.RecalculateBounds();
             return mesh;
         }

@@ -30,10 +30,11 @@ struct PlantOut
 float3 PlantPlace(PlantIn v, out float size)
 {
     float3 root = TransformObjectToWorld(v.positionOS.xyz);
-    size = saturate((_GlubinaPlants.x - distance(root, _WorldSpaceCameraPos)) / (_GlubinaPlants.x * 0.3 + 0.01));
+    float seen = v.reach.w < 0.0 ? _GlubinaPlants.x * 1.9 : _GlubinaPlants.x;
+    size = saturate((seen - distance(root, _WorldSpaceCameraPos)) / (seen * 0.3 + 0.01));
     float3 place = root + v.reach.xyz * size;
     float gust = sin(_Time.y * 1.3 + root.x * 0.35 + root.z * 0.21) + 0.45 * sin(_Time.y * 3.1 + root.x * 1.7 + root.z * 1.3);
-    place.xz += float2(0.055, 0.035) * (gust * v.reach.w * _GlubinaPlants.y * size);
+    place.xz += float2(0.055, 0.035) * (gust * abs(v.reach.w) * _GlubinaPlants.y * size);
     return place;
 }
 

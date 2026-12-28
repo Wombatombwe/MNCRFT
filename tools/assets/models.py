@@ -32,17 +32,37 @@ def model(name, boxes, bevel=0.12, pivot=(0, 0, 0)):
     """boxes: (x0, y0, z0, x1, y1, z1, colour) in voxels, Z up. The model turns about the pivot.
     Every box is cut into small faces that differ a little in tone; hollows are darker and edges are worn."""
     luck = random.Random(name)
-    verts, faces, tones, corners = [], [], [], []
+    verts, faces, tones, corners, bent = [], [], [], [], []
     for box in boxes:
         low, high, colour = box[:3], box[3:6], linear(box[6])
         shine, hot = gloss(box[6]), colour[0] > 0.78
-        cuts = [min(14, max(1, math.ceil((high[k] - low[k]) / 1.1))) for k in range(3)]
+        size = [high[k] - low[k] for k in range(3)]
+        # Rounded like a pebble, thin things only a little.
+        r = min(1.7, (0.4 if bevel > 0.1 else 0.22) * min(size)) if bevel else 0
+        # Where the faces are cut: three times over the rounding, evenly between.
+        lines = []
+        for k in range(3):
+            inner = size[k] - 2 * r
+            parts = min(12, max(1, math.ceil(inner / 1.2)))
+            lines.append(([0, r * 0.29, r] if r else [0]) + [r + inner * n / parts for n in range(1, parts)] + ([size[k] - r, size[k] - r * 0.29, size[k]] if r else [size[k]]))
+        cuts = [len(line) - 1 for line in lines]
         known = {}
 
         def corner(place):
             if place not in known:
                 known[place] = len(verts)
-                verts.append(tuple(low[k] + (high[k] - low[k]) * place[k] / cuts[k] for k in range(3)))
+                p = Vector([lines[k][place[k]] for k in range(3)])
+                core = Vector([min(max(p[k], r), size[k] - r) for k in range(3)])
+                away = p - core
+                if r and away.length > 1e-6:
+                    p = core + away.normalized() * r
+                    bent.append(away.normalized())
+                else:
+                    bent.append(None)
+                if len(box) > 7:
+                    # Narrower towards the top.
+                    p[0] = size[0] / 2 + (p[0] - size[0] / 2) * (1 + (box[7] - 1) * p[2] / size[2])
+                verts.append(tuple(low[k] + p[k] for k in range(3)))
             return known[place]
         for axis in range(3):
             u, v = (axis + 1) % 3, (axis + 2) % 3
@@ -56,8 +76,8 @@ def model(name, boxes, bevel=0.12, pivot=(0, 0, 0)):
                             ring.append(corner(tuple(place)))
                         if not end:
                             ring.reverse()
-                        edge = (i in (0, cuts[u] - 1) or j in (0, cuts[v] - 1)) and cuts[u] * cuts[v] > 6
-                        tone = 1.0 if hot else luck.gauss(1.0, 0.085) * (1.1 if edge else 0.97)
+                        edge = r and (i in (0, 1, cuts[u] - 2, cuts[u] - 1) or j in (0, 1, cuts[v] - 2, cuts[v] - 1)) and min(size) > 1.5
+                        tone = 1.0 if hot else luck.gauss(1.0, 0.03) * (1.06 if edge else 0.98)
                         faces.append(ring)
                         tones.append(([c * tone for c in colour[:3]], 1 - shine, hot))
     # How open each corner is, seen from the corner itself.
@@ -89,13 +109,11 @@ def model(name, boxes, bevel=0.12, pivot=(0, 0, 0)):
         poly.use_smooth = True
         for i in poly.loop_indices:
             layer.data[i].color = [min(1, c * corners[i]) for c in colour] + [dull]
+    # Bent where the shape is round, straight elsewhere.
+    mesh.normals_split_custom_set([bent[n] or normal for ring, normal in zip(faces, normals) for n in ring])
     obj = bpy.data.objects.new(name, mesh)
     obj.location = [p * UNIT for p in pivot]
     bpy.context.collection.objects.link(obj)
-    if bevel:
-        mod = obj.modifiers.new("Bevel", "BEVEL")
-        mod.width, mod.segments, mod.limit_method = bevel * UNIT, 2, "ANGLE"
-        mod.harden_normals = True
     material = bpy.data.materials.get("VertexColour") or vertex_material()
     mesh.materials.append(material)
     return obj
@@ -151,14 +169,11 @@ def sword(name, dark, mid, light):
     boxes += [(-0.9, -0.75, -1, 0.9, 0.75, 0.2, dark), (-0.5, -0.9, -0.75, 0.5, 0.9, -0.05, light),
               (-2.2, -0.6, 3.6, 2.2, 0.6, 4.4, dark), (-1.1, -0.85, 3.4, 1.1, 0.85, 4.8, dark), (-0.5, -1, 3.75, 0.5, 1, 4.45, light)]
     for side in (-1, 1):
-        x = sorted((side * 2.1, side * 2.9))
-        boxes.append((x[0], -0.5, 3.8, x[1], 0.5, 5.2, dark))
-        # Two bright edges with a darker hollow between them, narrower towards the point.
-        for z0, z1, half in ((4.8, 11.6, 1.2), (11.6, 13.4, 1.0), (13.4, 14.6, 0.75), (14.6, 15.4, 0.45)):
-            x = sorted((side * (half - 0.42), side * half))
-            boxes.append((x[0], -0.13, z0, x[1], 0.13, z1, light))
-    boxes += [(-0.8, -0.3, 4.8, 0.8, 0.3, 11.6, mid), (-0.25, -0.36, 4.8, 0.25, 0.36, 10.6, dark),
-              (-0.6, -0.27, 11.6, 0.6, 0.27, 13.4, mid), (-0.36, -0.22, 13.4, 0.36, 0.22, 14.6, mid), (-0.12, -0.13, 14.6, 0.12, 0.13, 16, light)]
+        x = sorted((side * 2.0, side * 2.9))
+        boxes.append((x[0], -0.5, 3.8, x[1], 0.5, 5.3, dark))
+    # A bright blade with a darker hollow down the middle, both ending in one point.
+    boxes += [(-1.2, -0.14, 4.6, 1.2, 0.14, 12.2, light), (-1.2, -0.14, 12.1, 1.2, 0.14, 16.2, light, 0.06),
+              (-0.72, -0.24, 4.6, 0.72, 0.24, 12.2, mid), (-0.72, -0.24, 12.1, 0.72, 0.24, 15, mid, 0.06), (-0.2, -0.31, 4.6, 0.2, 0.31, 11, dark)]
     return model(name, boxes, 0.08)
 
 

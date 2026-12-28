@@ -225,7 +225,7 @@ def timber():
     ridges = warp(np.abs(noise(26, 3) * 2 - 1), 16, 5)
     height = np.clip(ridges * 0.75 + cloudy(40, 6, 4) * 0.35, 0, 1)
     colour = paint(np.clip(height * 0.9 + cloudy(5, octaves=4) * 0.2, 0, 1), ["241811", "3b291d", "523b2a", "6b4f38", "8a6b4e"])
-    moss = smooth(cloudy(4, octaves=5), 0.62, 0.85)[..., None] * 0.4
+    moss = smooth(cloudy(4, octaves=5), 0.66, 0.9)[..., None] * 0.25
     return tile(height, colour * (1 - moss) + rgb("4c5a2c") * moss, 0.08, depth=1.4)
 
 
@@ -283,7 +283,8 @@ def nuggets(base, colours, gloss, glow=0.0, spots=7, size=(9, 17), facets=True, 
             rim = (rise > -0.22) & ~inside
             colour[rim] *= 0.55
             height[rim] *= 0.6
-    return tile(np.clip(height, 0, 1), colour, shine, light, depth=1.3)
+    soft = lambda a: ndimage.gaussian_filter(a, (0.8, 0.8, 0) if a.ndim == 3 else 0.8, mode="grid-wrap")
+    return tile(np.clip(soft(height), 0, 1), soft(colour), soft(shine), soft(light), depth=1.3)
 
 
 def basalt():
