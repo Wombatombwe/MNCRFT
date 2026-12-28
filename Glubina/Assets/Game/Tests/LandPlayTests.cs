@@ -54,7 +54,11 @@ namespace Glubina.Tests
             far = Generator.TopCell(World, far.X, far.Z);
             Leap(far, 40f, 8f);
             yield return Arrive();
-            Assert.That(World.Has((far.X >> 4) + 6, far.Z >> 4) && !World.Has((home.X >> 4) + 7, home.Z >> 4));
+            Assert.That(World.Has((far.X >> 4) + 6, far.Z >> 4));
+            Assert.That(World.Has((home.X >> 4) + 4, home.Z >> 4), "the home stays");
+            // What is left behind goes one column at a frame.
+            for (int i = 0; i < 900 && World.Has((home.X >> 4) + 7, home.Z >> 4); i++) yield return null;
+            Assert.That(!World.Has((home.X >> 4) + 7, home.Z >> 4), "the land left behind goes");
             World.Set(far + new Cell(2, 0, 2), Block.Planks);
             World.Set(far + new Cell(2, 0, 3), Block.Torch);
             yield return Shot("land_far");

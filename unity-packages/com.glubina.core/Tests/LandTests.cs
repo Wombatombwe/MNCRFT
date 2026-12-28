@@ -423,7 +423,7 @@ namespace Glubina.Core.Tests
             }
             Assert.That(hare.Health, Is.LessThan(health));
             siege.Tick(Step, body);
-            Assert.That(siege.Animals, Does.Not.Contain(hare));
+            Assert.That(siege.Animals, Has.No.Member(hare));
             Assert.That(run.Count(Block.Meat), Is.EqualTo(1));
             for (int i = 0; i < 3000 && run.Food > 50f; i++) run.Tick(Step, body.Feet);
             float food = run.Food;

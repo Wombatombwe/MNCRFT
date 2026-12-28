@@ -40,7 +40,7 @@ namespace Glubina
 
         static readonly Dictionary<Biome, Look> Looks = new Dictionary<Biome, Look>
         {
-            { Biome.RootGarden, new Look(C(0.32f, 0.42f, 0.2f), C(0.045f, 0.07f, 0.028f, 0.008f), C(1.3f, 0.98f, 0.42f)) },
+            { Biome.RootGarden, new Look(C(0.5f, 0.64f, 0.32f), C(0.06f, 0.095f, 0.036f, 0.0075f), C(1.3f, 0.98f, 0.42f)) },
             { Biome.Grotto, new Look(C(0.122f, 0.253f, 0.347f), C(0.017f, 0.0544f, 0.0748f, 0.0097f), C(0.75f, 1.05f, 1f)) },
             { Biome.MushroomWood, new Look(C(0.31f, 0.25f, 0.56f), C(0.0578f, 0.0374f, 0.1122f, 0.0097f), C(0.42f, 0.86f, 1.55f)) },
             { Biome.MossHalls, new Look(C(0.182f, 0.365f, 0.228f), C(0.0204f, 0.0646f, 0.0374f, 0.0075f), C(1.25f, 1.05f, 0.45f)) },

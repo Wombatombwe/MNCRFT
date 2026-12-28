@@ -14,7 +14,9 @@ namespace Glubina.Core
     {
         /// <summary>Chunks around the fire that are always there: settlers live and dig in them.</summary>
         public const int HomeReach = 4;
-        const int Workers = 3, Spare = 2;
+        const int Workers = 3;
+        /// <summary>What nobody needs any more goes when it is this much further away than wanted.</summary>
+        const int Spare = 2;
 
         readonly World world;
         readonly ConcurrentQueue<(object ticket, Column column, Exception problem)> done = new ConcurrentQueue<(object, Column, Exception)>();
@@ -27,7 +29,6 @@ namespace Glubina.Core
 
         internal Streaming(World world) => this.world = world;
 
-        /// <summary>Chunks that are there but that nobody needs any more go when they are this much further away than wanted.</summary>
         static int Square(int a, int b) => a * a + b * b;
 
         /// <summary>Whether everything wanted is there.</summary>
