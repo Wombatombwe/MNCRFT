@@ -89,7 +89,7 @@ namespace Glubina.Core
                 Cell feet = enemy.Body.Feet;
                 if (enemy.Pricked > 0f || enemy.Kind == EnemyKind.Flyer || enemy.Health <= 0f || enemy.Body.Y - feet.Y > 0.6f || world.Get(feet) != Block.Spikes) continue;
                 enemy.Pricked = SpikeEvery;
-                Hurt(enemy, SpikeDamage, enemy.Body.X, enemy.Body.Z, 0f);
+                Hurt(enemy, SpikeDamage, enemy.Body.X, enemy.Body.Z, 0f, Way.Spikes);
                 Note(SiegeEvent.Pricks, feet);
                 Use(trapAt[feet]);
             }
@@ -148,7 +148,7 @@ namespace Glubina.Core
             missiles.Add(new Missile
             {
                 Kind = MissileKind.Arrow, X = x + dx * muzzle, Y = y + dy * muzzle, Z = z + dz * muzzle,
-                SpeedX = dx * ArrowSpeed, SpeedY = dy * ArrowSpeed, SpeedZ = dz * ArrowSpeed, Damage = damage
+                SpeedX = dx * ArrowSpeed, SpeedY = dy * ArrowSpeed, SpeedZ = dz * ArrowSpeed, Damage = damage, Helped = true
             });
             float flat = Math.Max(0.01f, (float)Math.Sqrt(dx * dx + dz * dz));
             faceX = dx / flat;
@@ -187,7 +187,7 @@ namespace Glubina.Core
             {
                 float away = Away(enemy, x, y - 0.5f, z);
                 if (enemy.Health <= 0f || away > KegReach + enemy.Body.HalfWidth || !Free(x, y, z, enemy.Body.X, enemy.MiddleY, enemy.Body.Z)) continue;
-                Hurt(enemy, KegDamage * (1f - 0.4f * Math.Min(1f, away / KegReach)) * (enemy == Keeper ? 0.5f : 1f), x, z, 8f);
+                Hurt(enemy, KegDamage * (1f - 0.4f * Math.Min(1f, away / KegReach)) * (enemy == Keeper ? 0.5f : 1f), x, z, 8f, Way.Powder);
             }
             float px = player.X - x, py = player.Y + 0.9f - y, pz = player.Z - z;
             if (px * px + py * py + pz * pz < KegReach * KegReach && Free(x, y, z, player.X, player.Y + 0.9f, player.Z)) run.Damage(KegToPlayer * run.Exposed);

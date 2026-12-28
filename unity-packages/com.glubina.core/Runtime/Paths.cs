@@ -26,6 +26,18 @@ namespace Glubina.Core
         int current, waiting;
         bool stale = true, working;
 
+        int wary;
+        /// <summary>What stepping on spikes costs those who know about them.</summary>
+        internal int Wary
+        {
+            get => wary;
+            set
+            {
+                if (wary != value) stale = true;
+                wary = value;
+            }
+        }
+
         public Paths(World world)
         {
             this.world = world;
@@ -35,7 +47,8 @@ namespace Glubina.Core
             for (int i = 0; i < Buckets; i++) buckets[i] = new List<int>();
             world.Changed += (c, old, now) =>
             {
-                if (Blocks.IsSolid(old) != Blocks.IsSolid(now) && IndexOf(c, buildingCorner) >= 0) stale = true;
+                bool spikes = wary > 0 && (old == Block.Spikes || now == Block.Spikes);
+                if ((spikes || Blocks.IsSolid(old) != Blocks.IsSolid(now)) && IndexOf(c, buildingCorner) >= 0) stale = true;
             };
         }
 
@@ -66,7 +79,7 @@ namespace Glubina.Core
             if (a == Never || b == Never || c == Never) return Never;
             for (int y = to.Y + 2; y <= from.Y + 1; y++)
                 if (world.IsSolid(new Cell(to.X, y, to.Z))) return Never;
-            return StepCost + a + b + c + (rise > 0 ? 4 : 0);
+            return StepCost + (wary > 0 && world.Get(to) == Block.Spikes ? wary : 0) + a + b + c + (rise > 0 ? 4 : 0);
         }
 
         /// <summary>Keeps the map up to date, looking at no more than <paramref name="cells"/> cells.</summary>
@@ -146,6 +159,24 @@ namespace Glubina.Core
         {
             int i = IndexOf(from, corner);
             return i < 0 ? Never : ready[i];
+        }
+
+        /// <summary>The next free step that leads away from the player, or false in a dead end.</summary>
+        internal bool Away(Cell from, out Cell next)
+        {
+            next = from;
+            int most = Far(from);
+            if (most == Never) return false;
+            foreach (Cell side in Cell.Sideways)
+                for (int rise = 1; rise >= -3; rise--)
+                {
+                    Cell to = from + side + new Cell(0, rise, 0);
+                    int far = Far(to);
+                    if (far == Never || far <= most || world.IsSolid(to) || world.IsSolid(to.Up) || (rise > 0 && world.IsSolid(from.Up.Up)) || Cost(from, to) == Never) continue;
+                    most = far;
+                    next = to;
+                }
+            return !next.Equals(from);
         }
 
         /// <summary>The next cell on the way, or false when no way is known from here.</summary>

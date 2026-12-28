@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Glubina.Core;
 using UnityEngine;
@@ -35,8 +36,9 @@ namespace Glubina
         Player player;
         Hud hud;
         bool playing, warnedOil, warnedDark, warnedFood, toldGrowth, warnedLoud;
-        bool toldGas, toldWater, toldSwim, wasUnder, warnedBreath, toldFlood;
-        float strokeIn;
+        bool toldGas, toldWater, toldSwim, toldShield, wasUnder, warnedBreath, toldFlood;
+        float strokeIn, laterIn;
+        string later;
         AudioLowPassFilter muffle;
         /// <summary>New kinds of enemies already explained since the game was started.</summary>
         readonly HashSet<EnemyKind> met = new HashSet<EnemyKind>();
@@ -636,7 +638,7 @@ namespace Glubina
                 if (keys.escapeKey.wasPressedThisFrame && run.State == RunState.Playing)
                 {
                     Pause(true);
-                    pauseText = Build() + "\n\n" + Controls + "\n\n" + (Store() ? "Игра сохранена" : "Не удалось сохранить игру") +
+                    pauseText = Build() + Memory() + "\n\n" + Controls + "\n\n" + (Store() ? "Игра сохранена" : "Не удалось сохранить игру") +
                         "\nEnter — продолжить    R — новый мир    N — настройки    Q — выйти";
                     ShowScreen("Пауза", pauseText);
                 }
@@ -715,6 +717,11 @@ namespace Glubina
             MeetEnemies();
             LookUp();
             Swim(seconds);
+            if (later != null && (laterIn -= seconds) <= 0f)
+            {
+                hud.Say(later, 7f);
+                later = null;
+            }
 
             creakIn -= seconds;
             if (run.CaveIn.CrackingCount > 0 && creakIn <= 0f)
@@ -783,7 +790,7 @@ namespace Glubina
                 bool lost = siege.Attacked;
                 siege.Revive(player.Body);
                 player.Stop();
-                text = "Ты очнёшься дома. Вещи остались там, где ты упал: белая метка вверху покажет дорогу.\nКирка и оружие при тебе." + (lost ? " Орда разошлась, но вернётся." : "");
+                text = "Ты очнёшься дома. Вещи остались там, где ты упал: белая метка вверху покажет дорогу.\nКирка и оружие при тебе." + (lost ? " Орда разошлась, но вернётся." + (News() != "" ? "\n" + News() : "") : "");
             }
             int earned = Pay();
             Store();
@@ -791,6 +798,32 @@ namespace Glubina
             pauseText = text + "\n\nИтог: " + Progress() + (earned > 0 ? $"\n\n<color=#ffcc66>Добыто: {Hud.Shards(earned)}. Всего: {legacy.Shards}</color>" : "") + (legacyKept ? "" : "\nНе удалось сохранить осколки") +
                 "\n\nEnter — жить дальше    R — новый мир    N — настройки    Q — выйти";
             ShowScreen(heading, pauseText);
+        }
+
+        /// <summary>Says something once the message before it has been read.</summary>
+        void SayLater(string what, float wait)
+        {
+            later = what;
+            laterIn = wait;
+        }
+
+        /// <summary>What the horde has just learnt or forgotten.</summary>
+        string News()
+        {
+            var parts = new List<string>();
+            foreach (Way way in siege.Learnt)
+                if (siege.Knows(way) > 0) parts.Add($"Орда запомнила {Hud.Name(way)}: {Hud.Answer(way)}");
+            if (siege.Forgot.Count > 0) parts.Add("Орда забывает " + string.Join(", ", siege.Forgot.Select(Hud.Name)));
+            return string.Join("\n", parts);
+        }
+
+        /// <summary>For the pause screen.</summary>
+        string Memory()
+        {
+            string text = "";
+            for (int i = 0; i < Siege.Ways; i++)
+                if (siege.Knows((Way)i) > 0) text += $"\n{Hud.Name((Way)i)} — {Hud.Answer((Way)i)}";
+            return text == "" ? "" : "\n\n<color=#ffcc66>Орда помнит:</color>" + text;
         }
 
         void Swim(float seconds)
@@ -832,6 +865,7 @@ namespace Glubina
                         sounds.Play("siege_ends");
                         int shards = Pay();
                         hud.Say("Орда разбита! До следующей три дня" + (shards > 0 ? $". Добыто: {Hud.Shards(shards)}" : ""), 5f);
+                        if (News() != "") SayLater(News(), 5f);
                         break;
                     }
                     case SiegeEvent.Prowlers:
@@ -1006,6 +1040,39 @@ namespace Glubina
                         sounds.Play("shade_dies", at);
                         view.Burst(cell, Block.Coal, 18);
                         break;
+                    case SiegeEvent.ShieldHit:
+                        sounds.Play("shield_hit", at);
+                        view.Burst(cell, Block.Planks, 4);
+                        if (toldShield) break;
+                        toldShield = true;
+                        hud.Say("Щит! Бей сзади, вблизи или взрывом. Под выстрелами он тоже сломается", 5f);
+                        break;
+                    case SiegeEvent.ShieldBreaks:
+                        sounds.Play("shield_breaks", at);
+                        view.Burst(cell, Block.Planks, 22);
+                        break;
+                    case SiegeEvent.TurretHurt:
+                        sounds.Play("shield_hit", at, 0.7f);
+                        view.Burst(cell, Block.Timber, 8);
+                        break;
+                    case SiegeEvent.ScoutComes:
+                        sounds.Play("scout");
+                        hud.Say("Рядом лазутчик орды: он высматривает твою оборону. Жёлтая метка вверху. Убей его или спугни", 7f);
+                        break;
+                    case SiegeEvent.ScoutHasSeen:
+                        hud.Say("Лазутчик всё высмотрел! Не дай ему уйти", 4f);
+                        break;
+                    case SiegeEvent.ScoutFlees:
+                        sounds.Play("scout_flees", at);
+                        break;
+                    case SiegeEvent.ScoutReports:
+                        sounds.Play("deny");
+                        hud.Say("Лазутчик ушёл к своим. " + News(), 7f);
+                        break;
+                    case SiegeEvent.ScoutDies:
+                        sounds.Play("coins", at);
+                        hud.Say("Лазутчик не вернётся: +2 железа" + (siege.Forgot.Count > 0 ? ". " + News() : ""), 6f);
+                        break;
                     case SiegeEvent.KegHisses:
                         sounds.Play("fuse", at);
                         break;
@@ -1017,7 +1084,7 @@ namespace Glubina
                     case SiegeEvent.TurretBreaks:
                         sounds.Play("break", at);
                         view.Burst(cell, Block.Timber, 24);
-                        hud.Say("Самострел износился и развалился");
+                        hud.Say("Самострел развалился");
                         break;
                     case SiegeEvent.TrapBreaks:
                     case SiegeEvent.WallBreaks:

@@ -814,6 +814,90 @@ namespace Glubina.Tests
             Assert.That(Run.Health, Is.LessThan(health));
         }
 
+        [UnityTest]
+        public IEnumerator TheHordeLearnsAndSendsAScout()
+        {
+            yield return Tap(Key.Enter);
+            Siege siege = game.Siege;
+            siege.Teach(Way.Missiles, 2);
+            siege.Teach(Way.Spikes, 1);
+            Cell field = Generator.TopCell(World, World.Hearth.X + 20, World.Hearth.Z - 6);
+            for (int y = 0; y < 6; y++)
+            for (int z = -3; z <= 14; z++)
+            for (int x = -6; x <= 6; x++) World.Set(new Cell(field.X + x, field.Y + y, field.Z + z), Block.Air);
+            for (int z = -3; z <= 14; z++)
+            for (int x = -6; x <= 6; x++) for (int y = 1; y < 6; y++) World.Set(new Cell(field.X + x, field.Y - y, field.Z + z), y == 1 ? Block.Grass : Block.Stone);
+            int passed = Enumerable.Range(1, 60).First(p => siege.WeatherOn(p * 4 + 3) == Weather.Clear);
+            game.Player.Stand(field, 0f, 4f);
+            Time.captureDeltaTime = 1f / 30f;
+            // The weather has its word first.
+            siege.Skip((passed * 4 + 2.01f) * Siege.DayLength, passed);
+            // A perk waits for every horde beaten.
+            for (int i = 0; i < 60 && siege.Owed > 0; i++) yield return Settle(1f);
+            yield return Settle(0.5f);
+            siege.Skip((passed * 4 + 2.02f) * Siege.DayLength, passed);
+            Assert.That(siege.Scout, Is.Null);
+            siege.Skip((passed * 4 + 2.12f) * Siege.DayLength, passed);
+            float end = Time.time + 10f;
+            while (siege.Scout == null && Time.time < end) yield return null;
+            Enemy scout = siege.Scout;
+            Assert.That(scout, Is.Not.Null);
+            yield return null;
+            Assert.That(Shown("Message"), Does.StartWith("Рядом лазутчик"));
+            scout.Body.MoveTo(field + new Cell(0, 0, 9));
+            game.Player.Stand(field, 0f, 4f);
+            yield return new WaitForSeconds(1.5f);
+            Assert.That((scout.Flees, scout.Watch > 1f), Is.EqualTo((false, true)));
+            yield return Shot("a0_scout");
+            // Nothing is drawn meanwhile, so it takes a moment.
+            for (float t = 0f; t < 32f && !scout.Flees; t += 0.05f) Hurry(siege);
+            Assert.That(scout.Flees, Is.True);
+            yield return new WaitForSeconds(0.3f);
+            yield return Shot("a1_scout_flees");
+            int iron = Run.Count(Block.Iron);
+            siege.Harm(scout, 99f, Way.Blade);
+            yield return null;
+            yield return null;
+            Assert.That(Run.Count(Block.Iron), Is.EqualTo(iron + 2));
+            Assert.That(Shown("Message"), Does.StartWith("Лазутчик не вернётся"));
+            Assert.That(siege.Knows(Way.Missiles), Is.EqualTo(1));
+            Assert.That(Shown("Memory"), Is.EqualTo("Орда помнит: выстрелы I, шипы I"));
+
+            siege.Teach(Way.Missiles, 2);
+            foreach (Way way in new[] { Way.Walls, Way.Blade, Way.Powder }) siege.Teach(way, 1);
+            siege.Begin();
+            Enemy Bring(EnemyKind kind, int x, int z, float shield)
+            {
+                EnemyInfo info = EnemyInfo.Of(kind);
+                var enemy = new Enemy(kind, new Body(World, field + new Cell(x, 0, z), info.HalfWidth, info.Height)) { Shield = shield };
+                siege.Put(enemy);
+                return enemy;
+            }
+            Enemy crawler = Bring(EnemyKind.Crawler, -1, 8, 40f), brute = Bring(EnemyKind.Brute, 1, 7, 80f);
+            game.Player.Stand(field, 0f, 8f);
+            yield return new WaitForSeconds(0.9f);
+            Run.Rest(100f, 100f);
+            yield return Shot("a2_shields");
+            Run.Become(Hero.Archer);
+            float health = brute.Health;
+            for (int i = 0; i < 3; i++)
+            {
+                siege.Tick(0.8f, game.Player.Body);
+                brute.Body.MoveTo(field + new Cell(0, 0, 5));
+                crawler.Body.MoveTo(field + new Cell(-3, 0, 5));
+                yield return null;
+                siege.Strike(game.Player.Body.X, brute.MiddleY, game.Player.Body.Z, 0f, 0f, 1f);
+                yield return new WaitForSeconds(0.25f);
+                Run.Rest(100f, 100f);
+            }
+            Assert.That(brute.Shield, Is.LessThan(80f));
+            Assert.That(brute.Health, Is.EqualTo(health));
+            yield return Shot("a3_shield_hit");
+            yield return Tap(Key.Escape);
+            yield return Shot("a4_pause");
+            Assert.That(UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsSortMode.None).Any(t => t.text.Contains("Орда помнит:") && t.text.Contains("со щитами")));
+        }
+
         void Hurry(Siege siege)
         {
             Run.Rest(99f, 99f);

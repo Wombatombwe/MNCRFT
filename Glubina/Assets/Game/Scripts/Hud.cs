@@ -61,6 +61,7 @@ namespace Glubina
         Image breath, wet;
         Image keeper;
         Text keeperName;
+        Text memory;
         Text day, place, goal, message, supplies, title, details;
         GameObject craft, screen, playing;
         int selected;
@@ -107,7 +108,9 @@ namespace Glubina
             heartMark = Mark(compass, new Vector2(10, 26), new Color(0.88f, 0.2f, 0.24f));
             hearthMark = Mark(compass, new Vector2(10, 26), new Color(0.98f, 0.66f, 0.22f));
             day = Label(root, "Day", new Vector2(0.5f, 1), new Vector2(0, -72), new Vector2(900, 40), 28, TextAnchor.UpperCenter);
-            Image noiseBack = Box(root, "Noise", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -124), new Vector2(260, 10), Back);
+            memory = Label(root, "Memory", new Vector2(0.5f, 1), new Vector2(0, -108), new Vector2(1000, 30), 21, TextAnchor.UpperCenter);
+            memory.color = new Color(0.96f, 0.78f, 0.56f, 0.85f);
+            Image noiseBack = Box(root, "Noise", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -148), new Vector2(260, 10), Back);
             noiseBar = noiseBack.gameObject;
             noise = Box(noiseBack.transform, "Fill", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Bright);
             Label(noiseBack.transform, "Name", new Vector2(0, 0.5f), new Vector2(-72, 0), new Vector2(64, 30), 20, TextAnchor.MiddleRight).text = "Шум";
@@ -181,6 +184,9 @@ namespace Glubina
             list.SetActive(false);
             footer.text = "";
             Cover(heading, text);
+            // A long text gets smaller letters and starts right below the heading.
+            if (details.preferredHeight > 640f) details.fontSize = 25;
+            details.rectTransform.anchoredPosition = new Vector2(0, Mathf.Min(-110f, 130f - details.preferredHeight / 2f));
         }
 
         /// <summary>A screen with a choice of cards.</summary>
@@ -309,6 +315,7 @@ namespace Glubina
             screen.SetActive(true);
             playing.SetActive(false);
             title.text = heading;
+            details.fontSize = 30;
             details.text = text;
         }
 
@@ -560,6 +567,7 @@ namespace Glubina
                 bool shown = i < siege.Enemies.Count;
                 enemyMarks[i].enabled = shown;
                 if (!shown) continue;
+                enemyMarks[i].color = siege.Enemies[i].Kind == EnemyKind.Scout ? new Color(1f, 0.86f, 0.2f) : new Color(0.95f, 0.9f, 0.85f);
                 float ex = siege.Enemies[i].Body.X - body.X, ez = siege.Enemies[i].Body.Z - body.Z;
                 // Nobody knows who is in the fog until they come close.
                 if (siege.Attacked && siege.Weather == Weather.Fog && ex * ex + ez * ez > FogMarks * FogMarks) enemyMarks[i].enabled = false;
@@ -597,8 +605,40 @@ namespace Glubina
             int left = Mathf.CeilToInt(siege.UntilSiege);
             day.text = siege.Attacked ? $"Орда {siege.Beaten + 1}{Sky(siege.Weather)}: осталось врагов {siege.Left}"
                 : $"День {siege.Day}{(siege.Night ? ", ночь" : "")}{Sky(siege.Weather)}. Орда через {left / 60}:{left % 60:00}" + (siege.SiegeWeather == Weather.Rain ? " в дождь" : siege.SiegeWeather == Weather.Fog ? " в туман" : "") + (siege.Keeper != null ? " (время замерло)" : "");
+            memory.text = Memory(siege);
             day.color = siege.Attacked || left < 60 ? new Color(1f, 0.5f, 0.32f) : Bright;
         }
+
+        /// <summary>What the horde has learnt, in short.</summary>
+        static string Memory(Siege siege)
+        {
+            string known = "";
+            for (int i = 0; i < Siege.Ways; i++)
+            {
+                int level = siege.Knows((Way)i);
+                if (level > 0) known += (known == "" ? "" : ", ") + Name((Way)i) + " " + new string('I', level);
+            }
+            return known == "" ? "" : "Орда помнит: " + known;
+        }
+
+        /// <summary>What a horde remembers, as "remembers ...".</summary>
+        public static string Name(Way way) => way switch
+        {
+            Way.Blade => "ближний бой", Way.Missiles => "выстрелы", Way.Powder => "взрывы", Way.Spikes => "шипы",
+            Way.Turrets => "самострелы", Way.Walls => "стены", _ => "высоту"
+        };
+
+        /// <summary>How it answers, and what helps against that.</summary>
+        public static string Answer(Way way) => way switch
+        {
+            Way.Blade => "больше плевунов, они бьют издалека",
+            Way.Missiles => "часть придёт со щитами: бей сзади, вблизи или взрывом",
+            Way.Powder => "идут врассыпную",
+            Way.Spikes => "обходят шипы, если есть щель",
+            Way.Turrets => "плевуны издали бьют по самострелам и бочкам",
+            Way.Walls => "больше подрывников",
+            _ => "больше летунов"
+        };
 
         /// <summary>The hint for a new player in the corner, or nothing.</summary>
         public void ShowLesson(Lessons lessons, Hero hero)

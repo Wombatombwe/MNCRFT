@@ -291,5 +291,14 @@ def main(out):
         *[(k * beat + 0.2, 0.35 * unit(band(white(0.4), 500, 2600)) * np.sin(np.pi * t(0.4) / 0.4)) for k in range(7)], *[(k * beat + 0.25, 0.3 * unit(gurgle(0.4, 5, 240, 600))) for k in range(6)]), 1.0), 0.5)
 
 
+    # The horde that learns: shields and scouts.
+    for n in range(1, 4):
+        v = rng.uniform(0.92, 1.1)
+        save(f"shield_hit_{n}", 0.7 * tone(330 * v, 0.5, 0.07, ((1, 1), (2.76, 0.6), (5.4, 0.3))) + 0.8 * tone(150 * v, 0.5, 0.05, ((1, 1), (2.4, 0.5))) + 0.4 * unit(band(white(0.5), 1200, 5000)) * hit(0.5, 0.012), 0.6)
+    save("shield_breaks", mix(0.9, (0, unit(band(white(0.5), 300, 3000)) * hit(0.5, 0.05)), (0, 0.7 * tone(120, 0.6, 0.08, ((1, 1), (2.4, 0.6)))), (0.05, 0.7 * grains(0.8, 26, 500, 3200)), (0.03, 0.4 * tone(700, 0.7, 0.12, ((1, 1), (2.76, 0.6))))), 0.7)
+    save("scout", mix(1.5, *[(at, level * chirp(f, f * 1.5, 0.11) * hit(0.11, 0.06)) for at, f, level in ((0, 620, 1), (0.13, 760, 0.8), (0.26, 620, 0.9), (0.62, 700, 0.7), (0.75, 900, 0.8))]), 0.4)
+    save("scout_flees", mix(1.0, *[(i * 0.09, chirp(900 - 50 * i, 1500 - 90 * i, 0.09) * hit(0.09, 0.05)) for i in range(7)]), 0.4)
+
+
 if __name__ == "__main__":
     main(Path(sys.argv[1]))

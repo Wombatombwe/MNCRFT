@@ -131,6 +131,39 @@ def shade():
     return parts
 
 
+def scout():
+    """The eyes of the horde: a lean lizard in a hood the colour of leaves, with a spyglass and a satchel of maps."""
+    skin, dark, cloth, light, strap, brass = "7d8f4e", "4e5c30", "3f5247", "566d5c", "5a3a22", "c9963c"
+    patch = (["..l....l..", ".ll...lll.", "......ll..", "...l......", "..lll...l."], {"l": light})
+    body = [box(-2.7, -1.8, 6.6, 2.7, 1.8, 13, cloth, "cloth", front=patch, back=patch), box(-3, -2.1, 6.2, 3, 2.1, 7.6, strap, "leather", front=(["yy", "yy"], {"y": brass})),
+            box(-3.3, -2.3, 11.6, 3.3, 2.5, 13.6, light, "cloth"), box(-2.8, 1.8, 4.2, 2.8, 2.6, 12.6, cloth, "cloth", back=patch),
+            box(2.6, -1.4, 5.4, 4.2, 1.6, 8.4, strap, "leather"), box(2.9, -0.8, 8.2, 3.6, 0.2, 10.2, "e6dcc0", "plain"), box(3.4, 0.2, 8.2, 4, 1, 9.6, "e6dcc0", "plain")]
+    look = (["............", "............", ".dYYd..dYYd.", ".YYKY..YKYY.", ".YYKY..YKYY.", ".dYYd..dYYd.", "............", "............"], {"d": dark, "Y": "ffd84a*", "K": "140d06"})
+    head = [box(-2.9, -3.4, 13.4, 2.9, 1.8, 17.6, skin, "skin", front=(*look, None, 1)), box(-1.7, -6.4, 13.4, 1.7, -3.2, 15.2, skin, "skin", front=(["......", "n....n", "......", "dddddd"], {"n": "24301a", "d": dark})),
+            box(-3.5, -2.4, 17.2, 3.5, 2.6, 18.8, cloth, "cloth", top=patch), *both(box(2.8, -2.4, 13.2, 3.6, 2.6, 18, cloth, "cloth")), box(-3.2, 1.6, 13.2, 3.2, 2.8, 18, cloth, "cloth", back=patch),
+            box(-1.6, 2.2, 16.6, 1.6, 4.6, 18.4, light, "cloth"), box(-0.8, 4.2, 15.8, 0.8, 6, 17.2, light, "cloth")]
+    parts = [model("Scout_Body", body, pivot=(0, 0, 7)), model("Scout_Head", head, pivot=(0, 0, 13.4)),
+             model("Scout_Jaw", [box(-1.5, -6, 12.6, 1.5, -2.8, 13.5, dark, "skin")], pivot=(0, -2.8, 13.4)),
+             model("Scout_Tail0", [box(-1.2, 2, 5.8, 1.2, 5, 7.8, skin, "skin"), box(-0.8, 4.8, 5, 0.8, 8, 6.6, skin, "skin"), box(-0.5, 7.8, 4.6, 0.5, 11, 5.6, dark, "skin")], pivot=(0, 2, 6.8))]
+    parts += limbs("Scout", "Leg", [box(0.4, -1.2, 3.6, 2.5, 1.3, 7, dark, "cloth")], (1.5, 0, 6.8))
+    parts += limbs("Scout", "Shin", [box(0.6, -1, 0.8, 2.3, 1, 3.9, skin, "skin"), box(0.4, -3, 0, 2.6, 1.2, 1.1, strap, "leather")], (1.5, 0, 3.7))
+    parts += limbs("Scout", "Arm", [box(2.6, -1, 9.2, 4.2, 1, 12.8, cloth, "cloth")], (3.4, 0, 12.4), "BA")
+    left, right = [box(-4.1, -0.9, 5.8, -2.7, 0.9, 9.4, skin, "skin"), box(-4.3, -1.1, 5, -2.5, 1.1, 6.4, strap, "leather")], [box(2.7, -0.9, 5.8, 4.1, 0.9, 9.4, skin, "skin"), box(2.5, -1.1, 5, 4.3, 1.1, 6.4, strap, "leather")]
+    # The spyglass lies along the forearm, so a raised arm brings it to the eye.
+    right += [box(2.7, -2.4, 1.4, 4.1, -1, 5.6, brass, "metal"), box(2.5, -2.6, 1, 4.3, -0.8, 2, "e8c878", "metal"), box(2.9, -2.2, 5.4, 3.9, -1.2, 8, "8a5f2a", "metal")]
+    parts += [model("Scout_ForeA", right, pivot=(3.4, 0, 9.2)), model("Scout_ForeB", left, pivot=(-3.4, 0, 9.2))]
+    return parts
+
+
+def shield():
+    """Planks and shell bound with iron, with a painted eye. Stands before whoever carries it."""
+    wood, dark, iron, bone = "6d4a2c", "4a2f1d", "5d626c", BONE
+    eye = (["......rr......", "....rrrrrr....", "..rrWWWWWWrr..", ".rrWWWKKWWWrr.", ".rrWWWKKWWWrr.", "..rrWWWWWWrr..", "....rrrrrr....", "......rr......"], {"r": "b5301f", "W": "ece4d2", "K": "22100c"})
+    return [model("Shield_Front", [box(-5.4, -0.8, 0.6, -1.9, 0.8, 9.6, wood, "wood"), box(-1.8, -1, 0, 1.8, 0.8, 10.6, wood, "wood"), box(1.9, -0.8, 0.6, 5.4, 0.8, 9.6, wood, "wood"),
+                                   box(-5.8, -1.2, 7.8, 5.8, -0.6, 8.8, iron, "metal"), box(-5.8, -1.2, 1.4, 5.8, -0.6, 2.4, iron, "metal"), box(-3.6, -1.5, 3, 3.6, -0.9, 7.2, dark, "wood", front=eye),
+                                   *both(box(3.8, -1.2, 9.4, 4.8, 0.2, 11.4, bone, "bone")), box(-0.6, -1.2, 10.4, 0.6, 0.2, 13, bone, "bone")])]
+
+
 def keeper():
     rock, dark, light, gold = "6f6880", "4c465c", "958da4", "c9983a"
     heart = ([".....kkkkkk.....", "...kkkOOOOkkk...", "..kkOOYYYYOOkk..", ".kkOYYYWWYYYOkk.", ".kOYYWWWWWWYYOk.", "kkOYWWWWWWWWYOkk", "kOYYWWWWWWWWYYOk", "kOYYWWWWWWWWYYOk", "kkOYWWWWWWWWYOkk", ".kOYYWWWWWWYYOk.", ".kkOYYYWWYYYOkk.", "..kkOOYYYYOOkk..", "...kkkOOOOkkk...", ".....kkkkkk....."], {"k": "26222e", "O": "ff6a1c*", "Y": "ffae3a*", "W": "fff0b0*"})
@@ -230,4 +263,4 @@ def gnomes():
     return trader, buried, *archers, miner, cook, lamp, pot
 
 
-ENEMIES = (crawler, spitter, brute, keeper, flyer, blaster, shade)
+ENEMIES = (crawler, spitter, brute, keeper, flyer, blaster, shade, scout)

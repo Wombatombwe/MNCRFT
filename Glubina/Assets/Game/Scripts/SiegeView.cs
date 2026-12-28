@@ -30,6 +30,8 @@ namespace Glubina
             public Transform Head;
             public Quaternion HeadRest;
             public float HeadTurn;
+            /// <summary>The shield of someone who carries one.</summary>
+            public GameObject Shield;
             /// <summary>The sound of a pump.</summary>
             public AudioSource Hum;
         }
@@ -417,6 +419,15 @@ namespace Glubina
             foreach (Renderer part in figure.Parts)
                 if (part.name.Contains("_Fuse")) figure.Spark = part.gameObject;
             figure.Turn = Mathf.Atan2(enemy.FaceX, enemy.FaceZ) * Mathf.Rad2Deg;
+            if (enemy.Shield > 0f)
+            {
+                // The model stands on its own axes, as exported, so it gets a holder of its own.
+                figure.Shield = new GameObject("Shield");
+                figure.Shield.transform.SetParent(figure.Root.transform, false);
+                Instantiate(Art.Load<GameObject>("Models/Shield"), figure.Shield.transform);
+                foreach (Renderer part in figure.Shield.GetComponentsInChildren<Renderer>()) part.sharedMaterial = view.ColourMaterial;
+                figure.Parts = figure.Root.GetComponentsInChildren<Renderer>();
+            }
             return figure;
         }
 
@@ -589,6 +600,8 @@ namespace Glubina
                             Bend(figure, joint, 0f, 0f, beat * side);
                         }
                         else if (keeper) Bend(figure, joint, step * side * 18f * pace + (side > 0f ? armA : armB) + breath * 2f);
+                        // Up with the spyglass while there is something to see.
+                        else if (kind == EnemyKind.Scout) Bend(figure, joint, enemy.Flees ? step * side * 46f * pace : side > 0f ? -96f * (1f - pace) + 3f * breath : -14f + step * 24f * pace, side > 0f ? -16f * (1f - pace) : 0f);
                         else if (lit) Bend(figure, joint, -165f + 16f * Mathf.Sin(t * 31f + side), 0f, 10f * Mathf.Sin(t * 27f));
                         else if (kind == EnemyKind.Shade) Bend(figure, joint, -28f * pace - 14f + 7f * Mathf.Sin(t * 1.7f + side) - wind * 95f - blow * 48f);
                         else if (kind == EnemyKind.Spitter) Bend(figure, joint, step * side * 24f * pace - 8f + 4f * breath + wind * 32f - blow * 24f);
@@ -597,6 +610,7 @@ namespace Glubina
                         break;
                     case Role.Fore:
                         if (keeper) Bend(figure, joint, -14f - 10f * pace + (siege.Act == KeeperAct.LiftRock || siege.Act == KeeperAct.RaiseArms ? -16f : 0f));
+                        else if (kind == EnemyKind.Scout) Bend(figure, joint, side > 0f && !enemy.Flees ? -12f * pace : -20f - 40f * pace);
                         else Bend(figure, joint, -10f - 16f * pace - wind * 34f + blow * 8f + (lit ? 20f * Mathf.Sin(t * 35f) : 3f * Mathf.Sin(t * 1.9f + side)));
                         break;
                     case Role.Tip:
@@ -608,6 +622,15 @@ namespace Glubina
 
             Cell middle = new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(enemy.MiddleY), Mathf.FloorToInt(at.z));
             if (figure.Spark) figure.Spark.SetActive(lit);
+            if (figure.Shield)
+            {
+                bool brute = kind == EnemyKind.Brute;
+                figure.Shield.SetActive(enemy.Shield > 0f);
+                // Low enough to look over it; a blow swings it aside.
+                figure.Shield.transform.localPosition = new Vector3(brute ? -0.1f : 0f, (brute ? 0.32f : 0.03f) + Mathf.Abs(lift) * 0.03f * pace, (brute ? 0.72f : 0.9f) - 0.12f * hurt);
+                figure.Shield.transform.localRotation = Quaternion.Euler(-9f - 12f * hurt, 24f * blow, step * 3f * pace);
+                figure.Shield.transform.localScale = Vector3.one * (brute ? 1.5f : 0.86f);
+            }
             // A lit blaster blinks and swells, so nobody misses it.
             float blink = lit ? 0.5f + 0.5f * Mathf.Sin(Time.time * 40f) : 0f;
             float swell = lit ? 1f + 0.16f * (1f - enemy.Fuse.Value / Siege.BlasterFuse) : 1f;
@@ -707,6 +730,7 @@ namespace Glubina
                 }
             }
             if (figure.Spark) figure.Spark.SetActive(false);
+            if (figure.Shield) figure.Shield.SetActive(false);
             // The fire inside goes out.
             Light(figure, cell, 0f, 1.4f * (1f - fall), 0f);
             return one.Age < over;

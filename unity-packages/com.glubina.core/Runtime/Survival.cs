@@ -357,6 +357,7 @@ namespace Glubina.Core
             if (Attacked)
             {
                 coming.Clear();
+                Learn();
                 Depart(false);
             }
             run.Wake();
