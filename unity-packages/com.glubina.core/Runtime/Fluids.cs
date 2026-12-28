@@ -38,19 +38,19 @@ namespace Glubina.Core
 
         sealed class Moving
         {
-            public readonly Queue<int> Next = new Queue<int>();
-            public readonly HashSet<int> Waiting = new HashSet<int>();
+            public readonly Queue<Cell> Next = new Queue<Cell>();
+            public readonly HashSet<Cell> Waiting = new HashSet<Cell>();
 
-            public void Add(int i)
+            public void Add(Cell c)
             {
-                if (Waiting.Add(i)) Next.Enqueue(i);
+                if (Waiting.Add(c)) Next.Enqueue(c);
             }
 
-            public int Take()
+            public Cell Take()
             {
-                int i = Next.Dequeue();
-                Waiting.Remove(i);
-                return i;
+                Cell c = Next.Dequeue();
+                Waiting.Remove(c);
+                return c;
             }
         }
 
@@ -70,8 +70,7 @@ namespace Glubina.Core
         {
             this.world = world;
             this.light = light;
-            for (int i = 0; i < world.Raw.Length; i++)
-                if (world.Raw[i] == (byte)Block.Pump) pumps.Add(new Pump(world.CellAt(i)));
+            world.Follow(block => block == Block.Pump, (c, block) => pumps.Add(new Pump(c)), gone => pumps.RemoveAll(p => gone(p.Cell)));
             world.Changed += (c, old, now) =>
             {
                 if (old == Block.Pump) pumps.RemoveAll(p => p.Cell.Equals(c));
@@ -90,9 +89,8 @@ namespace Glubina.Core
         void WakeOne(Cell c)
         {
             if (!world.Contains(c)) return;
-            int i = world.Index(c);
-            if (world.Water(c) > 0) water.Add(i);
-            if (world.Gas(c) > 0) gas.Add(i);
+            if (world.Water(c) > 0) water.Add(c);
+            if (world.Gas(c) > 0) gas.Add(c);
         }
 
         public void Tick(float seconds)
@@ -100,12 +98,12 @@ namespace Glubina.Core
             if ((waterIn -= seconds) <= 0f)
             {
                 waterIn = WaterEvery;
-                for (int left = Math.Min(AtOnce, water.Next.Count); left > 0; left--) Run(world.CellAt(water.Take()));
+                for (int left = Math.Min(AtOnce, water.Next.Count); left > 0; left--) Run(water.Take());
             }
             if ((gasIn -= seconds) <= 0f)
             {
                 gasIn = GasEvery;
-                for (int left = Math.Min(AtOnce, gas.Next.Count); left > 0; left--) Rise(world.CellAt(gas.Take()));
+                for (int left = Math.Min(AtOnce, gas.Next.Count); left > 0; left--) Rise(gas.Take());
             }
             if (pumps.Count == 0 || (pumpIn -= seconds) > 0f) return;
             pumpIn = PumpEvery;
@@ -167,7 +165,7 @@ namespace Glubina.Core
             foreach (Cell side in Cell.Sideways)
                 if (world.Water(c + side) > 1) return;
             if (random.NextDouble() < DriesUp) world.SetWater(c, 0);
-            else water.Add(world.Index(c));
+            else water.Add(c);
         }
 
         void Pour(Cell c, int amount)
@@ -235,7 +233,7 @@ namespace Glubina.Core
             foreach (Cell side in Cell.Sideways)
                 if (world.Gas(c + side) > 1) return;
             if (random.NextDouble() < Scatters) world.SetGas(c, 0);
-            else gas.Add(world.Index(c));
+            else gas.Add(c);
         }
 
         bool Airy(Cell c) => Open(c) && world.Water(c) < World.Full / 2;
@@ -360,19 +358,15 @@ namespace Glubina.Core
             foreach (Moving moving in new[] { water, gas })
             {
                 to.Write(moving.Next.Count);
-                foreach (int i in moving.Next) to.Write(i);
+                foreach (Cell c in moving.Next) to.Write(c);
             }
         }
 
-        internal void Read(BinaryReader from)
+        internal void Read(BinaryReader from, int version)
         {
             foreach (Moving moving in new[] { water, gas })
                 for (int left = from.ReadInt32(); left > 0; left--)
-                {
-                    int i = from.ReadInt32();
-                    if (i < 0 || i >= world.CellCount) throw new InvalidDataException("Bad place.");
-                    moving.Add(i);
-                }
+                    moving.Add(from.ReadPlace(world, version));
         }
     }
 
@@ -447,13 +441,7 @@ namespace Glubina.Core
         {
             const int part = 8;
             var used = new HashSet<Cell> { new Cell(player.X / part, player.Y / part, player.Z / part), new Cell(world.Hearth.X / part, world.Hearth.Y / part, world.Hearth.Z / part) };
-            for (int i = 0; i < world.Raw.Length; i++)
-            {
-                var block = (Block)world.Raw[i];
-                if (block != Block.Support && block != Block.Planks && block != Block.Torch && !Blocks.IsTrap(block)) continue;
-                Cell c = world.CellAt(i);
-                used.Add(new Cell(c.X / part, c.Y / part, c.Z / part));
-            }
+            world.Find(block => block == Block.Support || block == Block.Planks || block == Block.Torch || Blocks.IsTrap(block), (c, block) => used.Add(new Cell(c.X / part, c.Y / part, c.Z / part)));
             return c =>
             {
                 for (int y = -1; y <= 1; y++)

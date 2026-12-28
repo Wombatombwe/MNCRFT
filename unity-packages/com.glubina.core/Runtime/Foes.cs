@@ -96,7 +96,7 @@ namespace Glubina.Core
 
         float Roof(float x, float z)
         {
-            int cx = Math.Max(0, Math.Min(world.SizeX - 1, (int)Math.Floor(x))), cz = Math.Max(0, Math.Min(world.SizeZ - 1, (int)Math.Floor(z)));
+            int cx = Inside((int)Math.Floor(x), 0), cz = Inside((int)Math.Floor(z), 0);
             return Generator.TopCell(world, cx, cz).Y;
         }
 

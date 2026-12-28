@@ -527,7 +527,7 @@ namespace Glubina.Core.Tests
         public void OldMinesHaveRailsAndACartAtTheEnd()
         {
             World land = Generator.Create(7);
-            var chests = Enumerable.Range(0, land.CellCount).Where(i => land.Raw[i] == (byte)Block.Chest).Select(land.CellAt)
+            var chests = Enumerable.Range(0, land.CellCount).Where(i => land.Get(land.CellAt(i)) == Block.Chest).Select(land.CellAt)
                 .Where(c => Cell.Sideways.Any(s => land.Get(c + s) == Block.Rail)).ToList();
             Assert.That(chests, Is.Not.Empty);
             var life = new Run(land);

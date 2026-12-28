@@ -186,8 +186,7 @@ namespace Glubina.Core
             for (int cx = x0; cx <= x1; cx++)
             {
                 var c = new Cell(cx, cy, cz);
-                bool beyondEdge = cx < 0 || cz < 0 || cx >= world.SizeX || cz >= world.SizeZ;
-                if (beyondEdge || world.IsSolid(c)) return true;
+                if (world.IsSolid(c) || (cy >= world.SizeY && !world.Contains(new Cell(cx, 0, cz)))) return true;
             }
             return false;
         }

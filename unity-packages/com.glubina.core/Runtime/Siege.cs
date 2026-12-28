@@ -208,6 +208,7 @@ namespace Glubina.Core
             world = run.World;
             paths = new Paths(world);
             random = new Random(world.Heart.GetHashCode());
+            world.Anchors = Anchors;
             FindTraps();
             FindMachines();
             WatchTorches();
@@ -963,6 +964,7 @@ namespace Glubina.Core
             {
                 Cell back = marker.Value;
                 marker = null;
+                world.Ensure(back, Streaming.HomeReach);
                 if (world.IsSolid(back)) world.Set(back, Block.Air);
                 if (world.IsSolid(back.Up)) world.Set(back.Up, Block.Air);
                 player.MoveTo(back);
@@ -970,6 +972,7 @@ namespace Glubina.Core
             else
             {
                 marker = player.Feet;
+                world.Ensure(world.Hearth, Streaming.HomeReach);
                 player.MoveTo(Generator.SpawnCell(world));
             }
             Note(SiegeEvent.Recalled, player.Feet);
@@ -1033,12 +1036,12 @@ namespace Glubina.Core
                 siege.enemies.Add(new Enemy(kind, Body.Read(from, run.World, info.HalfWidth, info.Height)) { Health = health });
             }
             if (version >= 6) siege.ReadSites(from);
-            if (version >= 7) siege.ReadTraps(from);
+            if (version >= 7) siege.ReadTraps(from, version);
             if (version >= 8) siege.Noise = from.ReadSingle();
-            if (version >= 9) siege.ReadDeep(from);
-            if (version >= 10) siege.ReadSettlers(from);
+            if (version >= 9) siege.ReadDeep(from, version);
+            if (version >= 10) siege.ReadSettlers(from, version);
             if (version >= 12) siege.ReadHorde(from);
-            if (version >= 13) siege.ReadMachines(from);
+            if (version >= 13) siege.ReadMachines(from, version);
             siege.paths.Wary = siege.Detour;
             siege.random = new Random(run.World.Heart.GetHashCode() + siege.Beaten * 31 + siege.coming.Count);
             return siege;

@@ -45,8 +45,7 @@ namespace Glubina.Core
 
         void FindMachines()
         {
-            for (int i = 0; i < world.Raw.Length; i++)
-                if (Blocks.IsMachine((Block)world.Raw[i])) machines.Add(world.CellAt(i));
+            world.Follow(Blocks.IsMachine, (c, block) => machines.Add(c), gone => machines.RemoveWhere(gone));
             paths.Hidden = Hidden;
             run.Fluids.Stopped = c => fedBy.ContainsKey(c) && !live.Contains(c);
             world.Changed += (c, old, now) =>
@@ -331,14 +330,14 @@ namespace Glubina.Core
         void WriteMachines(BinaryWriter to)
         {
             to.Write(closing.Count);
-            foreach (Cell c in closing.Keys) to.Write(world.Index(c));
+            foreach (Cell c in closing.Keys) to.Write(c);
             to.Write(carts.Count);
             foreach (Cart cart in carts)
             {
-                to.Write(world.Index(cart.Cell));
+                to.Write(cart.Cell);
                 to.Write((byte)Array.IndexOf(Cell.Sideways, cart.Way));
                 to.Write(cart.Next.HasValue);
-                to.Write(world.Index(cart.Next ?? cart.Cell));
+                to.Write(cart.Next ?? cart.Cell);
                 to.Write(cart.Along);
                 to.Write(cart.Speed);
                 to.Write(cart.Powder);
@@ -346,16 +345,16 @@ namespace Glubina.Core
             to.Write(Riding == null ? -1 : carts.IndexOf(Riding));
         }
 
-        void ReadMachines(BinaryReader from)
+        void ReadMachines(BinaryReader from, int version)
         {
             quiet = true;
-            for (int left = from.ReadInt32(); left > 0; left--) closing[Place(from)] = DoorWaits;
+            for (int left = from.ReadInt32(); left > 0; left--) closing[from.ReadPlace(world, version)] = DoorWaits;
             for (int left = from.ReadInt32(); left > 0; left--)
             {
-                Cell at = Place(from);
+                Cell at = from.ReadPlace(world, version);
                 byte way = from.ReadByte();
                 bool moves = from.ReadBoolean();
-                Cell next = Place(from);
+                Cell next = from.ReadPlace(world, version);
                 if (way >= Cell.Sideways.Length || carts.Count > 9999) throw new InvalidDataException("Bad cart.");
                 var cart = new Cart(at, Cell.Sideways[way]) { Next = moves ? next : (Cell?)null, Along = from.ReadSingle(), Speed = from.ReadSingle(), Powder = from.ReadBoolean() };
                 Settle(cart);
@@ -364,13 +363,6 @@ namespace Glubina.Core
             int ridden = from.ReadInt32();
             if (ridden >= carts.Count) throw new InvalidDataException("Bad cart.");
             if (ridden >= 0) Riding = carts[ridden];
-        }
-
-        Cell Place(BinaryReader from)
-        {
-            int index = from.ReadInt32();
-            if (index < 0 || index >= world.CellCount) throw new InvalidDataException("Bad place.");
-            return world.CellAt(index);
         }
     }
 }

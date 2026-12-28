@@ -20,6 +20,8 @@ namespace Glubina.Core
         public const float DarkGrace = 6f;
         public const float DarkDamage = 6f;
         public const float HitDamage = 30f;
+        /// <summary>What it costs each second to stand on magma.</summary>
+        public const float MagmaDamage = 9f;
 
         public readonly World World;
         public readonly LightMap Light;
@@ -148,7 +150,7 @@ namespace Glubina.Core
             to.Write(Food);
             to.Write(Paid);
             to.Write(Pack.HasValue);
-            to.Write(World.Index(Pack ?? default));
+            to.Write(Pack ?? default);
             foreach (int count in packed) to.Write(count);
         }
 
@@ -184,9 +186,8 @@ namespace Glubina.Core
             run.Food = from.ReadSingle();
             run.Paid = from.ReadInt32();
             bool pack = from.ReadBoolean();
-            int at = from.ReadInt32();
-            if (at < 0 || at >= world.CellCount) throw new InvalidDataException("Bad pack.");
-            if (pack) run.Pack = world.CellAt(at);
+            Cell at = from.ReadPlace(world, version);
+            if (pack) run.Pack = at;
             for (int i = 0; i < known; i++) run.packed[i] = from.ReadInt32();
             return run;
         }
@@ -271,7 +272,7 @@ namespace Glubina.Core
                 // Some of it is good wood.
                 if ((c.GetHashCode() & 3) == 0) items[(int)Block.Timber]++;
             }
-            else if (block != Block.Leaves) items[(int)(block == Block.Grass ? Block.Dirt : Blocks.Item(block))]++;
+            else if (!Blocks.IsLeaves(block)) items[(int)Blocks.Item(block)]++;
             if (block == Block.Heart) State = RunState.Won;
         }
 
@@ -498,6 +499,8 @@ namespace Glubina.Core
                 Oil = Math.Max(0f, Oil - seconds * Less(Perk.ThriftyLamp, 0.25f));
                 if (Oil <= 0f) LampOn = false;
             }
+
+            if (World.Get(feet.Down) == Block.Magma) Damage(MagmaDamage * seconds);
 
             if (LightAt(feet) < DarkBelow)
             {

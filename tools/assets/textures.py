@@ -525,6 +525,213 @@ TILES = {
 }
 
 
+# ---- The blocks of the many lands. Drawn last, so that the pictures above stay as they are.
+
+def sand(colours=("b99a5f", "d0b377", "dfc68c", "ecd9a8")):
+    """Low ripples of the wind and single grains."""
+    ripple = 0.5 + 0.5 * np.sin((Y * 9 / SIZE + warp(noise(3), 20) * 1.6) * 2 * np.pi)
+    height = np.clip(ripple * 0.45 + cloudy(6, octaves=6, fall=0.75) * 0.4, 0, 1)
+    tone = np.clip(height * 0.8 + (cloudy(64, octaves=2) - 0.5) * 0.5 + 0.1, 0, 1)
+    return tile(height, paint(tone, list(colours)), 0.08, depth=0.7)
+
+
+def layered(colours, rows=9, gap=0.8):
+    """Rock laid down in beds."""
+    where = Y * rows / SIZE + (warp(noise(4, 2), 30) - 0.5) * 0.9
+    bed = np.floor(where).astype(int) % rows
+    inside = where % 1
+    edge = np.minimum(inside, 1 - inside)
+    rough = cloudy(9, 18, 5, 0.65)
+    tone = np.clip(rng.random(rows)[bed] * 0.5 + rough * 0.6, 0, 1)
+    height = np.clip(smooth(edge, 0, 0.16) * 0.6 + rng.random(rows)[bed] * 0.15 + rough * 0.3, 0, 1)
+    colour = paint(tone, colours) * (gap + (1 - gap) * smooth(edge, 0.0, 0.1))[..., None]
+    return tile(height, colour, 0.1, depth=1.2)
+
+
+def snow():
+    height = np.clip(cloudy(4, octaves=5, fall=0.5) * 0.8 + cloudy(50, octaves=2) * 0.15, 0, 1)
+    glint = smooth(noise(120), 0.93, 1)
+    colour = paint(np.clip(height * 1.1, 0, 1), ["bccde2", "d6e2f0", "e9f1f8", "fbfdff"]) + glint[..., None] * 14
+    return tile(height, colour, 0.3 + glint * 0.6, depth=0.8)
+
+
+def ice(colours=("3f7fb4", "6aa9d6", "9ccdec", "d5effb"), glow=0.0):
+    big = cloudy(3, octaves=5, fall=0.6)
+    near, second, which, count = cells(13)
+    line = warp(second - near, 14)
+    vein = 1 - smooth(line, 0, 3.2)
+    tone = np.clip(big * 0.7 + rng.random(count)[which] * 0.25 + vein * 0.4, 0, 1)
+    light = (vein * 0.4 + smooth(big, 0.45, 0.9)) * glow
+    return tile(np.clip(0.6 + big * 0.25 - vein * 0.25, 0, 1), paint(tone, list(colours)), 0.92, np.clip(light, 0, 1), depth=0.8)
+
+
+def mud():
+    height = np.clip(cloudy(5, octaves=5, fall=0.55) * 0.9, 0, 1)
+    wet = 1 - smooth(height, 0.3, 0.5)
+    return tile(height, paint(np.clip(height + (cloudy(30, octaves=3) - 0.5) * 0.3, 0, 1), ["211b14", "34291d", "4a3a28", "64503a"]), 0.12 + wet * 0.75, depth=1.1)
+
+
+MOSSY = ["182b14", "2a451c", "426427", "638a35", "8fae52"]
+
+
+def moss():
+    """Soft cushions of short threads."""
+    height, colour = strokes(9000, (3, 8), (0.8, 1.6), MOSSY)
+    near, second, which, count = cells(40)
+    cushion = warp(np.sqrt(np.clip((second - near) / 30, 0, 1)), 8, 8)
+    colour = colour * (0.62 + 0.5 * cushion)[..., None]
+    return tile(np.clip(height * 0.45 + cushion * 0.55, 0, 1), colour, 0.1, depth=1.1)
+
+
+def bark(colours, ridges=26, warping=16, moss_colour=None):
+    height = np.clip(warp(np.abs(noise(ridges, 3) * 2 - 1), warping, 5) * 0.75 + cloudy(40, 6, 4) * 0.35, 0, 1)
+    colour = paint(np.clip(height * 0.9 + cloudy(5, octaves=4) * 0.2, 0, 1), colours)
+    if moss_colour:
+        some = smooth(cloudy(4, octaves=5), 0.62, 0.85)[..., None] * 0.5
+        colour = colour * (1 - some) + rgb(moss_colour) * some
+    return tile(height, colour, 0.08, depth=1.3)
+
+
+def birch():
+    """White paper with black eyes."""
+    skin = cloudy(3, 20, 4, 0.6)
+    height, colour = 0.7 + skin * 0.2, paint(skin, ["b9b4a6", "d8d4c8", "ece9e0", "f7f5ef"])
+    for _ in range(46):
+        x, y, w, h = *rng.uniform(0, SIZE, 2), rng.uniform(7, 24), rng.uniform(1.2, 3.6)
+        d = (((X - x + HALF) % SIZE - HALF) / w) ** 2 + (((Y - y + HALF) % SIZE - HALF) / h) ** 2
+        mark = np.clip(1.4 - d, 0, 1)
+        colour = colour * (1 - mark[..., None] * 0.9) + rgb("26211e") * mark[..., None] * 0.9
+        height = height - mark * 0.25
+    return tile(np.clip(height, 0, 1), colour, 0.2, depth=0.9)
+
+
+def crown(colours, count=1500, length=(13, 24), width=(3.4, 6), gloss=0.24):
+    height, colour = strokes(count, length, width, colours, fat=True)
+    return tile(height, colour, gloss, depth=1.3)
+
+
+def cactus():
+    """Ribs from top to bottom and thorns on them."""
+    place = X * 8 / SIZE % 1
+    rib = np.sin(place * np.pi)
+    height = np.clip(rib * 0.8 + cloudy(20, octaves=3) * 0.15, 0, 1)
+    colour = paint(np.clip(height * 0.85 + cloudy(6, octaves=4) * 0.2, 0, 1), ["17331d", "27502b", "3d7038", "619450"])
+    for column in range(8):
+        for row in range(8):
+            cx, cy = (column + 0.5) * SIZE / 8, (row + 0.5 * (column % 2) + 0.3) * SIZE / 8
+            for turn in np.linspace(0, 2 * np.pi, 7)[:-1]:
+                for step in range(1, 8):
+                    ix, iy = int(cx + np.cos(turn) * step) % SIZE, int(cy + np.sin(turn) * step) % SIZE
+                    colour[iy, ix] = rgb("efe6bf")
+    return tile(height, colour, 0.3, depth=1.1)
+
+
+def mycelium():
+    height, colour = earth()
+    threads = np.zeros((SIZE, SIZE))
+    for n in range(4):
+        threads = np.maximum(threads, 1 - smooth(np.abs(warp(noise(5 + 3 * n), 24) - 0.5), 0.0, 0.035))
+    felt = smooth(cloudy(7, octaves=5), 0.35, 0.7)
+    colour = colour * 0.75 * (1 - felt[..., None]) + paint(cloudy(24, octaves=3), ["574a68", "77678a", "998aa8"]) * felt[..., None]
+    colour = colour * (1 - threads[..., None] * 0.75) + rgb("d8cfe6") * threads[..., None] * 0.75
+    dots = smooth(noise(40), 0.88, 0.97) * felt
+    colour = colour * (1 - dots[..., None]) + rgb("86c8ff") * dots[..., None]
+    return tile(np.clip(height * 0.7 + felt * 0.2 + threads * 0.15, 0, 1), colour, 0.15, dots * 0.7)
+
+
+def cap(colours, spot, glow=0.0):
+    """The skin of a giant mushroom."""
+    skin = cloudy(5, octaves=5, fall=0.5)
+    height, colour, light = 0.45 + skin * 0.2, paint(skin, colours), np.full((SIZE, SIZE), glow * 0.45) * skin
+    near, _, which, count = cells(18)
+    size = rng.uniform(5, 19, count)[which]
+    dot = 1 - smooth(warp(near, 6) / size, 0.75, 1)
+    colour = colour * (1 - dot[..., None]) + paint(cloudy(30, octaves=3), spot) * dot[..., None]
+    return tile(np.clip(height + dot * 0.3, 0, 1), colour, 0.4, np.clip(light + dot * glow, 0, 1), depth=1.1)
+
+
+def gills(colours, glow=0.0):
+    fold = 0.5 + 0.5 * np.sin((X * 16 / SIZE + (warp(noise(4), 10) - 0.5) * 0.5) * 2 * np.pi)
+    height = np.clip(fold * 0.8 + cloudy(20, octaves=3) * 0.15, 0, 1)
+    return tile(height, paint(height, colours), 0.1, fold * glow, depth=1.4)
+
+
+def crystals(colours, glow, dark):
+    """Facets that catch the light, each in its own tone."""
+    near, second, which, count = cells(30, 0.6)
+    edge = second - near
+    lean = rng.uniform(-1, 1, (count, 2))[which]
+    face = np.clip(0.5 + ((X % 64 - 32) * lean[..., 0] + (Y % 64 - 32) * lean[..., 1]) / 110, 0, 1)
+    tone = np.clip(rng.random(count)[which] * 0.55 + face * 0.45 + (1 - smooth(edge, 0, 4)) * 0.25, 0, 1)
+    rim = 1 - smooth(edge, 0, 2.2)
+    colour = paint(tone, colours) * (1 - rim * 0.35)[..., None]
+    return tile(np.clip(0.35 + face * 0.5 + rng.random(count)[which] * 0.15 - rim * 0.2, 0, 1), colour, 0.95, np.clip((tone - dark) * glow, 0, 1), depth=1.3)
+
+
+def magma():
+    near, second, which, count = cells(22)
+    edge = warp(second - near, 12)
+    crust = smooth(edge, 5, 17)
+    rough = cloudy(9, octaves=5, fall=0.62)
+    flow = cloudy(4, octaves=5)
+    hot = paint(np.clip(flow * 0.7 + (1 - smooth(edge, 0, 9)) * 0.55, 0, 1), ["b52a08", "ec5a10", "ff9a24", "ffe27a"])
+    colour = hot * (1 - crust[..., None]) + paint(rough, ["160d0e", "2b1a1a", "44302c"]) * crust[..., None]
+    return tile(np.clip(crust * (0.5 + rough * 0.4), 0, 1), colour, 0.3, (1 - crust) * (0.55 + flow * 0.45), depth=1.3)
+
+
+def ash():
+    height = np.clip(cloudy(5, octaves=6, fall=0.6) * 0.8, 0, 1)
+    ember = smooth(noise(46), 0.93, 0.99)
+    colour = paint(np.clip(height * 1.15 + (cloudy(50, octaves=2) - 0.5) * 0.35, 0, 1), ["3c3a40", "55535a", "716f76", "8f8d92"])
+    return tile(height, colour * (1 - ember[..., None]) + rgb("ff7a2a") * ember[..., None], 0.05, ember * 0.8, depth=0.9)
+
+
+def charwood():
+    height = np.clip(warp(np.abs(noise(20, 5) * 2 - 1), 14, 5) * 0.8 + cloudy(30, 10, 4) * 0.3, 0, 1)
+    heat = (1 - smooth(height, 0.02, 0.16)) * smooth(cloudy(4, octaves=3), 0.45, 0.75)
+    colour = paint(height, ["0d0a0a", "1c1817", "322b29", "4d4441"])
+    return tile(height, colour * (1 - heat[..., None]) + rgb("ff5a18") * heat[..., None], 0.2, heat * 0.8, depth=1.4)
+
+
+def lightfruit():
+    """A ripe skin with light under it; one picture for one block."""
+    away = np.hypot(X - 127.5, Y - 127.5) / 128
+    vein = 1 - smooth(np.abs(warp(noise(6), 14) - 0.5), 0.0, 0.05)
+    light = np.clip(1.15 - away * 0.75 - vein * 0.4 + (cloudy(9, octaves=3) - 0.5) * 0.3, 0, 1)
+    return tile(np.clip(0.8 - away * 0.25 + vein * 0.1, 0, 1), paint(light, ["a35a12", "e0952a", "ffd05a", "fff3b8"]), 0.6, light, wrap=False)
+
+
+def mossy_stone():
+    height, colour = rock()
+    grown, green = strokes(7000, (3, 8), (0.8, 1.6), MOSSY)
+    where = smooth(cloudy(4, octaves=6, fall=0.6) + (0.5 - height) * 0.35, 0.42, 0.56)
+    colour = colour * 0.92 * (1 - where[..., None]) + green * where[..., None]
+    return tile(np.clip(height * (1 - where) + (0.45 + grown * 0.4) * where, 0, 1), colour, 0.12, depth=1.1)
+
+
+MORE = {
+    45: sand,
+    46: lambda: layered(["9c7c48", "bd9b61", "d4b57b", "e6cd99"]),
+    47: lambda: layered(["7c341c", "9d4a28", "b9633a", "cf7e50"], 11),
+    48: lambda: layered(["b07a50", "cc9a6c", "ddb48a", "ecd0ac"], 8),
+    49: snow, 50: ice, 51: mud, 52: moss, 53: birch,
+    54: lambda: bark(["17100c", "2b1e17", "402e23", "5a4333"], 30, moss_colour="46552e"),
+    55: lambda: bark(["2a1518", "452529", "61383b", "805052"], 14, 22),
+    56: lambda: crown(["6e3d0c", "a5620f", "cf8c18", "ebb437", "fbdc72"]),
+    57: lambda: crown(["0d241f", "16382e", "22503f", "346a52", "528970"], 4200, (9, 18), (0.9, 1.8), 0.15),
+    58: lambda: crown(["a8476c", "d0739a", "ec9fbd", "f9c6d8", "fff0f5"], 1900, (9, 17), (3.2, 5.6)),
+    59: cactus, 60: mycelium,
+    64: lambda: cap(["6d0f10", "9e1c17", "c93425", "e35a3c"], ["d9cdb8", "f3ecdd", "fffaf0"]),
+    65: lambda: cap(["0f2b5e", "174a90", "2474c4", "46a4ea"], ["7fd8ff", "c6f3ff", "ffffff"], 0.85),
+    66: lambda: bark(["a3957c", "c4b79d", "ddd2bb", "efe7d6"], 22, 10),
+    67: lambda: crystals(["3b1667", "6a2fae", "a05be6", "d3a0ff", "f8e6ff"], 1.1, 0.45),
+    68: lambda: ice(("2160a8", "3f93dc", "82ccff", "e6fbff"), 0.6),
+    69: magma, 70: ash, 71: charwood, 72: lightfruit, 73: mossy_stone,
+    74: lambda: gills(["8d7458", "c0a583", "e6d3b2"]),
+    75: lambda: gills(["14406f", "2f86c4", "8fdcff"], 0.6),
+}
+
+
 def cracks(stages=6):
     """Transparent strip: each stage adds to the one before."""
     side, big = 128, 4
@@ -548,12 +755,13 @@ def cracks(stages=6):
     return strip
 
 
-PLANT = 256
+PLANT, PICTURES = 256, 16
 
 
 def plants():
-    """A strip of cut-out pictures: three tufts of grass, fern, three flowers, a sprig of leaves."""
-    strip = np.zeros((PLANT, PLANT * 8, 4), np.uint8)
+    """A strip of cut-out pictures: three tufts of grass, fern, three flowers, a sprig of leaves;
+    then what grows in other lands: a dry bush, reeds, cave fern, glowing sprouts, crystals, a flower of embers, a pale sprig to be coloured, needles."""
+    strip = np.zeros((PLANT, PLANT * PICTURES, 4), np.uint8)
     big = 3
 
     def blade(draw, x, reach, lean, width, colour, base=PLANT):
@@ -574,7 +782,14 @@ def plants():
         draw.polygon(at, fill=tuple(int(v) for v in colour) + (255,))
         draw.line([at[0], at[4]], fill=tuple(int(min(255, v * 1.25)) for v in colour) + (255,), width=big)
 
-    for n in range(8):
+    def twig(draw, x, y, turn, reach, w, colour, forks):
+        nx, ny = x + np.cos(turn) * reach, y + np.sin(turn) * reach
+        draw.line([(x * big, y * big), (nx * big, ny * big)], fill=tuple(int(v) for v in colour) + (255,), width=max(1, int(w * big)))
+        for _ in range(forks and 3):
+            twig(draw, nx, ny, turn + rng.normal(0, 0.55), reach * rng.uniform(0.55, 0.85), w * 0.65, colour * 1.08, forks - 1)
+        return nx, ny
+
+    for n in range(PICTURES):
         picture = Image.new("RGBA", (PLANT * big, PLANT * big), (70, 110, 48, 0))
         draw = ImageDraw.Draw(picture)
         if n < 3:
@@ -601,12 +816,56 @@ def plants():
                         shade = rng.random()
                         leaf(draw, cx, cy, k * 2 * np.pi / ring + ring, size, size * 0.3, rgb(petals[0]) * (1 - shade) + rgb(petals[1]) * shade)
                 draw.ellipse([(cx - 7) * big, (cy - 7) * big, (cx + 7) * big, (cy + 7) * big], fill=(94, 62, 24, 255))
+        elif n == 8:
+            for _ in range(6):
+                twig(draw, 128 + rng.normal(0, 8), 256, -np.pi / 2 + rng.normal(0, 0.55), rng.uniform(55, 80), 5, rgb("6f5232"), 3)
+        elif n == 9:
+            for i in range(17):
+                x = 128 + rng.normal(0, 38)
+                reach, lean = rng.uniform(130, 235), rng.normal(0, 20)
+                blade(draw, x, reach, lean, 4.5, paint(np.array([rng.random()]), ["3f5a2a", "6a8240", "a09a54"])[0])
+                if i % 3 == 0:
+                    tx, ty = x + lean, 256 - reach
+                    draw.line([(tx * big, ty * big), (tx * big, (ty + 42) * big)], fill=(84, 52, 28, 255), width=11 * big)
+        elif n == 10:
+            for i in range(9):
+                side = (i - 4) / 4
+                for k in np.linspace(0.1, 1, 15):
+                    x, y = 128 + side * 118 * k, 256 - (150 - abs(side) * 60) * (k * 1.7 - 0.8 * k * k)
+                    for s in (-1, 1):
+                        leaf(draw, x, y, -np.pi / 2 + side * 1.2 + s * 1.1, 20 * (1.15 - k), 5, paint(np.array([0.2 + 0.7 * k * rng.random()]), ["15382c", "20604a", "3f9670", "8fd6a4"])[0])
+        elif n == 11:
+            for i in range(9):
+                x, reach, lean = 128 + rng.normal(0, 48), rng.uniform(50, 190), rng.normal(0, 22)
+                blade(draw, x, reach, lean, 3.6, rgb("7fa8a0"))
+                cx, cy, r = x + lean, 256 - reach, rng.uniform(10, 20)
+                draw.pieslice([(cx - r * 1.3) * big, (cy - r) * big, (cx + r * 1.3) * big, (cy + r) * big], 180, 360, fill=(120, 226, 255, 255))
+                draw.ellipse([(cx - r * 0.5) * big, (cy - r * 0.8) * big, (cx + r * 0.1) * big, (cy - r * 0.3) * big], fill=(236, 255, 255, 255))
+        elif n == 12:
+            for i in range(9):
+                turn, reach, w = rng.normal(0, 0.5), rng.uniform(70, 205), rng.uniform(9, 17)
+                x, dx, dy = 128 + rng.normal(0, 34), np.sin(turn), -np.cos(turn)
+                at = lambda a, b: ((x + dx * a - dy * b) * big, (256 + dy * a + dx * b) * big)
+                draw.polygon([at(0, -w), at(reach * 0.8, -w), at(reach, 0), at(reach * 0.8, 0), at(0, 0)], fill=(150, 88, 226, 255))
+                draw.polygon([at(0, 0), at(reach * 0.8, 0), at(reach, 0), at(reach * 0.8, w), at(0, w)], fill=(224, 180, 255, 255))
+        elif n == 13:
+            for x, reach, lean in ((84, 105, -22), (130, 178, 6), (178, 125, 24)):
+                blade(draw, x, reach, lean, 4, rgb("3a2420"))
+                cx, cy = x + lean, 256 - reach
+                for k in range(16):
+                    leaf(draw, cx, cy, -np.pi / 2 + rng.normal(0, 0.8), rng.uniform(26, 54), 8, paint(np.array([k / 16]), ["b8280c", "f0641a", "ffb43a", "fff0a0"])[0])
+        elif n == 15:
+            for i in range(420):
+                turn, away = rng.random() * 2 * np.pi, np.sqrt(rng.random()) * 98
+                shade = np.clip(i / 420 * 0.8 + rng.normal(0.05, 0.12), 0, 1)
+                leaf(draw, 128 + np.cos(turn) * away, 128 + np.sin(turn) * away, turn + rng.normal(0, 0.5), rng.uniform(18, 30), 1.9,
+                     paint(np.array([shade]), ["0d241f", "16382e", "22503f", "346a52", "528970"])[0])
         else:
             for i in range(230):
                 turn, away = rng.random() * 2 * np.pi, np.sqrt(rng.random()) * 100
                 shade = np.clip(i / 230 * 0.8 + rng.normal(0.05, 0.12), 0, 1)
                 leaf(draw, 128 + np.cos(turn) * away, 128 + np.sin(turn) * away, turn + rng.normal(0, 0.8), rng.uniform(18, 28), rng.uniform(4.5, 7),
-                     paint(np.array([shade]), ["1a3216", "2a4c20", "3c672b", "528238", "71a047"])[0])
+                     paint(np.array([shade]), ["1a3216", "2a4c20", "3c672b", "528238", "71a047"] if n == 7 else ["707070", "9a9a9a", "c8c8c8", "eeeeee", "ffffff"])[0])
         # Shrinking must not mix the empty background into the edges.
         a = np.asarray(picture, float)
         weight = a[..., 3:] / 255
@@ -633,20 +892,34 @@ def pixels(strip, size, limit, colours=0):
 
 
 def main(out):
+    global rng
     out.mkdir(parents=True, exist_ok=True)
     colours = np.zeros((SIZE * GRID, SIZE * GRID, 4), np.uint8)
     reliefs = np.zeros((SIZE * GRID, SIZE * GRID, 4), np.uint8)
-    for n, draw in TILES.items():
+    # A second sheet of two rows for the numbers from 64 on.
+    more, bent = np.zeros((SIZE * 2, SIZE * GRID, 4), np.uint8), np.zeros((SIZE * 2, SIZE * GRID, 4), np.uint8)
+
+    def put(n, draw):
         row, column = divmod(n, GRID)
         colour, glow, relief = draw()
         # Tile 0 is the bottom-left one, matching texture coordinates in Unity.
-        area = np.s_[(GRID - 1 - row) * SIZE:(GRID - row) * SIZE, column * SIZE:(column + 1) * SIZE]
-        colours[area] = np.clip(np.concatenate([colour, (1 - glow[..., None]) * 255], -1), 0, 255)
-        reliefs[area] = np.clip(relief * 255, 0, 255)
+        first = row < GRID
+        row = GRID - 1 - row if first else GRID + 1 - row
+        area = np.s_[row * SIZE:(row + 1) * SIZE, column * SIZE:(column + 1) * SIZE]
+        (colours if first else more)[area] = np.clip(np.concatenate([colour, (1 - glow[..., None]) * 255], -1), 0, 255)
+        (reliefs if first else bent)[area] = np.clip(relief * 255, 0, 255)
+
+    for n, draw in TILES.items():
+        put(n, draw)
+    Image.fromarray(pixels(cracks(), 2, 0.3)).save(out / "cracks.png")
+    Image.fromarray(pixels(plants(), 4, 0.4, 96)).save(out / "plants.png", optimize=True)
+    for n, draw in MORE.items():
+        rng = np.random.default_rng(5000 + n)
+        put(n, draw)
     Image.fromarray(colours).save(out / "blocks.png", optimize=True)
     Image.fromarray(reliefs).save(out / "relief.png", optimize=True)
-    Image.fromarray(pixels(cracks(), 2, 0.3)).save(out / "cracks.png")
-    Image.fromarray(pixels(plants(), 4, 0.4, 64)).save(out / "plants.png", optimize=True)
+    Image.fromarray(more).save(out / "blocks_more.png", optimize=True)
+    Image.fromarray(bent).save(out / "more_relief.png", optimize=True)
 
 
 if __name__ == "__main__":

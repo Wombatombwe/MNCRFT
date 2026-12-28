@@ -14,7 +14,7 @@ namespace Glubina.Core
         const float CampRadius = 11f;
 
         /// <summary>Height of the camp: the first air row above flat ground.</summary>
-        public static int Ground(World world) => world.SizeY - SkyRows;
+        public static int Ground(World world) => world.Endless ? World.EndlessGround : world.SizeY - SkyRows;
 
         public static Layer LayerAt(World world, int y)
         {
@@ -59,9 +59,7 @@ namespace Glubina.Core
         /// <summary>First air cell above everything in a column.</summary>
         public static Cell TopCell(World world, int x, int z)
         {
-            var c = new Cell(x, world.SizeY - 1, z);
-            while (c.Y > 0 && !world.IsSolid(c.Down)) c = c.Down;
-            return c;
+            return new Cell(x, Math.Min(world.SizeY - 1, world.Top(x, z)), z);
         }
 
         static float FromCamp(World world, int x, int z)
@@ -95,6 +93,7 @@ namespace Glubina.Core
             var other = new Field(seed + 53, world, 4f, 4f);
             var hall = new Field(seed + 97, world, 24f, 15f);
             var rocks = new Field(seed + 61, world, 19f, 19f);
+            var all = new byte[world.CellCount];
             Parallel.For(0, world.SizeY, y =>
             {
                 Layer layer = LayerAt(world, y);
@@ -120,12 +119,13 @@ namespace Glubina.Core
                         else if (y >= top - 4) block = Block.Dirt;
                         else block = Rock(layer, vein.At(x, y, z), other.At(x, y, z));
                     }
-                    world.Raw[x + width * (z + width * y)] = (byte)block;
+                    all[x + width * (z + width * y)] = (byte)block;
                 }
             });
+            world.Load(all, false);
         }
 
-        static Block Rock(Layer layer, float vein, float other)
+        internal static Block Rock(Layer layer, float vein, float other)
         {
             switch (layer)
             {
@@ -215,22 +215,25 @@ namespace Glubina.Core
         /// <summary>The Keeper's hall around the Heart: a dome of runed stone that lights itself and never falls.</summary>
         internal static void Hall(World world)
         {
-            const int outer = HallRadius + 1;
             for (int y = -1; y <= HallHeight; y++)
-            for (int z = -outer; z <= outer; z++)
-            for (int x = -outer; x <= outer; x++)
-            {
-                float flat = x * x + z * z, rise = Math.Max(0, y - 3) * HallRadius / (HallHeight - 2.5f);
-                Cell c = world.Heart + new Cell(x, y, z);
-                bool inside = y >= 0 && y < HallHeight && flat + rise * rise < (HallRadius + 0.5f) * (HallRadius + 0.5f);
-                float shell = Math.Max(0, y - 4) * HallRadius / (HallHeight - 2.5f);
-                if (inside) world.Set(c, Block.Air);
-                else if (flat + shell * shell < (outer + 0.6f) * (outer + 0.6f)) world.Set(c, Block.Vault);
-            }
-            world.Set(world.Heart, Block.Heart);
+            for (int z = -HallRadius - 1; z <= HallRadius + 1; z++)
+            for (int x = -HallRadius - 1; x <= HallRadius + 1; x++)
+                if (HallAt(x, y, z) is Block block) world.Set(world.Heart + new Cell(x, y, z), block);
         }
 
-        static float Hash(int seed, int x, int y, int z)
+        /// <summary>What stands at a place counted from the Heart, or null outside the hall.</summary>
+        internal static Block? HallAt(int x, int y, int z)
+        {
+            const int outer = HallRadius + 1;
+            if (x == 0 && y == 0 && z == 0) return Block.Heart;
+            float flat = x * x + z * z, rise = Math.Max(0, y - 3) * HallRadius / (HallHeight - 2.5f);
+            if (y >= 0 && y < HallHeight && flat + rise * rise < (HallRadius + 0.5f) * (HallRadius + 0.5f)) return Block.Air;
+            float shell = Math.Max(0, y - 4) * HallRadius / (HallHeight - 2.5f);
+            if (y >= -1 && y <= HallHeight && flat + shell * shell < (outer + 0.6f) * (outer + 0.6f)) return Block.Vault;
+            return null;
+        }
+
+        internal static float Hash(int seed, int x, int y, int z)
         {
             unchecked
             {
@@ -241,9 +244,9 @@ namespace Glubina.Core
             }
         }
 
-        static float Clamp(float t) => Math.Max(0f, Math.Min(1f, t));
-        static float Smooth(float t) => t * t * (3f - 2f * t);
-        static float Mix(float a, float b, float t) => a + (b - a) * t;
+        internal static float Clamp(float t) => Math.Max(0f, Math.Min(1f, t));
+        internal static float Smooth(float t) => t * t * (3f - 2f * t);
+        internal static float Mix(float a, float b, float t) => a + (b - a) * t;
 
         /// <summary>Smooth noise, 0..1, with its random lattice worked out in advance.</summary>
         sealed class Field

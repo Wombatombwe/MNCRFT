@@ -18,7 +18,7 @@ namespace Glubina.Core.Tests
         void Rock()
         {
             var world = new World(48, 40, 48);
-            for (int i = 0; i < world.Raw.Length; i++) world.Raw[i] = (byte)Block.Stone;
+            world.Load(Enumerable.Repeat((byte)Block.Stone, world.CellCount).ToArray(), false);
             world.Heart = new Cell(2, 2, 2);
             world.Hearth = new Cell(45, 35, 45);
             run = new Run(world);
@@ -45,7 +45,7 @@ namespace Glubina.Core.Tests
                 else World.SetWater(new Cell(x, y, z), World.Full);
         }
 
-        int Sum(bool gas) => World.Damp.Sum(d => gas ? d >> 4 : d & 15);
+        int Sum(bool gas) => World.Damp().Sum(d => gas ? d >> 4 : d & 15);
 
         List<SiegeEvent> Pass(float seconds, Action each = null, bool rest = true)
         {
@@ -280,9 +280,10 @@ namespace Glubina.Core.Tests
             siege = new Siege(run);
             body = new Body(world, Generator.SpawnCell(world));
             int ground = Generator.Ground(world), ponds = 0, deep = 0, gas = 0, bad = 0;
-            for (int i = 0; i < world.Damp.Length; i++)
+            List<int> all = world.Damp();
+            for (int i = 0; i < all.Count; i++)
             {
-                if (world.Damp[i] == 0) continue;
+                if (all[i] == 0) continue;
                 Cell c = world.CellAt(i);
                 if (world.IsSolid(c)) bad++;
                 if (world.Gas(c) > 0) gas++;
@@ -308,12 +309,12 @@ namespace Glubina.Core.Tests
             run = new Run(world);
             siege = new Siege(run);
             body = new Body(world, Generator.SpawnCell(world));
-            Cell wet = world.CellAt(Array.FindIndex(world.Damp, d => (d & 15) == 8));
+            Cell wet = world.CellAt(world.Damp().FindIndex(d => (d & 15) == 8));
             for (int x = 1; x < 9; x++) world.Set(wet + new Cell(x, 0, 0), Block.Air);
             Pass(0.3f);
             Assert.That(run.Fluids.Restless, Is.GreaterThan(0));
             Save saved = Save.FromBytes(new Save { Run = run, Siege = siege, Body = body }.ToBytes());
-            Assert.That(saved.Run.World.Damp, Is.EqualTo(world.Damp));
+            Assert.That(saved.Run.World.Damp(), Is.EqualTo(world.Damp()));
             Assert.That(saved.Run.Fluids.Restless, Is.EqualTo(run.Fluids.Restless));
         }
 

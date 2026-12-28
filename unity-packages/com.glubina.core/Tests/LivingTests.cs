@@ -137,8 +137,8 @@ namespace Glubina.Core.Tests
             var (run, siege, body) = Land(2);
             World world = run.World;
             var kept = new[] { Block.Chest, Block.Site, Block.Heart, Block.Vault, Block.Support, Block.Torch, Block.Hearth, Block.Bedrock };
-            int[] Before() => kept.Select(b => world.Raw.Count(r => r == (byte)b)).ToArray();
-            int Air() => Enumerable.Range(0, world.SizeX * world.SizeZ * (Generator.Ground(world) - 12)).Count(i => world.Raw[i] == 0);
+            int[] Before() => kept.Select(b => world.Blocks().Count(r => r == b)).ToArray();
+            int Air() => Enumerable.Range(0, world.SizeX * world.SizeZ * (Generator.Ground(world) - 12)).Count(i => world.Get(world.CellAt(i)) == Block.Air);
             int[] before = Before();
             int air = Air();
             body.MoveTo(new Cell(64, Generator.Ground(world), 100));
@@ -147,7 +147,7 @@ namespace Glubina.Core.Tests
             Assert.That(Before(), Is.EqualTo(before));
             Assert.That(Air(), Is.InRange(air / 2, air * 3 / 2));
             for (int i = 0; i < world.CellCount; i++)
-                if (Blocks.NeedsFloor((Block)world.Raw[i])) Assert.That(world.IsSolid(world.CellAt(i).Down), Is.True);
+                if (Blocks.NeedsFloor(world.Get(world.CellAt(i)))) Assert.That(world.IsSolid(world.CellAt(i).Down), Is.True);
         }
 
         [Test]

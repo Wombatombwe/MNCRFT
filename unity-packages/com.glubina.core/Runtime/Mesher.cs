@@ -102,7 +102,7 @@ namespace Glubina.Core
         // By the number of filled cells out of eight around a point: how far it moves towards them, in units of Round.
         static readonly float[] Pull = { 0f, 1.05f, 0.68f, 0.34f, 0f, -0.26f, -0.52f, -0.85f, 0f };
 
-        static bool Natural(Block block) => block <= Block.Bedrock && block != Block.Heart || block == Block.Leaves || block == Block.Growth;
+        static bool Natural(Block block) => block <= Block.Bedrock && block != Block.Heart || block == Block.Leaves || block == Block.Growth || (block >= Block.Sand && block != Block.Cactus && block != Block.Lightfruit);
 
         /// <summary>
         /// The cells around the one that is being drawn. Where a point of the surface goes depends only on the place and on

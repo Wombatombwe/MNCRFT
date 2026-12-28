@@ -49,8 +49,11 @@ namespace Glubina.Core
 
         void FindTraps()
         {
-            for (int i = 0; i < world.Raw.Length; i++)
-                if (Blocks.IsTrap((Block)world.Raw[i])) AddTrap((Block)world.Raw[i], world.CellAt(i));
+            world.Follow(Blocks.IsTrap, (c, block) => AddTrap(block, c), gone =>
+            {
+                foreach (Trap trap in traps.FindAll(t => gone(t.Cell))) trapAt.Remove(trap.Cell);
+                traps.RemoveAll(t => gone(t.Cell));
+            });
             run.Taking += c =>
             {
                 if (trapAt.TryGetValue(c, out Trap taken) && taken.Wear > 0) worn.Add((taken.Kind, taken.Wear));
@@ -236,7 +239,7 @@ namespace Glubina.Core
             foreach (Trap trap in traps)
             {
                 if (trap.Wear == 0) continue;
-                to.Write(world.Index(trap.Cell));
+                to.Write(trap.Cell);
                 to.Write(trap.Wear);
             }
             to.Write(worn.Count);
@@ -247,12 +250,13 @@ namespace Glubina.Core
             }
         }
 
-        void ReadTraps(BinaryReader from)
+        void ReadTraps(BinaryReader from, int version)
         {
             for (int left = from.ReadInt32(); left > 0; left--)
             {
-                int index = from.ReadInt32(), wear = from.ReadInt32();
-                if (index < 0 || index >= world.CellCount || !trapAt.TryGetValue(world.CellAt(index), out Trap trap)) throw new InvalidDataException("Bad trap.");
+                Cell at = from.ReadPlace(world, version);
+                int wear = from.ReadInt32();
+                if (!trapAt.TryGetValue(at, out Trap trap)) throw new InvalidDataException("Bad trap.");
                 trap.Wear = wear;
             }
             for (int left = from.ReadInt32(); left > 0; left--) worn.Add(((Block)from.ReadByte(), from.ReadInt32()));

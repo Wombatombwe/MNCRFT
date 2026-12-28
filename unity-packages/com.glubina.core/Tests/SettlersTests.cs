@@ -126,7 +126,7 @@ namespace Glubina.Core.Tests
         {
             Helper lamp = Rescue(Job.Lamplighter);
             // Steps down and a gallery, dug by the player in dry rock.
-            Array.Clear(World.Damp, 0, World.Damp.Length);
+            World.Dry();
             Cell c = Generator.TopCell(World, World.Hearth.X + 8, World.Hearth.Z);
             var dug = new List<Cell>();
             void Take(Cell at) { if (World.IsSolid(at)) run.Mine(at, 100f); }

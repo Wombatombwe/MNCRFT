@@ -100,7 +100,7 @@ namespace Glubina.Core
                     walk.Enqueue((n, steps + 1));
                 }
             }
-            return false;
+            return world.Endless && world.Land.Vaulted(c);
         }
 
         void OnChanged(Cell c, Block old, Block current)

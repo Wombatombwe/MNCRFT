@@ -41,8 +41,7 @@ namespace Glubina.Core
 
         void WatchTorches()
         {
-            for (int i = 0; i < world.Raw.Length; i++)
-                if ((Block)world.Raw[i] == Block.Torch) torches.Add(world.CellAt(i));
+            world.Follow(block => block == Block.Torch, (c, block) => torches.Add(c), gone => torches.RemoveAll(gone));
             world.Changed += (c, old, now) =>
             {
                 if (old == Block.Torch) torches.Remove(c);
@@ -98,7 +97,7 @@ namespace Glubina.Core
             {
                 double angle = random.NextDouble() * Math.PI * 2, away = 13 + random.NextDouble() * 5;
                 int x = (int)(player.X + Math.Cos(angle) * away), z = (int)(player.Z + Math.Sin(angle) * away);
-                if (x < 2 || z < 2 || x > world.SizeX - 3 || z > world.SizeZ - 3) continue;
+                if (!world.Inside(new Cell(x, 0, z), 2)) continue;
                 Cell at = Generator.TopCell(world, x, z);
                 if (Math.Abs(at.Y - player.Y) > 7f || run.Light.Lamp(at) > 2) continue;
                 enemies.Add(new Enemy(EnemyKind.Shade, new Body(world, at, info.HalfWidth, info.Height)) { Guard = true, Rest = 1f });

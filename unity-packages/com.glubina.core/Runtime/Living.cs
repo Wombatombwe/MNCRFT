@@ -31,7 +31,7 @@ namespace Glubina.Core
         static float Noise(int seed, float scale, float scaleY, Cell c)
         {
             float x = c.X / scale, y = c.Y / scaleY, z = c.Z / scale;
-            int ix = (int)x, iy = (int)y, iz = (int)z;
+            int ix = (int)Math.Floor(x), iy = (int)y, iz = (int)Math.Floor(z);
             float fx = Smooth(x - ix), fy = Smooth(y - iy), fz = Smooth(z - iz);
             float Row(int dy, int dz) => Mix(Hash(seed, ix, iy + dy, iz + dz), Hash(seed, ix + 1, iy + dy, iz + dz), fx);
             return Mix(Mix(Row(0, 0), Row(1, 0), fy), Mix(Row(0, 1), Row(1, 1), fy), fz);
@@ -51,10 +51,10 @@ namespace Glubina.Core
         const int TurnReach = 8, PlacesPerTurn = 6, MostHold = 7;
         const float SiteHolds = 5f, BetweenPlaces = 0.8f;
 
-        readonly HashSet<int> wounds = new HashSet<int>();
+        readonly HashSet<Cell> wounds = new HashSet<Cell>();
         /// <summary>Tunnels that have turned to rock. A lamplighter still remembers the way.</summary>
-        readonly HashSet<int> scars = new HashSet<int>();
-        readonly List<int> healed = new List<int>();
+        readonly HashSet<Cell> scars = new HashSet<Cell>();
+        readonly List<Cell> healed = new List<Cell>();
         readonly Queue<(Cell middle, bool fresh)> turning = new Queue<(Cell, bool)>();
         readonly List<(Cell cell, float reach)> holders = new List<(Cell, float)>();
         float healIn = 1f, placeIn, freshLeft;
@@ -88,7 +88,7 @@ namespace Glubina.Core
 
         void Wound(Cell c)
         {
-            if (world.Contains(c) && c.Y > 1) wounds.Add(world.Index(c));
+            if (world.Contains(c) && c.Y > 1) wounds.Add(c);
         }
 
         /// <summary>Whether something keeps this place as it is.</summary>
@@ -108,6 +108,7 @@ namespace Glubina.Core
         bool HeldByPlace(Cell c)
         {
             if (run.Light.Sky(c) > 0 || Generator.Between(c, world.Heart) < Generator.HallRadius + 4) return true;
+            if (world.Endless && world.Land.Lasts(c)) return true;
             if (world.HasHearth && Generator.Between(c, world.Hearth) <= HearthHolds) return true;
             if (marker.HasValue && Generator.Between(c, marker.Value) <= SiteHolds) return true;
             foreach (Site site in world.Sites)
@@ -133,20 +134,21 @@ namespace Glubina.Core
         void Heal(Body player)
         {
             healed.Clear();
-            foreach (int i in wounds)
+            foreach (Cell c in wounds)
             {
-                bool grown = world.Raw[i] == (byte)Block.Growth;
+                // Land that nobody is near to waits.
+                if (!world.Contains(c)) continue;
+                Block now = world.Get(c);
                 // Something else stands there now.
-                if (!grown && world.Raw[i] != (byte)Block.Air) healed.Add(i);
-                else if (random.NextDouble() < 1f / (grown ? HardenTime : OvergrowTime * 0.4f)) healed.Add(i);
+                if (now != Block.Growth && now != Block.Air) healed.Add(c);
+                else if (random.NextDouble() < 1f / (now == Block.Growth ? HardenTime : OvergrowTime * 0.4f)) healed.Add(c);
             }
-            foreach (int i in healed)
+            foreach (Cell c in healed)
             {
-                Cell c = world.CellAt(i);
-                Block now = (Block)world.Raw[i];
+                Block now = world.Get(c);
                 if (now != Block.Air && now != Block.Growth)
                 {
-                    wounds.Remove(i);
+                    wounds.Remove(c);
                     continue;
                 }
                 if (Generator.Between(c, player.Feet) < LeftAlone) continue;
@@ -161,8 +163,8 @@ namespace Glubina.Core
                 if (Held(c)) continue;
                 Quietly(() => world.Set(c, now == Block.Air ? Block.Growth : Generator.Regrown(world, c, Turns)));
                 if (now != Block.Growth) continue;
-                wounds.Remove(i);
-                scars.Add(i);
+                wounds.Remove(c);
+                scars.Add(c);
             }
         }
 
@@ -209,7 +211,7 @@ namespace Glubina.Core
                 double angle = random.NextDouble() * Math.PI * 2, away = fresh ? 25 + random.NextDouble() * 18 : 26 + random.NextDouble() * 44;
                 int y = fresh ? Math.Max(lowest, Math.Min(highest, player.Feet.Y + random.Next(-9, 10))) : random.Next(lowest, highest + 1);
                 var c = new Cell(player.Feet.X + (int)(Math.Cos(angle) * away), y, player.Feet.Z + (int)(Math.Sin(angle) * away));
-                if (c.X < TurnReach + 2 || c.Z < TurnReach + 2 || c.X >= world.SizeX - TurnReach - 2 || c.Z >= world.SizeZ - TurnReach - 2) continue;
+                if (!world.Inside(c, TurnReach + 2)) continue;
                 if (fresh && Held(c)) continue;
                 turning.Enqueue((c, fresh));
                 break;
@@ -262,7 +264,7 @@ namespace Glubina.Core
                         if (world.Get(c) != was || Generator.Between(c, player.Feet) < LeftAlone) continue;
                         world.Set(c, now);
                         if (now == Block.Air && Blocks.NeedsFloor(world.Get(c.Up))) world.Set(c.Up, Block.Air);
-                        wounds.Remove(world.Index(c));
+                        wounds.Remove(c);
                         changed++;
                     }
                 });
@@ -312,19 +314,14 @@ namespace Glubina.Core
             to.Write(Turns);
             to.Write(TurnIn);
             to.Write(wounds.Count);
-            foreach (int i in wounds) to.Write(i);
+            foreach (Cell c in wounds) to.Write(c);
         }
 
-        void ReadDeep(BinaryReader from)
+        void ReadDeep(BinaryReader from, int version)
         {
             Turns = from.ReadInt32();
             TurnIn = from.ReadSingle();
-            for (int left = from.ReadInt32(); left > 0; left--)
-            {
-                int i = from.ReadInt32();
-                if (i < 0 || i >= world.CellCount) throw new InvalidDataException("Bad place.");
-                wounds.Add(i);
-            }
+            for (int left = from.ReadInt32(); left > 0; left--) wounds.Add(from.ReadPlace(world, version));
         }
     }
 }

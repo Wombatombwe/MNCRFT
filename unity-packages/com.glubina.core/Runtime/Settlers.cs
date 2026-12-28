@@ -335,7 +335,7 @@ namespace Glubina.Core
         bool Passes(Cell c)
         {
             Block block = world.Get(c);
-            return !Blocks.IsSolid(block) || block == Block.Growth || block == Block.Door || block == Block.DoorTop || (reopens && scars.Contains(world.Index(c)) && May(c));
+            return !Blocks.IsSolid(block) || block == Block.Growth || block == Block.Door || block == Block.DoorTop || (reopens && scars.Contains(c) && May(c));
         }
 
         /// <summary>The way on foot to the nearest cell that will do, without the first cell, or null.</summary>
@@ -359,7 +359,7 @@ namespace Glubina.Core
                 foreach (Cell side in Cell.Sideways)
                 {
                     Cell n = c + side;
-                    if (n.X < 1 || n.Z < 1 || n.X >= world.SizeX - 1 || n.Z >= world.SizeZ - 1 || !Passes(n.Up)) continue;
+                    if (!world.Inside(n, 1) || !Passes(n.Up)) continue;
                     if (!Passes(n))
                     {
                         if (!Passes(n.Up.Up) || !Passes(c.Up.Up)) continue;
@@ -466,7 +466,7 @@ namespace Glubina.Core
         bool May(Cell c)
         {
             Block block = world.Get(c);
-            return c.X > 3 && c.Z > 3 && c.X < world.SizeX - 4 && c.Z < world.SizeZ - 4 && c.Y > 5 && !Kept(block) && !Blocks.IsMachine(world.Get(c.Up)) && run.CanMine(block)
+            return world.Inside(c, 4) && c.Y > 5 && !Kept(block) && !Blocks.IsMachine(world.Get(c.Up)) && run.CanMine(block)
                 && Generator.Between(c, world.Heart) > Generator.HallRadius + 6;
         }
 
@@ -498,7 +498,7 @@ namespace Glubina.Core
                 helper.Load[(int)(above == Block.BerryBush ? Block.Bush : above)]++;
             }
             world.Set(c, Block.Air);
-            if (scars.Remove(world.Index(c))) Wound(c);
+            if (scars.Remove(c)) Wound(c);
             if (IsOre(block) || block == Block.Stone || block == Block.Slate || block == Block.Basalt) helper.Load[(int)block]++;
             return true;
         }
@@ -565,7 +565,7 @@ namespace Glubina.Core
                 // They smell water and gas through the wall, and turn aside.
                 if (!Dry(at)) return false;
             }
-            if (c.X < 5 || c.Z < 5 || c.X > world.SizeX - 6 || c.Z > world.SizeZ - 6 || c.Y < 8) return false;
+            if (!world.Inside(c, 5) || c.Y < 8) return false;
             Block floor = world.Get(c.Down);
             return (Blocks.IsSolid(floor) || floor == Block.Air || Blocks.IsPlant(floor)) && Generator.Between(c, world.Heart) > Generator.HallRadius + 8;
         }
@@ -754,7 +754,7 @@ namespace Glubina.Core
         /// <summary>Whether a dug place is about to grow over. Looking closely takes time, so only a few are looked at.</summary>
         bool Darkens(Cell c, ref int left)
         {
-            if (!wounds.Contains(world.Index(c)) || !world.IsSolid(c.Down)) return false;
+            if (!wounds.Contains(c) || !world.IsSolid(c.Down)) return false;
             Block block = world.Get(c);
             if ((block != Block.Air && block != Block.Growth) || !Lightable(c)) return false;
             foreach (Cell torch in torches)
@@ -772,7 +772,7 @@ namespace Glubina.Core
                 to.Write(helper.Fed);
                 to.Write(helper.Way);
                 to.Write(helper.Dug.Count);
-                foreach (Cell c in helper.Dug) to.Write(world.Index(c));
+                foreach (Cell c in helper.Dug) to.Write(c);
             }
             // What someone carries is already counted as brought.
             for (int i = 0; i < store.Length; i++)
@@ -785,7 +785,7 @@ namespace Glubina.Core
             foreach (int count in kept) to.Write(count);
         }
 
-        void ReadSettlers(BinaryReader from)
+        void ReadSettlers(BinaryReader from, int version)
         {
             foreach (Helper helper in helpers)
             {
@@ -796,12 +796,7 @@ namespace Glubina.Core
                 helper.Way = from.ReadInt32() & 0xffff;
                 int cells = from.ReadInt32();
                 if (cells < 0 || cells > MostDug) throw new InvalidDataException("Bad mine.");
-                for (; cells > 0; cells--)
-                {
-                    int i = from.ReadInt32();
-                    if (i < 0 || i >= world.CellCount) throw new InvalidDataException("Bad mine.");
-                    helper.Dug.Add(world.CellAt(i));
-                }
+                for (; cells > 0; cells--) helper.Dug.Add(from.ReadPlace(world, version));
                 FindPost(helper);
                 helper.Stand(helper.Post);
             }

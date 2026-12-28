@@ -351,7 +351,9 @@ namespace Glubina.Core
             {
                 byte kind = from.ReadByte();
                 var cell = new Cell(from.ReadInt32(), from.ReadInt32(), from.ReadInt32());
-                if (kind > (byte)SiteKind.Pack || !world.Contains(cell)) throw new InvalidDataException("Bad site.");
+                if (kind > (byte)SiteKind.Pack || (!world.Endless && !world.Contains(cell))) throw new InvalidDataException("Bad site.");
+                // The land has brought it already, but as it was in the beginning.
+                world.Sites.RemoveAll(s => s.Cell.Equals(cell));
                 world.Sites.Add(new Site((SiteKind)kind, cell)
                 {
                     State = from.ReadBoolean() ? SiteState.Done : SiteState.Waiting, Heard = from.ReadBoolean(), Sold = from.ReadInt32()
@@ -359,6 +361,6 @@ namespace Glubina.Core
             }
         }
 
-        const int MostSaved = 256;
+        const int MostSaved = 1 << 20;
     }
 }

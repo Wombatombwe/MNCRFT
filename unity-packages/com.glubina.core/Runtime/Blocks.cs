@@ -58,7 +58,40 @@ namespace Glubina.Core
         Cord = 42,
         Rail = 43,
         /// <summary>Carried and put on a rail; there it is no block but a <see cref="Core.Cart"/>.</summary>
-        Cart = 44
+        Cart = 44,
+
+        // What the land of an endless world is made of. In the bag most of it turns into something plainer: see Blocks.Item.
+        Sand = 45,
+        Sandstone = 46,
+        Clay = 47,
+        PaleClay = 48,
+        Snow = 49,
+        Ice = 50,
+        Mud = 51,
+        Moss = 52,
+        Birch = 53,
+        Spruce = 54,
+        Cherry = 55,
+        GoldLeaves = 56,
+        Needles = 57,
+        Blossom = 58,
+        Cactus = 59,
+        /// <summary>The floor of the mushroom woods.</summary>
+        Mycelium = 60,
+        // 61 to 63 are tiles of the atlas that are no blocks.
+        RedCap = 64,
+        BlueCap = 65,
+        Stalk = 66,
+        Amethyst = 67,
+        /// <summary>Deep blue ice with a light of its own.</summary>
+        Frost = 68,
+        /// <summary>Burns whoever stands on it.</summary>
+        Magma = 69,
+        Ash = 70,
+        Charwood = 71,
+        /// <summary>A shining fruit of the deep gardens.</summary>
+        Lightfruit = 72,
+        MossStone = 73
     }
 
     public readonly struct BlockInfo
@@ -84,7 +117,7 @@ namespace Glubina.Core
 
     public static class Blocks
     {
-        public const int Count = 45;
+        public const int Count = 74;
 
         static readonly BlockInfo[] Infos =
         {
@@ -132,7 +165,36 @@ namespace Glubina.Core
             new BlockInfo(false, 0.2f, 0, -1),       // FoePlate
             new BlockInfo(false, 0.1f, 0, -1),       // Cord
             new BlockInfo(false, 0.2f, 0, -1),       // Rail
-            new BlockInfo(false, 0f, -1, -1)         // Cart
+            new BlockInfo(false, 0f, -1, -1),        // Cart
+            new BlockInfo(true, 0.4f, 0, 2),         // Sand
+            new BlockInfo(true, 0.9f, 0, 4),         // Sandstone
+            new BlockInfo(true, 0.8f, 0, 4),         // Clay
+            new BlockInfo(true, 0.8f, 0, 4),         // PaleClay
+            new BlockInfo(true, 0.3f, 0, 2),         // Snow
+            new BlockInfo(true, 0.6f, 0, -1),        // Ice
+            new BlockInfo(true, 0.5f, 0, 2),         // Mud
+            new BlockInfo(true, 0.4f, 0, 3),         // Moss
+            new BlockInfo(true, 0.7f, 0, 4),         // Birch
+            new BlockInfo(true, 0.7f, 0, 4),         // Spruce
+            new BlockInfo(true, 0.7f, 0, 4),         // Cherry
+            new BlockInfo(true, 0.15f, 0, -1),       // GoldLeaves
+            new BlockInfo(true, 0.15f, 0, -1),       // Needles
+            new BlockInfo(true, 0.15f, 0, -1),       // Blossom
+            new BlockInfo(true, 0.3f, 0, -1),        // Cactus
+            new BlockInfo(true, 0.5f, 0, 3),         // Mycelium
+            new BlockInfo(true, 0f, -1, -1),
+            new BlockInfo(true, 0f, -1, -1),
+            new BlockInfo(true, 0f, -1, -1),
+            new BlockInfo(true, 0.25f, 0, -1),       // RedCap
+            new BlockInfo(true, 0.25f, 0, -1, 9),    // BlueCap
+            new BlockInfo(true, 0.5f, 0, -1),        // Stalk
+            new BlockInfo(true, 1.4f, 1, -1, 8),     // Amethyst
+            new BlockInfo(true, 0.9f, 0, -1, 6),     // Frost
+            new BlockInfo(true, 1.2f, 1, -1, 12),    // Magma
+            new BlockInfo(true, 0.35f, 0, 1),        // Ash
+            new BlockInfo(true, 0.7f, 0, -1),        // Charwood
+            new BlockInfo(true, 0.2f, 0, -1, 13),    // Lightfruit
+            new BlockInfo(true, 1.0f, 0, 4)          // MossStone
         };
 
         public static BlockInfo Info(Block block) => Infos[(int)block];
@@ -146,8 +208,45 @@ namespace Glubina.Core
         public static bool IsMachine(Block block) => block >= Block.Door && block <= Block.Rail;
         public static bool IsDoor(Block block) => block >= Block.Door && block <= Block.OpenDoorTop;
         public static bool IsHatch(Block block) => block == Block.Hatch || block == Block.OpenHatch;
-        /// <summary>What a block is in the bag.</summary>
-        public static Block Item(Block block) => IsDoor(block) ? Block.Door : IsHatch(block) ? Block.Hatch : block == Block.LeverOn ? Block.Lever : block == Block.FoePlate ? Block.Plate : block;
+        /// <summary>Comes down with the axe and leaves nothing.</summary>
+        public static bool IsLeaves(Block block) => block == Block.Leaves || (block >= Block.GoldLeaves && block <= Block.Blossom);
+
+        /// <summary>What a block is in the bag. The land of the biomes comes down to a few plain things to build with.</summary>
+        public static Block Item(Block block)
+        {
+            if (IsDoor(block)) return Block.Door;
+            if (IsHatch(block)) return Block.Hatch;
+            switch (block)
+            {
+                case Block.LeverOn: return Block.Lever;
+                case Block.FoePlate: return Block.Plate;
+                case Block.Grass:
+                case Block.Sand:
+                case Block.Snow:
+                case Block.Mud:
+                case Block.Moss:
+                case Block.Mycelium:
+                case Block.Ash:
+                case Block.Cactus: return Block.Dirt;
+                case Block.Sandstone:
+                case Block.Clay:
+                case Block.PaleClay:
+                case Block.Ice:
+                case Block.Frost:
+                case Block.Amethyst:
+                case Block.MossStone: return Block.Stone;
+                case Block.Birch:
+                case Block.Spruce:
+                case Block.Cherry:
+                case Block.Stalk:
+                case Block.Charwood: return Block.Timber;
+                case Block.RedCap:
+                case Block.BlueCap: return Block.Mushroom;
+                case Block.Magma: return Block.Coal;
+                case Block.Lightfruit: return Block.Berries;
+                default: return block;
+            }
+        }
         /// <summary>The lower half of the door a cell belongs to, or the cell itself.</summary>
         public static Cell LowerDoor(Cell c, Block block) => block == Block.DoorTop || block == Block.OpenDoorTop ? c.Down : c;
         /// <summary>Fills its cell, so that it hides what is behind it and stops light. Things drawn as models do not.</summary>

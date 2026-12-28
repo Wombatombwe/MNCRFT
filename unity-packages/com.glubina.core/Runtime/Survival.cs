@@ -6,7 +6,8 @@ namespace Glubina.Core
     public static partial class Generator
     {
         /// <summary>Whether a plant can live on a block.</summary>
-        internal static bool IsSoil(Block block) => block == Block.Grass || block == Block.Dirt || block == Block.Timber || block == Block.Gravel || block == Block.Rubble;
+        internal static bool IsSoil(Block block) => block == Block.Grass || block == Block.Dirt || block == Block.Timber || block == Block.Gravel || block == Block.Rubble
+            || block == Block.Moss || block == Block.Mycelium || block == Block.Mud;
 
         /// <summary>Berry bushes in the meadows and glowing mushrooms in the caves.</summary>
         internal static void Grow(World world, int seed)
@@ -187,7 +188,11 @@ namespace Glubina.Core
 
         void WatchLand()
         {
-            for (int i = 0; i < world.Raw.Length; i++) Plant(world.CellAt(i), (Block)world.Raw[i]);
+            world.Follow(block => block == Block.Bush || block == Block.Mushroom, Plant, gone =>
+            {
+                bushes.RemoveAll(gone);
+                mushrooms.RemoveAll(gone);
+            });
             world.Changed += (c, old, now) =>
             {
                 if (old == Block.Bush) bushes.Remove(c);
@@ -263,7 +268,7 @@ namespace Glubina.Core
         /// <summary>Whether the player is out in the open or just below the ground.</summary>
         bool Above(Body player) => Generator.TopCell(world, Inside(player.Feet.X), Inside(player.Feet.Z)).Y - player.Y < 7f;
 
-        int Inside(int at) => Math.Max(2, Math.Min(world.SizeX - 3, at));
+        int Inside(int at, int margin = 2) => world.Endless ? at : Math.Max(margin, Math.Min(world.SizeX - 1 - margin, at));
 
         /// <summary>
         /// Where someone who hunts the player starts from: over the land when the player is there, from a cave nearby
@@ -274,7 +279,7 @@ namespace Glubina.Core
             Cell at = player.Feet;
             if (Above(player))
             {
-                double away = Math.Min(SpawnAway, world.SizeX / 2 - 14);
+                double away = world.Endless ? SpawnAway : Math.Min(SpawnAway, world.SizeX / 2 - 14);
                 int x = Inside(at.X + (int)(Math.Cos(angle) * away)), z = Inside(at.Z + (int)(Math.Sin(angle) * away));
                 // At the edge of the world they come from the other side.
                 if (Math.Abs(x - at.X) + Math.Abs(z - at.Z) < away * 0.7)
@@ -361,8 +366,17 @@ namespace Glubina.Core
                 Depart(false);
             }
             run.Wake();
+            world.Ensure(world.Hearth, Streaming.HomeReach);
             player.MoveTo(Generator.SpawnCell(world));
             prey = player.Feet;
+        }
+
+        /// <summary>Carts on their rails and a pack that waits for its owner are never put away with their land.</summary>
+        IEnumerable<Cell> Anchors()
+        {
+            foreach (Cart cart in carts) yield return cart.Cell;
+            foreach (Site site in world.Sites)
+                if (site.Kind == SiteKind.Pack) yield return site.Cell;
         }
 
         public bool TakePack(Site site)

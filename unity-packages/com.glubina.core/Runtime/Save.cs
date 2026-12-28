@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.IO.Compression;
 
 namespace Glubina.Core
@@ -8,7 +9,7 @@ namespace Glubina.Core
     public sealed class Save
     {
         const uint Magic = 0x42554C47; // "GLUB"
-        const int Version = 13, OldestVersion = 2;
+        const int Version = 14, OldestVersion = 2;
         const int MaxCells = 64 * 1024 * 1024;
 
         public Run Run;
@@ -24,8 +25,16 @@ namespace Glubina.Core
         public Func<byte[]> Snapshot()
         {
             World world = Run.World;
-            var blocks = (byte[])world.Raw.Clone();
-            var damp = (byte[])world.Damp.Clone();
+            var land = new List<(Column column, bool stays)>();
+            foreach (Column column in world.Columns)
+                // What has not changed is made again.
+                if (column.Changed || !world.Endless) land.Add((column.Packed != null ? column : ColumnPacker.Copy(column), world.Endless && world.MustStay(column)));
+            foreach (KeyValuePair<long, byte[]> away in world.Away)
+            {
+                var (x, z) = World.Place(away.Key);
+                land.Add((new Column(x, z, world.SizeY) { Packed = away.Value }, false));
+            }
+            Cell feet = Body.Feet;
             var state = new MemoryStream();
             using (var to = new BinaryWriter(state))
             {
@@ -40,12 +49,12 @@ namespace Glubina.Core
                 Run.Fluids.Write(to);
             }
             byte[] rest = state.ToArray();
-            return () => Pack(world, blocks, damp, rest);
+            return () => Pack(world, feet, land, rest);
         }
 
         public byte[] ToBytes() => Snapshot()();
 
-        static byte[] Pack(World world, byte[] blocks, byte[] damp, byte[] rest)
+        static byte[] Pack(World world, Cell feet, List<(Column column, bool stays)> land, byte[] rest)
         {
             var content = new MemoryStream();
             using (var packed = new DeflateStream(content, CompressionLevel.Fastest, true))
@@ -54,11 +63,27 @@ namespace Glubina.Core
                 to.Write(world.SizeX);
                 to.Write(world.SizeY);
                 to.Write(world.SizeZ);
-                Write(to, world.Hearth);
-                Write(to, world.Heart);
-                to.Write(blocks);
-                to.Write(damp);
+                to.Write(world.Hearth);
+                to.Write(world.Heart);
+                to.Write(world.Endless ? world.Land.Seed : 0);
+                to.Write(feet);
                 to.Write(rest);
+            }
+            using (var to = new BinaryWriter(content, System.Text.Encoding.UTF8, true))
+            {
+                long start = content.Position;
+                // Packed already, each by itself.
+                foreach (var (column, stays) in land)
+                {
+                    byte[] bytes = ColumnPacker.Pack(column);
+                    to.Write(column.X);
+                    to.Write(column.Z);
+                    to.Write(stays);
+                    to.Write(bytes.Length);
+                    to.Write(bytes);
+                }
+                to.Write(start);
+                to.Write(land.Count);
             }
 
             return Sealed.Pack(Magic, Version, content.ToArray());
@@ -71,7 +96,7 @@ namespace Glubina.Core
             try
             {
                 using var packed = new BinaryReader(new DeflateStream(new MemoryStream(content), CompressionMode.Decompress));
-                return Read(packed, version);
+                return Read(packed, version, content);
             }
             catch (EndOfStreamException e)
             {
@@ -79,20 +104,34 @@ namespace Glubina.Core
             }
         }
 
-        static Save Read(BinaryReader from, int version)
+        static Save Read(BinaryReader from, int version, byte[] content)
         {
             int x = from.ReadInt32(), y = from.ReadInt32(), z = from.ReadInt32();
-            if (x <= 0 || y <= 0 || z <= 0 || (long)x * y * z > MaxCells) throw new InvalidDataException("Bad world size.");
-            var world = new World(x, y, z);
-            world.Hearth = ReadCell(from);
-            world.Heart = ReadCell(from);
-            if (!world.Contains(world.Hearth) || !world.Contains(world.Heart)) throw new InvalidDataException("Bad places.");
-            Fill(from, world.Raw);
-            foreach (byte block in world.Raw)
-                if (block >= Blocks.Count) throw new InvalidDataException($"Unknown block {block}.");
-            if (version >= 11) Fill(from, world.Damp);
-            foreach (byte damp in world.Damp)
-                if ((damp & 15) > World.Full || damp >> 4 > World.Full) throw new InvalidDataException("Bad water.");
+            bool endless = version >= 14 && x == 0 && z == 0;
+            if (!endless && (x <= 0 || y <= 0 || z <= 0 || (long)x * y * z > MaxCells)) throw new InvalidDataException("Bad world size.");
+            Cell hearth = from.ReadCell(), heart = from.ReadCell();
+            int seed = version >= 14 ? from.ReadInt32() : 0;
+            World world = endless ? new World(new Land(seed)) : new World(x, y, z);
+            if (version >= 14)
+            {
+                Cell feet = from.ReadCell();
+                ReadLand(new MemoryStream(content), world, feet, hearth);
+            }
+            world.Hearth = hearth;
+            world.Heart = heart;
+            if (!world.Contains(hearth) || (!endless && !world.Contains(heart))) throw new InvalidDataException("Bad places.");
+            if (version < 14)
+            {
+                var all = new byte[world.CellCount];
+                ColumnPacker.Fill(from.BaseStream, all);
+                foreach (byte block in all)
+                    if (block >= Blocks.Count) throw new InvalidDataException($"Unknown block {block}.");
+                world.Load(all, false);
+                if (version >= 11) ColumnPacker.Fill(from.BaseStream, all);
+                foreach (byte damp in all)
+                    if (version >= 11 && ((damp & 15) > World.Full || damp >> 4 > World.Full)) throw new InvalidDataException("Bad water.");
+                if (version >= 11) world.Load(all, true);
+            }
             // The hall of the Keeper came with version 4.
             if (version < 4) Generator.Hall(world);
             // Something to eat came with version 8.
@@ -109,7 +148,7 @@ namespace Glubina.Core
                 Deepest = from.ReadSingle(),
                 Slot = from.ReadInt32()
             };
-            if (version >= 11) run.Fluids.Read(from);
+            if (version >= 11) run.Fluids.Read(from, version);
             // Water and gas came with version 11. They keep away from everything that has been lived in.
             else
             {
@@ -127,23 +166,35 @@ namespace Glubina.Core
             return body;
         }
 
-        static void Fill(BinaryReader from, byte[] all)
+        // The land stands behind everything else, column after column, with its start and their number at the very end.
+        static void ReadLand(MemoryStream content, World world, Cell feet, Cell hearth)
         {
-            for (int done = 0; done < all.Length;)
+            using var from = new BinaryReader(content);
+            if (content.Length < 12) throw new InvalidDataException("No land.");
+            content.Position = content.Length - 12;
+            long start = from.ReadInt64();
+            int count = from.ReadInt32();
+            var places = new List<(int x, int z, bool stays, byte[] bytes)>();
+            if (count < 0 || start < 0 || start > content.Length) throw new InvalidDataException("Bad land.");
+            content.Position = start;
+            for (int i = 0; i < count; i++)
             {
-                int count = from.Read(all, done, all.Length - done);
-                if (count == 0) throw new EndOfStreamException();
-                done += count;
+                int x = from.ReadInt32(), z = from.ReadInt32();
+                bool stays = from.ReadBoolean();
+                int length = from.ReadInt32();
+                if (length < 0 || length > content.Length - content.Position) throw new InvalidDataException("Bad land.");
+                places.Add((x, z, stays, from.ReadBytes(length)));
             }
+            if (!world.Endless)
+            {
+                world.Replace(places.ConvertAll(p => ColumnPacker.Unpack(p.x, p.z, world.SizeY, p.bytes)));
+                return;
+            }
+            foreach (var (x, z, stays, bytes) in places) world.Keep(x, z, bytes);
+            world.Ensure(hearth, Streaming.HomeReach);
+            world.Ensure(feet, Streaming.HomeReach);
+            foreach (var (x, z, stays, bytes) in places)
+                if (stays) world.Ensure(new Cell(x * World.ChunkSize, 0, z * World.ChunkSize), 0);
         }
-
-        static void Write(BinaryWriter to, Cell c)
-        {
-            to.Write(c.X);
-            to.Write(c.Y);
-            to.Write(c.Z);
-        }
-
-        static Cell ReadCell(BinaryReader from) => new Cell(from.ReadInt32(), from.ReadInt32(), from.ReadInt32());
     }
 }
