@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq;
 using Glubina.Core;
 using NUnit.Framework;
 using UnityEngine;
@@ -59,6 +60,7 @@ namespace Glubina.Tests
             InputSystem.RemoveDevice(keys);
             InputSystem.RemoveDevice(mouse);
             Time.timeScale = 1f;
+            Time.captureDeltaTime = 0f;
             Game.SaveFolder = null;
             if (Directory.Exists(saves)) Directory.Delete(saves, true);
         }
@@ -147,7 +149,7 @@ namespace Glubina.Tests
         public IEnumerator PausingSavesAndANewGameAsksFirst()
         {
             yield return Tap(Key.Enter);
-            var cave = new Cell(20, 65, 20);
+            var cave = new Cell(20, 85, 20);
             Hollow(cave, 3, 3, 6);
             World.Set(cave + new Cell(1, 0, 4), Block.Torch);
             game.Player.Stand(cave + new Cell(1, 0, 1), 0f, 15f);
@@ -178,7 +180,7 @@ namespace Glubina.Tests
             yield return null;
             SceneManager.sceneLoaded -= Seed;
             Assert.That(Run, Is.Not.SameAs(second));
-            Assert.That(World.IsSolid(cave), Is.True, "a new mine is untouched");
+            Assert.That(World.Get(cave + new Cell(1, 0, 4)), Is.Not.EqualTo(Block.Torch), "a new mine is untouched");
             Assert.That(Directory.GetFiles(saves), Is.Empty);
         }
 
@@ -186,7 +188,7 @@ namespace Glubina.Tests
         public IEnumerator CavesAndACaveIn()
         {
             yield return Tap(Key.Enter);
-            var stone = new Cell(20, 65, 20);
+            var stone = new Cell(20, 85, 20);
             Hollow(stone, 5, 3, 14);
             World.Set(stone + new Cell(1, 0, 6), Block.Torch);
             World.Set(stone + new Cell(3, 0, 12), Block.Torch);
@@ -194,7 +196,7 @@ namespace Glubina.Tests
             yield return new WaitForSeconds(0.6f);
             yield return Shot("5_stone");
 
-            var deep = new Cell(18, 35, 18);
+            var deep = new Cell(18, 45, 18);
             Hollow(deep, 11, 4, 11);
             World.Set(deep + new Cell(2, 0, 8), Block.Torch);
             game.Player.Stand(deep + new Cell(0, 0, 0), 45f, -12f);
@@ -209,11 +211,126 @@ namespace Glubina.Tests
             yield return Shot("8_rubble");
         }
 
+        void LookAt(Enemy enemy)
+        {
+            Body me = game.Player.Body;
+            float x = enemy.Body.X - me.X, y = enemy.MiddleY - me.Y - Body.EyeHeight, z = enemy.Body.Z - me.Z;
+            game.Player.Look(Mathf.Atan2(x, z) * Mathf.Rad2Deg, -Mathf.Atan2(y, Mathf.Sqrt(x * x + z * z)) * Mathf.Rad2Deg);
+        }
+
+        Enemy Nearest()
+        {
+            Enemy best = null;
+            float least = float.MaxValue;
+            foreach (Enemy enemy in game.Siege.Enemies)
+            {
+                float x = enemy.Body.X - game.Player.Body.X, z = enemy.Body.Z - game.Player.Body.Z;
+                if (x * x + z * z >= least) continue;
+                least = x * x + z * z;
+                best = enemy;
+            }
+            return best;
+        }
+
+        [UnityTest]
+        public IEnumerator TheHornCallsHomeAndTheSwordBeatsASiege()
+        {
+            yield return Tap(Key.Enter);
+            Cell camp = game.Player.Feet;
+            game.Player.Stand(Generator.TopCell(World, World.Hearth.X - 34, World.Hearth.Z - 34), 45f, 4f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("15_hills");
+            var cave = new Cell(60, 85, 60);
+            Hollow(cave, 3, 3, 3);
+            game.Player.Stand(cave + new Cell(1, 0, 1), 0f, 0f);
+            InputSystem.QueueStateEvent(keys, new KeyboardState(Key.H));
+            float end = Time.time + 6f;
+            while (!game.Player.Feet.Equals(camp) && Time.time < end) yield return null;
+            InputSystem.QueueStateEvent(keys, new KeyboardState());
+            yield return null;
+            Assert.That(game.Player.Feet, Is.EqualTo(camp));
+
+            // Even steps of game time, however slowly this machine draws.
+            Time.captureDeltaTime = 1f / 30f;
+            game.Siege.Begin();
+            end = Time.time + 40f;
+            while (game.Siege.Enemies.Count < 3 && Time.time < end) yield return null;
+            Assert.That(game.Siege.Enemies.Count, Is.GreaterThanOrEqualTo(3));
+            bool shown = false;
+            InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left));
+            end = Time.time + 120f;
+            while (game.Siege.Attacked && Run.State == RunState.Playing && Time.time < end)
+            {
+                Enemy near = Nearest();
+                if (near != null)
+                {
+                    LookAt(near);
+                    float x = near.Body.X - game.Player.Body.X, z = near.Body.Z - game.Player.Body.Z;
+                    if (!shown && near.Hurt > 0f)
+                    {
+                        shown = true;
+                        yield return Shot("16_fight");
+                    }
+                    if (x * x + z * z < 6f) InputSystem.QueueStateEvent(keys, new KeyboardState(Key.Q));
+                    else if (x * x + z * z > 9f) InputSystem.QueueStateEvent(keys, new KeyboardState(Key.W, Key.Space));
+                    else InputSystem.QueueStateEvent(keys, new KeyboardState());
+                }
+                else
+                {
+                    InputSystem.QueueStateEvent(keys, new KeyboardState());
+                }
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(keys, new KeyboardState());
+            InputSystem.QueueStateEvent(mouse, new MouseState());
+            yield return null;
+            Assert.That(shown, Is.True);
+            Assert.That(game.Siege.Beaten, Is.EqualTo(1), $"left {game.Siege.Left}, health {Run.Health}, hearth {game.Siege.Hearth}");
+            yield return Shot("17_beaten");
+        }
+
+        [UnityTest]
+        public IEnumerator EveryKindOfEnemyIsDrawn()
+        {
+            yield return Tap(Key.Enter);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            double worst = 0;
+            // Skip ahead to the third wave, which has all kinds. Nothing is drawn meanwhile.
+            for (int wave = 0; wave < 3; wave++)
+            {
+                game.Siege.Begin();
+                Body me = game.Player.Body;
+                bool All() => game.Siege.Enemies.Any(e => e.Kind == EnemyKind.Crawler) && game.Siege.Enemies.Any(e => e.Kind == EnemyKind.Spitter)
+                    && game.Siege.Enemies.Any(e => e.Kind == EnemyKind.Brute);
+                for (int i = 0; i < 6000 && game.Siege.Attacked && !(wave == 2 && All()); i++)
+                {
+                    watch.Restart();
+                    game.Siege.Tick(1f / 30f, me);
+                    worst = Math.Max(worst, watch.Elapsed.TotalMilliseconds);
+                    if (wave == 2) continue;
+                    Run.Rest(100f, 0f);
+                    if (game.Siege.Enemies.Count == 0) continue;
+                    // Strike from right above someone's head.
+                    Enemy enemy = game.Siege.Enemies[0];
+                    game.Siege.Strike(enemy.Body.X, enemy.MiddleY + 1f, enemy.Body.Z, 0f, -1f, 0f);
+                }
+            }
+            TestContext.WriteLine($"Worst siege tick: {worst:0.0} ms");
+            Assert.That(Run.State, Is.EqualTo(RunState.Playing), $"wave {game.Siege.Beaten}, hearth {game.Siege.Hearth}");
+            Cell stand = World.Hearth + new Cell(0, 0, -8);
+            int place = -1;
+            foreach (EnemyKind kind in new[] { EnemyKind.Crawler, EnemyKind.Spitter, EnemyKind.Brute })
+                game.Siege.Enemies.First(e => e.Kind == kind).Body.MoveTo(stand + new Cell(place++ * 2, 0, 4));
+            game.Player.Stand(stand, 0f, 8f);
+            yield return null;
+            yield return Shot("18_kinds");
+        }
+
         [UnityTest]
         public IEnumerator HeartWinsAndTheGameRestarts()
         {
             yield return Tap(Key.Enter);
-            Cell heart = Generator.HeartCell(World);
+            Cell heart = World.Heart;
             game.Player.Stand(heart + new Cell(0, 0, -2), 0f, 20f);
             yield return new WaitForSeconds(1.5f);
             yield return Shot("9_heart");

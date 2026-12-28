@@ -46,7 +46,7 @@ namespace Glubina.Core.Tests
         [Test]
         public void SameSeedGivesSameWorldAndOtherSeedDoesNot()
         {
-            World a = Generator.Create(7), b = Generator.Create(7), c = Generator.Create(8);
+            World a = Generator.Create(7, 64), b = Generator.Create(7, 64), c = Generator.Create(8, 64);
             int different = 0;
             for (int i = 0; i < a.CellCount; i++)
             {
@@ -60,9 +60,9 @@ namespace Glubina.Core.Tests
         [Test]
         public void EverySeedCanBeWon([Range(1, 12)] int seed)
         {
-            World world = Generator.Create(seed);
+            World world = Generator.Create(seed, 96);
             var found = new Dictionary<(Layer, Block), int>();
-            int tunnels = 0, ground = world.SizeY - Generator.SkyRows;
+            int tunnels = 0, ground = Generator.Ground(world);
             for (int i = 0; i < world.CellCount; i++)
             {
                 Cell c = world.CellAt(i);
@@ -78,8 +78,10 @@ namespace Glubina.Core.Tests
             Assert.That(Has(Layer.Stone, Block.Iron), Is.GreaterThan(100));
             Assert.That(Has(Layer.Crystal, Block.Crystal), Is.GreaterThan(100));
             Assert.That(Has(Layer.Ember, Block.Heart), Is.EqualTo(1));
-            Assert.That(world.Get(Generator.HeartCell(world)), Is.EqualTo(Block.Heart));
-            Assert.That(tunnels, Is.InRange(1000, world.CellCount / 6));
+            Assert.That(world.Get(world.Heart), Is.EqualTo(Block.Heart));
+            Assert.That(world.Get(world.Hearth), Is.EqualTo(Block.Hearth));
+            Assert.That(found.Where(f => f.Key.Item2 == Block.Chest).Sum(f => f.Value), Is.GreaterThan(0));
+            Assert.That(tunnels, Is.InRange(5000, world.CellCount / 2));
 
             Cell spawn = Generator.SpawnCell(world);
             Assert.That(world.IsSolid(spawn), Is.False);
@@ -408,21 +410,26 @@ namespace Glubina.Core.Tests
         // A run in the middle of things: dug, lit, hurt, falling, with a ceiling about to give way.
         static Save Busy()
         {
-            World world = Generator.Create(3);
+            World world = Generator.Create(3, 48, 112);
             var run = new Run(world);
             for (int x = 14; x < 27; x++)
             for (int z = 14; z < 27; z++)
                 world.Set(new Cell(x, 60, z), Block.Air);
             world.Set(new Cell(15, 60, 15), Block.Torch);
             var body = new Body(world, new Cell(20, 105, 20));
+            var siege = new Siege(run);
+            siege.Begin();
+            for (int i = 0; i < 200; i++) siege.Tick(0.05f, body);
+            Assert.That(siege.Enemies, Is.Not.Empty);
             for (int i = 0; i < 5; i++)
             {
                 body.Step(1f, 0f, false, 0.05f);
                 run.Tick(0.05f, body.Feet);
+                siege.Tick(0.05f, body);
             }
             run.Damage(12.5f);
             Assert.That(run.CaveIn.CrackingCount, Is.GreaterThan(0));
-            return new Save { Run = run, Body = body, Yaw = 30f, Pitch = -5f, Time = 77f, Deepest = 60f, Slot = 3 };
+            return new Save { Run = run, Body = body, Siege = siege, Yaw = 30f, Pitch = -5f, Time = 77f, Deepest = 60f, Slot = 3 };
         }
 
         [Test]
@@ -443,6 +450,12 @@ namespace Glubina.Core.Tests
             Assert.That(after.Run.Health, Is.EqualTo(87.5f));
             Assert.That(after.Run.Oil, Is.EqualTo(before.Run.Oil));
             Assert.That((after.Yaw, after.Pitch, after.Time, after.Deepest, after.Slot), Is.EqualTo((30f, -5f, 77f, 60f, 3)));
+
+            Assert.That(after.Siege.Attacked, Is.True);
+            Assert.That(after.Siege.Left, Is.EqualTo(before.Siege.Left));
+            Assert.That(after.Siege.Hearth, Is.EqualTo(before.Siege.Hearth));
+            Assert.That(after.Siege.Enemies.Select(e => (e.Kind, e.Health, e.Body.X, e.Body.Z)),
+                Is.EqualTo(before.Siege.Enemies.Select(e => (e.Kind, e.Health, e.Body.X, e.Body.Z))));
 
             // Both must go on the same way, including damage from the fall already begun.
             float hurtBefore = 0f, hurtAfter = 0f;

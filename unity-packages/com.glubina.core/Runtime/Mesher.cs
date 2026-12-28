@@ -33,7 +33,7 @@ namespace Glubina.Core
     public static class Mesher
     {
         /// <summary>Atlas tile for the side of a grass block; other tiles equal the block value.</summary>
-        public const int GrassSideTile = 16;
+        public const int GrassSideTile = 63;
 
         // Right and up for each direction in Cell.Neighbours, with right x up = -normal,
         // which gives clockwise front faces as Unity expects.

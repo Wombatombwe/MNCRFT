@@ -13,7 +13,7 @@ namespace Glubina
         readonly AudioSource[] voices = new AudioSource[Voices];
         readonly AudioSource[] ambience = new AudioSource[2];
         int nextVoice, activeAmbience;
-        Layer? layer;
+        string scene;
 
         void Awake()
         {
@@ -65,13 +65,15 @@ namespace Glubina
             return clips[sound] = found.ToArray();
         }
 
-        public void Follow(Layer now)
+        /// <summary>Fades to the ambience of a layer, or to the drums of a siege.</summary>
+        public void Follow(Layer layer, bool siege)
         {
-            if (layer != now)
+            string now = siege ? "siege" : layer.ToString().ToLowerInvariant();
+            if (scene != now)
             {
-                layer = now;
+                scene = now;
                 activeAmbience = 1 - activeAmbience;
-                ambience[activeAmbience].clip = Art.Load<AudioClip>("Sounds/ambience_" + now.ToString().ToLowerInvariant());
+                ambience[activeAmbience].clip = Art.Load<AudioClip>("Sounds/ambience_" + now);
                 ambience[activeAmbience].Play();
             }
             for (int i = 0; i < 2; i++)
@@ -85,9 +87,11 @@ namespace Glubina
             {
                 case Block.Grass:
                 case Block.Dirt:
+                case Block.Leaves:
                 case Block.Gravel: return "soft";
                 case Block.Timber:
                 case Block.Support:
+                case Block.Chest:
                 case Block.Torch: return "wood";
                 case Block.Crystal:
                 case Block.Heart: return "crystal";

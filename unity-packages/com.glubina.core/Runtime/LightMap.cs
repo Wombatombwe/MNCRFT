@@ -40,24 +40,46 @@ namespace Glubina.Core
 
         void Rebuild()
         {
-            for (int x = 0; x < world.SizeX; x++)
-            for (int z = 0; z < world.SizeZ; z++)
-            for (int y = world.SizeY - 1; y >= 0; y--)
+            int sizeX = world.SizeX, sizeZ = world.SizeZ, layer = sizeX * sizeZ;
+            var solid = new bool[256];
+            var glow = new byte[256];
+            for (int i = 0; i < Blocks.Count; i++)
             {
-                var c = new Cell(x, y, z);
-                if (world.IsSolid(c)) break;
-                sky[world.Index(c)] = Max;
-                spread.Enqueue(c);
+                solid[i] = Blocks.IsSolid((Block)i);
+                glow[i] = Blocks.Info((Block)i).Light;
+            }
+
+            // First open row above the ground in each column.
+            var open = new int[layer];
+            for (int column = 0; column < layer; column++)
+            {
+                int y = world.SizeY;
+                while (y > 0 && !solid[world.Raw[column + (y - 1) * layer]])
+                {
+                    y--;
+                    sky[column + y * layer] = Max;
+                }
+                open[column] = y;
+            }
+            // Full sky only spreads sideways where a neighbour is covered at that height.
+            for (int z = 0; z < sizeZ; z++)
+            for (int x = 0; x < sizeX; x++)
+            {
+                int own = open[x + z * sizeX], highest = own;
+                if (x > 0) highest = System.Math.Max(highest, open[x - 1 + z * sizeX]);
+                if (x < sizeX - 1) highest = System.Math.Max(highest, open[x + 1 + z * sizeX]);
+                if (z > 0) highest = System.Math.Max(highest, open[x + (z - 1) * sizeX]);
+                if (z < sizeZ - 1) highest = System.Math.Max(highest, open[x + (z + 1) * sizeX]);
+                for (int y = own; y < highest; y++) spread.Enqueue(new Cell(x, y, z));
             }
             Spread(sky, true);
 
-            for (int i = 0; i < world.CellCount; i++)
+            for (int i = 0; i < lamp.Length; i++)
             {
-                Cell c = world.CellAt(i);
-                byte light = Blocks.Info(world.Get(c)).Light;
+                byte light = glow[world.Raw[i]];
                 if (light == 0) continue;
                 lamp[i] = light;
-                spread.Enqueue(c);
+                spread.Enqueue(world.CellAt(i));
             }
             Spread(lamp, false);
         }

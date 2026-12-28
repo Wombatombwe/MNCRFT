@@ -103,7 +103,26 @@ def torch():
     return tile
 
 
-# Order follows the Block enum; tile 16 is the side of grass.
+def hearth():
+    """A stone bowl full of embers."""
+    tile = pebbles(["26272c", "4d5058", "5b5f68", "6a6f78"], 9)
+    y, x = np.mgrid[0:SIZE, 0:SIZE] - 7.5
+    inside = np.maximum(np.abs(x), np.abs(y)) < 5
+    embers = ramp(noise(5) * 0.6 + rng.random((SIZE, SIZE)) * 0.4, ["8a2412", "d9541e", "ff9a2e", "ffd98a"])
+    tile[inside] = embers[inside]
+    return tile
+
+
+def chest():
+    tile = wood(["5a3a1e", "6d4826", "80562f", "936638"])
+    tile[[0, 15]] = tile[:, [0, 15]] = [52, 48, 46]
+    tile[6] = [52, 48, 46]
+    tile[5:9, 7:9] = [232, 190, 88]
+    return tile
+
+
+# Order follows the Block enum. The side of grass has the last place in the atlas.
+SIDE_OF_GRASS = GRID * GRID - 1
 TILES = [
     ("air", lambda: np.zeros((SIZE, SIZE, 3))),
     ("grass", lambda: ground(["3d6b34", "4a7d3c", "588f45", "6aa350"])),
@@ -121,7 +140,9 @@ TILES = [
     ("bedrock", lambda: pebbles(["08080a", "17171b", "222228", "303038"], 7)),
     ("support", support),
     ("torch", torch),
-    ("grass_side", grass_side),
+    ("hearth", hearth),
+    ("leaves", lambda: ground(["24401f", "2f5228", "3b6631", "497a3b"], 6, 0.65)),
+    ("chest", chest),
 ]
 
 
@@ -145,7 +166,7 @@ def cracks(stages=6):
 def main(out):
     out.mkdir(parents=True, exist_ok=True)
     atlas = np.zeros((SIZE * GRID, SIZE * GRID, 3), np.uint8)
-    for n, (_, draw) in enumerate(TILES):
+    for n, draw in [(n, draw) for n, (_, draw) in enumerate(TILES)] + [(SIDE_OF_GRASS, grass_side)]:
         row, column = divmod(n, GRID)
         tile = np.clip(draw(), 0, 255).astype(np.uint8)
         # Tile 0 is the bottom-left one, matching texture coordinates in Unity.

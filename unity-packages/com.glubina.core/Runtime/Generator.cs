@@ -1,72 +1,126 @@
 using System;
+using System.Threading.Tasks;
 
 namespace Glubina.Core
 {
     public enum Layer { Surface, Roots, Stone, Crystal, Ember }
 
-    /// <summary>Builds the same mine for the same seed on every machine.</summary>
+    /// <summary>Builds the same land for the same seed on every machine.</summary>
     public static class Generator
     {
-        public const int SkyRows = 12;
+        public const int SkyRows = 32;
+        const float CampRadius = 11f;
+
+        /// <summary>Height of the camp: the first air row above flat ground.</summary>
+        public static int Ground(World world) => world.SizeY - SkyRows;
 
         public static Layer LayerAt(World world, int y)
         {
-            int ground = world.SizeY - SkyRows;
-            if (y >= ground) return Layer.Surface;
+            int ground = Ground(world);
+            if (y >= ground - 4) return Layer.Surface;
             float depth = 1f - y / (float)ground;
             if (depth < 0.18f) return Layer.Roots;
             if (depth < 0.48f) return Layer.Stone;
             return depth < 0.76f ? Layer.Crystal : Layer.Ember;
         }
 
-        public static World Create(int seed, int width = 48, int height = 112)
+        public static World Create(int seed, int width = 256, int height = 160)
         {
-            if (width < 16 || height < SkyRows + 32)
+            if (width < 32 || height < SkyRows + 48)
                 throw new ArgumentException("World is too small for all layers.");
             var world = new World(width, height, width);
-            int ground = height - SkyRows;
-            Cell heart = HeartCell(world);
+            int[] tops = Hills(world, seed);
+            Fill(world, seed, tops);
+            var random = new Random(seed);
+            Trees(world, seed, random, tops);
 
-            for (int y = 0; y < ground; y++)
-            for (int z = 0; z < width; z++)
-            for (int x = 0; x < width; x++)
-                world.Set(new Cell(x, y, z), Pick(world, seed, x, y, z, ground));
-
-            // The Heart sits in its own chamber, lit from within.
-            for (int y = 0; y <= 3; y++)
-            for (int z = -2; z <= 2; z++)
-            for (int x = -2; x <= 2; x++)
-                if (Math.Abs(x) + Math.Abs(z) + Math.Max(0, y - 1) <= 3)
-                    world.Set(heart + new Cell(x, y, z), Block.Air);
-            world.Set(heart, Block.Heart);
+            double angle = random.NextDouble() * Math.PI * 2;
+            double away = width * (0.16 + 0.19 * random.NextDouble());
+            world.Heart = new Cell(width / 2 + (int)(Math.Cos(angle) * away), 3, width / 2 + (int)(Math.Sin(angle) * away));
+            OldMines(world, random);
+            Chamber(world);
+            world.Hearth = new Cell(width / 2, Ground(world), width / 2);
+            world.Set(world.Hearth, Block.Hearth);
             return world;
         }
 
-        public static Cell HeartCell(World world) => new Cell(world.SizeX / 2, 2, world.SizeZ / 2);
+        /// <summary>The air cell next to the fire where the player's feet start.</summary>
+        public static Cell SpawnCell(World world) => TopCell(world, world.Hearth.X, world.Hearth.Z - 3);
 
-        /// <summary>The air cell where the player's feet start.</summary>
-        public static Cell SpawnCell(World world)
+        /// <summary>First air cell above everything in a column.</summary>
+        public static Cell TopCell(World world, int x, int z)
         {
-            var c = new Cell(world.SizeX / 2, world.SizeY - 1, world.SizeZ / 2);
+            var c = new Cell(x, world.SizeY - 1, z);
             while (c.Y > 0 && !world.IsSolid(c.Down)) c = c.Down;
             return c;
         }
 
-        static Block Pick(World world, int seed, int x, int y, int z, int ground)
+        static float FromCamp(World world, int x, int z)
         {
-            if (y == 0 || (y == 1 && Hash(seed, x, y, z) < 0.5f)) return Block.Bedrock;
-            if (y == ground - 1) return Block.Grass;
-            if (y >= ground - 4) return Block.Dirt;
+            float dx = x - world.SizeX / 2, dz = z - world.SizeZ / 2;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
 
-            // Winding tunnels, where two noise fields are both near their middle.
-            float a = Noise(seed + 11, x, y * 1.6f, z, 13f) - 0.5f;
-            float b = Noise(seed + 23, x, y * 1.6f, z, 13f) - 0.5f;
-            if (y > 3 && y < ground - 8 && a * a + b * b < 0.0035f) return Block.Air;
-
-            float vein = Noise(seed + 37, x, y, z, 4f);
-            float other = Noise(seed + 53, x, y, z, 4f);
-            switch (LayerAt(world, y))
+        static int[] Hills(World world, int seed)
+        {
+            int width = world.SizeX, ground = Ground(world);
+            var broad = new Field(seed + 71, world, 30f, 30f);
+            var fine = new Field(seed + 83, world, 11f, 11f);
+            var tops = new int[width * width];
+            for (int z = 0; z < width; z++)
+            for (int x = 0; x < width; x++)
             {
+                float rise = Smooth(Clamp((FromCamp(world, x, z) - CampRadius) / 18f));
+                float hill = (broad.At(x, 0, z) - 0.36f) * 22f + (fine.At(x, 0, z) - 0.5f) * 4f;
+                tops[x + z * width] = ground + (int)Math.Round(Math.Max(-4f, Math.Min(16f, hill)) * rise);
+            }
+            return tops;
+        }
+
+        static void Fill(World world, int seed, int[] tops)
+        {
+            int width = world.SizeX, ground = Ground(world);
+            var bendA = new Field(seed + 11, world, 13f, 8f);
+            var bendB = new Field(seed + 23, world, 13f, 8f);
+            var vein = new Field(seed + 37, world, 4f, 4f);
+            var other = new Field(seed + 53, world, 4f, 4f);
+            var hall = new Field(seed + 97, world, 24f, 15f);
+            var rocks = new Field(seed + 61, world, 19f, 19f);
+            Parallel.For(0, world.SizeY, y =>
+            {
+                Layer layer = LayerAt(world, y);
+                for (int z = 0; z < width; z++)
+                for (int x = 0; x < width; x++)
+                {
+                    int top = tops[x + z * width];
+                    if (y >= top) continue;
+                    Block block;
+                    if (y == 0 || (y == 1 && Hash(seed, x, y, z) < 0.5f))
+                    {
+                        block = Block.Bedrock;
+                    }
+                    else
+                    {
+                        // Tunnels wind where two fields are both near their middle; away from camp they reach daylight.
+                        bool mayOpen = y > 4 && (y < ground - 10 || FromCamp(world, x, z) > 34f);
+                        float a = bendA.At(x, y, z) - 0.5f, b = bendB.At(x, y, z) - 0.5f;
+                        if (mayOpen && a * a + b * b < 0.0032f) continue;
+                        if (y > 6 && y < ground - 24 && hall.At(x, y, z) > 0.78f) continue;
+
+                        if (y == top - 1) block = rocks.At(x, 0, z) > 0.7f && FromCamp(world, x, z) > 16f ? Block.Stone : Block.Grass;
+                        else if (y >= top - 4) block = Block.Dirt;
+                        else block = Rock(layer, vein.At(x, y, z), other.At(x, y, z));
+                    }
+                    world.Raw[x + width * (z + width * y)] = (byte)block;
+                }
+            });
+        }
+
+        static Block Rock(Layer layer, float vein, float other)
+        {
+            switch (layer)
+            {
+                case Layer.Surface:
                 case Layer.Roots:
                     if (vein > 0.76f) return Block.Timber;
                     if (other > 0.8f) return Block.Coal;
@@ -88,6 +142,75 @@ namespace Glubina.Core
             }
         }
 
+        static void Trees(World world, int seed, Random random, int[] tops)
+        {
+            int width = world.SizeX;
+            var forest = new Field(seed + 41, world, 26f, 26f);
+            for (int i = width * width / 90; i > 0; i--)
+            {
+                int x = random.Next(3, width - 3), z = random.Next(3, width - 3), tall = random.Next(4, 7);
+                var root = new Cell(x, tops[x + z * width], z);
+                if (FromCamp(world, x, z) < 17f || random.NextDouble() > forest.At(x, 0, z) * 1.6f - 0.45f) continue;
+                if (world.Get(root.Down) != Block.Grass || root.Y + tall + 2 >= world.SizeY) continue;
+                for (int y = tall - 2; y <= tall + 1; y++)
+                {
+                    int reach = y < tall ? 2 : 1;
+                    for (int dz = -reach; dz <= reach; dz++)
+                    for (int dx = -reach; dx <= reach; dx++)
+                    {
+                        Cell c = root + new Cell(dx, y, dz);
+                        if (Math.Abs(dx) + Math.Abs(dz) < reach * 2 && world.Get(c) == Block.Air) world.Set(c, Block.Leaves);
+                    }
+                }
+                for (int y = 0; y < tall; y++) world.Set(root + new Cell(0, y, 0), Block.Timber);
+            }
+        }
+
+        // Straight galleries with props, a few torches still burning, and a chest at the far end.
+        static void OldMines(World world, Random random)
+        {
+            int width = world.SizeX, ground = Ground(world);
+            for (int i = width * width / 1500; i > 0; i--)
+            {
+                Cell along = Cell.Sideways[random.Next(4)], across = new Cell(along.Z, 0, along.X);
+                int length = random.Next(14, 31);
+                var start = new Cell(random.Next(5, width - 5), random.Next(12, ground - 16), random.Next(5, width - 5));
+                Cell end = Along(start, along, length);
+                if (end.X < 5 || end.Z < 5 || end.X >= width - 5 || end.Z >= width - 5) continue;
+                for (int step = 0; step <= length; step++)
+                for (int side = -1; side <= 1; side++)
+                for (int y = 0; y < 3; y++)
+                {
+                    Cell c = Along(start, along, step) + new Cell(across.X * side, y, across.Z * side);
+                    bool prop = side != 0 && step % 4 == 2;
+                    world.Set(c, prop ? Block.Support : Block.Air);
+                }
+                for (int step = 4; step < length; step += 8)
+                {
+                    Cell c = Along(start, along, step) + across;
+                    if (world.IsSolid(c.Down)) world.Set(c, Block.Torch);
+                }
+                if (world.IsSolid(end.Down)) world.Set(end, Block.Chest);
+            }
+        }
+
+        static Cell Along(Cell from, Cell step, int count) => from + new Cell(step.X * count, 0, step.Z * count);
+
+        // The Heart sits in its own chamber, lit from within.
+        static void Chamber(World world)
+        {
+            for (int y = -1; y <= 3; y++)
+            for (int z = -3; z <= 3; z++)
+            for (int x = -3; x <= 3; x++)
+            {
+                Cell c = world.Heart + new Cell(x, y, z);
+                if (y == -1) world.Set(c, Block.Basalt);
+                else if (Math.Abs(x) + Math.Abs(z) + Math.Max(0, y - 1) <= 3) world.Set(c, Block.Air);
+                else if (world.Get(c) == Block.Torch) world.Set(c, Block.Air);
+            }
+            world.Set(world.Heart, Block.Heart);
+        }
+
         static float Hash(int seed, int x, int y, int z)
         {
             unchecked
@@ -99,19 +222,42 @@ namespace Glubina.Core
             }
         }
 
-        static float Noise(int seed, float x, float y, float z, float scale)
-        {
-            x /= scale;
-            y /= scale;
-            z /= scale;
-            int ix = (int)Math.Floor(x), iy = (int)Math.Floor(y), iz = (int)Math.Floor(z);
-            float fx = Smooth(x - ix), fy = Smooth(y - iy), fz = Smooth(z - iz);
-            float Row(int dy, int dz) =>
-                Mix(Hash(seed, ix, iy + dy, iz + dz), Hash(seed, ix + 1, iy + dy, iz + dz), fx);
-            return Mix(Mix(Row(0, 0), Row(1, 0), fy), Mix(Row(0, 1), Row(1, 1), fy), fz);
-        }
-
+        static float Clamp(float t) => Math.Max(0f, Math.Min(1f, t));
         static float Smooth(float t) => t * t * (3f - 2f * t);
         static float Mix(float a, float b, float t) => a + (b - a) * t;
+
+        /// <summary>Smooth noise, 0..1, with its random lattice worked out in advance.</summary>
+        sealed class Field
+        {
+            readonly float[] lattice;
+            readonly int nx, ny;
+            readonly float scale, scaleY;
+
+            public Field(int seed, World world, float scale, float scaleY)
+            {
+                this.scale = scale;
+                this.scaleY = scaleY;
+                nx = (int)(world.SizeX / scale) + 2;
+                ny = (int)(world.SizeY / scaleY) + 2;
+                int nz = (int)(world.SizeZ / scale) + 2;
+                lattice = new float[nx * ny * nz];
+                for (int z = 0; z < nz; z++)
+                for (int y = 0; y < ny; y++)
+                for (int x = 0; x < nx; x++)
+                    lattice[x + nx * (y + ny * z)] = Hash(seed, x, y, z);
+            }
+
+            public float At(int px, int py, int pz)
+            {
+                float x = px / scale, y = py / scaleY, z = pz / scale;
+                int ix = (int)x, iy = (int)y, iz = (int)z;
+                float fx = Smooth(x - ix), fy = Smooth(y - iy), fz = Smooth(z - iz);
+                int i = ix + nx * (iy + ny * iz), up = nx, far = nx * ny;
+                float near = Mix(Mix(lattice[i], lattice[i + 1], fx), Mix(lattice[i + up], lattice[i + up + 1], fx), fy);
+                i += far;
+                float back = Mix(Mix(lattice[i], lattice[i + 1], fx), Mix(lattice[i + up], lattice[i + up + 1], fx), fy);
+                return Mix(near, back, fz);
+            }
+        }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using Glubina.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -15,7 +16,8 @@ namespace Glubina
         const string Controls =
             "WASD — идти    Пробел — прыжок    Shift — бег\n" +
             "ЛКМ — копать    ПКМ — поставить    Колесо или 1–8 — выбрать\n" +
-            "Tab — сделать предмет    F — лампа    Esc — пауза";
+            "Tab — сделать предмет    F — лампа    Esc — пауза\n" +
+            "ЛКМ по врагу — удар мечом    Q — удар оземь    H (держать) — рог: домой и обратно";
 
         const float SaveEvery = 30f;
 
@@ -23,7 +25,11 @@ namespace Glubina
         [SerializeField] int seed;
 
         Run run;
+        Siege siege;
         WorldView view;
+        SiegeView siegeView;
+        Task writing;
+        float lastWarning = float.MaxValue;
         Sounds sounds;
         Player player;
         Hud hud;
@@ -37,6 +43,7 @@ namespace Glubina
         /// <summary>Tests point this elsewhere, so they never touch the player's own save.</summary>
         internal static string SaveFolder;
         internal Run Run => run;
+        internal Siege Siege => siege;
         internal Player Player => player;
 
         void Start()
@@ -48,10 +55,12 @@ namespace Glubina
             {
                 int used = seed != 0 ? seed : Random.Range(1, 1000000);
                 run = new Run(Generator.Create(used));
+                siege = new Siege(run);
             }
             else
             {
                 run = save.Run;
+                siege = save.Siege;
             }
             Camera eye = Camera.main;
             if (!eye)
@@ -62,7 +71,7 @@ namespace Glubina
             if (!FindAnyObjectByType<AudioListener>()) eye.gameObject.AddComponent<AudioListener>();
             eye.clearFlags = CameraClearFlags.SolidColor;
             eye.nearClipPlane = 0.05f;
-            eye.farClipPlane = 200f;
+            eye.farClipPlane = 260f;
             eye.fieldOfView = 75f;
 
             view = new GameObject("World").AddComponent<WorldView>();
@@ -70,15 +79,17 @@ namespace Glubina
             hud = new GameObject("Hud").AddComponent<Hud>();
             player = new GameObject("Player").AddComponent<Player>();
             view.Show(run);
+            siegeView = new GameObject("Siege").AddComponent<SiegeView>();
+            siegeView.Show(run, siege, view);
             Body body = save != null ? save.Body : new Body(run.World, Generator.SpawnCell(run.World));
-            player.Begin(run, view, sounds, hud, eye, body, save?.Yaw ?? 0f, save?.Pitch ?? 0f);
+            player.Begin(run, siege, view, sounds, hud, eye, body, save?.Yaw ?? 0f, save?.Pitch ?? 0f);
             deepest = save?.Deepest ?? player.Feet.Y;
             time = save?.Time ?? 0f;
             if (save != null) hud.Select(save.Slot);
             string choice = save == null ? "Enter — начать" : $"Enter — продолжить ({Progress()})    R — новая шахта";
-            if (save == null && problem != null) choice = "Прошлое сохранение повреждено и не открылось.\n" + choice;
-            pauseText = "На дне шахты бьётся Сердце. Спустись и достань его.\n" +
-                "Береги масло в лампе и ставь опоры: широкий потолок не держится сам.\n\n" + Controls + "\n\n" + choice;
+            if (save == null && problem != null) choice = "Прошлое сохранение не открылось: оно от старой версии или повреждено.\n" + choice;
+            pauseText = "Три дня копай, на четвёртый защищай Горн от осады. Погаснет Горн — конец.\n" +
+                "Победа — достать Сердце со дна шахты. У Горна лечишься и пополняешь масло.\n\n" + Controls + "\n\n" + choice;
             hud.ShowScreen("Глубина", pauseText);
             Pause(true);
         }
@@ -108,10 +119,11 @@ namespace Glubina
                 player.Play(seconds);
                 float before = run.Health;
                 run.Tick(seconds, player.Feet);
+                siege.Tick(seconds, player.Body);
                 if (run.Health < before - 5f) sounds.Play("hurt");
                 React(seconds);
                 saveIn -= seconds;
-                if (saveIn <= 0f && run.State == RunState.Playing && !Store()) hud.Say("Не удалось сохранить игру");
+                if (saveIn <= 0f && run.State == RunState.Playing) StoreAside();
                 if (keys.escapeKey.wasPressedThisFrame && run.State == RunState.Playing)
                 {
                     Pause(true);
@@ -128,7 +140,7 @@ namespace Glubina
                     hud.ShowScreen("Новая шахта?", $"Эта пропадёт: {Progress()}.\n\nR — да, начать новую    Enter — вернуться");
                     return;
                 }
-                slot.Delete();
+                Forget();
                 run = null;
                 Time.timeScale = 1f;
                 SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -144,10 +156,11 @@ namespace Glubina
             }
 
             Layer layer = Generator.LayerAt(run.World, player.Feet.Y);
-            sounds.Follow(layer);
+            sounds.Follow(layer, siege.Attacked && layer == Layer.Surface);
+            siegeView.Draw(playing ? seconds : 0f);
             float power = run.LampOn ? Mathf.Clamp01(0.35f + run.Oil / 40f) : 0f;
-            view.Draw(player.LampPosition, power, layer, Time.unscaledDeltaTime, player.Target, run.MiningProgress);
-            hud.Refresh(run, player.Feet, seconds);
+            view.Draw(player.LampPosition, power, layer, siege.Sun, Time.unscaledDeltaTime, player.Target, run.MiningProgress);
+            hud.Refresh(run, siege, player.Body, player.Yaw, seconds);
         }
 
         void Choose(Keyboard keys)
@@ -167,6 +180,7 @@ namespace Glubina
         void React(float seconds)
         {
             deepest = Mathf.Min(deepest, player.Feet.Y);
+            ReactToSiege();
 
             creakIn -= seconds;
             if (run.CaveIn.CrackingCount > 0 && creakIn <= 0f)
@@ -210,29 +224,109 @@ namespace Glubina
             warnedDark = dark;
 
             if (run.State == RunState.Playing) return;
-            slot.Delete();
+            Forget();
             bool won = run.State == RunState.Won;
             sounds.Play(won ? "win" : "lose");
             Pause(true);
-            hud.ShowScreen(won ? "Сердце твоё" : "Шахта забрала тебя", "Итог: " + Progress() + "\n\nR — новая шахта    Q — выйти");
+            hud.ShowScreen(won ? "Сердце твоё" : siege.Hearth <= 0f ? "Горн погас" : "Шахта забрала тебя", "Итог: " + Progress() + "\n\nR — новая шахта    Q — выйти");
+        }
+
+        void ReactToSiege()
+        {
+            foreach (var (what, x, y, z) in siege.Events)
+            {
+                var at = new Vector3(x, y, z);
+                var cell = new Cell(Mathf.FloorToInt(x), Mathf.FloorToInt(y), Mathf.FloorToInt(z));
+                switch (what)
+                {
+                    case SiegeEvent.Begins:
+                        sounds.Play("siege_begins");
+                        hud.Say(player.Feet.Y < Generator.Ground(run.World) - 6 ? "Осада началась! Держи H, чтобы вернуться к Горну" : "Осада началась! Защити Горн", 5f);
+                        break;
+                    case SiegeEvent.Ends:
+                        sounds.Play("siege_ends");
+                        hud.Say("Осада отбита! До следующей три дня", 5f);
+                        break;
+                    case SiegeEvent.EnemyHurt:
+                        sounds.Play("enemy_hurt", at);
+                        view.Burst(cell, Block.Heart, 5);
+                        break;
+                    case SiegeEvent.EnemyDies:
+                        sounds.Play("enemy_die", at);
+                        view.Burst(cell, Block.Slate, 26);
+                        break;
+                    case SiegeEvent.EnemyStrikes:
+                        sounds.Play("enemy_strike", at);
+                        break;
+                    case SiegeEvent.Spit:
+                        sounds.Play("spit", at);
+                        break;
+                    case SiegeEvent.HearthHurt:
+                        sounds.Play("hearth_hurt", at, 0.8f);
+                        view.Burst(cell.Up, Block.Hearth, 8);
+                        break;
+                    case SiegeEvent.WallHit:
+                        sounds.Play("dig_stone", at, 0.7f);
+                        view.Burst(cell, run.World.Get(cell), 5);
+                        break;
+                    case SiegeEvent.WallBreaks:
+                        sounds.Play("break", at);
+                        view.Burst(cell, Block.Rubble, 18);
+                        break;
+                }
+            }
+
+            float left = siege.Attacked ? float.MaxValue : siege.UntilSiege;
+            if (left <= 60f && lastWarning > 60f && lastWarning < float.MaxValue) hud.Say("До осады минута. Держи H, чтобы вернуться к Горну", 5f);
+            lastWarning = left;
         }
 
         string Progress()
         {
-            int ground = run.World.SizeY - Generator.SkyRows;
-            return $"глубина {Mathf.Max(0f, ground - deepest):0} м, время {(int)time / 60}:{(int)time % 60:00}";
+            int ground = Generator.Ground(run.World);
+            return $"осад отбито {siege.Beaten}, глубина {Mathf.Max(0f, ground - deepest):0} м, время {(int)time / 60}:{(int)time % 60:00}";
+        }
+
+        Save Current() => new Save
+        {
+            Run = run, Siege = siege, Body = player.Body, Yaw = player.Yaw, Pitch = player.Pitch,
+            Time = time, Deepest = deepest, Slot = hud.Slot
+        };
+
+        /// <summary>Saves without holding up the game: only the copy is made here, the rest on another thread.</summary>
+        void StoreAside()
+        {
+            if (writing != null && !writing.IsCompleted) return;
+            if (writing != null && writing.IsFaulted)
+            {
+                Debug.LogWarning("Could not save. " + writing.Exception.GetBaseException().Message);
+                hud.Say("Не удалось сохранить игру");
+            }
+            saveIn = SaveEvery;
+            Func<byte[]> pack = Current().Snapshot();
+            SaveSlot to = slot;
+            writing = Task.Run(() => to.Write(pack()));
+        }
+
+        /// <summary>Waits for a save in progress, so two never touch the files at once.</summary>
+        void FinishWriting()
+        {
+            if (writing != null) Task.WaitAny(writing);
+        }
+
+        void Forget()
+        {
+            FinishWriting();
+            slot.Delete();
         }
 
         bool Store()
         {
             saveIn = SaveEvery;
+            FinishWriting();
             try
             {
-                slot.Write(new Save
-                {
-                    Run = run, Body = player.Body, Yaw = player.Yaw, Pitch = player.Pitch,
-                    Time = time, Deepest = deepest, Slot = hud.Slot
-                });
+                slot.Write(Current());
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
@@ -248,6 +342,10 @@ namespace Glubina
             if (run != null && run.State == RunState.Playing && time > 0f) Store();
         }
 
-        void OnDestroy() => Time.timeScale = 1f;
+        void OnDestroy()
+        {
+            FinishWriting();
+            Time.timeScale = 1f;
+        }
     }
 }

@@ -18,7 +18,10 @@ namespace Glubina.Core
         Heart = 12,
         Bedrock = 13,
         Support = 14,
-        Torch = 15
+        Torch = 15,
+        Hearth = 16,
+        Leaves = 17,
+        Chest = 18
     }
 
     public readonly struct BlockInfo
@@ -44,7 +47,7 @@ namespace Glubina.Core
 
     public static class Blocks
     {
-        public const int Count = 16;
+        public const int Count = 19;
 
         static readonly BlockInfo[] Infos =
         {
@@ -63,7 +66,10 @@ namespace Glubina.Core
             new BlockInfo(true, 4.0f, 2, -1, 12),    // Heart
             new BlockInfo(true, 0f, -1, -1),         // Bedrock
             new BlockInfo(true, 0.4f, 0, -1),        // Support
-            new BlockInfo(false, 0.1f, 0, -1, 14)    // Torch
+            new BlockInfo(false, 0.1f, 0, -1, 14),   // Torch
+            new BlockInfo(true, 0f, -1, -1, 14),     // Hearth
+            new BlockInfo(true, 0.15f, 0, -1),       // Leaves
+            new BlockInfo(true, 0.6f, 0, -1, 5)      // Chest
         };
 
         public static BlockInfo Info(Block block) => Infos[(int)block];

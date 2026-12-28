@@ -8,35 +8,54 @@ namespace Glubina.Core
     public sealed class Save
     {
         const uint Magic = 0x42554C47; // "GLUB"
-        const int Version = 1;
+        const int Version = 2;
         const int MaxCells = 64 * 1024 * 1024;
 
         public Run Run;
         public Body Body;
+        public Siege Siege;
         public float Yaw, Pitch, Time, Deepest;
         public int Slot;
 
-        /// <summary>Layout: magic, version, checksum, length, then the compressed content.</summary>
-        public byte[] ToBytes()
+        /// <summary>
+        /// Copies everything that changes during play, which is quick. The returned function does the slow
+        /// packing and may run on another thread. Layout: magic, version, checksum, length, packed content.
+        /// </summary>
+        public Func<byte[]> Snapshot()
         {
-            var content = new MemoryStream();
-            using (var packed = new DeflateStream(content, CompressionLevel.Fastest, true))
-            using (var to = new BinaryWriter(packed))
+            World world = Run.World;
+            var blocks = (byte[])world.Raw.Clone();
+            var state = new MemoryStream();
+            using (var to = new BinaryWriter(state))
             {
-                World world = Run.World;
-                to.Write(world.SizeX);
-                to.Write(world.SizeY);
-                to.Write(world.SizeZ);
-                var blocks = new byte[world.CellCount];
-                for (int i = 0; i < blocks.Length; i++) blocks[i] = (byte)world.Get(world.CellAt(i));
-                to.Write(blocks);
                 Run.Write(to);
                 Body.Write(to);
+                Siege.Write(to);
                 to.Write(Yaw);
                 to.Write(Pitch);
                 to.Write(Time);
                 to.Write(Deepest);
                 to.Write(Slot);
+            }
+            byte[] rest = state.ToArray();
+            return () => Pack(world, blocks, rest);
+        }
+
+        public byte[] ToBytes() => Snapshot()();
+
+        static byte[] Pack(World world, byte[] blocks, byte[] rest)
+        {
+            var content = new MemoryStream();
+            using (var packed = new DeflateStream(content, CompressionLevel.Fastest, true))
+            using (var to = new BinaryWriter(packed))
+            {
+                to.Write(world.SizeX);
+                to.Write(world.SizeY);
+                to.Write(world.SizeZ);
+                Write(to, world.Hearth);
+                Write(to, world.Heart);
+                to.Write(blocks);
+                to.Write(rest);
             }
 
             byte[] body = content.ToArray();
@@ -79,16 +98,23 @@ namespace Glubina.Core
             int x = from.ReadInt32(), y = from.ReadInt32(), z = from.ReadInt32();
             if (x <= 0 || y <= 0 || z <= 0 || (long)x * y * z > MaxCells) throw new InvalidDataException("Bad world size.");
             var world = new World(x, y, z);
-            for (int i = 0; i < world.CellCount; i++)
+            world.Hearth = ReadCell(from);
+            world.Heart = ReadCell(from);
+            if (!world.Contains(world.Hearth) || !world.Contains(world.Heart)) throw new InvalidDataException("Bad places.");
+            for (int done = 0; done < world.Raw.Length;)
             {
-                byte block = from.ReadByte();
-                if (block >= Blocks.Count) throw new InvalidDataException($"Unknown block {block}.");
-                world.Set(world.CellAt(i), (Block)block);
+                int count = from.Read(world.Raw, done, world.Raw.Length - done);
+                if (count == 0) throw new EndOfStreamException();
+                done += count;
             }
+            foreach (byte block in world.Raw)
+                if (block >= Blocks.Count) throw new InvalidDataException($"Unknown block {block}.");
+            Run run = Run.Read(from, world);
             return new Save
             {
-                Run = Run.Read(from, world),
+                Run = run,
                 Body = Body.Read(from, world),
+                Siege = Siege.Read(from, run),
                 Yaw = from.ReadSingle(),
                 Pitch = from.ReadSingle(),
                 Time = from.ReadSingle(),
@@ -96,6 +122,15 @@ namespace Glubina.Core
                 Slot = from.ReadInt32()
             };
         }
+
+        static void Write(BinaryWriter to, Cell c)
+        {
+            to.Write(c.X);
+            to.Write(c.Y);
+            to.Write(c.Z);
+        }
+
+        static Cell ReadCell(BinaryReader from) => new Cell(from.ReadInt32(), from.ReadInt32(), from.ReadInt32());
 
         static uint Checksum(byte[] bytes)
         {
@@ -114,10 +149,12 @@ namespace Glubina.Core
 
         public SaveSlot(string folder) => path = Path.Combine(folder, "mine.save");
 
-        public void Write(Save save)
+        public void Write(Save save) => Write(save.ToBytes());
+
+        public void Write(byte[] file)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllBytes(Fresh, save.ToBytes());
+            File.WriteAllBytes(Fresh, file);
             if (File.Exists(path)) File.Replace(Fresh, path, Spare);
             else File.Move(Fresh, path);
         }

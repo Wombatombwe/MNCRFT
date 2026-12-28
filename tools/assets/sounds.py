@@ -121,6 +121,37 @@ def melody(notes, step, decay):
     return mix(len(notes) * step + 1.8, *parts)
 
 
+def growl(freq, seconds, bend=0.75):
+    """A rough voice that drops in pitch."""
+    time = t(seconds)
+    phase = np.cumsum(freq * (1 + (bend - 1) * time / seconds) * (1 + 0.12 * np.sin(2 * np.pi * 31 * time))) / RATE
+    return unit(low(np.sign(np.sin(2 * np.pi * phase)) + 0.4 * white(seconds)[:len(time)], 900)) * np.sin(np.pi * np.minimum(1, time / seconds)) ** 0.7
+
+
+def horn(freq, seconds):
+    time = t(seconds)
+    swell = np.minimum(time / 0.35, 1) * np.minimum((seconds - time) / 0.5, 1)
+    phase = 2 * np.pi * freq * (time + 0.0012 * np.sin(2 * np.pi * 5 * time) / 5)
+    return unit(sum(np.sin(k * phase) * swell ** (0.6 + 0.4 * k) / k for k in range(1, 9)))
+
+
+def drums():
+    """Eight bars that repeat exactly: the tail of the last beat wraps to the start."""
+    beat, beats = 0.5, 32
+    length = int(beat * beats * RATE)
+    out = np.zeros(length)
+    for n in range(beats * 2):
+        strength = {0: 1.0, 3: 0.55, 6: 0.8}.get(n % 8, 0.9 if n % 32 in (28, 30, 31) else 0)
+        if strength:
+            x = strength * (tone(62 if n % 8 == 0 else 84, 0.9, 0.16) + 0.25 * unit(low(white(0.9), 500)) * hit(0.9, 0.03))
+            out[(int(n * beat / 2 * RATE) + np.arange(len(x))) % length] += x
+    time = np.arange(length) / RATE
+    # Whole numbers of cycles, so the drone has no seam either.
+    for freq, level in ((49, 0.16), (73.5, 0.09)):
+        out += level * np.sin(2 * np.pi * round(freq * length / RATE) * time * RATE / length) * (0.7 + 0.3 * np.sin(2 * np.pi * 4 * time * RATE / length))
+    return out
+
+
 def main(out):
     out.mkdir(parents=True, exist_ok=True)
 
@@ -152,6 +183,22 @@ def main(out):
     save("ambience_ember", ambience(49, (40, 220), 0, (1, 1.06, 1.41)), 0.35)
     save("win", melody((261.6, 329.6, 392, 523.3, 659.3), 0.18, 0.6), 0.6)
     save("lose", melody((220, 196, 164.8, 110), 0.35, 0.6), 0.55)
+
+    # Siege.
+    for n in range(1, 4):
+        save(f"swing_{n}", unit(band(white(0.28), 500, 2600)) * np.sin(np.pi * t(0.28) / 0.28) ** 3, 0.4)
+        v = rng.uniform(0.85, 1.15)
+        save(f"enemy_hurt_{n}", growl(150 * v, 0.28) + 0.6 * unit(low(white(0.28), 900)) * hit(0.28, 0.03), 0.65)
+        save(f"enemy_die_{n}", growl(120 * v, 0.7, 0.45) + 0.4 * grains(0.7, 20, 400, 2000), 0.65)
+    save("enemy_strike", unit(low(white(0.3), 900)) * hit(0.3, 0.04) + 0.5 * growl(190, 0.3), 0.7)
+    save("spit", unit(band(white(0.35), 300, 1500)) * hit(0.35, 0.09) + 0.4 * growl(260, 0.35, 0.5), 0.5)
+    save("hearth_hurt", 0.9 * tone(146, 1.2, 0.35, ((1, 1), (2.76, 0.6), (5.4, 0.25))) + 0.4 * unit(low(white(1.2), 1500)) * hit(1.2, 0.03), 0.7)
+    save("slam", unit(low(white(1.1), 180)) * hit(1.1, 0.22) + 0.8 * tone(55, 1.1, 0.25) + 0.4 * grains(1.1, 40, 300, 2200), 0.9)
+    save("horn", horn(196, 2.6), 0.6)
+    save("recall", mix(1.4, (0, tone(392, 1.2, 0.35, ((1, 1), (2, 0.3)))), (0.12, tone(587, 1.2, 0.4, ((1, 1), (2, 0.3))))), 0.5)
+    save("siege_begins", mix(4.2, (0, horn(98, 2.2)), (1.7, 1.2 * horn(116.5, 2.4))), 0.8)
+    save("siege_ends", melody((196, 261.6, 329.6, 392), 0.2, 0.6), 0.55)
+    save("ambience_siege", drums(), 0.45)
 
 
 if __name__ == "__main__":

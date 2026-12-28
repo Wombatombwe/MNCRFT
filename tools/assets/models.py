@@ -14,8 +14,8 @@ def linear(hex_colour):
     return [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb] + [1.0]
 
 
-def model(name, boxes, bevel=0.12):
-    """boxes: (x0, y0, z0, x1, y1, z1, colour) in voxels, Z up."""
+def model(name, boxes, bevel=0.12, pivot=(0, 0, 0)):
+    """boxes: (x0, y0, z0, x1, y1, z1, colour) in voxels, Z up. The model turns about the pivot."""
     verts, faces, colours = [], [], []
     for x0, y0, z0, x1, y1, z1, colour in boxes:
         base = len(verts)
@@ -24,12 +24,13 @@ def model(name, boxes, bevel=0.12):
             faces.append([base + i for i in f])
             colours.append(linear(colour))
     mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(verts, [], faces)
+    mesh.from_pydata([tuple(a - b * UNIT for a, b in zip(v, pivot)) for v in verts], [], faces)
     layer = mesh.color_attributes.new("Color", "BYTE_COLOR", "CORNER")
     for poly, colour in zip(mesh.polygons, colours):
         for i in poly.loop_indices:
             layer.data[i].color = colour
     obj = bpy.data.objects.new(name, mesh)
+    obj.location = [p * UNIT for p in pivot]
     bpy.context.collection.objects.link(obj)
     if bevel:
         mod = obj.modifiers.new("Bevel", "BEVEL")
@@ -78,6 +79,56 @@ def torch():
                            (-0.9, -0.9, 9, 0.9, 0.9, 10.6, "ff9a2e"), (-0.5, -0.5, 10.6, 0.5, 0.5, 11.8, "fff0a8")])
 
 
+def sword(name, dark, mid, light):
+    return model(name, [(-0.5, -0.5, 0, 0.5, 0.5, 3.6, "5a3a24"), (-0.8, -0.8, -0.8, 0.8, 0.8, 0.2, dark),
+                        (-2.4, -0.7, 3.6, 2.4, 0.7, 4.6, dark), (-1, -0.3, 4.6, 1, 0.3, 14, mid),
+                        (0.55, -0.35, 4.6, 1.15, 0.35, 14.2, light), (-0.5, -0.28, 14, 0.7, 0.28, 15.4, light)])
+
+
+def flame():
+    return model("Flame", [(-4, -4, 0, 4, 4, 3, "e8641e"), (-3, -3, 3, 2.4, 2.6, 6, "ff8a2a"),
+                           (-1.6, -2, 6, 2, 1.4, 9, "ffb547"), (-0.8, -0.8, 9, 0.8, 0.8, 11.5, "fff0a8")], 0.3)
+
+
+# Creatures look towards -Y. Parts called Leg and Arm swing about their own pivot in the game;
+# A and B swing in turn.
+def crawler():
+    shell, belly, limb, eye = "3b2f4a", "5a4668", "2a2234", "ffb04a"
+    parts = [model("Crawler_Body", [(-4, -4, 5, 4, 7, 10, shell), (-3, -2, 10, 3, 5, 12, belly), (-2.6, -8, 5.5, 2.6, -4, 10, belly),
+                                    (-2.2, -8.3, 7.6, -0.8, -7.9, 9, eye), (0.8, -8.3, 7.6, 2.2, -7.9, 9, eye),
+                                    (-2.2, -9.4, 5.6, -1.2, -8, 6.6, "d8cfc0"), (1.2, -9.4, 5.6, 2.2, -8, 6.6, "d8cfc0")], 0.3)]
+    for n, (side, y) in enumerate(((-1, -3), (1, -3), (1, 5), (-1, 5))):
+        x = side * 4.6
+        parts.append(model(f"Crawler_Leg{'AB'[n % 2]}{n}", [(x - 0.9, y - 0.9, 0, x + 0.9, y + 0.9, 7, limb)], 0.2, (x, y, 7)))
+    return parts
+
+
+def spitter():
+    skin, dark, sack, eye = "5d6b45", "3f4a30", "a8d94a", "ffc04a"
+    parts = [model("Spitter_Body", [(-3, -2, 9, 3, 3, 17, skin), (-3.6, -4, 16, 3.6, 3, 22, skin), (-2.6, -4.6, 17, 2.6, -3.6, 19, dark),
+                                    (-2.4, -4.4, 20, -1, -3.9, 21.4, eye), (1, -4.4, 20, 2.4, -3.9, 21.4, eye),
+                                    (-2.6, 3, 10, 2.6, 7, 16, sack), (-1.6, 7, 11.5, 1.6, 8.2, 14.5, sack)], 0.3)]
+    for side, name in ((-1, "A"), (1, "B")):
+        x = side * 1.8
+        parts.append(model(f"Spitter_Leg{name}", [(x - 1.1, -1, 0, x + 1.1, 1.4, 9, dark)], 0.2, (x, 0, 9)))
+        x = side * 3.8
+        parts.append(model(f"Spitter_Arm{'BA'[side > 0]}", [(x - 0.7, -0.8, 9.5, x + 0.7, 0.8, 15.5, dark)], 0.2, (x, 0, 15.5)))
+    return parts
+
+
+def brute():
+    rock, dark, light, eye = "57534f", "3a3735", "76716b", "ff8a3a"
+    parts = [model("Brute_Body", [(-6, -4, 11, 6, 4, 23, rock), (-6.8, -4.6, 19, 6.8, 4.6, 24.5, light), (-3, -6, 22, 3, 0.5, 29, rock),
+                                  (-2.2, -6.4, 25.4, -0.8, -5.9, 26.8, eye), (0.8, -6.4, 25.4, 2.2, -5.9, 26.8, eye),
+                                  (-1.2, -4.4, 14, 1.2, -3.9, 17, eye), (-3, -6.5, 27.4, 3, -4, 28.4, dark)], 0.4)]
+    for side, name in ((-1, "A"), (1, "B")):
+        x = side * 3.2
+        parts.append(model(f"Brute_Leg{name}", [(x - 2.1, -2.2, 0, x + 2.1, 2.2, 11, dark)], 0.3, (x, 0, 11)))
+        x = side * 8.6
+        parts.append(model(f"Brute_Arm{'BA'[side > 0]}", [(x - 1.8, -2, 9, x + 1.8, 2, 22.5, rock), (x - 2.4, -2.6, 5.5, x + 2.4, 2.6, 10, light)], 0.3, (x, 0, 21.5)))
+    return parts
+
+
 def swing(obj):
     """Pickaxe strike: wind up, hit, recover. the +X tip goes forward and down. 12 frames at 30 fps, loops while mining."""
     obj.rotation_mode = "XYZ"
@@ -87,10 +138,11 @@ def swing(obj):
     obj.animation_data.action.name = "Swing"
 
 
-def export(obj, path, animated):
+def export(objects, path, animated):
     bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
+    for obj in objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
     bpy.ops.export_scene.fbx(
         filepath=str(path), use_selection=True, apply_scale_options="FBX_SCALE_ALL", object_types={"MESH"},
         use_mesh_modifiers=True, colors_type="SRGB", bake_anim=animated, bake_anim_use_all_actions=False,
@@ -127,11 +179,15 @@ def main(out, picture=None):
     bpy.context.scene.frame_start, bpy.context.scene.frame_end = 1, 13
     picks = [pickaxe("PickStone", "4d5058", "686d76", "8d929b"), pickaxe("PickIron", "7a7f88", "aab0b8", "e2e6ea"),
              pickaxe("PickCrystal", "2a7f96", "4fc4d8", "d4fbff")]
-    for obj in picks:
+    swords = [sword("SwordStone", "4d4038", "7d828b", "a3a8b0"), sword("SwordIron", "5c4a2e", "b4bac2", "eef1f4"),
+              sword("SwordCrystal", "2b3f55", "4fc4d8", "d4fbff")]
+    for obj in picks + swords:
         swing(obj)
-    others = [lamp(), torch()]
-    for obj in picks + others:
-        export(obj, out / f"{obj.name}.fbx", obj in picks)
+    others = [lamp(), torch(), flame()]
+    for obj in picks + swords + others:
+        export([obj], out / f"{obj.name}.fbx", obj in picks + swords)
+    for parts in (crawler(), spitter(), brute()):
+        export(parts, out / f"{parts[0].name.split('_')[0]}.fbx", False)
     if picture:
         preview(picks + others, picture)
 

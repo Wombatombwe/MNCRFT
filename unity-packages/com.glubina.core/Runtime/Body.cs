@@ -6,8 +6,6 @@ namespace Glubina.Core
     /// <summary>The player's box in the world: walking, jumping, falling and landing.</summary>
     public sealed class Body
     {
-        public const float HalfWidth = 0.3f;
-        public const float Height = 1.75f;
         public const float EyeHeight = 1.55f;
         const float Gravity = 24f;
         const float JumpSpeed = 7.8f;
@@ -17,6 +15,7 @@ namespace Glubina.Core
         const float Skin = 0.001f;
 
         readonly World world;
+        public readonly float HalfWidth, Height;
 
         /// <summary>Centre of the feet.</summary>
         public float X { get; private set; }
@@ -28,9 +27,11 @@ namespace Glubina.Core
         public float LandingDamage { get; private set; }
         float highest;
 
-        public Body(World world, Cell feet)
+        public Body(World world, Cell feet, float halfWidth = 0.3f, float height = 1.75f)
         {
             this.world = world;
+            HalfWidth = halfWidth;
+            Height = height;
             X = feet.X + 0.5f;
             Y = feet.Y;
             Z = feet.Z + 0.5f;
@@ -46,7 +47,8 @@ namespace Glubina.Core
             to.Write(highest);
         }
 
-        internal static Body Read(BinaryReader from, World world) => new Body(world, new Cell(0, 0, 0))
+        internal static Body Read(BinaryReader from, World world, float halfWidth = 0.3f, float height = 1.75f) =>
+            new Body(world, new Cell(0, 0, 0), halfWidth, height)
         {
             X = from.ReadSingle(),
             Y = from.ReadSingle(),
@@ -56,6 +58,14 @@ namespace Glubina.Core
         };
 
         public Cell Feet => new Cell(Floor(X), Floor(Y + 0.01f), Floor(Z));
+
+        public void MoveTo(Cell feet)
+        {
+            X = feet.X + 0.5f;
+            Y = highest = feet.Y;
+            Z = feet.Z + 0.5f;
+            FallSpeed = 0f;
+        }
 
         /// <summary>Moves by a horizontal velocity in blocks per second.</summary>
         public void Step(float velocityX, float velocityZ, bool jump, float seconds)

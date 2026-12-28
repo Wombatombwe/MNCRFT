@@ -5,7 +5,7 @@ using System.IO;
 namespace Glubina.Core
 {
     public enum RunState { Playing, Won, Lost }
-    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick }
+    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronSword, CrystalSword }
 
     /// <summary>One descent: what the player carries, the lamp, health, and how it ends.</summary>
     public sealed class Run
@@ -34,6 +34,7 @@ namespace Glubina.Core
         public float Oil { get; private set; } = MaxOil;
         public bool LampOn { get; private set; } = true;
         public int PickTier { get; private set; }
+        public int SwordTier { get; private set; }
         /// <summary>Seconds spent without enough light.</summary>
         public float InDark { get; private set; }
         /// <summary>Blocks that fell during the last tick.</summary>
@@ -59,6 +60,7 @@ namespace Glubina.Core
             to.Write(Oil);
             to.Write(LampOn);
             to.Write(PickTier);
+            to.Write(SwordTier);
             to.Write(InDark);
             CaveIn.Write(to);
         }
@@ -74,6 +76,7 @@ namespace Glubina.Core
             run.Oil = from.ReadSingle();
             run.LampOn = from.ReadBoolean();
             run.PickTier = from.ReadInt32();
+            run.SwordTier = from.ReadInt32();
             run.InDark = from.ReadSingle();
             run.CaveIn.Read(from);
             return run;
@@ -117,9 +120,22 @@ namespace Glubina.Core
                 World.Set(c.Up, Block.Air);
                 items[(int)Block.Torch]++;
             }
-            items[(int)(block == Block.Grass ? Block.Dirt : block)]++;
+            if (block == Block.Chest) Loot(c);
+            else if (block != Block.Leaves) items[(int)(block == Block.Grass ? Block.Dirt : block)]++;
             if (block == Block.Heart) State = RunState.Won;
             return true;
+        }
+
+        // The place decides the find, so reloading a save cannot reroll it.
+        void Loot(Cell c)
+        {
+            var luck = new Random(c.GetHashCode());
+            items[(int)Block.Torch] += luck.Next(2, 5);
+            items[(int)Block.Coal] += luck.Next(2, 5);
+            items[(int)Block.Support] += luck.Next(2, 5);
+            Layer layer = Generator.LayerAt(World, c.Y);
+            items[(int)Block.Iron] += luck.Next(1, 4);
+            if (layer >= Layer.Crystal) items[(int)Block.Crystal] += luck.Next(1, 4);
         }
 
         public void StopMining()
@@ -158,6 +174,8 @@ namespace Glubina.Core
                 case Recipe.LampOil: return Has(Block.Coal, 1) && Oil < MaxOil;
                 case Recipe.IronPick: return PickTier == 0 && Has(Block.Iron, 3) && Has(Block.Timber, 1);
                 case Recipe.CrystalPick: return PickTier == 1 && Has(Block.Crystal, 3) && Has(Block.Timber, 1);
+                case Recipe.IronSword: return SwordTier == 0 && Has(Block.Iron, 4) && Has(Block.Timber, 1);
+                case Recipe.CrystalSword: return SwordTier == 1 && Has(Block.Crystal, 4) && Has(Block.Timber, 1);
                 default: return false;
             }
         }
@@ -190,11 +208,34 @@ namespace Glubina.Core
                     items[(int)Block.Timber]--;
                     PickTier = 2;
                     break;
+                case Recipe.IronSword:
+                    items[(int)Block.Iron] -= 4;
+                    items[(int)Block.Timber]--;
+                    SwordTier = 1;
+                    break;
+                case Recipe.CrystalSword:
+                    items[(int)Block.Crystal] -= 4;
+                    items[(int)Block.Timber]--;
+                    SwordTier = 2;
+                    break;
             }
             return true;
         }
 
         bool Has(Block block, int count) => items[(int)block] >= count;
+
+        /// <summary>Rest by the fire.</summary>
+        public void Rest(float health, float oil)
+        {
+            if (State != RunState.Playing) return;
+            Health = Math.Min(MaxHealth, Health + health);
+            Oil = Math.Min(MaxOil, Oil + oil);
+        }
+
+        public void Lose()
+        {
+            if (State == RunState.Playing) State = RunState.Lost;
+        }
 
         public void Damage(float amount)
         {

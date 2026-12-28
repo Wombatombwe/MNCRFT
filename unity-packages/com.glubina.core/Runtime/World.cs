@@ -8,7 +8,13 @@ namespace Glubina.Core
         public const int ChunkSize = 16;
 
         public readonly int SizeX, SizeY, SizeZ;
-        readonly Block[] blocks;
+        /// <summary>One <see cref="Block"/> value per cell, in <see cref="Index"/> order.</summary>
+        internal readonly byte[] Raw;
+
+        /// <summary>The fire in the camp that has to survive.</summary>
+        public Cell Hearth { get; internal set; }
+        /// <summary>What the player came for, at the bottom.</summary>
+        public Cell Heart { get; internal set; }
 
         /// <summary>Raised after a block changes: cell, old block, new block.</summary>
         public event Action<Cell, Block, Block> Changed;
@@ -20,10 +26,10 @@ namespace Glubina.Core
             SizeX = sizeX;
             SizeY = sizeY;
             SizeZ = sizeZ;
-            blocks = new Block[sizeX * sizeY * sizeZ];
+            Raw = new byte[sizeX * sizeY * sizeZ];
         }
 
-        public int CellCount => blocks.Length;
+        public int CellCount => Raw.Length;
 
         public bool Contains(Cell c) =>
             (uint)c.X < (uint)SizeX && (uint)c.Y < (uint)SizeY && (uint)c.Z < (uint)SizeZ;
@@ -39,7 +45,7 @@ namespace Glubina.Core
 
         public Block Get(Cell c)
         {
-            if (Contains(c)) return blocks[Index(c)];
+            if (Contains(c)) return (Block)Raw[Index(c)];
             return c.Y >= SizeY ? Block.Air : Block.Bedrock;
         }
 
@@ -50,9 +56,9 @@ namespace Glubina.Core
         {
             if (!Contains(c)) return false;
             int i = Index(c);
-            Block old = blocks[i];
+            var old = (Block)Raw[i];
             if (old == block) return false;
-            blocks[i] = block;
+            Raw[i] = (byte)block;
             Changed?.Invoke(c, old, block);
             return true;
         }

@@ -7,12 +7,13 @@
 // Set once per frame by WorldView.
 float4 _GlubinaLamp;      // xyz position, w strength 0..1
 float4 _GlubinaFog;       // rgb colour, a density
+float _GlubinaSun;        // 1 at noon, low at night
 
 half3 GlubinaLight(float3 positionWS, float3 normalWS, half sky, half lamp, half occlusion)
 {
     half facing = 0.82 + 0.18 * normalWS.y - 0.08 * abs(normalWS.x);
     half3 light = half3(0.022, 0.024, 0.032);
-    light += half3(0.92, 0.97, 1.0) * sky * sky * facing;
+    light += lerp(half3(0.35, 0.55, 1.0), half3(0.92, 0.97, 1.0), _GlubinaSun) * (sky * sky * facing * _GlubinaSun);
     light += half3(1.25, 0.78, 0.42) * lamp * lamp * facing;
 
     float3 toLamp = _GlubinaLamp.xyz - positionWS;
