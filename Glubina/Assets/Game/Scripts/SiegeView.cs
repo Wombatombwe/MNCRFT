@@ -14,10 +14,11 @@ namespace Glubina
         {
             public GameObject Root;
             public Renderer[] Parts;
-            public readonly List<(Transform part, Quaternion rest, float side, bool arm)> Limbs =
-                new List<(Transform, Quaternion, float, bool)>();
+            public readonly List<Joint> Joints = new List<Joint>();
+            public Joint Body, Skull;
             public Vector3 Last;
-            public float Walked, Turn, Phase;
+            /// <summary>Pace is 0 when standing and 1 at a run. Wind is the wind-up before a blow.</summary>
+            public float Walked, Turn, Phase, Pace, Wind, LookX, LookY, Clock;
             /// <summary>The flame on a blaster's keg.</summary>
             public GameObject Spark;
             public bool Alive;
@@ -27,6 +28,34 @@ namespace Glubina
             public float HeadTurn;
         }
 
+        enum Role { Body, Head, Jaw, Sack, Tail, Leg, Shin, Arm, Fore, Tip, Fuse }
+
+        /// <summary>A part that turns about its own point. Turns are given in the axes of the whole figure: X nods, Y looks aside, Z leans.</summary>
+        sealed class Joint
+        {
+            public Transform Part;
+            public Role Role;
+            public Joint Parent;
+            /// <summary>1 or -1: legs and arms of one letter swing together.</summary>
+            public float Side;
+            public int Number;
+            public Quaternion Rest, Turn = Quaternion.identity;
+            /// <summary>Where it is when nothing moves, in the axes of the figure.</summary>
+            public Vector3 Place, Size;
+        }
+
+        /// <summary>Someone beaten, on the way to the ground.</summary>
+        sealed class Fallen
+        {
+            public Figure Figure;
+            public EnemyKind Kind;
+            public Vector3 At;
+            public float Age, Speed, Side;
+            public bool Landed;
+        }
+
+        readonly List<Fallen> fallen = new List<Fallen>();
+        internal int Falling => fallen.Count;
         readonly Dictionary<Enemy, Figure> figures = new Dictionary<Enemy, Figure>();
         readonly Dictionary<Site, Figure> sites = new Dictionary<Site, Figure>();
         readonly Dictionary<Trap, Figure> traps = new Dictionary<Trap, Figure>();
@@ -137,8 +166,8 @@ namespace Glubina
         {
             Quaternion turn = Quaternion.Euler(0f, figure.Turn, 0f);
             figure.Root.transform.SetPositionAndRotation(at, turn);
-            foreach (var (part, rest, side, isArm) in figure.Limbs)
-                if (isArm && side < 0f) part.rotation = turn * Quaternion.Euler(arm, 0f, 0f) * rest;
+            foreach (Joint joint in figure.Joints)
+                if (joint.Role == Role.Arm && joint.Side < 0f) joint.Part.rotation = turn * Quaternion.Euler(arm, 0f, 0f) * joint.Rest;
             properties.SetVector(LocalId, new Vector4(run.Light.Sky(cell) / 15f, run.Light.Lamp(cell) / 15f, glow, 0f));
             foreach (Renderer part in figure.Parts) part.SetPropertyBlock(properties);
         }
@@ -155,15 +184,24 @@ namespace Glubina
             {
                 if (!figures.TryGetValue(enemy, out Figure figure)) figures[enemy] = figure = Make(enemy);
                 figure.Alive = true;
-                Pose(enemy, figure, seconds);
+                Pose(enemy, figure, seconds, player);
             }
             gone.Clear();
             foreach (var pair in figures)
                 if (!pair.Value.Alive) gone.Add(pair.Key);
             foreach (Enemy enemy in gone)
             {
-                Destroy(figures[enemy].Root);
+                Figure figure = figures[enemy];
                 figures.Remove(enemy);
+                // Whoever blows up or is called back leaves nothing behind.
+                if (enemy.Health > 0f || enemy.Fuse.HasValue || fallen.Count >= MostFallen) Destroy(figure.Root);
+                else fallen.Add(new Fallen { Figure = figure, Kind = enemy.Kind, At = Place(enemy), Side = Random.value < 0.5f ? -1f : 1f });
+            }
+            for (int i = fallen.Count - 1; i >= 0; i--)
+            {
+                if (Fall(fallen[i], seconds)) continue;
+                Destroy(fallen[i].Figure.Root);
+                fallen.RemoveAt(i);
             }
             foreach (Shot shot in siege.Shots)
             {
@@ -228,11 +266,41 @@ namespace Glubina
             {
                 part.sharedMaterial = view.ColourMaterial;
                 part.shadowCastingMode = ShadowCastingMode.On;
-                bool leg = part.name.Contains("_Leg"), arm = part.name.Contains("_Arm");
-                if (leg || arm) figure.Limbs.Add((part.transform, part.transform.rotation, part.name.Contains("LegA") || part.name.Contains("ArmA") ? 1f : -1f, arm));
+                string name = part.name.Substring(part.name.IndexOf('_') + 1);
+                foreach (Role role in Roles)
+                {
+                    string word = role.ToString();
+                    if (!name.StartsWith(word)) continue;
+                    string rest = name.Substring(word.Length);
+                    int.TryParse(rest.TrimStart('A', 'B'), out int number);
+                    var joint = new Joint
+                    {
+                        Part = part.transform, Role = role, Side = rest.StartsWith("A") ? 1f : -1f, Number = number,
+                        Rest = part.transform.rotation, Place = part.transform.position, Size = part.transform.localScale
+                    };
+                    figure.Joints.Add(joint);
+                    if (role == Role.Body) figure.Body = joint;
+                    if (role == Role.Head) figure.Skull = joint;
+                    break;
+                }
+            }
+            // Parts hang on one another: a hand follows its elbow, an elbow its shoulder. Parents come first.
+            figure.Joints.Sort((a, b) => Depth(a.Role) != Depth(b.Role) ? Depth(a.Role) - Depth(b.Role) : string.CompareOrdinal(a.Part.name, b.Part.name));
+            foreach (Joint joint in figure.Joints)
+            {
+                Role? above = joint.Role switch
+                {
+                    Role.Body => null, Role.Leg => null, Role.Jaw => Role.Head, Role.Shin => Role.Leg, Role.Fore => Role.Arm, Role.Tip => Role.Arm, _ => Role.Body
+                };
+                if (above.HasValue) joint.Parent = figure.Joints.Find(j => j.Role == above.Value && (joint.Role != Role.Shin && joint.Role != Role.Fore && joint.Role != Role.Tip || j.Side == joint.Side));
+                if (joint.Parent != null) joint.Part.SetParent(joint.Parent.Part, true);
+                joint.Size = joint.Part.localScale;
             }
             return figure;
         }
+
+        static readonly Role[] Roles = (Role[])System.Enum.GetValues(typeof(Role));
+        static int Depth(Role role) => role == Role.Body || role == Role.Leg ? 0 : role == Role.Shin || role == Role.Head || role == Role.Arm || role == Role.Sack || role == Role.Tail || role == Role.Fuse ? 1 : 2;
 
         static Vector3 Place(Enemy enemy) => new Vector3(enemy.Body.X, enemy.Body.Y, enemy.Body.Z);
 
@@ -255,41 +323,229 @@ namespace Glubina
             }
         }
 
-        void Pose(Enemy enemy, Figure figure, float seconds)
+        const int MostFallen = 24;
+        const float LookFar = 14f;
+
+        /// <summary>Turns a part about its joint, together with everything that hangs on it.</summary>
+        static void Bend(Figure figure, Joint joint, float nod, float aside = 0f, float lean = 0f)
+        {
+            Quaternion above = joint.Parent?.Turn ?? figure.Root.transform.rotation;
+            joint.Turn = above * Quaternion.Euler(nod, aside, lean);
+            joint.Part.rotation = joint.Turn * joint.Rest;
+        }
+
+        void Pose(Enemy enemy, Figure figure, float seconds, Body player)
         {
             bool keeper = enemy == siege.Keeper;
+            EnemyKind kind = enemy.Kind;
             var (lean, armA, armB, sunk) = keeper ? KeeperPose() : (0f, 0f, 0f, 0f);
+            float tall = enemy.Body.Height;
             Vector3 at = Place(enemy), moved = at - figure.Last;
             figure.Last = at;
             moved.y = 0f;
             figure.Walked += moved.magnitude;
+            // Frost slows the breath as well as the feet.
+            float quick = enemy.Chill > 0f ? 0.45f : 1f;
+            figure.Clock += seconds * quick;
+            if (seconds > 0f) figure.Pace = Mathf.MoveTowards(figure.Pace, Mathf.Clamp01(moved.magnitude / seconds / (enemy.Info.Speed * 0.6f)), seconds * 5f);
+            float was = figure.Turn;
             figure.Turn = Mathf.LerpAngle(figure.Turn, Mathf.Atan2(enemy.FaceX, enemy.FaceZ) * Mathf.Rad2Deg, 1f - Mathf.Exp(-seconds * 12f));
-            float blow = Mathf.Clamp01(enemy.Swing * 3f - 2f);
-            Quaternion turn = Quaternion.Euler(0f, figure.Turn, 0f);
-            figure.Root.transform.SetPositionAndRotation(at + turn * Vector3.forward * (blow * 0.18f) + Vector3.down * sunk, turn * Quaternion.Euler(blow * 14f + lean + (enemy.Diving ? 28f : 0f), 0f, 0f));
+            float bank = seconds > 0f ? Mathf.Clamp(Mathf.DeltaAngle(was, figure.Turn) / seconds * -0.12f, -28f, 28f) : 0f;
 
-            float step = Mathf.Sin(figure.Walked * 9f / enemy.Body.Height) * 32f;
-            foreach (var (part, rest, side, arm) in figure.Limbs)
+            // A blow falls at once and fades; before the next one everybody visibly draws back.
+            float blow = Mathf.Clamp01(enemy.Swing * 3f - 2f);
+            float wish = enemy.Swing > 0f && enemy.Swing < 0.35f ? 1f - enemy.Swing / 0.35f : 0f;
+            figure.Wind = blow > 0f ? 0f : Mathf.MoveTowards(figure.Wind, wish, seconds * (wish > figure.Wind ? 8f : 2.5f));
+            float wind = Mathf.SmoothStep(0f, 1f, figure.Wind), pace = figure.Pace, t = figure.Clock + figure.Phase;
+            float hurt = keeper ? 0f : Mathf.Clamp01(enemy.Hurt / 0.18f), breath = Mathf.Sin(t * 2.3f);
+            float stride = figure.Walked * 9f / tall, step = Mathf.Sin(stride), lift = Mathf.Cos(stride);
+
+            Quaternion turn = Quaternion.Euler(0f, figure.Turn, 0f);
+            float lunge = blow * 0.24f - wind * 0.1f - hurt * 0.08f;
+            Transform root = figure.Root.transform;
+            root.SetPositionAndRotation(at + turn * Vector3.forward * lunge + Vector3.down * sunk, turn);
+            Look(figure, player, at, keeper && siege.Act != KeeperAct.Walk ? 0f : 1f, seconds);
+
+            bool lit = enemy.Fuse.HasValue;
+            foreach (Joint joint in figure.Joints)
             {
-                if (enemy.Kind == EnemyKind.Flyer)
+                float side = joint.Side;
+                switch (joint.Role)
                 {
-                    // Wings beat about the length of the body; on a dive they are held up and back.
-                    float beat = enemy.Diving ? 48f : 8f + 38f * Mathf.Sin(Time.time * (enemy.Chill > 0f ? 9f : 19f) + figure.Phase);
-                    part.rotation = figure.Root.transform.rotation * Quaternion.Euler(0f, 0f, beat * side) * rest;
-                    continue;
+                    case Role.Body:
+                    {
+                        float bob = (Mathf.Abs(lift) - 0.5f) * 0.035f * tall * pace, nod = lean + 6f * pace + blow * 20f - wind * 13f - hurt * 16f;
+                        float aside = step * 5f * pace, tilt = step * 3.5f * pace;
+                        if (kind == EnemyKind.Flyer) { bob = 0.05f * Mathf.Sin(t * 5f); nod = (enemy.Diving ? 42f : 10f * pace) - hurt * 20f; aside = 0f; tilt = bank; }
+                        else if (kind == EnemyKind.Shade) { bob = 0.09f + 0.06f * Mathf.Sin(t * 1.8f); nod = 13f * pace + blow * 18f - wind * 10f - hurt * 14f; aside = 4f * Mathf.Sin(t * 1.1f); tilt = bank * 0.6f + 2f * Mathf.Sin(t * 1.4f); }
+                        else if (kind == EnemyKind.Crawler) { nod = blow * 14f - wind * 16f - hurt * 10f; bob *= 0.8f; aside = step * 4f * pace; tilt = step * 2f * pace; }
+                        else if (lit) { aside += 5f * Mathf.Sin(t * 47f); nod += 4f * Mathf.Sin(t * 39f); }
+                        joint.Part.position = root.position + turn * (joint.Place + Vector3.up * (bob + breath * 0.004f * tall));
+                        Bend(figure, joint, nod, aside, tilt);
+                        break;
+                    }
+                    case Role.Head:
+                        Bend(figure, joint, figure.LookY - lean * 0.5f - blow * 10f + wind * 8f + hurt * 18f + breath * 1.5f, figure.LookX, kind == EnemyKind.Spitter ? 6f * Mathf.Sin(t * 0.9f) : 2f * Mathf.Sin(t * 0.7f));
+                        break;
+                    case Role.Jaw:
+                    {
+                        float roar = keeper && siege.Act == KeeperAct.Roar ? Mathf.Sin(siege.ActPart * Mathf.PI) : 0f;
+                        Bend(figure, joint, kind == EnemyKind.Crawler ? 4f + 6f * Mathf.Sin(t * 9f) + wind * 22f - blow * 8f : 3f + 3f * breath + wind * 16f + blow * 24f + roar * 34f + hurt * 14f);
+                        break;
+                    }
+                    case Role.Sack:
+                        // The throat fills up before a shot.
+                        Bend(figure, joint, 0f);
+                        joint.Part.localScale = joint.Size * (1f + 0.06f * breath + 0.42f * wind - 0.28f * blow);
+                        break;
+                    case Role.Tail:
+                        if (kind == EnemyKind.Blaster) Bend(figure, joint, 0f, 0f, step * -3f * pace);
+                        else if (kind == EnemyKind.Shade) Bend(figure, joint, 20f * pace + 7f * Mathf.Sin(t * 2.6f + joint.Number * 1.3f), 0f, 7f * Mathf.Sin(t * 2.1f + joint.Number * 2.2f));
+                        else Bend(figure, joint, 5f * breath - wind * 16f + hurt * 20f, (kind == EnemyKind.Flyer ? 22f : 15f) * Mathf.Sin(t * 3.1f) - step * 10f * pace);
+                        break;
+                    case Role.Leg:
+                        if (kind == EnemyKind.Crawler)
+                        {
+                            // Six legs, three at a time. They sweep to and fro and are lifted on the way forward.
+                            float outer = Mathf.Sign(joint.Place.x), up = Mathf.Max(0f, -lift * side) * 20f * pace;
+                            bool front = joint.Number < 2;
+                            if (front) up += wind * 34f;
+                            Bend(figure, joint, 0f, step * side * 17f * pace * outer, (up + 1.5f * Mathf.Sin(t * 4f + joint.Number * 2f)) * outer);
+                        }
+                        else Bend(figure, joint, step * side * 34f * pace);
+                        break;
+                    case Role.Shin:
+                        Bend(figure, joint, Mathf.Max(0f, -lift * side) * 48f * pace);
+                        break;
+                    case Role.Arm:
+                        if (kind == EnemyKind.Flyer)
+                        {
+                            // Wings beat about the length of the body; on a dive they are held up and back.
+                            float beat = enemy.Diving ? 52f : 8f + 36f * Mathf.Sin(t * 19f);
+                            Bend(figure, joint, 0f, 0f, beat * side);
+                        }
+                        else if (keeper) Bend(figure, joint, step * side * 18f * pace + (side > 0f ? armA : armB) + breath * 2f);
+                        else if (lit) Bend(figure, joint, -165f + 16f * Mathf.Sin(t * 31f + side), 0f, 10f * Mathf.Sin(t * 27f));
+                        else if (kind == EnemyKind.Shade) Bend(figure, joint, -28f * pace - 14f + 7f * Mathf.Sin(t * 1.7f + side) - wind * 95f - blow * 48f);
+                        else if (kind == EnemyKind.Spitter) Bend(figure, joint, step * side * 24f * pace - 8f + 4f * breath + wind * 32f - blow * 24f);
+                        // A brute strikes with both fists.
+                        else Bend(figure, joint, step * side * 24f * pace + 3f * breath - wind * (kind == EnemyKind.Brute ? 150f : 60f) - blow * 62f - hurt * 14f);
+                        break;
+                    case Role.Fore:
+                        if (keeper) Bend(figure, joint, -14f - 10f * pace + (siege.Act == KeeperAct.LiftRock || siege.Act == KeeperAct.RaiseArms ? -16f : 0f));
+                        else Bend(figure, joint, -10f - 16f * pace - wind * 34f + blow * 8f + (lit ? 20f * Mathf.Sin(t * 35f) : 3f * Mathf.Sin(t * 1.9f + side)));
+                        break;
+                    case Role.Tip:
+                        // The outer wing follows the inner one a little late.
+                        Bend(figure, joint, 0f, enemy.Diving ? 26f * side : 0f, (enemy.Diving ? -30f : 26f * Mathf.Sin(t * 19f - 1.1f)) * side);
+                        break;
                 }
-                float angle = arm ? step * side * 0.6f - blow * 80f + (side > 0f ? armA : armB) : step * side - lean;
-                part.rotation = figure.Root.transform.rotation * Quaternion.Euler(angle, 0f, 0f) * rest;
             }
 
             Cell middle = new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(enemy.MiddleY), Mathf.FloorToInt(at.z));
-            if (figure.Spark) figure.Spark.SetActive(enemy.Fuse.HasValue);
+            if (figure.Spark) figure.Spark.SetActive(lit);
             // A lit blaster blinks and swells, so nobody misses it.
-            float blink = enemy.Fuse.HasValue ? 0.5f + 0.5f * Mathf.Sin(Time.time * 40f) : 0f;
-            if (enemy.Kind == EnemyKind.Blaster) figure.Root.transform.localScale = Vector3.one * (enemy.Fuse.HasValue ? 1f + 0.16f * (1f - enemy.Fuse.Value / Siege.BlasterFuse) : 1f);
-            float flash = blink * 0.8f + (enemy.Hurt > 0f ? (keeper ? 0.35f : 1f) : 0f);
-            properties.SetVector(LocalId, new Vector4(run.Light.Sky(middle) / 15f, run.Light.Lamp(middle) / 15f + flash, 1.4f + flash, enemy.Chill > 0f ? 0.75f : 0f));
+            float blink = lit ? 0.5f + 0.5f * Mathf.Sin(Time.time * 40f) : 0f;
+            float swell = lit ? 1f + 0.16f * (1f - enemy.Fuse.Value / Siege.BlasterFuse) : 1f;
+            // A hit squeezes for a moment.
+            root.localScale = new Vector3(swell * (1f + hurt * 0.07f), swell * (1f - hurt * 0.09f), swell * (1f + hurt * 0.07f));
+            float flash = blink * 0.8f + (enemy.Hurt > 0f ? (keeper ? 0.35f : 0.8f) : 0f);
+            Light(figure, middle, flash, 1.4f + flash + wind * 0.8f, enemy.Chill > 0f ? 0.75f : 0f);
+        }
+
+        void Light(Figure figure, Cell middle, float flash, float glow, float frost)
+        {
+            properties.SetVector(LocalId, new Vector4(run.Light.Sky(middle) / 15f, run.Light.Lamp(middle) / 15f + flash, glow, frost));
             foreach (Renderer part in figure.Parts) part.SetPropertyBlock(properties);
+        }
+
+        /// <summary>Heads turn after the player when they are near, as far as a neck allows.</summary>
+        static void Look(Figure figure, Body player, Vector3 at, float will, float seconds)
+        {
+            if (figure.Skull == null) return;
+            Vector3 to = new Vector3(player.X, player.Y + Body.EyeHeight, player.Z) - (at + Vector3.up * figure.Skull.Place.y);
+            float x = 0f, y = 0f;
+            if (will > 0f && to.sqrMagnitude < LookFar * LookFar)
+            {
+                x = Mathf.DeltaAngle(figure.Turn, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg);
+                y = -Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg;
+                // Nobody looks through the back of the head.
+                x = Mathf.Abs(x) > 115f ? 0f : Mathf.Clamp(x, -55f, 55f);
+                y = Mathf.Clamp(y, -32f, 32f);
+            }
+            float follow = 1f - Mathf.Exp(-seconds * 7f);
+            figure.LookX = Mathf.Lerp(figure.LookX, x, follow);
+            figure.LookY = Mathf.Lerp(figure.LookY, y, follow);
+        }
+
+        /// <summary>One step of a fall. False when nothing is left to draw.</summary>
+        bool Fall(Fallen one, float seconds)
+        {
+            Figure figure = one.Figure;
+            one.Age += seconds;
+            Transform root = figure.Root.transform;
+            Quaternion turn = Quaternion.Euler(0f, figure.Turn, 0f);
+            bool keeper = one.Kind == EnemyKind.Keeper, shade = one.Kind == EnemyKind.Shade;
+            float down = keeper ? 1.6f : one.Kind == EnemyKind.Brute ? 0.75f : 0.45f, lies = down + (keeper ? 2.5f : 0.9f), over = lies + (keeper ? 1.6f : 0.5f);
+            var cell = new Cell(Mathf.FloorToInt(one.At.x), Mathf.FloorToInt(one.At.y + 0.3f), Mathf.FloorToInt(one.At.z));
+            if (shade)
+            {
+                // Night does not fall, it blows away.
+                float part = Mathf.Clamp01(one.Age / 0.7f);
+                root.SetPositionAndRotation(one.At + Vector3.up * part * 0.9f, turn * Quaternion.Euler(-18f * part, 160f * part * part * one.Side, 0f));
+                root.localScale = new Vector3(1f - part, 1f + part * 0.7f, 1f - part);
+                Light(figure, cell, 0.3f * (1f - part), 1.4f + part * 2f, 0f);
+                return part < 1f;
+            }
+
+            // Whoever dies in the air or on an edge drops to the ground first.
+            if (!run.World.IsSolid(new Cell(cell.X, Mathf.FloorToInt(one.At.y - 0.02f), cell.Z)))
+            {
+                one.Speed += 20f * seconds;
+                one.At.y -= Mathf.Min(one.Speed * seconds, 0.45f);
+                int floor = Mathf.FloorToInt(one.At.y);
+                if (run.World.IsSolid(new Cell(cell.X, floor, cell.Z))) one.At.y = floor + 1f;
+            }
+            else one.Speed = 0f;
+
+            float fall = Mathf.Clamp01(one.Age / down);
+            fall *= fall;
+            // It lands, bounces a little and lies still.
+            float after = Mathf.Clamp01((one.Age - down) / 0.25f), bounce = fall < 1f ? 0f : 7f * Mathf.Sin(after * Mathf.PI);
+            if (fall >= 1f && !one.Landed)
+            {
+                one.Landed = true;
+                view.Burst(cell, keeper || one.Kind == EnemyKind.Brute ? Block.Rubble : Block.Dirt, keeper ? 60 : 10);
+            }
+            float sink = Mathf.SmoothStep(0f, 1f, (one.Age - lies) / (over - lies));
+            bool roll = one.Kind == EnemyKind.Crawler || one.Kind == EnemyKind.Flyer;
+            // Beetles and bats end up on their backs, the rest fall backwards, the Keeper on his face.
+            Quaternion tip = roll ? Quaternion.Euler(0f, 0f, (165f * fall - bounce) * one.Side) : Quaternion.Euler(keeper ? 82f * fall - bounce * 0.5f : -84f * fall + bounce, 12f * fall * one.Side, 0f);
+            // They turn about the feet; what lies on its back must not be under the ground.
+            float raise = roll ? fall * (one.Kind == EnemyKind.Crawler ? 0.75f : 0.5f) : fall * (keeper ? 0.7f : one.Kind == EnemyKind.Brute ? 0.3f : 0.2f);
+            root.SetPositionAndRotation(one.At + Vector3.up * (raise - sink * (keeper ? 2f : 0.5f)), turn * tip);
+            root.localScale = Vector3.one * (1f - 0.75f * sink);
+            foreach (Joint joint in figure.Joints)
+            {
+                float side = joint.Side, twitch = Mathf.Sin(one.Age * 23f + joint.Number * 2f) * (1f - after);
+                switch (joint.Role)
+                {
+                    case Role.Body: Bend(figure, joint, 0f); break;
+                    case Role.Head: Bend(figure, joint, keeper ? -14f * fall : 22f * fall, 16f * fall * one.Side); break;
+                    case Role.Jaw: Bend(figure, joint, 22f * fall); break;
+                    // Legs curl over the belly.
+                    case Role.Leg: Bend(figure, joint, roll ? 0f : -16f * fall * (1f + side * 0.6f), 0f, one.Kind == EnemyKind.Crawler ? (-38f * fall + 10f * twitch) * Mathf.Sign(joint.Place.x) : 0f); break;
+                    case Role.Shin: Bend(figure, joint, 30f * fall * (1f - side * 0.5f)); break;
+                    case Role.Arm: Bend(figure, joint, one.Kind == EnemyKind.Flyer ? 0f : (keeper ? -150f : 12f) * fall + 12f * twitch, 0f, one.Kind == EnemyKind.Flyer ? (-28f * fall + 20f * twitch) * side : (keeper ? 20f : 58f) * fall * Mathf.Sign(joint.Place.x)); break;
+                    case Role.Fore: Bend(figure, joint, (keeper ? -22f : -6f) * fall); break;
+                    case Role.Tip: Bend(figure, joint, 0f, 0f, -34f * fall * side); break;
+                    default: Bend(figure, joint, 0f); break;
+                }
+            }
+            if (figure.Spark) figure.Spark.SetActive(false);
+            // The fire inside goes out.
+            Light(figure, cell, 0f, 1.4f * (1f - fall), 0f);
+            return one.Age < over;
         }
     }
 }

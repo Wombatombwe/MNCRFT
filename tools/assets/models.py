@@ -9,6 +9,8 @@ import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+import creatures
+
 UNIT = 1 / 16  # one voxel of a model
 
 
@@ -238,113 +240,6 @@ def flame():
                            (-1.6, -2, 6, 2, 1.4, 9, "ffb547"), (-0.8, -0.8, 9, 0.8, 0.8, 11.5, "fff0a8")], 0.3)
 
 
-# Creatures look towards -Y. Parts called Leg and Arm swing about their own pivot in the game;
-# A and B swing in turn.
-def crawler():
-    shell, belly, limb, eye = "3b2f4a", "5a4668", "2a2234", "ffb04a"
-    parts = [model("Crawler_Body", [(-4, -4, 5, 4, 7, 10, shell), (-3, -2, 10, 3, 5, 12, belly), (-2.6, -8, 5.5, 2.6, -4, 10, belly),
-                                    (-2.2, -8.3, 7.6, -0.8, -7.9, 9, eye), (0.8, -8.3, 7.6, 2.2, -7.9, 9, eye),
-                                    (-2.2, -9.4, 5.6, -1.2, -8, 6.6, "d8cfc0"), (1.2, -9.4, 5.6, 2.2, -8, 6.6, "d8cfc0")], 0.3)]
-    for n, (side, y) in enumerate(((-1, -3), (1, -3), (1, 5), (-1, 5))):
-        x = side * 4.6
-        parts.append(model(f"Crawler_Leg{'AB'[n % 2]}{n}", [(x - 0.9, y - 0.9, 0, x + 0.9, y + 0.9, 7, limb)], 0.2, (x, y, 7)))
-    return parts
-
-
-def spitter():
-    skin, dark, sack, eye = "5d6b45", "3f4a30", "a8d94a", "ffc04a"
-    parts = [model("Spitter_Body", [(-3, -2, 9, 3, 3, 17, skin), (-3.6, -4, 16, 3.6, 3, 22, skin), (-2.6, -4.6, 17, 2.6, -3.6, 19, dark),
-                                    (-2.4, -4.4, 20, -1, -3.9, 21.4, eye), (1, -4.4, 20, 2.4, -3.9, 21.4, eye),
-                                    (-2.6, 3, 10, 2.6, 7, 16, sack), (-1.6, 7, 11.5, 1.6, 8.2, 14.5, sack)], 0.3)]
-    for side, name in ((-1, "A"), (1, "B")):
-        x = side * 1.8
-        parts.append(model(f"Spitter_Leg{name}", [(x - 1.1, -1, 0, x + 1.1, 1.4, 9, dark)], 0.2, (x, 0, 9)))
-        x = side * 3.8
-        parts.append(model(f"Spitter_Arm{'BA'[side > 0]}", [(x - 0.7, -0.8, 9.5, x + 0.7, 0.8, 15.5, dark)], 0.2, (x, 0, 15.5)))
-    return parts
-
-
-def brute():
-    rock, dark, light, eye = "57534f", "3a3735", "76716b", "ff8a3a"
-    parts = [model("Brute_Body", [(-6, -4, 11, 6, 4, 23, rock), (-6.8, -4.6, 19, 6.8, 4.6, 24.5, light), (-3, -6, 22, 3, 0.5, 29, rock),
-                                  (-2.2, -6.4, 25.4, -0.8, -5.9, 26.8, eye), (0.8, -6.4, 25.4, 2.2, -5.9, 26.8, eye),
-                                  (-1.2, -4.4, 14, 1.2, -3.9, 17, eye), (-3, -6.5, 27.4, 3, -4, 28.4, dark)], 0.4)]
-    for side, name in ((-1, "A"), (1, "B")):
-        x = side * 3.2
-        parts.append(model(f"Brute_Leg{name}", [(x - 2.1, -2.2, 0, x + 2.1, 2.2, 11, dark)], 0.3, (x, 0, 11)))
-        x = side * 8.6
-        parts.append(model(f"Brute_Arm{'BA'[side > 0]}", [(x - 1.8, -2, 9, x + 1.8, 2, 22.5, rock), (x - 2.4, -2.6, 5.5, x + 2.4, 2.6, 10, light)], 0.3, (x, 0, 21.5)))
-    return parts
-
-
-def flyer():
-    """Wings are arms: the game flaps them about the shoulder."""
-    fur, dark, skin, eye = "4a3346", "2d1f2e", "a8506a", "ffd04a"
-    parts = [model("Flyer_Body", [(-2.4, -3, 2.4, 2.4, 4, 7, fur), (-2, -6, 3.6, 2, -3, 8, fur), (-1.2, -6.8, 3.8, 1.2, -6, 5.4, dark),
-                                  (-1.7, -6.3, 5.8, -0.6, -5.9, 7, eye), (0.6, -6.3, 5.8, 1.7, -5.9, 7, eye),
-                                  (-2.2, -4.6, 7.8, -0.9, -3.8, 11, dark), (0.9, -4.6, 7.8, 2.2, -3.8, 11, dark),
-                                  (-1, 4, 3.6, 1, 7, 5, dark), (-1.6, -1, 0.8, -0.8, 0, 2.6, "d8cfc0"), (0.8, -1, 0.8, 1.6, 0, 2.6, "d8cfc0"),
-                                  (-0.9, -6.7, 2.9, -0.4, -6.3, 3.9, "e8e2d4"), (0.4, -6.7, 2.9, 0.9, -6.3, 3.9, "e8e2d4")], 0.3)]
-    for side, name in ((-1, "A"), (1, "B")):
-        def wing(a, b, *rest):
-            return (min(side * a, side * b), rest[0], rest[1], max(side * a, side * b), rest[2], rest[3], rest[4])
-        parts.append(model(f"Flyer_Arm{name}", [wing(2, 12.5, -2.6, 5.6, -1.6, 6.6, dark), wing(2.2, 6, -1.8, 5.8, 4.6, 6.2, skin),
-                                                wing(6, 9.2, -1.8, 5.8, 3.4, 6.2, skin), wing(9.2, 12, -1.8, 5.8, 1.8, 6.2, skin),
-                                                wing(5.7, 6.3, -1.8, 5.6, 5.2, 6.4, dark), wing(9, 9.5, -1.8, 5.6, 4, 6.4, dark)], 0.12, (side * 2.2, 0, 6)))
-    return parts
-
-
-def blaster():
-    skin, dark, wood, hoop, fire = "8a5a34", "4a2f1e", "9a6a3c", "5c6068", "ffb040"
-    parts = [model("Blaster_Body", [(-2.8, -2.4, 5, 2.8, 2, 12, skin), (-2.6, -4.4, 11, 2.6, 0.4, 15.6, skin), (-2.8, -4.7, 14.6, 2.8, -2.4, 15.8, dark),
-                                    (-1.9, -4.8, 13, -0.7, -4.3, 14.2, fire), (0.7, -4.8, 13, 1.9, -4.3, 14.2, fire), (-1.6, -4.7, 11.4, 1.6, -4.3, 12.1, dark),
-                                    (-3.9, 2, 5.6, 3.9, 9, 15, wood), (-3.2, 1.6, 5, 3.2, 9.5, 15.6, wood),
-                                    (-4.1, 1.6, 7, 4.1, 9.7, 8, hoop), (-4.1, 1.6, 12.6, 4.1, 9.7, 13.6, hoop), (-1.6, 9.4, 9, 1.6, 9.9, 11.8, "d8402a"),
-                                    (-0.35, 5.2, 15.6, 0.35, 5.9, 18, "c9b48a")], 0.25)]
-    parts.append(model("Blaster_Fuse", [(-0.9, 4.7, 18, 0.9, 6.4, 19.8, "ffb040"), (-0.5, 5, 19.8, 0.5, 6, 21, "fff0a8")], 0.2))
-    for side, name in ((-1, "A"), (1, "B")):
-        x = side * 1.7
-        parts.append(model(f"Blaster_Leg{name}", [(x - 1.1, -1.2, 0, x + 1.1, 1.2, 5.4, dark)], 0.2, (x, 0, 5.4)))
-        x = side * 3.6
-        parts.append(model(f"Blaster_Arm{'BA'[side > 0]}", [(x - 0.8, -1, 6, x + 0.8, 1, 11.6, dark)], 0.2, (x, 0, 11.2)))
-    return parts
-
-
-def shade():
-    """Night itself: a hood, long arms, tatters for legs."""
-    dark, mid, eye = "17131f", "2a2338", "f2c4ff"
-    parts = [model("Shade_Body", [(-3, -2, 7, 3, 2, 18, dark), (-3.6, -2.6, 15, 3.6, 2.6, 19, mid), (-2.8, -3, 18.6, 2.8, 2.6, 24, dark),
-                                  (-3.2, -1.6, 22.6, 3.2, 3.2, 25, mid), (-1.4, 1, 25, 1.4, 4.4, 26.4, mid),
-                                  (-2, -3.4, 20.6, -0.7, -2.9, 21.6, eye), (0.7, -3.4, 20.6, 2, -2.9, 21.6, eye),
-                                  (-3.8, -1, 4, -2, 1.4, 9, mid), (2, -1.4, 3.4, 3.8, 1, 9, mid), (-1, 0.8, 3, 1, 2.6, 9, mid)], 0.2)]
-    for side, name in ((-1, "A"), (1, "B")):
-        x = side * 1.6
-        parts.append(model(f"Shade_Leg{name}", [(x - 1, -1, 0, x + 1, 1, 7.4, dark)], 0.15, (x, 0, 7.4)))
-        x = side * 4.4
-        parts.append(model(f"Shade_Arm{'BA'[side > 0]}", [(x - 0.8, -0.8, 5, x + 0.8, 0.8, 18, dark), (x - 1.1, -1.8, 2.6, x - 0.4, 0.2, 5.4, mid), (x + 0.4, -1.8, 2.6, x + 1.1, 0.2, 5.4, mid)], 0.15, (x, 0, 17.4)))
-    return parts
-
-
-def keeper():
-    rock, dark, light, fire, core = "6b6478", "453f52", "8d8598", "ff7a2e", "ffd08a"
-    body = [(-11, -7, 20, 11, 7, 40, rock), (-13, -8, 33, 13, 8, 43, light), (-8, -6, 17, 8, 6, 21, dark), (-6, -10, 40, 6, 2, 50, rock),
-            (-6.6, -10.6, 46.5, 6.6, -8, 49, dark), (-4.6, -10.5, 43.6, -1.4, -9.6, 45.8, fire), (1.4, -10.5, 43.6, 4.6, -9.6, 45.8, fire),
-            (-3, -10.4, 41, 3, -9.8, 41.8, fire), (-3.4, -8.6, 27, 3.4, -6.8, 34, fire), (-1.8, -9, 28.6, 1.8, -8.4, 32.4, core),
-            (-7.6, -7.5, 23, -6.6, -6.8, 32, fire), (6.6, -7.5, 23, 7.6, -6.8, 32, fire)]
-    for side in (-1, 1):
-        for x0, x1, z0, z1 in ((6, 8.5, 47, 50), (8, 10, 49, 53), (9, 10.6, 52, 56)):
-            body.append((min(side * x0, side * x1), -5, z0, max(side * x0, side * x1), -2.4, z1, light))
-        body.append((side * 11 - 2.4, -3, 42.5, side * 11 + 2.4, 3, 46, dark))
-    parts = [model("Keeper_Body", body, 0.5)]
-    for side, name in ((-1, "A"), (1, "B")):
-        x = side * 5.6
-        parts.append(model(f"Keeper_Leg{name}", [(x - 4, -4.4, 0, x + 4, 4.4, 8, light), (x - 3.2, -3.4, 8, x + 3.2, 3.4, 20, dark)], 0.4, (x, 0, 20)))
-        x = side * 16.4
-        parts.append(model(f"Keeper_Arm{'BA'[side > 0]}", [(x - 3.2, -3.6, 21, x + 3.2, 3.6, 41, rock), (x - 4.6, -5, 9, x + 4.6, 5, 21, light),
-                                                           (x - 4.8, -5.2, 13, x + 4.8, 5.2, 14.4, fire)], 0.4, (x, 0, 39)))
-    return parts
-
-
 def gnome(name, coat, coat_dark, hat, beard, extra, right=(), left=()):
     """Extra boxes belong to the body, right and left to the arms."""
     skin = "d9a07a"
@@ -478,7 +373,12 @@ def main(out, picture=None):
               bomb("BombStone", "3a2a20", "4a4640", "7a7468"), bomb("BombIron", "8a5a2a", "3c4048", "aab0b8"), bomb("BombCrystal", "2b3f55", "2a7f96", "d4fbff")]
     for obj in picks + swords + others:
         export([obj], out / f"{obj.name}.fbx", obj in picks + swords)
-    for parts in (crawler(), spitter(), brute(), keeper(), flyer(), blaster(), shade(), *gnomes(), cursed_chest(), spikes(), keg(), turret()):
+    enemies = [make() for make in creatures.ALL]
+    material = bpy.data.materials["VertexColour"]
+    for parts in enemies:
+        for part in parts:
+            part.data.materials.append(material)
+    for parts in (*enemies, *gnomes(), cursed_chest(), spikes(), keg(), turret()):
         export(parts, out / f"{parts[0].name.split('_')[0]}.fbx", False)
     if picture:
         preview(picks + others, picture)

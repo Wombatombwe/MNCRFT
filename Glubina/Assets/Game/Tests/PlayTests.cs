@@ -985,6 +985,49 @@ namespace Glubina.Tests
             game.Player.Stand(stand, 0f, 8f);
             yield return null;
             yield return Shot("18_kinds");
+
+            // One by one from close by, while the others wait far away.
+            foreach (EnemyKind kind in kinds)
+            {
+                foreach (Enemy other in game.Siege.Enemies) other.Body.MoveTo(stand + new Cell(0, 0, -14));
+                game.Siege.Enemies.First(e => e.Kind == kind).Body.MoveTo(stand + new Cell(0, kind == EnemyKind.Flyer ? 1 : 0, 3));
+                game.Player.Stand(stand, 0f, 12f);
+                Run.Rest(100f, 0f);
+                yield return null;
+                yield return null;
+                yield return Shot("18_" + kind);
+            }
+
+            // Whoever is beaten falls down, lies for a moment and is gone.
+            var siegeView = UnityEngine.Object.FindFirstObjectByType<SiegeView>();
+            int spot = -1;
+            var victims = new[] { EnemyKind.Crawler, EnemyKind.Spitter, EnemyKind.Brute }.Select(kind => game.Siege.Enemies.First(e => e.Kind == kind)).ToList();
+            foreach (Enemy victim in victims)
+            {
+                for (int i = 0; i < 400 && game.Siege.Enemies.Contains(victim); i++)
+                {
+                    // Blasters go off next to others, so they are kept apart.
+                    foreach (Enemy other in game.Siege.Enemies) other.Body.MoveTo(stand + new Cell(0, other.Kind == EnemyKind.Blaster ? 12 : 0, -14));
+                    victim.Body.MoveTo(stand + new Cell(spot * 2, 0, 4));
+                    game.Siege.Strike(victim.Body.X, victim.MiddleY + 1f, victim.Body.Z, 0f, -1f, 0f);
+                    game.Siege.Tick(1f / 30f, Rested());
+                }
+                Assert.That(game.Siege.Enemies, Has.No.Member(victim));
+                spot++;
+            }
+            Body Rested() { Run.Rest(100f, 0f); return game.Player.Body; }
+            game.Player.Stand(stand, 0f, 12f);
+            yield return null;
+            // A blow may well take a neighbour along.
+            int falling = siegeView.Falling;
+            Assert.That(falling, Is.AtLeast(3));
+            yield return Shot("18_falling");
+            float until = Time.time + 1f;
+            while (Time.time < until) yield return null;
+            yield return Shot("18_lying");
+            until = Time.time + 2.5f;
+            while (Time.time < until) { Run.Rest(100f, 0f); yield return null; }
+            Assert.That(siegeView.Falling, Is.LessThan(falling));
         }
 
         [UnityTest]
