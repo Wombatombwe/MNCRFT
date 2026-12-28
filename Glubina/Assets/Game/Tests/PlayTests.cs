@@ -420,7 +420,7 @@ namespace Glubina.Tests
             yield return HoldMouse(MouseButton.Left, () => !World.HasHearth, 6f);
             Assert.That((World.HasHearth, Run.Count(Block.Hearth)), Is.EqualTo((false, 1)));
             game.Player.Stand(room + new Cell(3, 0, 2), 0f, 42f);
-            UnityEngine.Object.FindFirstObjectByType<Hud>().Select(14);
+            UnityEngine.Object.FindFirstObjectByType<Hud>().Select(15);
             yield return HoldMouse(MouseButton.Right, () => World.HasHearth, 2f);
             Assert.That(World.HasHearth, Is.True);
             Run.Give(Block.Mushroom, 2);
@@ -1317,8 +1317,8 @@ namespace Glubina.Tests
                     watch.Restart();
                     game.Siege.Tick(1f / 30f, me);
                     worst = Math.Max(worst, watch.Elapsed.TotalMilliseconds);
-                    if (wave == 2) continue;
                     Run.Rest(100f, 0f);
+                    if (wave == 2) continue;
                     if (game.Siege.Enemies.Count == 0) continue;
                     // Strike from right above someone's head.
                     Enemy enemy = game.Siege.Enemies[0];
