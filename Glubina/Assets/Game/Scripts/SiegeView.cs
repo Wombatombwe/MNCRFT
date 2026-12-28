@@ -22,6 +22,9 @@ namespace Glubina
         }
 
         readonly Dictionary<Enemy, Figure> figures = new Dictionary<Enemy, Figure>();
+        readonly Dictionary<Missile, GameObject> missiles = new Dictionary<Missile, GameObject>();
+        readonly List<Missile> landed = new List<Missile>();
+        readonly HashSet<Missile> flying = new HashSet<Missile>();
         readonly List<Enemy> gone = new List<Enemy>();
         MaterialPropertyBlock properties;
         Run run;
@@ -68,6 +71,35 @@ namespace Glubina
                 figures.Remove(enemy);
             }
             foreach (Shot shot in siege.Shots) view.DrawGlob(new Vector3(shot.X, shot.Y, shot.Z), 0.22f);
+            DrawMissiles();
+        }
+
+        void DrawMissiles()
+        {
+            flying.Clear();
+            foreach (Missile missile in siege.Missiles)
+            {
+                flying.Add(missile);
+                if (!missiles.TryGetValue(missile, out GameObject shown))
+                {
+                    bool bolt = missile.Kind == MissileKind.Bolt;
+                    shown = new GameObject(missile.Kind.ToString());
+                    shown.transform.SetParent(transform, false);
+                    Instantiate(Art.Load<GameObject>(bolt ? "Models/Bolt" : "Models/Arrow"), shown.transform);
+                    view.Paint(shown, missile.Kind == MissileKind.Arrow ? 0.8f : 0.4f, missile.Kind == MissileKind.FireArrow ? 2.2f : 0.7f, bolt ? 1.6f : 0.4f);
+                    missiles[missile] = shown;
+                }
+                shown.transform.SetPositionAndRotation(new Vector3(missile.X, missile.Y, missile.Z),
+                    Quaternion.LookRotation(new Vector3(missile.SpeedX, missile.SpeedY, missile.SpeedZ)));
+            }
+            landed.Clear();
+            foreach (Missile missile in missiles.Keys)
+                if (!flying.Contains(missile)) landed.Add(missile);
+            foreach (Missile missile in landed)
+            {
+                Destroy(missiles[missile]);
+                missiles.Remove(missile);
+            }
         }
 
         Figure Make(Enemy enemy)
@@ -109,7 +141,7 @@ namespace Glubina
 
             Cell middle = new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(enemy.MiddleY), Mathf.FloorToInt(at.z));
             float flash = enemy.Hurt > 0f ? 1f : 0f;
-            properties.SetVector(LocalId, new Vector4(run.Light.Sky(middle) / 15f, run.Light.Lamp(middle) / 15f + flash, 1.4f + flash, 0f));
+            properties.SetVector(LocalId, new Vector4(run.Light.Sky(middle) / 15f, run.Light.Lamp(middle) / 15f + flash, 1.4f + flash, enemy.Chill > 0f ? 0.75f : 0f));
             foreach (Renderer part in figure.Parts) part.SetPropertyBlock(properties);
         }
     }

@@ -3,7 +3,7 @@ Shader "Glubina/VertexColour"
 {
     Properties
     {
-        _Local ("Sky, lamp, glow", Vector) = (1, 0, 0, 0)
+        _Local ("Sky, lamp, glow, frost", Vector) = (1, 0, 0, 0)
     }
     SubShader
     {
@@ -50,8 +50,9 @@ Shader "Glubina/VertexColour"
             half4 Fragment(Varyings i) : SV_Target
             {
                 half3 light = GlubinaLight(i.positionWS, normalize(i.normalWS), _Local.x, _Local.y, 1);
+                half3 colour = lerp(i.colour.rgb, half3(0.25, 0.6, 1.0) * (0.35 + dot(i.colour.rgb, half3(0.3, 0.5, 0.2))), _Local.w);
                 half bright = smoothstep(0.55, 0.95, i.colour.r);
-                return half4(GlubinaFog(i.colour.rgb * (light + _Local.z * bright), i.positionWS), 1);
+                return half4(GlubinaFog(colour * (light + _Local.z * bright), i.positionWS), 1);
             }
             ENDHLSL
         }

@@ -135,6 +135,13 @@ def horn(freq, seconds):
     return unit(sum(np.sin(k * phase) * swell ** (0.6 + 0.4 * k) / k for k in range(1, 9)))
 
 
+def chirp(start, end, seconds):
+    time = t(seconds)
+    freq = end + (start - end) * np.exp(-time * 9)
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    return (np.sin(phase) + 0.4 * np.sin(2 * phase)) * hit(seconds, seconds / 4)
+
+
 def drums():
     """Eight bars that repeat exactly: the tail of the last beat wraps to the start."""
     beat, beats = 0.5, 32
@@ -199,6 +206,18 @@ def main(out):
     save("siege_begins", mix(4.2, (0, horn(98, 2.2)), (1.7, 1.2 * horn(116.5, 2.4))), 0.8)
     save("siege_ends", melody((196, 261.6, 329.6, 392), 0.2, 0.6), 0.55)
     save("ambience_siege", drums(), 0.45)
+
+    # Bow and staff.
+    for n in range(1, 3):
+        v = rng.uniform(0.94, 1.06)
+        save(f"bow_{n}", 0.7 * tone(170 * v, 0.35, 0.05, ((1, 1), (2.1, 0.5), (3.3, 0.3))) + 0.5 * unit(band(white(0.35), 900, 4000)) * hit(0.35, 0.05), 0.5)
+        save(f"cast_{n}", chirp(900 * v, 320 * v, 0.4) + 0.25 * unit(band(white(0.4), 2500, 7000)) * hit(0.4, 0.08), 0.45)
+        save(f"bolt_hit_{n}", chirp(420 * v, 120 * v, 0.4) + 0.5 * unit(band(white(0.4), 800, 5000)) * hit(0.4, 0.05), 0.5)
+        save(f"arrow_hit_{n}", 0.8 * tone(240 * v, 0.2, 0.025) + 0.5 * unit(band(white(0.2), 1200, 4000)) * hit(0.2, 0.012), 0.45)
+    save("blast", unit(low(white(1.2), 320)) * hit(1.2, 0.2) + 0.7 * tone(70, 1.2, 0.2) + 0.35 * grains(1.2, 40, 800, 4000), 0.85)
+    save("frost", mix(1.6, *[(i * 0.05, 0.5 * tone(1200 + 260 * i, 1.2, 0.22, ((1, 1), (1.51, 0.5)))) for i in range(6)])
+         + 0.35 * unit(band(white(1.6), 3000, 9000)) * hit(1.6, 0.3), 0.55)
+    save("perk", melody((392, 523.3, 784), 0.1, 0.4), 0.5)
 
 
 if __name__ == "__main__":

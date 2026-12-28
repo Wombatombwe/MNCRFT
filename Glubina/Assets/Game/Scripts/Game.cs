@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Glubina.Core;
@@ -17,7 +18,7 @@ namespace Glubina
             "WASD — идти    Пробел — прыжок    Shift — бег\n" +
             "ЛКМ — копать    ПКМ — поставить    Колесо или 1–8 — выбрать\n" +
             "Tab — сделать предмет    F — лампа    Esc — пауза\n" +
-            "ЛКМ по врагу — удар мечом    Q — удар оземь    H (держать) — рог: домой и обратно";
+            "ЛКМ по врагу — оружие    Q — особый удар    H (держать) — рог: домой и обратно";
 
         const float SaveEvery = 30f;
 
@@ -38,6 +39,9 @@ namespace Glubina
         float creakIn, deepest, time, saveIn = SaveEvery;
         SaveSlot slot;
         string pauseText;
+        Action<int> pick;
+        int marked, choices;
+        float cardsShown, perkIn;
 
         internal int Seed { set => seed = value; }
         /// <summary>Tests point this elsewhere, so they never touch the player's own save.</summary>
@@ -86,12 +90,86 @@ namespace Glubina
             deepest = save?.Deepest ?? player.Feet.Y;
             time = save?.Time ?? 0f;
             if (save != null) hud.Select(save.Slot);
-            string choice = save == null ? "Enter — начать" : $"Enter — продолжить ({Progress()})    R — новая шахта";
-            if (save == null && problem != null) choice = "Прошлое сохранение не открылось: оно от старой версии или повреждено.\n" + choice;
+            string choice = $"Enter — продолжить ({Progress()})    R — новая шахта";
             pauseText = "Три дня копай, на четвёртый защищай Горн от осады. Погаснет Горн — конец.\n" +
                 "Победа — достать Сердце со дна шахты. У Горна лечишься и пополняешь масло.\n\n" + Controls + "\n\n" + choice;
-            hud.ShowScreen("Глубина", pauseText);
             Pause(true);
+            if (save != null)
+            {
+                hud.ShowScreen("Глубина", pauseText);
+                return;
+            }
+            string trouble = problem != null ? "Прошлое сохранение не открылось: оно от старой версии или повреждено.\n" : "";
+            Offer("Глубина", trouble + "Три дня копай, на четвёртый защищай Горн от осады. Погаснет Горн — конец.\nПобеда — достать Сердце со дна шахты. Выбери героя:",
+                new[] { (Hud.Name(Hero.Warrior), Hud.About(Hero.Warrior)), (Hud.Name(Hero.Archer), Hud.About(Hero.Archer)), (Hud.Name(Hero.Mage), Hud.About(Hero.Mage)) },
+                Controls, chosen =>
+                {
+                    run.Become((Hero)chosen);
+                    player.Arm();
+                });
+        }
+
+        /// <summary>Shows cards and waits. The game goes on after a choice.</summary>
+        void Offer(string heading, string text, (string, string)[] cards, string below, Action<int> chosen)
+        {
+            pick = chosen;
+            choices = cards.Length;
+            marked = 0;
+            cardsShown = Time.unscaledTime;
+            hud.ShowCards(heading, text, cards, "Клавиши 1–3, мышь или стрелки и Enter\n\n" + below);
+            hud.MarkCard(marked);
+        }
+
+        void ChooseCard(Keyboard keys)
+        {
+            // Keys still being pressed from the fight must not choose anything.
+            if (time > 0f && Time.unscaledTime < cardsShown + 0.7f) return;
+            int chosen = -1;
+            for (int i = 0; i < choices; i++)
+                if (keys[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame) chosen = i;
+            if (keys.rightArrowKey.wasPressedThisFrame) marked = (marked + 1) % choices;
+            if (keys.leftArrowKey.wasPressedThisFrame) marked = (marked + choices - 1) % choices;
+            Mouse mouse = Mouse.current;
+            int under = mouse != null ? hud.CardAt(mouse.position.ReadValue()) : -1;
+            if (under >= 0 && mouse.delta.ReadValue() != Vector2.zero) marked = under;
+            if (under >= 0 && mouse.leftButton.wasPressedThisFrame) chosen = under;
+            if (keys.enterKey.wasPressedThisFrame) chosen = marked;
+            hud.MarkCard(marked);
+            if (chosen < 0) return;
+            Action<int> done = pick;
+            pick = null;
+            Pause(false);
+            sounds.Play("perk");
+            done(chosen);
+        }
+
+        void OfferPerk(float seconds)
+        {
+            perkIn = siege.Owed > 0 && !siege.Attacked && run.State == RunState.Playing ? perkIn + seconds : 0f;
+            if (perkIn < 2f) return;
+            perkIn = 0f;
+            List<Perk> perks = Perks.Offer(run);
+            var cards = new (string, string)[perks.Count];
+            for (int i = 0; i < cards.Length; i++)
+            {
+                var (heading, text) = Hud.Describe(perks[i]);
+                int has = run.Has(perks[i]);
+                cards[i] = (heading, "\n" + text + (has > 0 ? $"\n\nУже взято: {has}" : ""));
+            }
+            Pause(true);
+            Offer("Осада отбита", "Выбери усиление до конца забега:", cards, "", chosen => run.Take(perks[chosen]));
+        }
+
+        /// <summary>The class and the perks taken so far, for the pause screen.</summary>
+        string Build()
+        {
+            var taken = new List<string>();
+            for (int i = 0; i < Perks.Count; i++)
+            {
+                int has = run.Has((Perk)i);
+                if (has > 0) taken.Add(Hud.Describe((Perk)i).title + (has > 1 ? $" ×{has}" : ""));
+            }
+            return Hud.Name(run.Hero) + (taken.Count > 0 ? ": " + string.Join(", ", taken) : "");
         }
 
         void Pause(bool on)
@@ -122,15 +200,20 @@ namespace Glubina
                 siege.Tick(seconds, player.Body);
                 if (run.Health < before - 5f) sounds.Play("hurt");
                 React(seconds);
+                OfferPerk(seconds);
                 saveIn -= seconds;
                 if (saveIn <= 0f && run.State == RunState.Playing) StoreAside();
                 if (keys.escapeKey.wasPressedThisFrame && run.State == RunState.Playing)
                 {
                     Pause(true);
-                    pauseText = Controls + "\n\n" + (Store() ? "Игра сохранена" : "Не удалось сохранить игру") +
+                    pauseText = Build() + "\n\n" + Controls + "\n\n" + (Store() ? "Игра сохранена" : "Не удалось сохранить игру") +
                         "\nEnter — продолжить    R — новая шахта    Q — выйти";
                     hud.ShowScreen("Пауза", pauseText);
                 }
+            }
+            else if (pick != null)
+            {
+                ChooseCard(keys);
             }
             else if (keys.rKey.wasPressedThisFrame && time > 0f)
             {
@@ -260,6 +343,17 @@ namespace Glubina
                         break;
                     case SiegeEvent.Spit:
                         sounds.Play("spit", at);
+                        break;
+                    case SiegeEvent.ArrowHits:
+                        sounds.Play("arrow_hit", at, 0.8f);
+                        break;
+                    case SiegeEvent.BoltHits:
+                        sounds.Play("bolt_hit", at);
+                        view.Burst(cell, Block.Crystal, 9);
+                        break;
+                    case SiegeEvent.Blast:
+                        sounds.Play("blast", at);
+                        view.Burst(cell, Block.Heart, 40);
                         break;
                     case SiegeEvent.HearthHurt:
                         sounds.Play("hearth_hurt", at, 0.8f);

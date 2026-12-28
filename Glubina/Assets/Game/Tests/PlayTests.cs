@@ -251,7 +251,7 @@ namespace Glubina.Tests
             Assert.That(game.Player.Feet, Is.EqualTo(camp));
 
             // Even steps of game time, however slowly this machine draws.
-            Time.captureDeltaTime = 1f / 30f;
+            Time.captureDeltaTime = 1f / 15f;
             game.Siege.Begin();
             end = Time.time + 40f;
             while (game.Siege.Enemies.Count < 3 && Time.time < end) yield return null;
@@ -287,6 +287,55 @@ namespace Glubina.Tests
             Assert.That(shown, Is.True);
             Assert.That(game.Siege.Beaten, Is.EqualTo(1), $"left {game.Siege.Left}, health {Run.Health}, hearth {game.Siege.Hearth}");
             yield return Shot("17_beaten");
+
+            end = Time.time + 6f;
+            while (Time.timeScale > 0f && Time.time < end) yield return null;
+            Assert.That(Time.timeScale, Is.Zero, "a choice of perks");
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Shot("19_perks");
+            Perk third = Perks.Offer(Run)[2];
+            yield return Tap(Key.Digit3);
+            Assert.That(Run.Has(third), Is.EqualTo(1));
+            Assert.That(Time.timeScale, Is.EqualTo(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator TheArcherShoots() => Shoots(Key.Digit2, Hero.Archer, "20_archer");
+
+        [UnityTest]
+        public IEnumerator TheMageCasts() => Shoots(Key.Digit3, Hero.Mage, "21_mage");
+
+        IEnumerator Shoots(Key choice, Hero hero, string picture)
+        {
+            yield return Tap(choice);
+            Assert.That(Run.Hero, Is.EqualTo(hero));
+            Assert.That(Time.timeScale, Is.EqualTo(1f));
+            game.Siege.Begin();
+            for (int i = 0; i < 900 && game.Siege.Enemies.Count < 2; i++) game.Siege.Tick(1f / 30f, game.Player.Body);
+            Cell stand = World.Hearth + new Cell(4, 0, -8);
+            game.Player.Stand(stand, 0f, 0f);
+            Enemy first = game.Siege.Enemies[0], second = game.Siege.Enemies[1];
+            first.Body.MoveTo(stand + new Cell(0, 0, 7));
+            second.Body.MoveTo(stand + new Cell(2, 0, 6));
+            Time.captureDeltaTime = 1f / 60f;
+            LookAt(first);
+            yield return null;
+            InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left));
+            float end = Time.time + 4f;
+            while (game.Siege.Missiles.Count == 0 && Time.time < end) yield return null;
+            for (int i = 0; i < 4; i++) yield return null;
+            yield return Shot(picture);
+            while (first.Health >= first.Info.Health && Time.time < end)
+            {
+                LookAt(first);
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(mouse, new MouseState());
+            Assert.That(first.Health, Is.LessThan(first.Info.Health));
+            yield return Tap(Key.Q);
+            Assert.That(game.Siege.SpecialRest, Is.GreaterThan(0f));
+            for (int i = 0; i < 12; i++) yield return null;
+            yield return Shot(picture + "_special");
         }
 
         [UnityTest]

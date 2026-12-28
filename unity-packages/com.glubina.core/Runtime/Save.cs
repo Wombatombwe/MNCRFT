@@ -8,7 +8,7 @@ namespace Glubina.Core
     public sealed class Save
     {
         const uint Magic = 0x42554C47; // "GLUB"
-        const int Version = 2;
+        const int Version = 3, OldestVersion = 2;
         const int MaxCells = 64 * 1024 * 1024;
 
         public Run Run;
@@ -79,13 +79,13 @@ namespace Glubina.Core
                 using var from = new BinaryReader(new MemoryStream(file));
                 if (from.ReadUInt32() != Magic) throw new InvalidDataException("Not a save file.");
                 int version = from.ReadInt32();
-                if (version != Version) throw new InvalidDataException($"Unknown save version {version}.");
+                if (version < OldestVersion || version > Version) throw new InvalidDataException($"Unknown save version {version}.");
                 uint checksum = from.ReadUInt32();
                 int length = from.ReadInt32();
                 byte[] body = from.ReadBytes(Math.Max(0, length));
                 if (body.Length != length || Checksum(body) != checksum) throw new InvalidDataException("The save is damaged.");
                 using var packed = new BinaryReader(new DeflateStream(new MemoryStream(body), CompressionMode.Decompress));
-                return Read(packed);
+                return Read(packed, version);
             }
             catch (EndOfStreamException e)
             {
@@ -93,7 +93,7 @@ namespace Glubina.Core
             }
         }
 
-        static Save Read(BinaryReader from)
+        static Save Read(BinaryReader from, int version)
         {
             int x = from.ReadInt32(), y = from.ReadInt32(), z = from.ReadInt32();
             if (x <= 0 || y <= 0 || z <= 0 || (long)x * y * z > MaxCells) throw new InvalidDataException("Bad world size.");
@@ -109,7 +109,7 @@ namespace Glubina.Core
             }
             foreach (byte block in world.Raw)
                 if (block >= Blocks.Count) throw new InvalidDataException($"Unknown block {block}.");
-            Run run = Run.Read(from, world);
+            Run run = Run.Read(from, world, version);
             return new Save
             {
                 Run = run,

@@ -10,7 +10,8 @@ namespace Glubina
         const float WalkSpeed = 4.3f, RunSpeed = 6.2f, Reach = 4.6f, MouseSpeed = 0.09f;
 
         static readonly string[] PickModels = { "PickStone", "PickIron", "PickCrystal" };
-        static readonly string[] SwordModels = { "SwordStone", "SwordIron", "SwordCrystal" };
+        static readonly string[] WeaponModels = { "Sword", "Bow", "Staff" };
+        static readonly string[] Tiers = { "Stone", "Iron", "Crystal" };
 
         Run run;
         Siege siege;
@@ -24,6 +25,8 @@ namespace Glubina
         Animation swing;
         string shownTool;
         bool armed;
+        Vector3 toolAt;
+        float recoil;
         float yaw, pitch, walked, stepAt, digSoundIn, smoothY;
         Vector2 velocity;
 
@@ -74,17 +77,33 @@ namespace Glubina
 
         void ShowTool()
         {
-            string wanted = armed ? SwordModels[run.SwordTier] : PickModels[run.PickTier];
+            string wanted = armed ? WeaponModels[(int)run.Hero] + Tiers[run.WeaponTier] : PickModels[run.PickTier];
             if (shownTool == wanted) return;
             shownTool = wanted;
             if (tool) Destroy(tool);
             tool = new GameObject("Tool");
             tool.transform.SetParent(hand, false);
-            tool.transform.localPosition = armed ? new Vector3(0.38f, -0.42f, 0.66f) : new Vector3(0.4f, -0.46f, 0.72f);
-            tool.transform.localRotation = armed ? Quaternion.Euler(18f, 62f, 8f) : Quaternion.Euler(8f, 68f, 0f);
-            tool.transform.localScale = Vector3.one * (armed ? 0.55f : 0.48f);
+            if (!armed) Hold(new Vector3(0.4f, -0.46f, 0.72f), new Vector3(8f, 68f, 0f), 0.48f);
+            else if (run.Hero == Hero.Archer) Hold(new Vector3(0.3f, -0.42f, 0.7f), new Vector3(0f, -4f, -14f), 0.62f);
+            else if (run.Hero == Hero.Mage) Hold(new Vector3(0.4f, -0.5f, 0.75f), new Vector3(16f, 0f, 6f), 0.62f);
+            else Hold(new Vector3(0.38f, -0.42f, 0.66f), new Vector3(18f, 62f, 8f), 0.55f);
             GameObject model = Instantiate(Art.Load<GameObject>("Models/" + wanted), tool.transform);
             swing = model.GetComponentInChildren<Animation>();
+        }
+
+        void Hold(Vector3 at, Vector3 turn, float size)
+        {
+            toolAt = at;
+            tool.transform.localPosition = at;
+            tool.transform.localRotation = Quaternion.Euler(turn);
+            tool.transform.localScale = Vector3.one * size;
+        }
+
+        /// <summary>Shows the weapon of the class at once, for the start of a run.</summary>
+        public void Arm()
+        {
+            armed = true;
+            ShowTool();
         }
 
         /// <summary>Reads input and moves. Called only while the run is being played.</summary>
@@ -99,7 +118,7 @@ namespace Glubina
             pitch = Mathf.Clamp(pitch - look.y, -89f, 89f);
 
             var wish = new Vector2(Axis(keys.dKey, keys.aKey), Axis(keys.wKey, keys.sKey));
-            float speed = keys.leftShiftKey.isPressed ? RunSpeed : WalkSpeed;
+            float speed = (keys.leftShiftKey.isPressed ? RunSpeed : WalkSpeed) * (run.Hero == Hero.Archer ? 1.1f : 1f);
             float angle = yaw * Mathf.Deg2Rad;
             wish = Vector2.ClampMagnitude(wish, 1f) * speed;
             wish = new Vector2(wish.x * Mathf.Cos(angle) + wish.y * Mathf.Sin(angle), wish.y * Mathf.Cos(angle) - wish.x * Mathf.Sin(angle));
@@ -121,7 +140,7 @@ namespace Glubina
 
             Place();
             if (!Fight(mouse)) Dig(mouse, seconds);
-            if (keys.qKey.wasPressedThisFrame) Slam();
+            if (keys.qKey.wasPressedThisFrame) Special();
             Blow(keys.hKey.isPressed, seconds);
             if (keys.fKey.wasPressedThisFrame)
             {
@@ -133,38 +152,52 @@ namespace Glubina
         static float Axis(UnityEngine.InputSystem.Controls.KeyControl plus, UnityEngine.InputSystem.Controls.KeyControl minus) =>
             (plus.isPressed ? 1f : 0f) - (minus.isPressed ? 1f : 0f);
 
-        /// <summary>The left button is a sword when an attacker is in front, otherwise a pickaxe.</summary>
+        /// <summary>The left button is the weapon when there is someone to hit, otherwise the pickaxe.</summary>
         bool Fight(Mouse mouse)
         {
             if (!mouse.leftButton.isPressed) return false;
             Vector3 from = eye.transform.position, along = eye.transform.forward;
-            if (!siege.InReach(from.x, from.y, from.z, along.x, along.y, along.z)) return false;
+            bool block = Sight.Find(run.World, from.x, from.y, from.z, along.x, along.y, along.z, Reach, out Cell ahead, out _) && run.World.IsSolid(ahead);
+            if (!siege.WantsWeapon(from.x, from.y, from.z, along.x, along.y, along.z, block)) return false;
             Target = null;
             run.StopMining();
             armed = true;
             ShowTool();
             if (siege.Strike(from.x, from.y, from.z, along.x, along.y, along.z))
             {
-                swing.Stop();
-                swing.Play();
-                sounds.Play("swing", null, 0.8f);
+                if (swing)
+                {
+                    swing.Stop();
+                    swing.Play();
+                }
+                recoil = 1f;
+                sounds.Play(run.Hero == Hero.Archer ? "bow" : run.Hero == Hero.Mage ? "cast" : "swing", null, 0.8f);
             }
             return true;
         }
 
-        void Slam()
+        void Special()
         {
-            if (!siege.Slam(body))
+            Vector3 along = eye.transform.forward;
+            if (!siege.Special(body, along.x, along.y, along.z))
             {
-                if (siege.SlamRest > 0f) hud.Say($"Удар оземь будет готов через {Mathf.CeilToInt(siege.SlamRest)} с");
+                if (siege.SpecialRest > 0f) hud.Say($"{Hud.SpecialName(run.Hero)}: будет через {Mathf.CeilToInt(siege.SpecialRest)} с");
                 return;
             }
-            sounds.Play("slam");
-            Block ground = run.World.Get(body.Feet.Down);
+            recoil = 1f;
+            if (run.Hero == Hero.Archer)
+            {
+                armed = true;
+                sounds.Play("bow");
+                return;
+            }
+            bool frost = run.Hero == Hero.Mage;
+            sounds.Play(frost ? "frost" : "slam");
+            Block dust = frost ? Block.Crystal : run.World.Get(body.Feet.Down);
             for (int i = 0; i < 12; i++)
             {
-                float angle = i * Mathf.PI / 6f;
-                view.Burst(body.Feet + new Cell(Mathf.RoundToInt(Mathf.Cos(angle) * 3f), 0, Mathf.RoundToInt(Mathf.Sin(angle) * 3f)), ground, 6);
+                float angle = i * Mathf.PI / 6f, away = frost ? 4.5f : 3f;
+                view.Burst(body.Feet + new Cell(Mathf.RoundToInt(Mathf.Cos(angle) * away), 0, Mathf.RoundToInt(Mathf.Sin(angle) * away)), dust, 6);
             }
         }
 
@@ -239,6 +272,8 @@ namespace Glubina
             eye.transform.SetPositionAndRotation(
                 new Vector3(body.X, smoothY + Body.EyeHeight, body.Z),
                 Quaternion.Euler(pitch, yaw, 0f));
+            recoil = Mathf.MoveTowards(recoil, 0f, Time.deltaTime * 5f);
+            if (tool && !swing) tool.transform.localPosition = toolAt + new Vector3(0f, 0f, -0.12f * recoil * recoil);
             hand.localPosition = new Vector3(Mathf.Sin(walked * 1.65f) * 0.012f, -Mathf.Abs(bob) * 0.6f, 0f);
 
             Cell head = body.Feet.Up;

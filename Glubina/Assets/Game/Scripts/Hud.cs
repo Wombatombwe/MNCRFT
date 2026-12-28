@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Glubina.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -19,8 +20,8 @@ namespace Glubina
             (Recipe.LampOil, "Масло в лампу — 1 уголь"),
             (Recipe.IronPick, "Железная кирка — 3 железа, 1 корень"),
             (Recipe.CrystalPick, "Кристальная кирка — 3 кристалла, 1 корень"),
-            (Recipe.IronSword, "Железный меч — 4 железа, 1 корень"),
-            (Recipe.CrystalSword, "Кристальный меч — 4 кристалла, 1 корень")
+            (Recipe.IronWeapon, "Железный {0} — 4 железа, 1 корень"),
+            (Recipe.CrystalWeapon, "Кристальный {0} — 4 кристалла, 1 корень")
         };
 
         static readonly Color Bright = new Color(0.96f, 0.92f, 0.84f), Dim = new Color(0.96f, 0.92f, 0.84f, 0.4f);
@@ -34,6 +35,10 @@ namespace Glubina
         const float CompassWidth = 560f, CompassAngle = 180f;
         const int MaxEnemyMarks = 24;
         readonly Image[] enemyMarks = new Image[MaxEnemyMarks];
+        const int MaxCards = 3;
+        readonly Image[] cards = new Image[MaxCards];
+        readonly Text[] cardTitles = new Text[MaxCards], cardTexts = new Text[MaxCards];
+        Text footer;
         Image health, oil, hurt, hearth, hearthMark, heartMark;
         GameObject hearthBar;
         Text day, place, goal, message, supplies, title, details;
@@ -101,11 +106,59 @@ namespace Glubina
             title = Label(screen.transform, "Title", Half, new Vector2(0, 210), new Vector2(1500, 130), 96, TextAnchor.MiddleCenter);
             details = Label(screen.transform, "Details", Half, new Vector2(0, -110), new Vector2(1400, 520), 30, TextAnchor.MiddleCenter);
             details.lineSpacing = 1.25f;
+            for (int i = 0; i < MaxCards; i++)
+            {
+                cards[i] = Box(screen.transform, "Card", Half, Half, new Vector2((i - 1) * 490f, -50), new Vector2(460, 300), Back);
+                cardTitles[i] = Label(cards[i].transform, "Title", new Vector2(0.5f, 1), new Vector2(0, -26), new Vector2(420, 50), 36, TextAnchor.UpperCenter);
+                cardTexts[i] = Label(cards[i].transform, "Text", new Vector2(0.5f, 1), new Vector2(0, -92), new Vector2(400, 200), 25, TextAnchor.UpperCenter);
+                cardTexts[i].lineSpacing = 1.15f;
+            }
+            footer = Label(screen.transform, "Footer", Half, new Vector2(0, -350), new Vector2(1500, 220), 25, TextAnchor.MiddleCenter);
+            footer.lineSpacing = 1.2f;
         }
 
         static readonly Vector2 Half = new Vector2(0.5f, 0.5f);
 
         public void ShowScreen(string heading, string text)
+        {
+            title.rectTransform.anchoredPosition = new Vector2(0, 210);
+            details.rectTransform.anchoredPosition = new Vector2(0, -110);
+            foreach (Image card in cards) card.gameObject.SetActive(false);
+            footer.text = "";
+            Cover(heading, text);
+        }
+
+        /// <summary>A screen with a choice of cards.</summary>
+        public void ShowCards(string heading, string text, IReadOnlyList<(string title, string text)> choices, string below)
+        {
+            title.rectTransform.anchoredPosition = new Vector2(0, 360);
+            details.rectTransform.anchoredPosition = new Vector2(0, 205);
+            for (int i = 0; i < MaxCards; i++)
+            {
+                cards[i].gameObject.SetActive(i < choices.Count);
+                if (i >= choices.Count) continue;
+                cards[i].rectTransform.anchoredPosition = new Vector2((i - (choices.Count - 1) / 2f) * 490f, -50);
+                cardTitles[i].text = $"{i + 1}. {choices[i].title}";
+                cardTexts[i].text = choices[i].text;
+            }
+            footer.text = below;
+            Cover(heading, text);
+        }
+
+        public void MarkCard(int marked)
+        {
+            for (int i = 0; i < MaxCards; i++) cards[i].color = i == marked ? new Color(0.62f, 0.4f, 0.13f, 0.95f) : new Color(0.12f, 0.11f, 0.125f, 0.95f);
+        }
+
+        /// <summary>The card under a point of the screen, or -1.</summary>
+        public int CardAt(Vector2 point)
+        {
+            for (int i = 0; i < MaxCards; i++)
+                if (cards[i].gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(cards[i].rectTransform, point)) return i;
+            return -1;
+        }
+
+        void Cover(string heading, string text)
         {
             screen.SetActive(true);
             playing.SetActive(false);
@@ -129,6 +182,41 @@ namespace Glubina
         public void Select(int slot) => selected = (slot % Slots.Length + Slots.Length) % Slots.Length;
         public void Scroll(int by) => Select(selected + by);
         public static Recipe? RecipeAt(int index) => index >= 0 && index < Recipes.Length ? Recipes[index].recipe : (Recipe?)null;
+
+        public static string Name(Hero hero) => hero == Hero.Archer ? "Лучник" : hero == Hero.Mage ? "Маг" : "Воин";
+        static string Weapon(Hero hero) => hero == Hero.Archer ? "лук" : hero == Hero.Mage ? "посох" : "меч";
+        public static string SpecialName(Hero hero) => hero == Hero.Archer ? "Огненная стрела" : hero == Hero.Mage ? "Ледяная волна" : "Удар оземь";
+
+        public static string About(Hero hero)
+        {
+            switch (hero)
+            {
+                case Hero.Archer: return "Бьёт издалека, быстро бегает.\n\nQ — огненная стрела: взрыв, а на месте падения встаёт факел из запаса";
+                case Hero.Mage: return "Заряды бьют всех рядом с целью, но тратят масло лампы.\n\nQ — ледяная волна: враги вокруг замедляются";
+                default: return "Меч задевает всех впереди. Враги ранят его на четверть слабее.\n\nQ — удар оземь: отбрасывает врагов вокруг";
+            }
+        }
+
+        public static (string title, string text) Describe(Perk perk)
+        {
+            switch (perk)
+            {
+                case Perk.Vigour: return ("Закалка", "+25 к здоровью");
+                case Perk.Armour: return ("Броня", "Враги ранят на 15% слабее");
+                case Perk.FirmHearth: return ("Крепкий Горн", "Горн получает на 20% меньше урона");
+                case Perk.Strength: return ("Сила", "+20% к урону оружия и особого удара");
+                case Perk.Haste: return ("Сноровка", "Оружие бьёт на 16% чаще");
+                case Perk.Focus: return ("Сосредоточенность", "Особый удар готов на 20% быстрее");
+                case Perk.Digger: return ("Проходчик", "Копаешь на 30% быстрее");
+                case Perk.ThriftyLamp: return ("Бережливость", "Лампа тратит на 25% меньше масла");
+                case Perk.LongBlade: return ("Длинный клинок", "Меч достаёт на 0,7 м дальше");
+                case Perk.Bloodthirst: return ("Жажда битвы", "Каждый раненный мечом враг лечит на 1,5");
+                case Perk.TwinArrows: return ("Вторая стрела", "Ещё одна стрела за выстрел, 60% урона");
+                case Perk.Piercing: return ("Насквозь", "Стрела пробивает ещё одного врага");
+                case Perk.WideBlast: return ("Широкий взрыв", "Заряды задевают врагов на 35% дальше");
+                default: return ("Стужа", "Заряды ненадолго замедляют врагов");
+            }
+        }
 
         public static string Name(Layer layer)
         {
@@ -182,10 +270,10 @@ namespace Glubina
             int left = Mathf.Max(0, feet.Y - run.World.Heart.Y);
             float dx = run.World.Heart.X + 0.5f - body.X, dz = run.World.Heart.Z + 0.5f - body.Z;
             goal.text = $"Сердце: {left} м вниз и {Mathf.Sqrt(dx * dx + dz * dz):0} м по красной метке";
-            string slam = siege.SlamRest > 0f ? $"удар оземь ({Mathf.CeilToInt(siege.SlamRest)} с)" : "удар оземь";
+            string slam = SpecialName(run.Hero).ToLowerInvariant() + (siege.SpecialRest > 0f ? $" ({Mathf.CeilToInt(siege.SpecialRest)} с)" : "");
             string horn = siege.CanReturn ? "рог: домой и обратно" : "рог: домой";
             supplies.text = $"Уголь  {run.Count(Block.Coal)}\nЖелезо  {run.Count(Block.Iron)}\nКристаллы  {run.Count(Block.Crystal)}\n<color=#f5ebd699>Tab — сделать\nQ — {slam}\nH — {horn}</color>";
-            Fill(health, run.Health / Run.MaxHealth);
+            Fill(health, run.Health / run.HealthLimit);
             Fill(oil, run.Oil / Run.MaxOil);
             for (int i = 0; i < Slots.Length; i++)
             {
@@ -196,7 +284,7 @@ namespace Glubina
             }
             for (int i = 0; i < Recipes.Length; i++)
             {
-                recipeLines[i].text = $"{i + 1}.  {Recipes[i].text}";
+                recipeLines[i].text = $"{i + 1}.  {string.Format(Recipes[i].text, Weapon(run.Hero))}";
                 recipeLines[i].color = run.CanCraft(Recipes[i].recipe) ? Bright : Dim;
             }
 

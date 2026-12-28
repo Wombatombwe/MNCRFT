@@ -85,6 +85,34 @@ def sword(name, dark, mid, light):
                         (0.55, -0.35, 4.6, 1.15, 0.35, 14.2, light), (-0.5, -0.28, 14, 0.7, 0.28, 15.4, light)])
 
 
+def bow(name, dark, mid, light):
+    """Held upright, the arrow points towards -Y."""
+    boxes = [(-0.7, -0.8, 6, 0.7, 0.8, 10, "5a3a24")]
+    for side in (-1, 1):
+        for a, b, y, colour in ((2, 5, 0.2, mid), (5, 7.2, 1.2, mid), (7.2, 8.8, 2.6, dark), (8.8, 9.8, 3.6, light)):
+            z0, z1 = sorted((8 + side * a, 8 + side * b))
+            boxes.append((-0.5, y - 0.8, z0, 0.5, y + 0.8, z1, colour))
+    boxes += [(-0.12, 4, -1.6, 0.12, 4.25, 17.6, "e6dfd0"), (-0.22, -4.6, 8.8, 0.22, 4.2, 9.2, "a3794e"), (-0.5, -5.8, 8.5, 0.5, -4.6, 9.5, "c9ced6")]
+    return model(name, boxes)
+
+
+def staff(name, claw, gem, core):
+    boxes = [(-0.55, -0.55, -3, 0.55, 0.55, 12.5, "5c4030"), (-0.8, -0.8, 11.4, 0.8, 0.8, 12.6, claw),
+             (-1.1, -1.1, 13.2, 1.1, 1.1, 15.6, gem), (-0.7, -0.7, 15.6, 0.7, 0.7, 16.6, core)]
+    for x, y in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        boxes.append((x * 1.5 - 0.35, y * 1.5 - 0.35, 12.2, x * 1.5 + 0.35, y * 1.5 + 0.35, 15, claw))
+    return model(name, boxes)
+
+
+def arrow():
+    return model("Arrow", [(-0.25, -5, -0.25, 0.25, 5, 0.25, "a3794e"), (-0.6, -6.4, -0.6, 0.6, -5, 0.6, "d8dde4"),
+                           (-0.9, 3.4, -0.1, 0.9, 5.4, 0.1, "e8e2d4"), (-0.1, 3.4, -0.9, 0.1, 5.4, 0.9, "e8e2d4")], 0.05)
+
+
+def bolt():
+    return model("Bolt", [(-1.6, -1.6, -1.6, 1.6, 1.6, 1.6, "7fd4ff"), (-1, -2.4, -1, 1, 2.8, 1, "e6f8ff"), (-0.6, 2.8, -0.6, 0.6, 5, 0.6, "7fd4ff")], 0.4)
+
+
 def flame():
     return model("Flame", [(-4, -4, 0, 4, 4, 3, "e8641e"), (-3, -3, 3, 2.4, 2.6, 6, "ff8a2a"),
                            (-1.6, -2, 6, 2, 1.4, 9, "ffb547"), (-0.8, -0.8, 9, 0.8, 0.8, 11.5, "fff0a8")], 0.3)
@@ -183,7 +211,10 @@ def main(out, picture=None):
               sword("SwordCrystal", "2b3f55", "4fc4d8", "d4fbff")]
     for obj in picks + swords:
         swing(obj)
-    others = [lamp(), torch(), flame()]
+    others = [lamp(), torch(), flame(), arrow(), bolt(),
+              bow("BowStone", "5a3a24", "8a5f37", "a87a4a"), bow("BowIron", "5c6068", "9aa0a8", "e2e6ea"), bow("BowCrystal", "2a5f7f", "4fc4d8", "d4fbff"),
+              staff("StaffStone", "6b4828", "ff9a3c", "ffe0a0"), staff("StaffIron", "9aa0a8", "ff7a5a", "ffe6d8"),
+              staff("StaffCrystal", "2a7f96", "e0c8ff", "ffffff")]
     for obj in picks + swords + others:
         export([obj], out / f"{obj.name}.fbx", obj in picks + swords)
     for parts in (crawler(), spitter(), brute()):

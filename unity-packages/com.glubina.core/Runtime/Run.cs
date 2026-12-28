@@ -5,7 +5,7 @@ using System.IO;
 namespace Glubina.Core
 {
     public enum RunState { Playing, Won, Lost }
-    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronSword, CrystalSword }
+    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon }
 
     /// <summary>One descent: what the player carries, the lamp, health, and how it ends.</summary>
     public sealed class Run
@@ -34,7 +34,13 @@ namespace Glubina.Core
         public float Oil { get; private set; } = MaxOil;
         public bool LampOn { get; private set; } = true;
         public int PickTier { get; private set; }
-        public int SwordTier { get; private set; }
+        public int WeaponTier { get; private set; }
+        public Hero Hero { get; private set; }
+        public int PerksTaken { get; private set; }
+        readonly int[] perks = new int[Perks.Count];
+        public float HealthLimit => MaxHealth + 25f * Has(Perk.Vigour);
+        /// <summary>Part of an attacker's damage that gets through.</summary>
+        public float Exposed => (Hero == Hero.Warrior ? 0.75f : 1f) * Less(Perk.Armour, 0.15f);
         /// <summary>Seconds spent without enough light.</summary>
         public float InDark { get; private set; }
         /// <summary>Blocks that fell during the last tick.</summary>
@@ -51,6 +57,31 @@ namespace Glubina.Core
             items[(int)Block.Torch] = 8;
         }
 
+        /// <summary>Picks the class. Meant for the very start of a run.</summary>
+        public void Become(Hero hero) => Hero = hero;
+
+        public int Has(Perk perk) => perks[(int)perk];
+        internal float Less(Perk perk, float each) => (float)Math.Pow(1f - each, Has(perk));
+        internal float More(Perk perk, float each) => 1f + each * Has(perk);
+
+        public bool Take(Perk perk)
+        {
+            Hero? hero = Perks.For(perk);
+            if (State != RunState.Playing || Has(perk) >= Perks.Limit(perk) || (hero != null && hero != Hero)) return false;
+            perks[(int)perk]++;
+            PerksTaken++;
+            if (perk == Perk.Vigour) Health += 25f;
+            return true;
+        }
+
+        /// <summary>Spends lamp oil on a spell. False when there is not enough.</summary>
+        internal bool Burn(float oil)
+        {
+            if (Oil < oil) return false;
+            Oil -= oil;
+            return true;
+        }
+
         internal void Write(BinaryWriter to)
         {
             to.Write(items.Length);
@@ -60,12 +91,15 @@ namespace Glubina.Core
             to.Write(Oil);
             to.Write(LampOn);
             to.Write(PickTier);
-            to.Write(SwordTier);
+            to.Write(WeaponTier);
             to.Write(InDark);
             CaveIn.Write(to);
+            to.Write((byte)Hero);
+            to.Write(perks.Length);
+            foreach (int count in perks) to.Write(count);
         }
 
-        internal static Run Read(BinaryReader from, World world)
+        internal static Run Read(BinaryReader from, World world, int version)
         {
             var run = new Run(world);
             int known = from.ReadInt32();
@@ -76,15 +110,22 @@ namespace Glubina.Core
             run.Oil = from.ReadSingle();
             run.LampOn = from.ReadBoolean();
             run.PickTier = from.ReadInt32();
-            run.SwordTier = from.ReadInt32();
+            run.WeaponTier = from.ReadInt32();
             run.InDark = from.ReadSingle();
             run.CaveIn.Read(from);
+            // Before version 3 everyone was a warrior without perks.
+            if (version < 3) return run;
+            byte hero = from.ReadByte();
+            int perks = from.ReadInt32();
+            if (hero > (byte)Hero.Mage || perks < 0 || perks > run.perks.Length) throw new InvalidDataException("Unknown hero.");
+            run.Hero = (Hero)hero;
+            for (int i = 0; i < perks; i++) run.PerksTaken += run.perks[i] = from.ReadInt32();
             return run;
         }
 
         public int Count(Block item) => items[(int)item];
         public bool CanMine(Block block) => Blocks.Info(block).Tier >= 0 && PickTier >= Blocks.Info(block).Tier;
-        float MineTime(Block block) => Blocks.Info(block).Hardness / (1f + 0.6f * PickTier);
+        float MineTime(Block block) => Blocks.Info(block).Hardness / ((1f + 0.6f * PickTier) * More(Perk.Digger, 0.3f));
 
         public int LightAt(Cell feet)
         {
@@ -174,8 +215,8 @@ namespace Glubina.Core
                 case Recipe.LampOil: return Has(Block.Coal, 1) && Oil < MaxOil;
                 case Recipe.IronPick: return PickTier == 0 && Has(Block.Iron, 3) && Has(Block.Timber, 1);
                 case Recipe.CrystalPick: return PickTier == 1 && Has(Block.Crystal, 3) && Has(Block.Timber, 1);
-                case Recipe.IronSword: return SwordTier == 0 && Has(Block.Iron, 4) && Has(Block.Timber, 1);
-                case Recipe.CrystalSword: return SwordTier == 1 && Has(Block.Crystal, 4) && Has(Block.Timber, 1);
+                case Recipe.IronWeapon: return WeaponTier == 0 && Has(Block.Iron, 4) && Has(Block.Timber, 1);
+                case Recipe.CrystalWeapon: return WeaponTier == 1 && Has(Block.Crystal, 4) && Has(Block.Timber, 1);
                 default: return false;
             }
         }
@@ -208,15 +249,15 @@ namespace Glubina.Core
                     items[(int)Block.Timber]--;
                     PickTier = 2;
                     break;
-                case Recipe.IronSword:
+                case Recipe.IronWeapon:
                     items[(int)Block.Iron] -= 4;
                     items[(int)Block.Timber]--;
-                    SwordTier = 1;
+                    WeaponTier = 1;
                     break;
-                case Recipe.CrystalSword:
+                case Recipe.CrystalWeapon:
                     items[(int)Block.Crystal] -= 4;
                     items[(int)Block.Timber]--;
-                    SwordTier = 2;
+                    WeaponTier = 2;
                     break;
             }
             return true;
@@ -228,7 +269,7 @@ namespace Glubina.Core
         public void Rest(float health, float oil)
         {
             if (State != RunState.Playing) return;
-            Health = Math.Min(MaxHealth, Health + health);
+            Health = Math.Min(HealthLimit, Health + health);
             Oil = Math.Min(MaxOil, Oil + oil);
         }
 
@@ -259,7 +300,7 @@ namespace Glubina.Core
 
             if (LampOn)
             {
-                Oil = Math.Max(0f, Oil - seconds);
+                Oil = Math.Max(0f, Oil - seconds * Less(Perk.ThriftyLamp, 0.25f));
                 if (Oil <= 0f) LampOn = false;
             }
 

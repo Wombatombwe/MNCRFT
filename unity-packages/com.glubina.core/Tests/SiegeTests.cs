@@ -161,9 +161,25 @@ namespace Glubina.Core.Tests
                 {
                     float x = near.Body.X - body.X, y = near.MiddleY - body.Y - Body.EyeHeight, z = near.Body.Z - body.Z;
                     float flat = (float)Math.Sqrt(x * x + z * z), length = (float)Math.Sqrt(flat * flat + y * y);
-                    siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, x / length, y / length, z / length);
-                    if (flat < 3f) siege.Slam(body);
-                    if (flat >= 16f)
+                    bool shoots = run.Hero != Hero.Warrior;
+                    if (shoots)
+                    {
+                        // Aim a little above, for the fall of the arrow, and a little ahead.
+                        float flight = length / (run.Hero == Hero.Archer ? Siege.ArrowSpeed : Siege.BoltSpeed);
+                        float ax = x + near.FaceX * near.Info.Speed * flight * 0.8f, az = z + near.FaceZ * near.Info.Speed * flight * 0.8f;
+                        float ay = y + (run.Hero == Hero.Archer ? 4.5f * flight * flight : 0f), al = (float)Math.Sqrt(ax * ax + ay * ay + az * az);
+                        if (flat < 24f)
+                        {
+                            siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, ax / al, ay / al, az / al);
+                            if (run.Hero == Hero.Archer || flat < 5f) siege.Special(body, ax / al, ay / al, az / al);
+                        }
+                    }
+                    else
+                    {
+                        siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, x / length, y / length, z / length);
+                    }
+                    if (!shoots && flat < 3f) siege.Special(body, 0f, 0f, 1f);
+                    if (flat >= 16f || shoots)
                     {
                         // Too far to chase: go back and guard the fire.
                         x = run.World.Hearth.X + 0.5f - body.X;
@@ -183,9 +199,10 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
-        public void AFighterBeatsTheFirstWave([Range(1, 6)] int seed)
+        public void EveryClassBeatsTheFirstWave([Range(1, 5)] int seed, [Values] Hero hero)
         {
             var (run, siege, body) = Camp(seed);
+            run.Become(hero);
             siege.Begin();
             Fight(run, siege, body, 240f);
             Assert.That(run.State, Is.EqualTo(RunState.Playing), $"health {run.Health}, hearth {siege.Hearth}");
@@ -210,12 +227,12 @@ namespace Glubina.Core.Tests
             Assert.That(enemy.Health, Is.EqualTo(enemy.Info.Health));
             for (int y = 0; y < 3; y++) run.World.Set(feet + new Cell(0, y, -1), Block.Air);
             Assert.That(siege.Strike(body.X, body.Y + 1f, body.Z, 0f, 0f, 1f), Is.False, "still recovering");
-            siege.Slam(body);
+            siege.Special(body, 0f, 0f, 1f);
             Until(siege, Away(run.World), () => false, 0.5f);
             enemy.Body.MoveTo(feet);
             float before = enemy.Health;
             Assert.That(siege.Strike(body.X, body.Y + 1f, body.Z, 0f, 0f, 1f), Is.True);
-            Assert.That(enemy.Health, Is.EqualTo(before - Siege.SwordDamage(0)));
+            Assert.That(enemy.Health, Is.EqualTo(before - Siege.WeaponDamage(0)));
         }
 
         [Test]
@@ -264,6 +281,127 @@ namespace Glubina.Core.Tests
             Assert.That(run.Mine(chest, 100f), Is.True);
             Assert.That(run.Count(Block.Coal), Is.GreaterThan(coal));
             Assert.That(run.Count(Block.Chest), Is.Zero);
+        }
+
+        // An attacker standing some blocks away on flat ground, and the direction to its middle.
+        static (Enemy enemy, float dy, float dz) Target(Run run, Siege siege, Body body, int away)
+        {
+            siege.Begin();
+            Until(siege, Away(run.World), () => siege.Enemies.Count > 0, 60f);
+            Enemy enemy = siege.Enemies[0];
+            Cell feet = run.World.Hearth + new Cell(6, 0, -away / 2);
+            for (int z = 0; z <= away; z++)
+            for (int y = -1; y < 3; y++) run.World.Set(feet + new Cell(0, y, z), y < 0 ? Block.Stone : Block.Air);
+            body.MoveTo(feet);
+            enemy.Body.MoveTo(feet + new Cell(0, 0, away));
+            float dy = enemy.MiddleY - body.Y - Body.EyeHeight, length = (float)Math.Sqrt(dy * dy + away * away);
+            return (enemy, dy / length, away / length);
+        }
+
+        [Test]
+        public void ArrowsAndBoltsHurtFromAfar([Values(Hero.Archer, Hero.Mage)] Hero hero)
+        {
+            var (run, siege, body) = Camp();
+            run.Become(hero);
+            var (enemy, dy, dz) = Target(run, siege, body, 6);
+            Assert.That(siege.WantsWeapon(body.X, body.Y + Body.EyeHeight, body.Z, 0f, dy, dz, true), Is.True);
+            float oil = run.Oil;
+            Assert.That(siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, 0f, dy, dz), Is.True);
+            Assert.That(siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, 0f, dy, dz), Is.False, "still recovering");
+            Assert.That(run.Oil, hero == Hero.Mage ? Is.LessThan(oil) : Is.EqualTo(oil));
+            Until(siege, body, () => enemy.Health < enemy.Info.Health, 1f);
+            Assert.That(enemy.Health, Is.EqualTo(enemy.Info.Health - Siege.WeaponDamage(0, hero)).Within(0.01f));
+            Until(siege, body, () => siege.Missiles.Count == 0, 1f);
+            Assert.That(siege.Missiles, Is.Empty);
+        }
+
+        [Test]
+        public void WallsStopArrows()
+        {
+            var (run, siege, body) = Camp();
+            run.Become(Hero.Archer);
+            var (enemy, dy, dz) = Target(run, siege, body, 6);
+            for (int y = 0; y < 3; y++) run.World.Set(body.Feet + new Cell(0, y, 3), Block.Stone);
+            Assert.That(siege.WantsWeapon(body.X, body.Y + Body.EyeHeight, body.Z, 0f, dy, dz, true), Is.False, "dig instead");
+            siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, 0f, dy, dz);
+            Until(siege, body, () => siege.Missiles.Count == 0, 2f);
+            Assert.That(enemy.Health, Is.EqualTo(enemy.Info.Health));
+        }
+
+        [Test]
+        public void TheFireArrowLightsATorchFromTheBag()
+        {
+            var (run, siege, body) = Camp();
+            run.Become(Hero.Archer);
+            int torches = run.Count(Block.Torch);
+            Cell lit = default;
+            run.World.Changed += (c, old, now) => lit = now == Block.Torch ? c : lit;
+            Assert.That(siege.Special(body, 0.7f, -0.2f, -0.68f), Is.True);
+            Until(siege, body, () => siege.Missiles.Count == 0, 3f);
+            Assert.That(run.Count(Block.Torch), Is.EqualTo(torches - 1));
+            Assert.That(run.World.Get(lit), Is.EqualTo(Block.Torch));
+            Assert.That(siege.Special(body, 1f, 0f, 0f), Is.False, "not ready again yet");
+        }
+
+        [Test]
+        public void FrostSlowsEveryoneAround()
+        {
+            float Walked(bool frozen)
+            {
+                var (run, siege, body) = Camp();
+                run.Become(Hero.Mage);
+                var (enemy, _, _) = Target(run, siege, body, 6);
+                if (frozen) Assert.That(siege.Special(body, 0f, 0f, 1f), Is.True);
+                Assert.That(enemy.Chill > 0f, Is.EqualTo(frozen));
+                float from = enemy.Body.Z;
+                Body away = Away(run.World);
+                for (int i = 0; i < 40; i++) siege.Tick(Tick, away);
+                return Math.Abs(enemy.Body.X - body.X) + Math.Abs(enemy.Body.Z - from);
+            }
+            Assert.That(Walked(true), Is.LessThan(Walked(false)));
+        }
+
+        [Test]
+        public void ABeatenSiegeEarnsOnePerkFromThree([Values] Hero hero)
+        {
+            var (run, siege, body) = Camp(2);
+            run.Become(hero);
+            Assert.That(siege.Owed, Is.Zero);
+            siege.Begin();
+            Fight(run, siege, body, 240f);
+            Assert.That(siege.Owed, Is.EqualTo(1));
+            List<Perk> offer = Perks.Offer(run);
+            Assert.That(offer.Distinct().Count(), Is.EqualTo(3));
+            Assert.That(offer.All(p => Perks.For(p) == null || Perks.For(p) == hero));
+            Assert.That(Perks.Offer(run), Is.EqualTo(offer), "no rerolls");
+            Assert.That(run.Take(offer[0]), Is.True);
+            Assert.That(run.Has(offer[0]), Is.EqualTo(1));
+            Assert.That(siege.Owed, Is.Zero);
+        }
+
+        [Test]
+        public void PerksHaveLimitsAndBelongToTheirClass()
+        {
+            var (run, _, _) = Camp();
+            run.Become(Hero.Mage);
+            Assert.That(run.Take(Perk.Piercing), Is.False);
+            Assert.That(run.Take(Perk.Frostbite), Is.True);
+            Assert.That(run.Take(Perk.Frostbite), Is.False);
+            run.Take(Perk.Vigour);
+            Assert.That(run.Health, Is.EqualTo(125f));
+            // An offer never runs dry, even late in a long run.
+            for (int i = 0; i < 60; i++) Assert.That(run.Take(Perks.Offer(run)[0]), Is.True);
+        }
+
+        [Test]
+        public void SaveKeepsTheClassAndPerks()
+        {
+            var (run, siege, body) = Camp();
+            run.Become(Hero.Archer);
+            run.Take(Perk.TwinArrows);
+            run.Take(Perk.Vigour);
+            Run after = Save.FromBytes(new Save { Run = run, Siege = siege, Body = body }.ToBytes()).Run;
+            Assert.That((after.Hero, after.PerksTaken, after.Has(Perk.TwinArrows), after.Health), Is.EqualTo((Hero.Archer, 2, 1, 125f)));
         }
     }
 }
