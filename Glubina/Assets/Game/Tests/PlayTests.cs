@@ -9,6 +9,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 namespace Glubina.Tests
 {
@@ -336,6 +337,106 @@ namespace Glubina.Tests
             Assert.That(game.Siege.SpecialRest, Is.GreaterThan(0f));
             for (int i = 0; i < 12; i++) yield return null;
             yield return Shot(picture + "_special");
+        }
+
+        IEnumerator Down(int times)
+        {
+            for (int i = 0; i < times; i++) yield return Tap(Key.DownArrow);
+        }
+
+        [UnityTest]
+        public IEnumerator SettingsWorkAtOnceAndAreKept()
+        {
+            yield return Tap(Key.N);
+            yield return Shot("40_settings");
+            yield return ClickValue(1, true);
+            Assert.That(Settings.Now.effects, Is.EqualTo(90), "the left arrow of the second row");
+            yield return ClickValue(1, true);
+            yield return ClickValue(1, false);
+            Assert.That(Settings.Now.effects, Is.EqualTo(90));
+            yield return ClickValue(0, false);
+            Assert.That(Settings.Now.volume, Is.EqualTo(100), "already full");
+            yield return Tap(Key.LeftArrow);
+            Assert.That(AudioListener.volume, Is.EqualTo(0.9f).Within(0.001f));
+            yield return Down(5);
+            yield return Tap(Key.RightArrow);
+            Assert.That(Camera.main.fieldOfView, Is.EqualTo(80f).Within(0.01f));
+            yield return Down(1);
+            yield return Tap(Key.RightArrow);
+            Assert.That(Settings.Now.Sight, Is.EqualTo(210f));
+            yield return Down(1);
+            for (int i = 0; i < 9; i++) yield return Tap(Key.LeftArrow);
+            Assert.That(Settings.Now.scale, Is.EqualTo(50), "stops at the end");
+            yield return Tap(Key.Escape);
+            Assert.That(Time.timeScale, Is.Zero, "back at the choice of the class");
+            yield return Tap(Key.Digit2);
+            Assert.That(Run.Hero, Is.EqualTo(Hero.Archer));
+            yield return new WaitForSeconds(3f);
+            yield return Shot("41_far_half");
+
+            // The same movement of the mouse turns further, and the other way round.
+            yield return Turn(new Vector2(100f, 20f));
+            float yaw = game.Player.Yaw, pitch = game.Player.Pitch;
+            yield return Turn(new Vector2(100f, 20f));
+            float usualYaw = game.Player.Yaw - yaw, usualPitch = game.Player.Pitch - pitch;
+            Assert.That(usualPitch, Is.LessThan(0f));
+            yield return Tap(Key.Escape);
+            yield return Tap(Key.N);
+            yield return Tap(Key.UpArrow);
+            yield return Tap(Key.UpArrow);
+            yield return Tap(Key.UpArrow);
+            yield return Tap(Key.RightArrow);
+            Assert.That(Settings.Now.invert, Is.True);
+            yield return Tap(Key.UpArrow);
+            for (int i = 0; i < 10; i++) yield return Tap(Key.RightArrow);
+            Assert.That(Settings.Now.mouse, Is.EqualTo(200));
+            yield return Shot("42_changed");
+            yield return Tap(Key.N);
+            yield return Shot("43_back_to_pause");
+            yield return Tap(Key.Enter);
+            yaw = game.Player.Yaw;
+            pitch = game.Player.Pitch;
+            yield return Turn(new Vector2(100f, 20f));
+            Assert.That(game.Player.Yaw - yaw, Is.EqualTo(usualYaw * 2f).Within(0.01f));
+            Assert.That(game.Player.Pitch - pitch, Is.EqualTo(-usualPitch * 2f).Within(0.01f));
+
+            yield return Tap(Key.Escape);
+            yield return Reload();
+            Assert.That((Settings.Now.volume, Settings.Now.view, Settings.Now.mouse, Settings.Now.invert), Is.EqualTo((90, 80, 200, true)));
+            Assert.That(Camera.main.fieldOfView, Is.EqualTo(80f).Within(0.01f));
+            yield return Tap(Key.N);
+            yield return Tap(Key.Backspace);
+            Assert.That((Settings.Now.volume, Settings.Now.view, Settings.Now.mouse), Is.EqualTo((100, 75, 100)));
+
+            File.WriteAllText(Path.Combine(saves, "settings.json"), "{\"mouse\": 99999, \"distance\": -4}");
+            yield return Reload();
+            Assert.That((Settings.Now.mouse, Settings.Now.distance), Is.EqualTo((300, 0)));
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("settings"));
+            File.WriteAllText(Path.Combine(saves, "settings.json"), "{ broken");
+            yield return Reload();
+            Assert.That(Settings.Now.mouse, Is.EqualTo(100));
+        }
+
+        IEnumerator ClickValue(int row, bool left)
+        {
+            Text words = UnityEngine.Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Where(t => t.name == "Value")
+                .OrderByDescending(t => t.transform.position.y).ElementAt(row);
+            var corners = new Vector3[4];
+            words.rectTransform.GetWorldCorners(corners);
+            float width = words.preferredWidth * words.canvas.scaleFactor;
+            var at = new Vector2(corners[2].x - (left ? width - 4f : 4f), (corners[0].y + corners[2].y) / 2f);
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = at }.WithButton(MouseButton.Left));
+            yield return null;
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = at });
+            yield return null;
+        }
+
+        IEnumerator Turn(Vector2 by)
+        {
+            InputSystem.QueueStateEvent(mouse, new MouseState { delta = by });
+            yield return null;
+            InputSystem.QueueStateEvent(mouse, new MouseState());
+            yield return null;
         }
 
         IEnumerator StartRich(int shards)

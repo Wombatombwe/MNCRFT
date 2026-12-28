@@ -1,6 +1,6 @@
 {
   "name": "Glubina.Game",
   "rootNamespace": "Glubina",
-  "references": ["Glubina.Core", "Unity.InputSystem", "UnityEngine.UI"],
+  "references": ["Glubina.Core", "Unity.InputSystem", "UnityEngine.UI", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"],
   "autoReferenced": true
 }

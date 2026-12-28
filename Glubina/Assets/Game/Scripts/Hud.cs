@@ -37,9 +37,11 @@ namespace Glubina
         readonly Image[] enemyMarks = new Image[MaxEnemyMarks];
         const int MaxCards = 4;
         const float CardStep = 490f, CardWidth = 460f;
-        readonly Image[] rows = new Image[Legacy.Count];
-        readonly Text[] rowTitles = new Text[Legacy.Count], rowTexts = new Text[Legacy.Count], rowPrices = new Text[Legacy.Count];
-        GameObject shop;
+        const int MaxRows = 11;
+        const float ValueWidth = 260f;
+        readonly Image[] rows = new Image[MaxRows];
+        readonly Text[] rowTitles = new Text[MaxRows], rowTexts = new Text[MaxRows], rowValues = new Text[MaxRows];
+        GameObject list;
         readonly Image[] cards = new Image[MaxCards];
         readonly Text[] cardTitles = new Text[MaxCards], cardTexts = new Text[MaxCards];
         Text footer;
@@ -124,16 +126,16 @@ namespace Glubina
                 cardTexts[i] = Label(cards[i].transform, "Text", new Vector2(0.5f, 1), new Vector2(0, -92), new Vector2(400, 200), 25, TextAnchor.UpperCenter);
                 cardTexts[i].lineSpacing = 1.15f;
             }
-            shop = Group("Shop");
-            shop.transform.SetParent(screen.transform, false);
-            for (int i = 0; i < Legacy.Count; i++)
+            list = Group("List");
+            list.transform.SetParent(screen.transform, false);
+            for (int i = 0; i < MaxRows; i++)
             {
-                rows[i] = Box(shop.transform, "Row", Half, Half, new Vector2(0, 255 - i * 56), new Vector2(1320, 50), Back);
+                rows[i] = Box(list.transform, "Row", Half, Half, new Vector2(0, 255 - i * 56), new Vector2(1320, 50), Back);
                 rowTitles[i] = Label(rows[i].transform, "Title", new Vector2(0, 0.5f), new Vector2(24, 0), new Vector2(380, 40), 27, TextAnchor.MiddleLeft);
                 rowTexts[i] = Label(rows[i].transform, "Text", new Vector2(0, 0.5f), new Vector2(400, 0), new Vector2(700, 40), 23, TextAnchor.MiddleLeft);
-                rowPrices[i] = Label(rows[i].transform, "Price", new Vector2(1, 0.5f), new Vector2(-24, 0), new Vector2(200, 40), 25, TextAnchor.MiddleRight);
+                rowValues[i] = Label(rows[i].transform, "Value", new Vector2(1, 0.5f), new Vector2(-24, 0), new Vector2(ValueWidth, 40), 25, TextAnchor.MiddleRight);
             }
-            shop.SetActive(false);
+            list.SetActive(false);
             footer = Label(screen.transform, "Footer", Half, new Vector2(0, -350), new Vector2(1500, 220), 25, TextAnchor.MiddleCenter);
             footer.lineSpacing = 1.2f;
         }
@@ -145,7 +147,7 @@ namespace Glubina
             title.rectTransform.anchoredPosition = new Vector2(0, 210);
             details.rectTransform.anchoredPosition = new Vector2(0, -110);
             foreach (Image card in cards) card.gameObject.SetActive(false);
-            shop.SetActive(false);
+            list.SetActive(false);
             footer.text = "";
             Cover(heading, text);
         }
@@ -156,7 +158,7 @@ namespace Glubina
             title.rectTransform.anchoredPosition = new Vector2(0, 360);
             details.rectTransform.anchoredPosition = new Vector2(0, 205);
             footer.rectTransform.anchoredPosition = new Vector2(0, -375);
-            shop.SetActive(false);
+            list.SetActive(false);
             // Four cards have to fit where three do.
             float narrow = choices.Count > 3 ? 0.83f : 1f;
             for (int i = 0; i < MaxCards; i++)
@@ -187,31 +189,74 @@ namespace Glubina
             return -1;
         }
 
-        /// <summary>The list of things to buy with shards.</summary>
-        public void ShowShop(Legacy legacy, int marked, string below)
+        struct Row
+        {
+            public string Title, Text, Value;
+            public Color Colour, ValueColour;
+        }
+
+        void ShowList(string heading, string text, IReadOnlyList<Row> shown, int marked, string below)
         {
             title.rectTransform.anchoredPosition = new Vector2(0, 430);
             details.rectTransform.anchoredPosition = new Vector2(0, 325);
-            foreach (Image card in cards) card.gameObject.SetActive(false);
             footer.rectTransform.anchoredPosition = new Vector2(0, -410);
-            shop.SetActive(true);
-            for (int i = 0; i < Legacy.Count; i++)
+            foreach (Image card in cards) card.gameObject.SetActive(false);
+            list.SetActive(true);
+            for (int i = 0; i < MaxRows; i++)
+            {
+                rows[i].gameObject.SetActive(i < shown.Count);
+                if (i >= shown.Count) continue;
+                rows[i].color = i == marked ? new Color(0.62f, 0.4f, 0.13f, 0.95f) : new Color(0.12f, 0.11f, 0.125f, 0.95f);
+                rowTitles[i].text = shown[i].Title;
+                rowTexts[i].text = shown[i].Text;
+                rowValues[i].text = shown[i].Value;
+                rowTitles[i].color = rowTexts[i].color = shown[i].Colour;
+                rowValues[i].color = shown[i].ValueColour;
+            }
+            footer.text = below;
+            Cover(heading, text);
+        }
+
+        /// <summary>The list of things to buy with shards.</summary>
+        public void ShowShop(Legacy legacy, int marked, string below)
+        {
+            var shown = new Row[Legacy.Count];
+            for (int i = 0; i < shown.Length; i++)
             {
                 var unlock = (Unlock)i;
                 var (heading, text) = Describe(unlock);
                 int? price = legacy.Price(unlock);
-                rows[i].color = i == marked ? new Color(0.62f, 0.4f, 0.13f, 0.95f) : new Color(0.12f, 0.11f, 0.125f, 0.95f);
-                rowTitles[i].text = heading + (Legacy.Limit(unlock) > 1 ? $"  {legacy.Level(unlock)}/{Legacy.Limit(unlock)}" : "");
-                rowTexts[i].text = text;
-                rowPrices[i].text = price is int cost ? Shards(cost) : "Открыто";
-                rowTitles[i].color = rowTexts[i].color = price == null || legacy.CanBuy(unlock) ? Bright : new Color(0.96f, 0.92f, 0.84f, 0.55f);
-                rowPrices[i].color = price == null ? new Color(0.62f, 0.85f, 0.5f) : legacy.CanBuy(unlock) ? new Color(1f, 0.8f, 0.4f) : Dim;
+                shown[i] = new Row
+                {
+                    Title = heading + (Legacy.Limit(unlock) > 1 ? $"  {legacy.Level(unlock)}/{Legacy.Limit(unlock)}" : ""), Text = text,
+                    Value = price is int cost ? Shards(cost) : "Открыто",
+                    Colour = price == null || legacy.CanBuy(unlock) ? Bright : new Color(0.96f, 0.92f, 0.84f, 0.55f),
+                    ValueColour = price == null ? new Color(0.62f, 0.85f, 0.5f) : legacy.CanBuy(unlock) ? new Color(1f, 0.8f, 0.4f) : Dim
+                };
             }
-            footer.text = below;
-            Cover("Открытия", $"У тебя {Shards(legacy.Shards)}. Купленное действует во всех новых забегах");
+            ShowList("Открытия", $"У тебя {Shards(legacy.Shards)}. Купленное действует во всех новых забегах", shown, marked, below);
         }
 
-        /// <summary>The row of the shop under a point of the screen, or -1.</summary>
+        public void ShowSettings(IReadOnlyList<(string title, string text, string value)> options, int marked, string below)
+        {
+            var shown = new Row[options.Count];
+            for (int i = 0; i < shown.Length; i++)
+                shown[i] = new Row { Title = options[i].title, Text = options[i].text, Value = options[i].value, Colour = Bright, ValueColour = new Color(1f, 0.8f, 0.4f) };
+            ShowList("Настройки", "", shown, marked, below);
+        }
+
+        /// <summary>-1 on the left half of the words of a row's value, 1 on the right half, 0 elsewhere.</summary>
+        public int SideOfValue(int row, Vector2 point)
+        {
+            RectTransform value = rowValues[row].rectTransform;
+            if (!RectTransformUtility.RectangleContainsScreenPoint(value, point)) return 0;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(value, point, null, out Vector2 local);
+            // The words end at the right edge, and there is some room around the small arrows.
+            float width = rowValues[row].preferredWidth, fromMiddle = local.x - (value.rect.xMax - width / 2f);
+            return Mathf.Abs(fromMiddle) > width / 2f + 24f ? 0 : fromMiddle < 0f ? -1 : 1;
+        }
+
+        /// <summary>The row of a list under a point of the screen, or -1.</summary>
         public int RowAt(Vector2 point)
         {
             for (int i = 0; i < rows.Length; i++)

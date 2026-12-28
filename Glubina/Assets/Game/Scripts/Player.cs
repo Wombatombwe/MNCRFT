@@ -116,9 +116,9 @@ namespace Glubina
             Mouse mouse = Mouse.current;
             if (keys == null || mouse == null) return;
 
-            Vector2 look = mouse.delta.ReadValue() * MouseSpeed;
+            Vector2 look = mouse.delta.ReadValue() * (MouseSpeed * Settings.Now.mouse / 100f);
             yaw += look.x;
-            pitch = Mathf.Clamp(pitch - look.y, -89f, 89f);
+            pitch = Mathf.Clamp(pitch + (Settings.Now.invert ? look.y : -look.y), -89f, 89f);
 
             var wish = new Vector2(Axis(keys.dKey, keys.aKey), Axis(keys.wKey, keys.sKey));
             float speed = (keys.leftShiftKey.isPressed ? RunSpeed : WalkSpeed) * (run.Hero == Hero.Archer ? 1.1f : 1f);

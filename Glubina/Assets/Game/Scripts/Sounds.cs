@@ -12,6 +12,7 @@ namespace Glubina
         readonly Dictionary<string, AudioClip[]> clips = new Dictionary<string, AudioClip[]>();
         readonly AudioSource[] voices = new AudioSource[Voices];
         readonly AudioSource[] ambience = new AudioSource[2];
+        readonly float[] fades = new float[2];
         int nextVoice, activeAmbience;
         string scene;
 
@@ -42,7 +43,7 @@ namespace Glubina
             AudioSource voice = voices[nextVoice];
             nextVoice = (nextVoice + 1) % Voices;
             voice.clip = options[Random.Range(0, options.Length)];
-            voice.volume = volume * Random.Range(0.9f, 1f);
+            voice.volume = volume * Random.Range(0.9f, 1f) * Settings.Now.effects / 100f;
             voice.pitch = Random.Range(0.94f, 1.06f);
             voice.spatialBlend = at.HasValue ? 1f : 0f;
             if (at.HasValue) voice.transform.position = at.Value;
@@ -77,7 +78,10 @@ namespace Glubina
                 ambience[activeAmbience].Play();
             }
             for (int i = 0; i < 2; i++)
-                ambience[i].volume = Mathf.MoveTowards(ambience[i].volume, i == activeAmbience ? 0.7f : 0f, Time.unscaledDeltaTime * 0.35f);
+            {
+                fades[i] = Mathf.MoveTowards(fades[i], i == activeAmbience ? 0.7f : 0f, Time.unscaledDeltaTime * 0.35f);
+                ambience[i].volume = fades[i] * Settings.Now.ambience / 100f;
+            }
         }
 
         /// <summary>Which family of dig and step sounds a block uses.</summary>

@@ -20,7 +20,7 @@ namespace Glubina
         static readonly int TintId = Shader.PropertyToID("_Tint");
 
         // Chunks this close are ready before the next picture; the rest appear a few at a time.
-        const float AtOnce = 26f, SeeUnder = 58f, SeeOver = 150f;
+        const float AtOnce = 26f, SeeUnder = 58f, UsualSight = 150f, TorchVolume = 0.5f;
         const float BuildMilliseconds = 3f;
 
         /// <summary>A null mesh marks a chunk that was looked at and has nothing to draw.</summary>
@@ -78,6 +78,13 @@ namespace Glubina
             run.World.Changed += OnChanged;
         }
 
+        /// <summary>Call after the settings have changed.</summary>
+        public void Adjust()
+        {
+            sortedFrom = null;
+            foreach (GameObject torch in torches.Values) torch.GetComponent<AudioSource>().volume = TorchVolume * Settings.Now.effects / 100f;
+        }
+
         static Shader Load(string shader) => Art.Load<Shader>("Shaders/" + shader);
         public static Vector3 Centre(Cell c) => new Vector3(c.X + 0.5f, c.Y + 0.5f, c.Z + 0.5f);
 
@@ -130,7 +137,7 @@ namespace Glubina
             Vector3.Distance(new Vector3(chunk.X + 0.5f, chunk.Y + 0.5f, chunk.Z + 0.5f) * World.ChunkSize, from);
 
         // The land above is seen from afar, caves only from near.
-        float Sight(Cell chunk) => (chunk.Y + 1) * World.ChunkSize > Generator.Ground(run.World) - 6 ? SeeOver : SeeUnder;
+        float Sight(Cell chunk) => (chunk.Y + 1) * World.ChunkSize > Generator.Ground(run.World) - 6 ? Settings.Now.Sight : SeeUnder;
 
         void Drop(Cell chunk)
         {
@@ -219,7 +226,7 @@ namespace Glubina
             sound.spatialBlend = 1f;
             sound.maxDistance = 10f;
             sound.rolloffMode = AudioRolloffMode.Linear;
-            sound.volume = 0.5f;
+            sound.volume = TorchVolume * Settings.Now.effects / 100f;
             sound.time = Random.value * torchSound.length;
             sound.Play();
             torches[c] = torch;
@@ -311,6 +318,8 @@ namespace Glubina
                     // Caves inside a hill are dark even though they are high up.
                     int sky = run.Light.Sky(new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(at.y), Mathf.FloorToInt(at.z)));
                     Color day = Color.Lerp(new Color(0.010f, 0.018f, 0.045f, 0.018f), new Color(0.36f, 0.55f, 0.75f, 0.0105f), sun);
+                    // The haze hides where the land ends, wherever that is.
+                    day.a *= UsualSight / Settings.Now.Sight;
                     return Color.Lerp(Air(Layer.Roots, at, sun), day, Mathf.Clamp01(sky / 9f));
                 case Layer.Roots: return new Color(0.012f, 0.010f, 0.008f, 0.035f);
                 case Layer.Stone: return new Color(0.008f, 0.010f, 0.014f, 0.04f);
