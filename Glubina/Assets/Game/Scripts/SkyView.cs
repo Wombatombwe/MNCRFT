@@ -9,13 +9,18 @@ namespace Glubina
     public sealed class SkyView : MonoBehaviour
     {
         const float Far = 235f, DropSpeed = 22f, DropsPerSecond = 520f, RainAround = 13f, RainAbove = 9f;
+        static readonly int WayId = Shader.PropertyToID("_GlubinaSunWay"), ColourId = Shader.PropertyToID("_GlubinaSunColour");
+        static readonly int SkyLightId = Shader.PropertyToID("_GlubinaSkyLight"), HazeId = Shader.PropertyToID("_GlubinaHaze");
+        static readonly int OpenId = Shader.PropertyToID("_Open"), CoverId = Shader.PropertyToID("_Cover"), TopId = Shader.PropertyToID("_Top");
+        static readonly int LitId = Shader.PropertyToID("_Lit"), DarkId = Shader.PropertyToID("_Dark");
         static readonly int TintId = Shader.PropertyToID("_Tint");
 
         Run run;
         Siege siege;
-        Material paint, wet;
+        Material paint, wet, dome, clouds;
+        Light lamp;
         MaterialPropertyBlock tint;
-        Mesh sun, moon, stars;
+        Mesh sun, moon, stars, ball;
         ParticleSystem rain;
         float drops;
         bool begun;
@@ -34,7 +39,18 @@ namespace Glubina
             siege = newSiege;
             var shader = Art.Load<Shader>("Shaders/Sky");
             paint = new Material(shader);
-            wet = new Material(shader);
+            wet = new Material(shader) { renderQueue = 3100 };
+            // The sun hangs between the blue and the clouds.
+            var sky = Art.Load<Shader>("Shaders/Dome");
+            dome = new Material(sky) { renderQueue = 2990 };
+            clouds = new Material(sky) { renderQueue = 3010 };
+            clouds.SetFloat("_Clouds", 1f);
+            ball = Ball();
+            lamp = new GameObject("Sun").AddComponent<Light>();
+            lamp.transform.SetParent(transform, false);
+            lamp.type = LightType.Directional;
+            lamp.shadowBias = 0.02f;
+            lamp.shadowNormalBias = 0.4f;
             tint = new MaterialPropertyBlock();
             sun = Squares("Sun", (0f, 0f, 30f, new Color32(255, 226, 150, 90)), (0f, 0f, 22f, new Color32(255, 244, 205, 255)));
             moon = Squares("Moon", (0f, 0f, 24f, new Color32(170, 190, 230, 45)), (0f, 0f, 17f, new Color32(214, 222, 238, 255)),
@@ -47,12 +63,15 @@ namespace Glubina
         {
             Destroy(paint);
             Destroy(wet);
+            Destroy(dome);
+            Destroy(clouds);
+            Destroy(ball);
             Destroy(sun);
             Destroy(moon);
             Destroy(stars);
         }
 
-        public void Draw(Vector3 eye, float seconds)
+        public void Draw(Vector3 eye, Layer layer, float seconds)
         {
             Weather now = siege.Weather;
             float step = begun ? seconds * 0.2f : 1f;
@@ -64,9 +83,17 @@ namespace Glubina
             Open = above ? Mathf.Clamp01(run.Light.Sky(here) / 9f) : 0f;
 
             float clear = (1f - Rain) * (1f - Mist) * Open;
+            float hour = siege.Clock / Siege.DayLength % 1f, dark = (1f - siege.Sun) / 0.84f;
+            Shine(layer, hour, 1f - dark);
+            if (Open > 0.01f)
+            {
+                Matrix4x4 around = Matrix4x4.TRS(eye, Quaternion.identity, Vector3.one * (Far + 12f));
+                var bounds = new Bounds(eye, Vector3.one * Far * 3f);
+                Graphics.RenderMesh(new RenderParams(dome) { worldBounds = bounds }, ball, 0, around);
+                Graphics.RenderMesh(new RenderParams(clouds) { worldBounds = bounds }, ball, 0, around);
+            }
             if (clear > 0.01f)
             {
-                float hour = siege.Clock / Siege.DayLength % 1f, dark = (1f - siege.Sun) / 0.84f;
                 Hang(stars, eye, Quaternion.Euler(0f, 0f, (siege.Attacked ? 0.8f : hour) * 40f), clear * dark);
                 if (!siege.Attacked) Cross(sun, eye, hour / 0.68f, clear, 2.2f);
                 Cross(moon, eye, siege.Attacked ? 0.42f : (hour - 0.6f) / 0.42f, clear * dark, 1.4f);
@@ -78,9 +105,53 @@ namespace Glubina
         void Cross(Mesh what, Vector3 eye, float way, float strength, float shine = 1f)
         {
             if (way <= 0f || way >= 1f) return;
-            // Leans aside, so that it never stands right overhead.
-            Vector3 along = Quaternion.Euler(28f, 0f, 0f) * new Vector3(Mathf.Cos(way * Mathf.PI), Mathf.Sin(way * Mathf.PI), 0f);
+            Vector3 along = Along(way);
+            strength *= Risen(way);
             Hang(what, eye + along * Far, Quaternion.LookRotation(along), strength, shine);
+        }
+
+        /// <summary>Leans aside, so that it never stands right overhead, and stays a little above the land.</summary>
+        static Vector3 Along(float way)
+        {
+            float angle = Mathf.Lerp(16f, 164f, way) * Mathf.Deg2Rad;
+            return Quaternion.Euler(28f, 0f, 0f) * new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f);
+        }
+
+        static float Risen(float way) => Mathf.Clamp01(Mathf.Min(way, 1f - way) * 14f);
+
+        /// <summary>Lights the land: by the sun or the moon with shadows, and softly by the whole sky.</summary>
+        void Shine(Layer layer, float hour, float day)
+        {
+            float sunWay = hour / 0.68f, moonWay = siege.Attacked ? 0.42f : (hour - 0.6f) / 0.42f;
+            bool bySun = !siege.Attacked && sunWay < 1f && day > 0.12f;
+            float way = Mathf.Clamp01(bySun ? sunWay : moonWay);
+            Vector3 along = Along(way);
+            float thin = (1f - 0.9f * Rain) * (1f - 0.94f * Mist), high = Mathf.Clamp01(along.y * 1.5f - 0.3f);
+            // The morning is at its brightest already; the evening goes out together with the sun.
+            Color direct = bySun
+                ? Color.Lerp(new Color(1.75f, 0.92f, 0.42f), new Color(1.72f, 1.52f, 1.2f), high) * Mathf.Clamp01((day - 0.12f) * 1.6f)
+                : new Color(0.13f, 0.19f, 0.33f) * (Mathf.Clamp01(1f - day * 8f) * Risen(way));
+            direct *= thin;
+            Color wide = Color.Lerp(new Color(0.045f, 0.07f, 0.13f), new Color(0.42f, 0.54f, 0.72f), day);
+            wide = Color.Lerp(wide, Color.Lerp(new Color(0.04f, 0.055f, 0.085f), new Color(0.42f, 0.47f, 0.54f), day), Mathf.Max(Rain, Mist));
+            bool any = layer == Layer.Surface && direct.maxColorComponent > 0.004f;
+
+            lamp.enabled = any;
+            lamp.shadows = Settings.Now.Beauty == Beauty.Low ? LightShadows.None : LightShadows.Soft;
+            lamp.transform.rotation = Quaternion.LookRotation(-along);
+            Shader.SetGlobalVector(WayId, along);
+            Shader.SetGlobalVector(ColourId, new Vector4(direct.r, direct.g, direct.b, any ? 1f : 0f));
+            Shader.SetGlobalVector(SkyLightId, wide);
+            Shader.SetGlobalVector(HazeId, direct * ((bySun ? Mathf.Lerp(0.42f, 0.1f, high) : 0.12f) * Open));
+
+            float grey = Mathf.Max(Rain, Mist);
+            Color top = Color.Lerp(new Color(0.003f, 0.006f, 0.02f), new Color(0.055f, 0.19f, 0.52f), day);
+            dome.SetColor(TopId, Color.Lerp(top, Color.Lerp(new Color(0.006f, 0.008f, 0.013f), new Color(0.13f, 0.16f, 0.2f), day), grey));
+            dome.SetFloat(OpenId, Open);
+            clouds.SetFloat(OpenId, Open * (1f - Mist));
+            clouds.SetFloat(CoverId, Mathf.Lerp(0.5f, 0.78f, Rain));
+            clouds.SetColor(LitId, Color.Lerp(direct * 0.5f + wide * 0.75f, wide * 0.55f, grey));
+            clouds.SetColor(DarkId, Color.Lerp(direct * 0.16f + wide * 0.62f, wide * 0.24f, grey));
         }
 
         void Hang(Mesh what, Vector3 at, Quaternion turn, float strength, float shine = 1f)
@@ -155,6 +226,26 @@ namespace Glubina
             mesh.SetColors(colours);
             mesh.SetIndices(corners, MeshTopology.Quads, 0);
             mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        static Mesh Ball()
+        {
+            const int around = 32, rows = 16;
+            var points = new List<Vector3>();
+            var corners = new List<int>();
+            for (int y = 0; y <= rows; y++)
+            for (int x = 0; x <= around; x++)
+            {
+                float up = Mathf.PI * (y / (float)rows - 0.5f), turn = 2f * Mathf.PI * x / around;
+                points.Add(new Vector3(Mathf.Cos(up) * Mathf.Cos(turn), Mathf.Sin(up), Mathf.Cos(up) * Mathf.Sin(turn)));
+                if (y == rows || x == around) continue;
+                int at = y * (around + 1) + x;
+                corners.AddRange(new[] { at, at + around + 1, at + 1, at + 1, at + around + 1, at + around + 2 });
+            }
+            var mesh = new Mesh { name = "Sky" };
+            mesh.SetVertices(points);
+            mesh.SetTriangles(corners, 0);
             return mesh;
         }
 

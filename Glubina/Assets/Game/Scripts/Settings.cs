@@ -8,6 +8,11 @@ using UnityEngine.Rendering.Universal;
 namespace Glubina
 {
     /// <summary>
+    /// How much work the graphics card gets. Low: no shadows, plants or relief in depth. High: everything.
+    /// </summary>
+    public enum Beauty { Low, Middle, High }
+
+    /// <summary>
     /// What the player has chosen on the settings screen, kept in its own readable file. Whoever needs a value
     /// reads it from <see cref="Now"/>. Fullscreen is not here: Unity remembers it by itself, also after Alt+Enter.
     /// </summary>
@@ -30,6 +35,21 @@ namespace Glubina
         public bool sync = true;
         /// <summary>A value of <see cref="Difficulty"/>.</summary>
         public int difficulty = (int)Difficulty.Usual;
+        /// <summary>A value of <see cref="Glubina.Beauty"/>, or -1 until the player chooses: then it depends on the graphics card.</summary>
+        public int graphic = -1;
+        public Beauty Beauty => graphic < 0 ? Fitting : (Beauty)graphic;
+
+        static Beauty Fitting
+        {
+            get
+            {
+                // A processor that draws by itself is slow at it.
+                string card = SystemInfo.graphicsDeviceName;
+                if (card.Contains("llvmpipe") || card.Contains("Basic Render")) return Beauty.Low;
+                return SystemInfo.graphicsMemorySize < 3000 ? Beauty.Middle : Beauty.High;
+            }
+        }
+
         public Difficulty Level => (Difficulty)difficulty;
         /// <summary>How many lessons the player has learned. All of them: no hints.</summary>
         public int lesson;
@@ -88,6 +108,7 @@ namespace Glubina
             lesson = Mathf.Clamp(lesson, 0, Lessons.Count);
             difficulty = Mathf.Clamp(difficulty, 0, (int)Difficulty.Hard);
             smoothing = Mathf.Clamp(smoothing, 0, 2);
+            graphic = Mathf.Clamp(graphic, -1, (int)Beauty.High);
         }
 
         /// <summary>Puts into effect what is not read from here every frame.</summary>
@@ -104,6 +125,11 @@ namespace Glubina
             {
                 pipeline.msaaSampleCount = 1 << smoothing;
                 pipeline.renderScale = scale / 100f;
+                pipeline.shadowDistance = Beauty == Beauty.High ? 90f : 55f;
+                pipeline.mainLightShadowmapResolution = Beauty == Beauty.High ? 4096 : 2048;
+                foreach (ScriptableRendererData renderer in pipeline.rendererDataList)
+                foreach (ScriptableRendererFeature feature in renderer.rendererFeatures)
+                    if (feature is ScreenSpaceAmbientOcclusion) feature.SetActive(Beauty != Beauty.Low);
             }
 #endif
         }

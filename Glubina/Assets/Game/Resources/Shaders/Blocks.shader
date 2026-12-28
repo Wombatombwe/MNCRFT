@@ -2,7 +2,9 @@ Shader "Glubina/Blocks"
 {
     Properties
     {
-        _BaseMap ("Atlas", 2D) = "white" {}
+        _Colours ("Colours", 2DArray) = "" {}
+        _Reliefs ("Relief", 2DArray) = "" {}
+        _Depth ("Depth of the relief", Float) = 0.05
     }
     SubShader
     {
@@ -14,29 +16,40 @@ Shader "Glubina/Blocks"
             HLSLPROGRAM
             #pragma vertex Vertex
             #pragma fragment Fragment
+            #pragma target 4.5
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #include "GlubinaLight.hlsl"
 
-            TEXTURE2D(_BaseMap);
-            SAMPLER(sampler_BaseMap);
+            #define DIRT 2
+            #define SIDE_OF_GRASS 63
+            #define SEEN_DEEP 14.0
+
+            TEXTURE2D_ARRAY(_Colours);
+            SAMPLER(sampler_Colours);
+            TEXTURE2D_ARRAY(_Reliefs);
+            SAMPLER(sampler_Reliefs);
             CBUFFER_START(UnityPerMaterial)
-            float4 _BaseMap_ST;
+            float _Depth;
             CBUFFER_END
 
             struct Attributes
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
-                float4 uv : TEXCOORD0;      // atlas uv, glow
-                float3 shade : TEXCOORD1;   // sky, lamp, occlusion
+                float4 uv : TEXCOORD0;      // along the face, tile, tiles per metre
+                float4 shade : TEXCOORD1;   // sky, lamp, occlusion, height within the block
             };
 
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
-                float3 normalWS : TEXCOORD1;
-                float4 uv : TEXCOORD2;
-                half3 shade : TEXCOORD3;
+                nointerpolation half3 normalWS : TEXCOORD1;
+                float2 uv : TEXCOORD2;
+                nointerpolation float2 kind : TEXCOORD3;
+                half4 shade : TEXCOORD4;
             };
 
             Varyings Vertex(Attributes v)
@@ -44,37 +57,145 @@ Shader "Glubina/Blocks"
                 Varyings o;
                 o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
-                o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-                o.uv = v.uv;
+                o.normalWS = v.normalOS;
+                o.uv = v.uv.xy;
+                o.kind = v.uv.zw;
                 o.shade = v.shade;
                 return o;
             }
 
+            // Follows the look into the hollows of the relief.
+            float2 Sink(float2 uv, float tile, float3 look, float2 dx, float2 dy, float perMetre, float strength)
+            {
+                const int steps = 14;
+                float2 shift = -look.xy / max(look.z, 0.25) * (_Depth * strength * perMetre / steps);
+                float level = 1.0, before = 1.0, ground = 1.0, groundBefore = 1.0;
+                for (int n = 0; n < steps; n++)
+                {
+                    ground = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, uv, tile, dx, dy).a;
+                    if (ground >= level) break;
+                    before = level;
+                    groundBefore = ground;
+                    level -= 1.0 / steps;
+                    uv += shift;
+                }
+                float over = before - groundBefore, under = ground - level;
+                return uv - shift * saturate(under / max(over + under, 0.0001));
+            }
+
             half4 Fragment(Varyings i) : SV_Target
             {
-                half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy).rgb;
-                half3 light = GlubinaLight(i.positionWS, normalize(i.normalWS), i.shade.x, i.shade.y, i.shade.z);
-                // Only the bright pixels of a glowing block shine by themselves.
-                half bright = smoothstep(0.35, 0.8, max(albedo.r, max(albedo.g, albedo.b)));
-                return half4(GlubinaFog(albedo * (light + i.uv.z * bright), i.positionWS), 1);
+                float3 face = i.normalWS;
+                // Relief is drawn along these two directions of the world.
+                float3 right = abs(face.x) > 0.5 ? float3(0, 0, 1) : float3(1, 0, 0);
+                float3 up = abs(face.y) > 0.5 ? float3(0, 0, 1) : float3(0, 1, 0);
+                float tile = round(i.kind.x), perMetre = i.kind.y;
+                bool side = tile == SIDE_OF_GRASS;
+                float base = side ? DIRT : tile;
+                float2 uv = i.uv, dx = ddx(uv), dy = ddy(uv);
+                float3 toEye = _WorldSpaceCameraPos - i.positionWS;
+                float away = length(toEye);
+
+                UNITY_BRANCH
+                if (_Depth > 0.0 && away < SEEN_DEEP)
+                {
+                    float3 look = toEye / away;
+                    uv = Sink(uv, base, float3(dot(look, right), dot(look, up), dot(look, face)), dx, dy, perMetre, saturate(2.0 - 2.0 * away / SEEN_DEEP));
+                }
+
+                half4 colour = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Colours, sampler_Colours, uv, base, dx, dy);
+                half4 relief = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, uv, base, dx, dy);
+                half glow = 1.0 - colour.a;
+                UNITY_BRANCH
+                if (side)
+                {
+                    float2 hang = float2(i.uv.x, clamp(i.shade.w, 0.02, 0.985) * 0.5);
+                    half4 blades = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Colours, sampler_Colours, hang, tile, dx, dy);
+                    half4 bent = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, hang, tile, dx, dy);
+                    // The blades throw a little shade on the earth below them.
+                    half shade = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Colours, sampler_Colours, hang + float2(0, 0.02), tile, dx, dy).a;
+                    half there = blades.a;
+                    colour.rgb = lerp(colour.rgb * lerp(1.0, 0.55, shade), blades.rgb, there);
+                    relief = lerp(relief, bent, there);
+                    glow = 0.0;
+                }
+
+                // Large patches, so that the land does not look like wallpaper.
+                float patch = GlubinaNoise(i.positionWS * 0.21) * 0.6 + GlubinaNoise(i.positionWS * 0.9) * 0.4;
+                colour.rgb *= lerp(0.8, 1.18, patch);
+                bool green = tile == 1.0 || side || tile == 17.0;
+                if (green) colour.rgb *= lerp(half3(1.0, 1.0, 1.0), half3(1.14, 1.02, 0.78), saturate(GlubinaNoise(i.positionWS * 0.08 + 7.0) * 1.6 - 0.5));
+                // Blocks stay readable: a thin worn line where two of them meet.
+                if (perMetre < 0.9)
+                {
+                    float2 place = abs(frac(i.uv / perMetre) - 0.5);
+                    float wide = 0.012 + away * 0.0012;
+                    colour.rgb *= 1.0 - 0.16 * smoothstep(0.5 - wide, 0.5, max(place.x, place.y)) * saturate(1.5 - away / 24.0);
+                }
+
+                float2 bend = relief.xy * 2.0 - 1.0;
+                float straight = sqrt(saturate(1.0 - dot(bend, bend)));
+                Surface s;
+                s.position = i.positionWS;
+                s.face = face;
+                s.normal = normalize(right * bend.x + up * bend.y + face * straight);
+                s.colour = colour.rgb;
+                s.gloss = relief.z;
+                s.sky = i.shade.x;
+                s.lamp = i.shade.y;
+                s.occlusion = i.shade.z * lerp(0.72, 1.0, relief.a);
+                s.through = 0;
+                half3 light = GlubinaLight(s, i.positionCS);
+                light += colour.rgb * (glow * 2.4 * (0.85 + 0.15 * sin(_Time.y * 1.7 + patch * 9.0)));
+                return half4(GlubinaFog(light, i.positionWS), 1);
             }
             ENDHLSL
         }
 
         Pass
         {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma vertex ShadowVertex
+            #pragma fragment NothingFragment
+            #include "GlubinaPasses.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+            float _Depth;
+            CBUFFER_END
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
             Tags { "LightMode" = "DepthOnly" }
             ZWrite On
             ColorMask R
             HLSLPROGRAM
-            #pragma vertex Vertex
-            #pragma fragment Fragment
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #pragma vertex SolidVertex
+            #pragma fragment NothingFragment
+            #include "GlubinaPasses.hlsl"
             CBUFFER_START(UnityPerMaterial)
-            float4 _BaseMap_ST;
+            float _Depth;
             CBUFFER_END
-            float4 Vertex(float4 positionOS : POSITION) : SV_POSITION { return TransformObjectToHClip(positionOS.xyz); }
-            half4 Fragment() : SV_Target { return 0; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+            ZWrite On
+            HLSLPROGRAM
+            #pragma vertex SolidVertex
+            #pragma fragment NormalsFragment
+            #include "GlubinaPasses.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+            float _Depth;
+            CBUFFER_END
             ENDHLSL
         }
     }

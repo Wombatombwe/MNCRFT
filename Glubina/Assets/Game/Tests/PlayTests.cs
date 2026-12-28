@@ -705,9 +705,12 @@ namespace Glubina.Tests
             Assert.That(Settings.Now.scale, Is.EqualTo(50), "stops at the end");
             yield return ClickValue(13, false);
             Assert.That(Settings.Now.Level, Is.EqualTo(Difficulty.Hard));
+            Settings.Now.graphic = (int)Beauty.Low;
+            yield return ClickValue(14, false);
+            Assert.That(Settings.Now.Beauty, Is.EqualTo(Beauty.Middle));
             yield return Shot("44_difficulty");
             // Back to the row marked before.
-            for (int i = 0; i < 5; i++) yield return Tap(Key.UpArrow);
+            for (int i = 0; i < 6; i++) yield return Tap(Key.UpArrow);
             yield return Tap(Key.Escape);
             yield return Shot("45_heroes_hard");
             Assert.That(Time.timeScale, Is.Zero, "back at the choice of the class");
@@ -881,6 +884,70 @@ namespace Glubina.Tests
                 Assert.That(enemy.Health, Is.LessThan(enemy.Info.Health));
                 yield return null;
                 Time.captureDeltaTime = 0f;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TheRichestPictureIsDrawn()
+        {
+            foreach (string name in new[] { "Blocks", "VertexColour", "Plants", "Dome", "Sky", "Cracks" })
+                Assert.That(Resources.Load<Shader>("Shaders/" + name).isSupported, Is.True, name);
+            Settings.Now.graphic = (int)Beauty.High;
+            Settings.Now.lesson = Lessons.Count;
+            Settings.Now.Keep(saves);
+            yield return Reload();
+            Assert.That(Settings.Now.Beauty, Is.EqualTo(Beauty.High));
+            yield return Tap(Key.Enter);
+            int clear = Enumerable.Range(2, 200).First(day => day % Siege.DaysPerWave != 0 && game.Siege.WeatherOn(day) == Weather.Clear);
+            void GoTo(float part) => game.Siege.Skip((clear - 1 + part) * Siege.DayLength);
+            Time.captureDeltaTime = 0.2f;
+
+            GoTo(0.2f);
+            game.Player.Stand(Generator.TopCell(World, World.Hearth.X + 9, World.Hearth.Z - 9), -45f, 6f);
+            yield return Settle(4f);
+            Assert.That(UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None).Count(r => r.name == "Plants" && r.enabled), Is.GreaterThan(3));
+            Light sun = UnityEngine.Object.FindAnyObjectByType<Light>();
+            Assert.That((sun.enabled, sun.shadows), Is.EqualTo((true, LightShadows.Soft)));
+            yield return Shot("70_morning");
+
+            Cell field = Generator.TopCell(World, World.Hearth.X + 22, World.Hearth.Z + 4);
+            GoTo(0.33f);
+            game.Player.Stand(field, 60f, 12f);
+            yield return Settle(4f);
+            yield return Shot("71_noon");
+            GoTo(0.585f);
+            game.Player.Stand(field, -80f, 2f);
+            yield return Settle(4f);
+            yield return Shot("72_evening");
+
+            Cell stand = Generator.TopCell(World, World.Hearth.X, World.Hearth.Z - 6);
+            World.Set(Generator.TopCell(World, stand.X - 3, stand.Z + 5), Block.Torch);
+            GoTo(0.8f);
+            game.Player.Stand(stand, 0f, 12f);
+            yield return Settle(3f);
+            yield return Shot("73_night");
+
+            // One room in each layer below, with a torch and a bit of everything on the wall.
+            game.Siege.Skip(10f);
+            foreach (Layer layer in new[] { Layer.Stone, Layer.Crystal, Layer.Ember })
+            {
+                int y = Enumerable.Range(1, World.SizeY).Select(n => World.SizeY - n).First(n => Generator.LayerAt(World, n) == layer) - 8;
+                var room = new Cell(World.Hearth.X, y, World.Hearth.Z);
+                // A firm roof: nothing may fall into the picture.
+                for (int i = -1; i < 8; i++)
+                for (int k = -1; k < 9; k++) World.Set(room + new Cell(i, 4, k), Block.Vault);
+                Hollow(room, 7, 4, 8);
+                Block[] shown = { Block.Coal, Block.Iron, Block.Crystal, Block.Support, Block.Timber, Block.Vault, Block.Chest };
+                for (int i = 0; i < shown.Length; i++) World.Set(room + new Cell(i, i % 2, 8), shown[i]);
+                World.Set(room + new Cell(2, 0, 5), Block.Torch);
+                game.Player.Stand(room + new Cell(3, 0, 1), 0f, 6f);
+                yield return Settle(3f);
+                Assert.That(sun.enabled, Is.False, "no sun below");
+                yield return Shot("74_" + layer);
+                if (layer != Layer.Stone) continue;
+                game.Player.Stand(room + new Cell(1, 0, 6), 0f, 20f);
+                yield return Settle(1f);
+                yield return Shot("75_near");
             }
         }
 

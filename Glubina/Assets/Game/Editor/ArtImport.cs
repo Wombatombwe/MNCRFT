@@ -9,7 +9,7 @@ namespace Glubina.Editor
         bool Ours => assetPath.StartsWith("Assets/Game/Resources/");
 
         // Raise this after changing the rules below, so existing files are imported again.
-        public override uint GetVersion() => 5;
+        public override uint GetVersion() => 6;
 
         void OnPreprocessTexture()
         {
@@ -17,12 +17,19 @@ namespace Glubina.Editor
             var importer = (TextureImporter)assetImporter;
             importer.textureType = TextureImporterType.Default;
             importer.textureShape = TextureImporterShape.Texture2D;
-            importer.filterMode = FilterMode.Point;
+            importer.filterMode = FilterMode.Trilinear;
+            importer.anisoLevel = 4;
             importer.wrapMode = TextureWrapMode.Clamp;
-            importer.mipmapEnabled = false;
+            importer.maxTextureSize = 4096;
+            // A plain average of four never mixes neighbours of the atlas: their sides are powers of two.
+            importer.mipmapEnabled = true;
+            importer.mipmapFilter = TextureImporterMipFilter.BoxFilter;
+            importer.mipMapsPreserveCoverage = assetPath.EndsWith("plants.png");
+            importer.alphaTestReferenceValue = 0.4f;
+            importer.sRGBTexture = !assetPath.EndsWith("relief.png");
             importer.npotScale = TextureImporterNPOTScale.None;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
-            importer.alphaIsTransparency = assetPath.EndsWith("cracks.png");
+            importer.alphaIsTransparency = assetPath.EndsWith("cracks.png") || assetPath.EndsWith("icons.png");
         }
 
         void OnPreprocessModel()

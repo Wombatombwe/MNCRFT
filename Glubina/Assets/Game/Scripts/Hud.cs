@@ -42,7 +42,7 @@ namespace Glubina
         readonly Image[] enemyMarks = new Image[MaxEnemyMarks];
         const int MaxCards = 4;
         const float CardStep = 490f, CardWidth = 460f;
-        const int MaxRows = 14;
+        const int MaxRows = 15;
         const float ValueWidth = 260f;
         readonly Image[] rows = new Image[MaxRows];
         readonly Text[] rowTitles = new Text[MaxRows], rowTexts = new Text[MaxRows], rowValues = new Text[MaxRows];
@@ -113,7 +113,7 @@ namespace Glubina
             health = Bar(root, "Здоровье", 92, new Color(0.78f, 0.25f, 0.2f));
             oil = Bar(root, "Масло", 46, new Color(0.93f, 0.66f, 0.26f));
 
-            Texture atlas = Art.Load<Texture2D>("Textures/blocks");
+            Texture atlas = Art.Load<Texture2D>("Textures/icons");
             for (int i = 0; i < Slots.Length; i++)
             {
                 float x = (i - (Slots.Length - 1) / 2f) * 81f;
@@ -122,7 +122,7 @@ namespace Glubina
                 icons[i].transform.SetParent(frames[i].transform, false);
                 icons[i].texture = atlas;
                 icons[i].uvRect = WorldView.TileArea((int)Slots[i]);
-                icons[i].rectTransform.sizeDelta = new Vector2(52, 52);
+                icons[i].rectTransform.sizeDelta = new Vector2(64, 64);
                 counts[i] = Label(frames[i].transform, "Count", new Vector2(1, 0), new Vector2(-5, 2), new Vector2(70, 28), 22, TextAnchor.LowerRight);
             }
 
@@ -218,9 +218,9 @@ namespace Glubina
         {
             title.rectTransform.anchoredPosition = new Vector2(0, 430);
             details.rectTransform.anchoredPosition = new Vector2(0, 325);
-            footer.rectTransform.anchoredPosition = new Vector2(0, shown.Count < 13 ? -410 : -455);
+            footer.rectTransform.anchoredPosition = new Vector2(0, shown.Count < 13 ? -410 : shown.Count < MaxRows ? -455 : -478);
             // The longest list starts higher, where others have their text.
-            list.GetComponent<RectTransform>().anchoredPosition = new Vector2(0, shown.Count < MaxRows ? 0 : 46);
+            list.GetComponent<RectTransform>().anchoredPosition = new Vector2(0, shown.Count < MaxRows ? 0 : 74);
             foreach (Image card in cards) card.gameObject.SetActive(false);
             list.SetActive(true);
             for (int i = 0; i < MaxRows; i++)
@@ -460,6 +460,8 @@ namespace Glubina
 
         static string Sky(Weather weather) => weather == Weather.Rain ? ", дождь" : weather == Weather.Fog ? ", туман" : "";
 
+        public static string Name(Beauty graphic) => graphic == Beauty.Low ? "Простая" : graphic == Beauty.Middle ? "Средняя" : "Высокая";
+
         public static string Name(Layer layer)
         {
             switch (layer)
@@ -576,8 +578,8 @@ namespace Glubina
             {
                 int count = run.Count(Slots[i]);
                 counts[i].text = count.ToString();
-                icons[i].color = count > 0 ? Color.white : new Color(1f, 1f, 1f, 0.25f);
-                frames[i].color = i == selected ? new Color(0.93f, 0.66f, 0.26f, 0.9f) : Back;
+                icons[i].color = count > 0 ? Color.white : new Color(1f, 1f, 1f, 0.4f);
+                frames[i].color = i == selected ? new Color(0.93f, 0.66f, 0.26f, 0.9f) : new Color(0.05f, 0.045f, 0.05f, 0.85f);
             }
             held.text = $"{(selected < 10 ? ((selected + 1) % 10).ToString() : "«-»")} — {Name(Slots[selected])}";
             for (int i = 0; i < Recipes.Length; i++)
@@ -648,6 +650,10 @@ namespace Glubina
             text.rectTransform.anchorMin = text.rectTransform.anchorMax = text.rectTransform.pivot = corner;
             text.rectTransform.anchoredPosition = at;
             text.rectTransform.sizeDelta = size;
+            // Letters stay readable over a bright sky.
+            var under = text.gameObject.AddComponent<Shadow>();
+            under.effectColor = new Color(0f, 0f, 0f, 0.75f);
+            under.effectDistance = new Vector2(1.6f, -1.6f);
             return text;
         }
     }

@@ -1,4 +1,4 @@
-// Hand-held models, torches and debris: colour comes from the mesh, light from _Local.
+// Hand-held models, creatures, torches and debris: colour comes from the mesh, light from _Local.
 Shader "Glubina/VertexColour"
 {
     Properties
@@ -15,6 +15,10 @@ Shader "Glubina/VertexColour"
             HLSLPROGRAM
             #pragma vertex Vertex
             #pragma fragment Fragment
+            #pragma target 4.5
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #include "GlubinaLight.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
@@ -33,6 +37,7 @@ Shader "Glubina/VertexColour"
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
+                float3 place : TEXCOORD2;
                 half4 colour : COLOR;
             };
 
@@ -42,18 +47,87 @@ Shader "Glubina/VertexColour"
                 o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-                // Mesh colours are stored as sRGB.
+                // Metres on the model itself, whatever units its file has: the grain moves together with it.
+                o.place = v.positionOS.xyz * float3(length(unity_ObjectToWorld._m00_m10_m20), length(unity_ObjectToWorld._m01_m11_m21), length(unity_ObjectToWorld._m02_m12_m22));
+                // Mesh colours are stored as sRGB. Alpha is 1 for dull things and lower for shining ones.
                 o.colour = half4(SRGBToLinear(v.colour.rgb), v.colour.a);
                 return o;
             }
 
             half4 Fragment(Varyings i) : SV_Target
             {
-                half3 light = GlubinaLight(i.positionWS, normalize(i.normalWS), _Local.x, _Local.y, 1);
-                half3 colour = lerp(i.colour.rgb, half3(0.25, 0.6, 1.0) * (0.35 + dot(i.colour.rgb, half3(0.3, 0.5, 0.2))), _Local.w);
-                half bright = smoothstep(0.55, 0.95, i.colour.r);
-                return half4(GlubinaFog(colour * (light + _Local.z * bright), i.positionWS), 1);
+                float3 toEye = normalize(_WorldSpaceCameraPos - i.positionWS);
+                float3 face = normalize(i.normalWS);
+                half gloss = saturate(1.0 - i.colour.a);
+                half bright = smoothstep(0.55, 0.95, i.colour.r) * saturate(_Local.z);
+                float grain = GlubinaNoise(i.place * 90.0) * 0.6 + GlubinaNoise(i.place * float3(260.0, 260.0, 60.0)) * 0.4;
+                half3 colour = i.colour.rgb * lerp(1.0, lerp(0.78, 1.2, grain), 1.0 - bright);
+                colour = lerp(colour, half3(0.25, 0.6, 1.0) * (0.35 + dot(colour, half3(0.3, 0.5, 0.2))), _Local.w);
+
+                Surface s;
+                s.position = i.positionWS;
+                s.face = face;
+                s.normal = normalize(face + (grain - 0.5) * 0.22 * cross(face, normalize(toEye + 0.01)));
+                s.colour = colour;
+                s.gloss = max(0.18 + gloss * 0.62, _Local.w * 0.8);
+                s.sky = _Local.x;
+                s.lamp = _Local.y;
+                s.occlusion = 1;
+                s.through = 0;
+                half3 light = GlubinaLight(s, i.positionCS);
+                // A soft rim keeps dark creatures apart from the dark behind them.
+                half rim = pow(1.0 - saturate(dot(face, toEye)), 3.0);
+                light += rim * (0.25 + colour) * (_GlubinaSkyLight.rgb * _Local.x * _Local.x * 0.45 + half3(0.5, 0.28, 0.13) * _Local.y * _Local.y * 0.45 + 0.012);
+                light += colour * (_Local.z * bright * 1.6);
+                return half4(GlubinaFog(light, i.positionWS), 1);
             }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma vertex ShadowVertex
+            #pragma fragment NothingFragment
+            #include "GlubinaPasses.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+            float4 _Local;
+            CBUFFER_END
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ZWrite On
+            ColorMask R
+            HLSLPROGRAM
+            #pragma vertex SolidVertex
+            #pragma fragment NothingFragment
+            #include "GlubinaPasses.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+            float4 _Local;
+            CBUFFER_END
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+            ZWrite On
+            HLSLPROGRAM
+            #pragma vertex SolidVertex
+            #pragma fragment NormalsFragment
+            #include "GlubinaPasses.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+            float4 _Local;
+            CBUFFER_END
             ENDHLSL
         }
     }

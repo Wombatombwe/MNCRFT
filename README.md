@@ -23,6 +23,7 @@
 - **Сохранение:** само каждые 30 секунд, на паузе и при выходе. Победа или гибель его удаляют.
 - **Обучение:** в первом забеге подсказки слева ведут от первых шагов до отбитой осады. Выключить или пройти заново: настройки, «Подсказки».
 - **Настройки:** N на паузе и на первом экране: звук, мышь, угол обзора, дальность, графика. Хранятся в `settings.json` рядом с сохранением.
+- **Картинка:** солнце и луна с тенями, облака, рельефные текстуры, трава, цветы и листва на ветру, искры у факелов. Настройка «Графика»: простая (без теней и травы), средняя или высокая; сама выбирается по видеокарте.
 
 ## Что где лежит
 | Папка | Содержимое |
@@ -51,4 +52,5 @@ python tools/assets/textures.py Glubina/Assets/Game/Resources/Textures
 python tools/assets/sounds.py Glubina/Assets/Game/Resources/Sounds
 python tools/assets/music.py Glubina/Assets/Game/Resources/Music
 python tools/assets/models.py Glubina/Assets/Game/Resources/Models
+python tools/assets/icons.py Glubina/Assets/Game/Resources  # после текстур и моделей
 ```

@@ -1,10 +1,13 @@
 """Builds the hand-held and world models with vertex colours and exports FBX for Unity.
 Usage: models.py OUT_DIR [PREVIEW_PNG]"""
 import math
+import random
 import sys
 from pathlib import Path
 
 import bpy
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 UNIT = 1 / 16  # one voxel of a model
 
@@ -14,27 +17,85 @@ def linear(hex_colour):
     return [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb] + [1.0]
 
 
+def gloss(colour):
+    """Greys that are light enough are metal, saturated light colours are gems, the rest is dull."""
+    r, g, b = (int(colour[k:k + 2], 16) for k in (0, 2, 4))
+    high, low = max(r, g, b), min(r, g, b)
+    if high - low < 26 and high > 118:
+        return 0.75
+    if b > r + 50 and high > 150:
+        return 0.9
+    return 0.1
+
+
 def model(name, boxes, bevel=0.12, pivot=(0, 0, 0)):
-    """boxes: (x0, y0, z0, x1, y1, z1, colour) in voxels, Z up. The model turns about the pivot."""
-    verts, faces, colours = [], [], []
-    for x0, y0, z0, x1, y1, z1, colour in boxes:
-        base = len(verts)
-        verts += [(x * UNIT, y * UNIT, z * UNIT) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
-        for f in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)):
-            faces.append([base + i for i in f])
-            colours.append(linear(colour))
+    """boxes: (x0, y0, z0, x1, y1, z1, colour) in voxels, Z up. The model turns about the pivot.
+    Every box is cut into small faces that differ a little in tone; hollows are darker and edges are worn."""
+    luck = random.Random(name)
+    verts, faces, tones, corners = [], [], [], []
+    for box in boxes:
+        low, high, colour = box[:3], box[3:6], linear(box[6])
+        shine, hot = gloss(box[6]), colour[0] > 0.78
+        cuts = [min(14, max(1, math.ceil((high[k] - low[k]) / 1.1))) for k in range(3)]
+        known = {}
+
+        def corner(place):
+            if place not in known:
+                known[place] = len(verts)
+                verts.append(tuple(low[k] + (high[k] - low[k]) * place[k] / cuts[k] for k in range(3)))
+            return known[place]
+        for axis in range(3):
+            u, v = (axis + 1) % 3, (axis + 2) % 3
+            for end in (0, cuts[axis]):
+                for i in range(cuts[u]):
+                    for j in range(cuts[v]):
+                        ring = []
+                        for a, b in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                            place = [0, 0, 0]
+                            place[axis], place[u], place[v] = end, i + a, j + b
+                            ring.append(corner(tuple(place)))
+                        if not end:
+                            ring.reverse()
+                        edge = (i in (0, cuts[u] - 1) or j in (0, cuts[v] - 1)) and cuts[u] * cuts[v] > 6
+                        tone = 1.0 if hot else luck.gauss(1.0, 0.085) * (1.1 if edge else 0.97)
+                        faces.append(ring)
+                        tones.append(([c * tone for c in colour[:3]], 1 - shine, hot))
+    # How open each corner is, seen from the corner itself.
+    tree = BVHTree.FromPolygons(verts, faces)
+    normals = []
+    for ring in faces:
+        a, b, c = (Vector(verts[n]) for n in ring[:3])
+        normals.append((b - a).cross(c - a).normalized())
+    rays = [Vector((math.cos(n * 2.4) * math.sqrt(1 - z * z), math.sin(n * 2.4) * math.sqrt(1 - z * z), z)) for n, z in ((n, 0.12 + 0.86 * (n + 0.5) / 14) for n in range(14))]
+    open_at = {}
+    for ring, normal, (_, _, hot) in zip(faces, normals, tones):
+        turn = Vector((0, 0, 1)).rotation_difference(normal)
+        for n in ring:
+            key = (n, tuple(round(c) for c in normal))
+            if key not in open_at:
+                start = Vector(verts[n]) + normal * 0.05
+                start += (sum((Vector(verts[m]) for m in ring), Vector()) / 4 - Vector(verts[n])) * 0.08
+                hits = 0.0
+                for ray in rays:
+                    away = tree.ray_cast(start, turn @ ray, 7)[3]
+                    if away is not None:
+                        hits += 1 - away / 7
+                open_at[key] = 1 - 0.75 * hits / len(rays)
+            corners.append(1.0 if hot else open_at[key])
     mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata([tuple(a - b * UNIT for a, b in zip(v, pivot)) for v in verts], [], faces)
+    mesh.from_pydata([tuple((a - b) * UNIT for a, b in zip(v, pivot)) for v in verts], [], faces)
     layer = mesh.color_attributes.new("Color", "BYTE_COLOR", "CORNER")
-    for poly, colour in zip(mesh.polygons, colours):
+    for poly, (colour, dull, _) in zip(mesh.polygons, tones):
+        poly.use_smooth = True
         for i in poly.loop_indices:
-            layer.data[i].color = colour
+            layer.data[i].color = [min(1, c * corners[i]) for c in colour] + [dull]
     obj = bpy.data.objects.new(name, mesh)
     obj.location = [p * UNIT for p in pivot]
     bpy.context.collection.objects.link(obj)
     if bevel:
         mod = obj.modifiers.new("Bevel", "BEVEL")
-        mod.width, mod.segments, mod.limit_method = bevel * UNIT, 1, "ANGLE"
+        mod.width, mod.segments, mod.limit_method = bevel * UNIT, 2, "ANGLE"
+        mod.harden_normals = True
     material = bpy.data.materials.get("VertexColour") or vertex_material()
     mesh.materials.append(material)
     return obj
@@ -64,8 +125,12 @@ def pickaxe(name, dark, mid, light):
 
 def lamp():
     metal, dark, glass = "7c6a45", "4b4030", "ffd27a"
-    boxes = [(-2.5, -2.5, 0, 2.5, 2.5, 1.2, metal), (-1.7, -1.7, 1.2, 1.7, 1.7, 5.8, glass),
-             (-2.5, -2.5, 5.8, 2.5, 2.5, 6.8, metal), (-1.4, -1.4, 6.8, 1.4, 1.4, 8, dark)]
+    boxes = [(-2.7, -2.7, 0, 2.7, 2.7, 0.5, dark), (-2.4, -2.4, 0.5, 2.4, 2.4, 1.2, metal), (-0.45, -0.45, 1.2, 0.45, 0.45, 3.4, "fff6d0"), (-1.7, -1.7, 1.2, 1.7, 1.7, 5.8, glass),
+             (-2.5, -2.5, 5.8, 2.5, 2.5, 6.4, metal), (-2.8, -2.8, 6.3, 2.8, 2.8, 6.8, dark), (-1.9, -1.9, 6.8, 1.9, 1.9, 7.4, metal), (-1.2, -1.2, 7.4, 1.2, 1.2, 8, dark)]
+    # Thin bars before the glass.
+    for side in (-1, 1):
+        boxes += [(-0.15, side * 1.85 - 0.12, 1.2, 0.15, side * 1.85 + 0.12, 5.8, dark), (side * 1.85 - 0.12, -0.15, 1.2, side * 1.85 + 0.12, 0.15, 5.8, dark),
+                  (-1.8, side * 1.85 - 0.1, 3.4, 1.8, side * 1.85 + 0.1, 3.7, dark), (side * 1.85 - 0.1, -1.8, 3.4, side * 1.85 + 0.1, 1.8, 3.7, dark)]
     for x in (-1, 1):
         for y in (-1, 1):
             boxes.append((x * 2.1 - 0.3, y * 2.1 - 0.3, 1.2, x * 2.1 + 0.3, y * 2.1 + 0.3, 5.8, dark))
@@ -76,13 +141,25 @@ def lamp():
 
 def torch():
     return model("Torch", [(-0.8, -0.8, 0, 0.8, 0.8, 8, "7a5230"), (-1, -1, 7.5, 1, 1, 9, "3a2a20"),
+                           (-0.95, -0.95, 6.2, 0.95, 0.95, 6.7, "b59a6a"), (-0.95, -0.95, 5.2, 0.95, 0.95, 5.5, "b59a6a"), (-1.15, -1.15, 8.7, 1.15, 1.15, 9.1, "4a4d55"),
                            (-0.9, -0.9, 9, 0.9, 0.9, 10.6, "ff9a2e"), (-0.5, -0.5, 10.6, 0.5, 0.5, 11.8, "fff0a8")])
 
 
 def sword(name, dark, mid, light):
-    return model(name, [(-0.5, -0.5, 0, 0.5, 0.5, 3.6, "5a3a24"), (-0.8, -0.8, -0.8, 0.8, 0.8, 0.2, dark),
-                        (-2.4, -0.7, 3.6, 2.4, 0.7, 4.6, dark), (-1, -0.3, 4.6, 1, 0.3, 14, mid),
-                        (0.55, -0.35, 4.6, 1.15, 0.35, 14.2, light), (-0.5, -0.28, 14, 0.7, 0.28, 15.4, light)])
+    boxes = [(-0.55, -0.5, 0.2, 0.55, 0.5, 3.6, "4a2e1c")]
+    boxes += [(-0.65, -0.6, z, 0.65, 0.6, z + 0.35, "7a5230") for z in (0.6, 1.3, 2.0, 2.7)]
+    boxes += [(-0.9, -0.75, -1, 0.9, 0.75, 0.2, dark), (-0.5, -0.9, -0.75, 0.5, 0.9, -0.05, light),
+              (-2.2, -0.6, 3.6, 2.2, 0.6, 4.4, dark), (-1.1, -0.85, 3.4, 1.1, 0.85, 4.8, dark), (-0.5, -1, 3.75, 0.5, 1, 4.45, light)]
+    for side in (-1, 1):
+        x = sorted((side * 2.1, side * 2.9))
+        boxes.append((x[0], -0.5, 3.8, x[1], 0.5, 5.2, dark))
+        # Two bright edges with a darker hollow between them, narrower towards the point.
+        for z0, z1, half in ((4.8, 11.6, 1.2), (11.6, 13.4, 1.0), (13.4, 14.6, 0.75), (14.6, 15.4, 0.45)):
+            x = sorted((side * (half - 0.42), side * half))
+            boxes.append((x[0], -0.13, z0, x[1], 0.13, z1, light))
+    boxes += [(-0.8, -0.3, 4.8, 0.8, 0.3, 11.6, mid), (-0.25, -0.36, 4.8, 0.25, 0.36, 10.6, dark),
+              (-0.6, -0.27, 11.6, 0.6, 0.27, 13.4, mid), (-0.36, -0.22, 13.4, 0.36, 0.22, 14.6, mid), (-0.12, -0.13, 14.6, 0.12, 0.13, 16, light)]
+    return model(name, boxes, 0.08)
 
 
 def bow(name, dark, mid, light):

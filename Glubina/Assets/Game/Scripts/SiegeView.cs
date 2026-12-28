@@ -227,7 +227,7 @@ namespace Glubina
             foreach (Renderer part in figure.Parts)
             {
                 part.sharedMaterial = view.ColourMaterial;
-                part.shadowCastingMode = ShadowCastingMode.Off;
+                part.shadowCastingMode = ShadowCastingMode.On;
                 bool leg = part.name.Contains("_Leg"), arm = part.name.Contains("_Arm");
                 if (leg || arm) figure.Limbs.Add((part.transform, part.transform.rotation, part.name.Contains("LegA") || part.name.Contains("ArmA") ? 1f : -1f, arm));
             }

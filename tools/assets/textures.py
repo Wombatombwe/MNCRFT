@@ -1,221 +1,568 @@
-"""Draws the 16x16 block tiles, the atlas and the crack overlay. Usage: textures.py OUT_DIR"""
+"""Draws the block textures, their relief, plants and cracks. Usage: textures.py OUT_DIR
+
+A natural tile covers two by two blocks and joins itself and its relatives without a seam; a crafted one covers one block.
+blocks.png: colour; alpha is 0 where the surface glows (for the side of grass: where the grass is).
+relief.png: normal x and y, gloss, height."""
 import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
+from scipy import ndimage
 
-SIZE, GRID = 16, 8
+SIZE, GRID = 256, 8
+HALF = SIZE // 2
 rng = np.random.default_rng(1207)
+Y, X = np.mgrid[0:SIZE, 0:SIZE].astype(float)
 
 
-def noise(cells):
+def rgb(hex_colour):
+    return np.array([int(hex_colour[k:k + 2], 16) for k in (0, 2, 4)], float)
+
+
+def unit(a):
+    return (a - a.min()) / (np.ptp(a) or 1)
+
+
+def smooth(a, low, high):
+    a = np.clip((a - low) / (high - low), 0, 1)
+    return a * a * (3 - 2 * a)
+
+
+def noise(across, down=None):
     """Tileable value noise, 0..1."""
-    grid = rng.random((cells, cells))
-    p = np.arange(SIZE) * cells / SIZE
-    i = p.astype(int)
-    f = p - i
-    f = f * f * (3 - 2 * f)
-    j = (i + 1) % cells
-    top = grid[np.ix_(i, i)] * (1 - f) + grid[np.ix_(i, j)] * f
-    low = grid[np.ix_(j, i)] * (1 - f) + grid[np.ix_(j, j)] * f
+    down = down or across
+    grid = rng.random((down, across))
+
+    def axis(n):
+        p = (np.arange(SIZE) + 0.5) * n / SIZE
+        i = p.astype(int)
+        f = p - i
+        return i, (i + 1) % n, f * f * f * (f * (f * 6 - 15) + 10)
+    (i, j, f), (k, m, g) = axis(down), axis(across)
+    top = grid[np.ix_(i, k)] * (1 - g) + grid[np.ix_(i, m)] * g
+    low = grid[np.ix_(j, k)] * (1 - g) + grid[np.ix_(j, m)] * g
     return top * (1 - f[:, None]) + low * f[:, None]
 
 
-def ramp(value, colours):
-    """Quantises 0..1 into a small palette, which keeps the pixel-art look."""
-    palette = np.array([[int(c[k:k + 2], 16) for k in (0, 2, 4)] for c in colours], float)
-    value = (value - value.min()) / (np.ptp(value) or 1)
-    return palette[np.minimum((value * len(colours)).astype(int), len(colours) - 1)]
+def cloudy(across, down=None, octaves=5, fall=0.5):
+    down = down or across
+    total = sum(fall ** n * noise(min(across << n, SIZE), min(down << n, SIZE)) for n in range(octaves))
+    return unit(total)
 
 
-def ground(colours, coarse=4, grain=0.45):
-    return ramp(noise(coarse) * (1 - grain) + rng.random((SIZE, SIZE)) * grain, colours)
+def warp(a, strength, cells=6):
+    """Bends straight shapes, so that they look grown and not drawn."""
+    dx, dy = (cloudy(cells, octaves=3) - 0.5) * strength, (cloudy(cells, octaves=3) - 0.5) * strength
+    return ndimage.map_coordinates(a, [Y + dy, X + dx], order=1, mode="grid-wrap")
 
 
-STONE = ["4d5058", "5b5f68", "686d76", "767b84"]
-DIRT = ["4a3426", "5a3f2d", "694b35", "79583e"]
-SLATE = ["28313f", "313c4c", "3b4859", "485669"]
-BASALT = ["1c1a20", "26232a", "302c34", "3d3740"]
-
-
-def layered(colours):
-    rows = np.repeat(rng.random(SIZE // 2), 2)[:, None]
-    return ramp(rows * 0.55 + noise(4) * 0.25 + rng.random((SIZE, SIZE)) * 0.2, colours)
-
-
-def ore(base, colours, spots=5):
-    tile = base.copy()
-    palette = [np.array([int(c[k:k + 2], 16) for k in (0, 2, 4)], float) for c in colours]
-    for n in range(spots):
-        cx, cy = (3 + (n * 7) % 11 + rng.integers(-1, 2)), (2 + (n * 5) % 12 + rng.integers(-1, 2))
-        for dx, dy, shade in ((0, 0, 1), (1, 0, 1), (0, 1, 0), (1, 1, 0), (0, -1, 2), (-1, 0, 1)):
-            if (dx, dy) == (-1, 0) and rng.random() < 0.4:
-                continue
-            tile[(cy + dy) % SIZE, (cx + dx) % SIZE] = palette[shade]
-    return tile
-
-
-def pebbles(colours, count):
-    y, x = np.mgrid[0:SIZE, 0:SIZE]
-    points = rng.random((count, 2)) * SIZE
-    shade = rng.random(count)
-    d = np.stack([np.hypot((x - px + 8) % 16 - 8, (y - py + 8) % 16 - 8) for px, py in points])
+def cells(count, stretch=1.0):
+    """Nearest and second nearest of scattered points: distances in texels and the number of the nearest."""
+    side = int(np.ceil(np.sqrt(count)))
+    points = [((i + rng.random()) * SIZE / side, (j + rng.random()) * SIZE / side) for i in range(side) for j in range(side)]
+    d = np.stack([np.hypot((X - px + HALF) % SIZE - HALF, ((Y - py + HALF) % SIZE - HALF) * stretch) for px, py in points])
     order = np.sort(d, axis=0)
-    tile = ramp(shade[d.argmin(0)] * 0.8 + rng.random((SIZE, SIZE)) * 0.2, colours[1:])
-    tile[order[1] - order[0] < 0.9] = [int(colours[0][k:k + 2], 16) for k in (0, 2, 4)]
-    return tile
+    return order[0], order[1], d.argmin(0), len(points)
 
 
-def wood(colours):
-    columns = np.repeat(rng.random(SIZE // 2), 2)[None, :]
-    return ramp(columns * 0.6 + noise(4) * 0.2 + rng.random((SIZE, SIZE)) * 0.2, colours)
+def paint(value, colours):
+    """Runs 0..1 smoothly through the colours."""
+    stops = np.linspace(0, 1, len(colours))
+    palette = np.array([rgb(c) for c in colours])
+    return np.stack([np.interp(value, stops, palette[:, k]) for k in range(3)], -1)
 
 
-def support():
-    tile = wood(["6d4a2a", "805833", "93673d", "a6774a"])
-    for edge in (0, 15):
-        tile[:, edge] *= 0.6
-    for row in (1, 2, 13, 14):
-        tile[row] = [92, 96, 104] if row in (1, 13) else [58, 61, 68]
-    tile[1:3, [3, 12]] = tile[13:15, [3, 12]] = [150, 154, 160]
-    return tile
+def tile(height, colour, gloss=0.15, glow=0.0, depth=1.0, wrap=True):
+    """Height and colour in, everything the shader needs out. Hollows are darker, ridges a little lighter."""
+    mode = "grid-wrap" if wrap else "nearest"
+    hollow = height - ndimage.gaussian_filter(height, 5, mode=mode)
+    fine = height - ndimage.gaussian_filter(height, 1.6, mode=mode)
+    colour = colour * np.clip(1 + hollow * 1.1 + fine * 1.2, 0.45, 1.35)[..., None]
+    bump = height * 9 * depth
+    dx = ndimage.sobel(bump, 1, mode=mode) / 8
+    dy = ndimage.sobel(bump, 0, mode=mode) / 8
+    size = np.sqrt(dx * dx + dy * dy + 1)
+    relief = np.stack([-dx / size * 0.5 + 0.5, dy / size * 0.5 + 0.5, np.broadcast_to(gloss, height.shape), 1 - (1 - np.clip(height, 0, 1)) * min(depth, 1)], -1)
+    return colour, np.broadcast_to(np.asarray(glow, float), height.shape), relief
 
 
-def heart():
-    y, x = np.mgrid[0:SIZE, 0:SIZE] - 7.5
-    glow = 1 - np.maximum(np.abs(x), np.abs(y)) / 8
-    return ramp(glow * 0.8 + noise(4) * 0.35, ["5a1020", "9c1f2a", "e0452f", "ff8a3c", "ffd98a"])
+# ---- Ground
+
+def rock_height():
+    big = cloudy(3, octaves=6, fall=0.55)
+    near, second, which, count = cells(20)
+    slabs = rng.random(count)[which]
+    crack = warp(smooth(second - near, 0, 5), 12)
+    return unit(big * 0.55 + warp(slabs, 10) * 0.3) * (0.62 + 0.38 * crack), crack
+
+
+ROCK = None
+
+
+def rock():
+    """The same stone lies under every ore, so they join."""
+    global ROCK
+    if ROCK is None:
+        height, crack = rock_height()
+        tone = np.clip(height * 0.75 + cloudy(5, octaves=6, fall=0.7) * 0.4 - 0.08, 0, 1)
+        colour = paint(tone, ["3b3e46", "53565f", "686b74", "7d8088", "989a9f"])
+        warm = smooth(cloudy(3, octaves=4), 0.5, 0.9)[..., None] * 0.22
+        ROCK = height, colour * (1 - warm) + rgb("7a6d5c") * warm
+    return ROCK
+
+
+def stone():
+    height, colour = rock()
+    return tile(height, colour, 0.16 + 0.14 * height)
+
+
+EARTH = None
+
+
+def earth():
+    global EARTH
+    if EARTH is None:
+        height = cloudy(6, octaves=6, fall=0.68) * 0.65
+        tone = np.clip(height * 1.25 + (cloudy(20, octaves=4, fall=0.8) - 0.5) * 0.45, 0, 1)
+        colour = paint(tone, ["2f2018", "452f22", "5b4030", "70503a", "8a674b"])
+        near, second, which, count = cells(120)
+        size = (rng.random(count) ** 3 * 9)[which]
+        pebble = np.sqrt(np.clip(1 - (near / np.maximum(size, 0.1)) ** 2, 0, 1)) * (size > 3)
+        grey = paint(rng.random(count)[which], ["6b5f55", "8b8075", "a39788"])
+        mask = smooth(pebble, 0, 0.35)[..., None]
+        EARTH = np.maximum(height, pebble * (0.45 + size / 18)), colour * (1 - mask) + grey * mask
+    return EARTH
+
+
+def dirt():
+    height, colour = earth()
+    return tile(height, colour, 0.06, depth=1.2)
+
+
+def strokes(count, length, width, colours, lean=None, fat=None):
+    """Blades or leaves laid one over another; later ones are higher and lighter."""
+    big = 2
+    colour = Image.new("RGB", (SIZE * big, SIZE * big), tuple(int(v) for v in rgb(colours[0]) * 0.55))
+    height = Image.new("L", (SIZE * big, SIZE * big), 0)
+    pc, ph = ImageDraw.Draw(colour), ImageDraw.Draw(height)
+    for n in range(count):
+        age = n / count
+        x, y = rng.random(2) * SIZE
+        turn = rng.random() * 2 * np.pi if lean is None else rng.normal(lean, 0.5)
+        reach = rng.uniform(*length)
+        dx, dy = np.cos(turn), np.sin(turn)
+        w = rng.uniform(*width)
+        shade = np.clip(age * 0.75 + rng.normal(0.08, 0.13), 0, 1)
+        fill = tuple(int(v) for v in paint(np.array([shade]), colours)[0])
+        light = tuple(int(min(255, v * 1.22)) for v in fill)
+        level = int(np.clip(40 + age * 190 + rng.normal(0, 12), 0, 255))
+        middle = 0.45 if fat else 0.3
+        shape = [(0, 0), (middle, w), (1, 0), (middle, -w)]
+        for ox in (-SIZE, 0, SIZE):
+            for oy in (-SIZE, 0, SIZE):
+                if not (-30 < x + ox < SIZE + 30 and -30 < y + oy < SIZE + 30):
+                    continue
+                at = [((x + ox + dx * a * reach - dy * b) * big, (y + oy + dy * a * reach + dx * b) * big) for a, b in shape]
+                pc.polygon(at, fill=fill)
+                ph.polygon(at, fill=level)
+                pc.line([at[0], at[2]], fill=light, width=1)
+                ph.line([at[0], at[2]], fill=min(255, level + 16), width=1)
+    small = (SIZE, SIZE)
+    return np.asarray(height.resize(small, Image.BOX), float) / 255, np.asarray(colour.resize(small, Image.BOX), float)
+
+
+GREEN = ["20371b", "315225", "446d32", "588542", "789f58"]
+
+
+def grass():
+    height, colour = strokes(9500, (7, 16), (0.6, 1.25), GREEN)
+    dry = smooth(cloudy(4, octaves=4), 0.55, 0.95)[..., None] * 0.35
+    return tile(height, colour * (1 - dry) + rgb("7f7f40") * dry, 0.1, depth=0.75)
+
+
+def leaves():
+    height, colour = strokes(1500, (13, 24), (3.4, 6), ["1a3216", "2a4c20", "3c672b", "528238", "71a047"], fat=True)
+    return tile(height, colour, 0.28, depth=1.3)
 
 
 def grass_side():
-    tile = ground(DIRT)
-    top = ground(["3d6b34", "4a7d3c", "588f45", "6aa350"])
-    depth = 3 + rng.integers(0, 3, SIZE)
-    for column in range(SIZE):
-        tile[:depth[column], column] = top[:depth[column], column]
-    return tile
+    """Blades that hang over the edge of the earth: alpha says where. The upper and the lower half are alike."""
+    _, colour = strokes(9500, (7, 16), (0.6, 1.25), GREEN)
+    height, hang = np.zeros((SIZE, SIZE)), np.zeros((SIZE, SIZE))
+    big = 4
+    mask = Image.new("L", (SIZE * big, HALF * big), 0)
+    draw = ImageDraw.Draw(mask)
+    lengths = 15 + 16 * unit(noise(12)[0] + 0.5 * noise(40)[0])
+    for n in range(330):
+        x = rng.random() * SIZE
+        reach = lengths[int(x)] * rng.uniform(0.6, 1.35)
+        lean, w = rng.normal(0, 3), rng.uniform(1.6, 3)
+        for ox in (-SIZE, 0, SIZE):
+            draw.polygon([((x + ox - w) * big, 0), ((x + ox + w) * big, 0), ((x + ox + lean) * big, reach * big)], fill=255)
+    one = np.asarray(mask.resize((SIZE, HALF), Image.BOX), float) / 255
+    hang[:HALF], hang[HALF:] = one, one
+    colour[HALF:] = colour[:HALF]
+    down = (Y % HALF) / 32
+    colour = colour * (1.08 - 0.45 * np.clip(down, 0, 1))[..., None]
+    height = np.asarray(colour.sum(-1)) / 500
+    colour, _, relief = tile(height, colour, 0.12)
+    return colour, 1 - hang, relief
 
 
-def torch():
-    tile = wood(["5c3d22", "6f4a2a", "835a34"])
-    tile[:5] = ramp(noise(4)[:5], ["ff9a2e", "ffc34d", "fff0a8"])
-    return tile
+def cobbles(count, colours, grout, gloss, roundness=1.0):
+    near, second, which, number = cells(count)
+    edge = second - near
+    height = warp(np.sqrt(np.clip(edge / (SIZE / np.sqrt(count)) * 1.7, 0, 1)), 5, 10) * roundness
+    rough = cloudy(12, octaves=5, fall=0.65)
+    tone = np.clip(rng.random(number)[which] * 0.65 + rough * 0.45, 0, 1)
+    colour = paint(tone, colours)
+    between = 1 - smooth(edge, 1.5, 6)[..., None]
+    return tile(np.clip(height * 0.85 + rough * 0.18, 0, 1), colour * (1 - between) + rgb(grout) * between, gloss, depth=1.3)
+
+
+def timber():
+    ridges = warp(np.abs(noise(26, 3) * 2 - 1), 16, 5)
+    height = np.clip(ridges * 0.75 + cloudy(40, 6, 4) * 0.35, 0, 1)
+    colour = paint(np.clip(height * 0.9 + cloudy(5, octaves=4) * 0.2, 0, 1), ["241811", "3b291d", "523b2a", "6b4f38", "8a6b4e"])
+    moss = smooth(cloudy(4, octaves=5), 0.62, 0.85)[..., None] * 0.4
+    return tile(height, colour * (1 - moss) + rgb("4c5a2c") * moss, 0.08, depth=1.4)
+
+
+def timber_end():
+    r = np.hypot(X - 127.5, Y - 127.5) + (cloudy(5, octaves=4) - 0.5) * 14
+    rings = 0.5 + 0.5 * np.sin(r * 0.42)
+    crack = np.clip(1 - np.abs((np.arctan2(Y - 127.5, X - 127.5) * 5 / np.pi + noise(6)) % 1 - 0.5) * 14, 0, 1) * smooth(r, 20, 90) * 0.5
+    bark = smooth(np.maximum(np.abs(X - 127.5), np.abs(Y - 127.5)) + (noise(14) - 0.5) * 10, 106, 114)
+    height = np.clip(0.55 + rings * 0.18 - crack * 0.5 + cloudy(30, octaves=3) * 0.12, 0, 1) * (1 - bark) + bark * cloudy(20, octaves=4)
+    colour = paint(rings * 0.6 + cloudy(8, octaves=4) * 0.4, ["7d5836", "9c7146", "bb8f5e", "d1aa78"]) * (1 - crack[..., None] * 0.7)
+    return tile(height, colour * (1 - bark[..., None]) + rgb("3b291d") * bark[..., None], 0.1, wrap=False)
+
+
+SHALE = None
+
+
+def shale():
+    global SHALE
+    if SHALE is None:
+        rows = warp(noise(2, 22) * 0.6 + noise(3, 46) * 0.4, 14, 4)
+        step = np.round(rows * 9) / 9
+        height = unit(step * 0.75 + cloudy(5, 20, 5, 0.6) * 0.35)
+        colour = paint(np.clip(step * 0.55 + cloudy(4, 14, 5, 0.7) * 0.5, 0, 1), ["1d2532", "2a3646", "394859", "4b5d70", "667b8e"])
+        SHALE = height, colour
+    return SHALE
+
+
+def slate():
+    height, colour = shale()
+    return tile(height, colour, 0.3 + 0.2 * height)
+
+
+def nuggets(base, colours, gloss, glow=0.0, spots=7, size=(9, 17), facets=True, sharp=1.0):
+    """Lumps in the middle of each of the four blocks, so that no lump is ever cut."""
+    height, colour = base[0].copy() * 0.8, base[1].copy()
+    shine, light = np.full((SIZE, SIZE), 0.2), np.zeros((SIZE, SIZE))
+    for block in range(4):
+        cx, cy = HALF * (block % 2) + 64, HALF * (block // 2) + 64
+        spread = [(rng.uniform(-40, 40), rng.uniform(-40, 40)) for _ in range(spots)]
+        for px, py in spread:
+            r = rng.uniform(*size)
+            dx, dy = X - cx - px, Y - cy - py
+            # A lump is the lowest of several slanted planes, which gives flat facets.
+            planes = [r - (dx * np.cos(a) + dy * np.sin(a)) * rng.uniform(0.85, 1.25) for a in np.arange(6) * np.pi / 3 + rng.uniform(0, 1)]
+            stack = np.stack(planes)
+            rise = stack.min(0) / r
+            inside = rise > 0
+            face = stack.argmin(0)
+            tones = rng.random(6)
+            tone = np.clip(tones[face] * 0.7 + 0.15 + (cloudy(24, octaves=2) - 0.5) * 0.25 + (rise > 0.62) * 0.2, 0, 1)
+            colour[inside] = paint(tone, colours)[inside]
+            height[inside] = np.maximum(height, 0.55 + np.minimum(rise, 0.62) * 0.7 * sharp)[inside]
+            shine[inside] = gloss
+            light[inside] = glow * (0.35 + 0.65 * tone[inside])
+            rim = (rise > -0.22) & ~inside
+            colour[rim] *= 0.55
+            height[rim] *= 0.6
+    return tile(np.clip(height, 0, 1), colour, shine, light, depth=1.3)
+
+
+def basalt():
+    near, second, which, count = cells(26)
+    edge = warp(second - near, 8)
+    rough = cloudy(8, octaves=6, fall=0.62)
+    height = np.clip(smooth(edge, 0, 9) * (0.5 + rng.random(count)[which] * 0.3) + rough * 0.25, 0, 1)
+    colour = paint(np.clip(rough * 0.7 + rng.random(count)[which] * 0.35, 0, 1), ["131117", "211e26", "302b35", "443d49"])
+    # Heat shows in some of the cracks.
+    heat = (1 - smooth(edge, 0.5, 4.5)) * smooth(cloudy(4, octaves=3), 0.5, 0.72)
+    return tile(height, colour * (1 - heat[..., None]) + rgb("ff6a1c") * heat[..., None], 0.4, heat * 0.55, depth=1.3)
+
+
+# ---- Crafted blocks: one tile is one block
+
+def frame(width):
+    """Texels from the edge of the block, up to a width, as 0..1."""
+    return np.clip(np.minimum(np.minimum(X, SIZE - 1 - X), np.minimum(Y, SIZE - 1 - Y)) / width, 0, 1)
+
+
+def planks(count, colours, upright=False):
+    along, across = (Y, X) if upright else (X, Y)
+    size = SIZE / count
+    which, place = (across // size).astype(int), across % size
+    gap = np.clip(np.minimum(place, size - 1 - place) / 5, 0, 1)
+    height, tone = np.zeros((SIZE, SIZE)), np.zeros((SIZE, SIZE))
+    for n in range(count):
+        grain = cloudy(3, 48, 4, 0.7) if not upright else cloudy(48, 3, 4, 0.7)
+        grain = np.roll(warp(grain, 18, 3), int(rng.random() * SIZE), 1)
+        here = which == n
+        height[here], tone[here] = grain[here], (grain * 0.65 + rng.uniform(0, 0.35))[here]
+    height = np.sqrt(gap) * (0.62 + height * 0.3)
+    return height, paint(np.clip(tone, 0, 1), colours) * (0.35 + 0.65 * smooth(gap, 0, 0.8))[..., None]
+
+
+def lay(under, mask, height, colour, gloss):
+    """Puts one thing on another."""
+    h, c, g = under
+    m = mask[..., None]
+    return h * (1 - mask) + height * mask, c * (1 - m) + colour * m, g * (1 - mask) + gloss * mask
+
+
+def metal(tone="8b8f98", dark="4a4d55"):
+    scratch = cloudy(4, 50, 4, 0.7) * 0.5 + cloudy(9, octaves=5) * 0.5
+    rust = smooth(cloudy(7, octaves=5), 0.62, 0.8)[..., None] * 0.5
+    return paint(scratch, [dark, tone, "b9bcc2"]) * (1 - rust) + rgb("7a4a2c") * rust
+
+
+def bolts(places, r=8):
+    d = np.min([np.hypot(X - x, Y - y) for x, y in places], 0)
+    return np.sqrt(np.clip(1 - (d / r) ** 2, 0, 1))
+
+
+def support():
+    height, colour = planks(4, ["4f341d", "6f4c2c", "8d6540", "ad8458"], upright=True)
+    whole = (height, colour, np.full((SIZE, SIZE), 0.15))
+    for middle in (34, 221):
+        band = smooth(np.abs(Y - middle), 21, 18)
+        whole = lay(whole, band, 0.93, metal(), 0.6)
+    top = bolts([(x, y) for x in (30, 95, 160, 225) for y in (34, 221)])
+    whole = lay(whole, (top > 0).astype(float), 0.93 + top * 0.07, metal("a5a9b2", "6b6f78"), 0.7)
+    return tile(whole[0], whole[1], whole[2], wrap=False, depth=1.2)
+
+
+def masonry(rows, columns, colours, gap="201e24", shift=True):
+    high, wide = SIZE / rows, SIZE / columns
+    row = (Y // high).astype(int)
+    x = (X + (row % 2) * wide / 2 * shift) % SIZE
+    column = (x // wide).astype(int)
+    px, py = x % wide, Y % high
+    edge = np.minimum(np.minimum(px, wide - 1 - px), np.minimum(py, high - 1 - py)) + (cloudy(16, octaves=3) - 0.5) * 5
+    rough = cloudy(9, octaves=6, fall=0.62)
+    height = smooth(edge, 0, 9) * (0.72 + rough * 0.28)
+    tone = np.clip(rough * 0.6 + rng.random((rows, columns))[row, column] * 0.4, 0, 1)
+    mortar = 1 - smooth(edge, 1, 5)[..., None]
+    return height, paint(tone, colours) * (1 - mortar) + rgb(gap) * mortar
 
 
 def hearth():
-    """A stone bowl full of embers."""
-    tile = pebbles(["26272c", "4d5058", "5b5f68", "6a6f78"], 9)
-    y, x = np.mgrid[0:SIZE, 0:SIZE] - 7.5
-    inside = np.maximum(np.abs(x), np.abs(y)) < 5
-    embers = ramp(noise(5) * 0.6 + rng.random((SIZE, SIZE)) * 0.4, ["8a2412", "d9541e", "ff9a2e", "ffd98a"])
-    tile[inside] = embers[inside]
-    return tile
+    """A stone oven full of embers."""
+    height, colour = masonry(4, 2, ["3a3c43", "53565e", "6d7078", "8a8c92"])
+    inside = smooth(np.maximum(np.abs(X - 127.5), np.abs(Y - 127.5)) + (noise(9) - 0.5) * 12, 84, 78)
+    near, second, which, count = cells(60)
+    ember = np.clip(1.15 - (second - near) / 16, 0, 1)
+    fire = paint(np.clip(ember * 0.75 + cloudy(5, octaves=4) * 0.45 - 0.1, 0, 1), ["2a0d08", "7a1f0c", "e0531a", "ff9a2e", "ffe08a"])
+    rim = smooth(np.maximum(np.abs(X - 127.5), np.abs(Y - 127.5)), 96, 90) * (1 - inside)
+    colour = colour * (1 - rim[..., None] * 0.6)
+    whole = lay((height, colour, np.full((SIZE, SIZE), 0.2)), inside, smooth(second - near, 0, 9) * 0.45, fire, 0.2)
+    return tile(whole[0], whole[1], whole[2], inside * smooth(fire.max(-1), 90, 240), depth=1.3, wrap=False)
 
 
 def chest():
-    tile = wood(["5a3a1e", "6d4826", "80562f", "936638"])
-    tile[[0, 15]] = tile[:, [0, 15]] = [52, 48, 46]
-    tile[6] = [52, 48, 46]
-    tile[5:9, 7:9] = [232, 190, 88]
-    return tile
+    height, colour = planks(5, ["4a2f18", "68451f", "85592f", "a87846"])
+    whole = (height, colour, np.full((SIZE, SIZE), 0.25))
+    iron = 1 - smooth(frame(26), 0.9, 1)
+    iron = np.maximum(iron, smooth(np.abs(Y - 100), 11, 8))
+    whole = lay(whole, iron, 0.92, metal("6f727a", "34363c"), 0.6)
+    top = bolts([(x, y) for x in (13, 90, 165, 242) for y in (13, 242)] + [(x, y) for x in (13, 242) for y in (60, 128, 190)], 7)
+    whole = lay(whole, (top > 0).astype(float), 0.93 + top * 0.07, metal(), 0.7)
+    lock = smooth(np.maximum(np.abs(X - 127.5), np.abs(Y - 112) * 0.8), 27, 24)
+    gold = paint(cloudy(6, octaves=5), ["8a5f1c", "c9983a", "f3d078"])
+    whole = lay(whole, lock, 0.98, gold, 0.85)
+    hole = np.maximum(smooth(np.hypot(X - 127.5, Y - 106), 9, 7), (np.abs(X - 127.5) < 3.5) * ((Y > 106) & (Y < 126)))
+    whole = lay(whole, hole, 0.3, rgb("120d08"), 0.1)
+    return tile(whole[0], whole[1], whole[2], wrap=False)
 
 
-def vault(rune=True):
-    """Dressed stone of the Keeper's hall, with or without a glowing rune."""
-    tile = ground(["3a3546", "433d51", "4c465b", "565066"], grain=0.35)
-    tile[[0, 15]] = tile[:, [0, 15]] = [32, 29, 40]
-    if not rune:
-        return tile
-    sign = ["........", "..#..#..", "..####..", "...##...", ".######.", "...##...", "..#..#..", "........"]
-    for y, row in enumerate(sign):
-        for x, mark in enumerate(row):
-            if mark == "#":
-                tile[y + 4, x + 4] = [236, 112, 48] if (x + y) % 3 else [255, 176, 92]
-    return tile
+HALL = None
 
 
-# Order follows the Block enum. The side of grass has the last place in the atlas.
-SIDE_OF_GRASS = GRID * GRID - 1
-RUNE = GRID * GRID - 2
-TILES = [
-    ("air", lambda: np.zeros((SIZE, SIZE, 3))),
-    ("grass", lambda: ground(["3d6b34", "4a7d3c", "588f45", "6aa350"])),
-    ("dirt", lambda: ground(DIRT)),
-    ("stone", lambda: ground(STONE)),
-    ("gravel", lambda: pebbles(["3f3a38", "6a6460", "7d7670", "928a83"], 16)),
-    ("rubble", lambda: pebbles(["2c2e33", "53565e", "656972", "7a7e87"], 9)),
-    ("timber", lambda: wood(["3a2a20", "4a3527", "5c4230", "6e503a"])),
-    ("coal", lambda: ore(ground(STONE), ["15161a", "24262c", "4a4d56"])),
-    ("iron", lambda: ore(ground(STONE), ["9a5f3f", "c98a62", "f0c09a"])),
-    ("slate", lambda: layered(SLATE)),
-    ("crystal", lambda: ore(layered(SLATE), ["2a9bb5", "5fd6e6", "d4fbff"], 6)),
-    ("basalt", lambda: ground(BASALT, grain=0.3)),
-    ("heart", heart),
-    ("bedrock", lambda: pebbles(["08080a", "17171b", "222228", "303038"], 7)),
-    ("support", support),
-    ("torch", torch),
-    ("hearth", hearth),
-    ("leaves", lambda: ground(["24401f", "2f5228", "3b6631", "497a3b"], 6, 0.65)),
-    ("chest", chest),
-    ("vault", lambda: vault(False)),
-]
+def hall():
+    global HALL
+    if HALL is None:
+        height, colour = masonry(2, 1, ["2c2836", "3f394b", "554e62", "6f677b"], "15131a")
+        HALL = height, colour
+    return HALL
+
+
+def vault():
+    height, colour = hall()
+    return tile(height, colour, 0.35)
+
+
+def rune():
+    height, colour = hall()
+    lines = [((128, 44), (128, 212)), ((128, 88), (76, 52)), ((128, 88), (180, 52)), ((60, 128), (196, 128)), ((128, 168), (76, 206)), ((128, 168), (180, 206)), ((60, 128), (92, 96)), ((196, 128), (164, 96))]
+    d = np.full((SIZE, SIZE), 1e9)
+    for (ax, ay), (bx, by) in lines:
+        vx, vy = bx - ax, by - ay
+        k = np.clip(((X - ax) * vx + (Y - ay) * vy) / (vx * vx + vy * vy), 0, 1)
+        d = np.minimum(d, np.hypot(X - ax - k * vx, Y - ay - k * vy))
+    d += (cloudy(20, octaves=3) - 0.5) * 3
+    cut = smooth(d, 9, 6)
+    fire = paint(np.clip(1 - d / 8, 0, 1), ["8a2a0c", "f2701f", "ffcf7a"])
+    halo = np.exp(-d / 13)[..., None] * 0.5
+    colour = colour * (1 - halo) + rgb("a03c14") * halo
+    m = cut[..., None]
+    return tile(height * (1 - cut * 0.55), colour * (1 - m) + fire * m, 0.35, cut)
+
+
+def heart():
+    near, second, which, count = cells(18)
+    edge = second - near
+    glow = np.clip(1.15 - np.hypot(X - 127.5, Y - 127.5) / 150, 0, 1)
+    tone = np.clip(glow * 0.6 + rng.random(count)[which] * 0.35 + (1 - smooth(edge, 0, 5)) * 0.35, 0, 1)
+    colour = paint(tone, ["3a0814", "861526", "d8322e", "ff7a3a", "ffe0a0"])
+    return tile(smooth(edge, 0, 16) * (0.6 + rng.random(count)[which] * 0.4), colour, 0.85, tone ** 1.5, wrap=False)
+
+
+# Order follows the Block enum; the last places in the atlas belong to special faces.
+SIDE_OF_GRASS, RUNE, END_OF_TIMBER = GRID * GRID - 1, GRID * GRID - 2, GRID * GRID - 3
+COAL = ["08090b", "15161a", "2b2d33", "5a5e68"]
+TILES = {
+    1: grass, 2: dirt, 3: stone,
+    4: lambda: cobbles(150, ["57504b", "716962", "8d847b", "aba197"], "2c2724", 0.15),
+    5: lambda: cobbles(34, ["43464e", "5b5f68", "747881", "92959c"], "1d1f23", 0.18),
+    6: timber,
+    7: lambda: nuggets(rock(), COAL, 0.6, spots=8),
+    8: lambda: nuggets(rock(), ["7a4128", "b56f48", "e0a478", "ffe0bd"], 0.8, spots=7, size=(8, 14)),
+    9: slate,
+    10: lambda: nuggets(shale(), ["11667f", "2aa7c4", "78e4f2", "e4fdff"], 0.95, 0.75, spots=6, size=(10, 19)),
+    11: basalt, 12: heart,
+    13: lambda: cobbles(22, ["0c0c10", "17171c", "25252c", "383841"], "030304", 0.35),
+    14: support, 16: hearth, 17: leaves, 18: chest, 19: vault,
+    SIDE_OF_GRASS: grass_side, RUNE: rune, END_OF_TIMBER: timber_end,
+}
 
 
 def cracks(stages=6):
     """Transparent strip: each stage adds to the one before."""
-    strip = np.zeros((SIZE, SIZE * stages, 4), np.uint8)
-    mask = np.zeros((SIZE, SIZE), bool)
+    side, big = 128, 4
+    strip = np.zeros((side, side * stages, 4), np.uint8)
+    mask = Image.new("L", (side * big, side * big), 0)
+    draw = ImageDraw.Draw(mask)
     for stage in range(stages):
         for _ in range(3):
-            x, y = 7.5, 7.5
-            angle = rng.random() * 2 * np.pi
-            for _ in range(4 + stage * 2):
-                angle += rng.normal(0, 0.45)
-                x, y = x + np.cos(angle), y + np.sin(angle)
-                if 0 <= x < SIZE and 0 <= y < SIZE:
-                    mask[int(y), int(x)] = True
-        strip[:, stage * SIZE:(stage + 1) * SIZE][mask] = (10, 8, 12, 200)
+            x, y = 64 + rng.normal(0, 5), 64 + rng.normal(0, 5)
+            angle, width = rng.random() * 2 * np.pi, 2.2 + stage * 0.25
+            for step in range(12 + stage * 7):
+                angle += rng.normal(0, 0.5)
+                nx, ny = x + np.cos(angle) * 5, y + np.sin(angle) * 5
+                draw.line([(x * big, y * big), (nx * big, ny * big)], fill=255, width=max(2, int(width * big)))
+                width *= 0.955
+                x, y = nx, ny
+                if rng.random() < 0.12:
+                    a = angle + rng.choice([-1, 1]) * 0.9
+                    draw.line([(x * big, y * big), ((x + np.cos(a) * 11) * big, (y + np.sin(a) * 11) * big)], fill=255, width=max(2, int(width * big * 0.6)))
+        strip[:, stage * side:(stage + 1) * side, 3] = np.asarray(mask.resize((side, side), Image.BOX)) * 0.85
     return strip
 
 
-def icon(rows, colours):
-    """A picture for the hotbar: one letter per pixel, nothing here is a block face."""
-    tile = np.full((SIZE, SIZE, 3), 44.0)
-    for y, row in enumerate(rows):
-        for x, mark in enumerate(row):
-            if mark in colours:
-                tile[y, x] = [int(colours[mark][k:k + 2], 16) for k in (0, 2, 4)]
-    return tile
+PLANT = 256
 
 
-ICONS = {
-    21: icon(["", "", "", "..l....l....l...", "..l....l....l...", ".lm...lm...lm...", ".lm...lm...lm...", ".lmd..lmd..lmd..", ".lmd..lmd..lmd..", "llmd.llmd.llmd..",
-              "llmd.llmd.llmd..", "wwwwwwwwwwwwwwww", "wWWwWWWwWWWwWWWw", "bbbbbbbbbbbbbbbb", "", ""], {"l": "eef1f4", "m": "aab0b8", "d": "6d727b", "w": "8a5f37", "W": "6b4828", "b": "3a2a20"}),
-    22: icon(["........oo......", ".......yo.......", ".......r........", "....hhhhhhhh....", "...wwwWwwWwww...", "...wwwWwwWwww...", "..hhhhhhhhhhhh..", "..wwwWooooWwww..",
-              "..wwwWoyyoWwww..", "..wwwWoyyoWwww..", "..wwwWooooWwww..", "..hhhhhhhhhhhh..", "...wwwWwwWwww...", "...wwwWwwWwww...", "....hhhhhhhh....", ""],
-             {"w": "a05a38", "W": "7a4028", "h": "5a5e68", "o": "ff9a2e", "y": "ffe08a", "r": "c9b48a"}),
-    23: icon([".......l........", "......lll.......", ".......r........", "..mm...r...mm...", ".mmsmm.r.mmsmm..", ".m.s.mmrmm.s.m..", "...s...r...s....", "....s..w..s.....", ".....s.w.s......",
-              "......sws.......", ".......w........", "......www.......", "......WwW.......", ".....W.w.W......", "....WW.w.WW.....", "...WWWWWWWWW...."],
-             {"l": "eef1f4", "r": "c08a56", "m": "aab0b8", "s": "e6dfd0", "w": "a3794e", "W": "7a5230"}),
-}
+def plants():
+    """A strip of cut-out pictures: three tufts of grass, fern, three flowers, a sprig of leaves."""
+    strip = np.zeros((PLANT, PLANT * 8, 4), np.uint8)
+    big = 3
+
+    def blade(draw, x, reach, lean, width, colour, base=PLANT):
+        left, right = [], []
+        for k in np.linspace(0, 1, 9):
+            px, py, w = x + lean * k * k, base - reach * k, width * (1 - k) ** 0.7
+            left.append(((px - w) * big, py * big))
+            right.append(((px + w) * big, py * big))
+        draw.polygon(left + right[::-1], fill=tuple(int(v) for v in colour) + (255,))
+        draw.line([((a[0] + b[0]) / 2, a[1]) for a, b in zip(left, right)], fill=tuple(int(min(255, v * 1.2)) for v in colour) + (255,), width=big)
+
+    def green(low=0.25, high=1.0):
+        return paint(np.array([rng.uniform(low, high)]), GREEN)[0]
+
+    def leaf(draw, x, y, turn, reach, w, colour):
+        dx, dy = np.cos(turn), np.sin(turn)
+        at = [((x + dx * a * reach - dy * b * w) * big, (y + dy * a * reach + dx * b * w) * big) for a, b in ((0, 0), (0.25, 0.8), (0.55, 1), (0.85, 0.5), (1, 0), (0.85, -0.5), (0.55, -1), (0.25, -0.8))]
+        draw.polygon(at, fill=tuple(int(v) for v in colour) + (255,))
+        draw.line([at[0], at[4]], fill=tuple(int(min(255, v * 1.25)) for v in colour) + (255,), width=big)
+
+    for n in range(8):
+        picture = Image.new("RGBA", (PLANT * big, PLANT * big), (70, 110, 48, 0))
+        draw = ImageDraw.Draw(picture)
+        if n < 3:
+            for i in range((34, 26, 44)[n]):
+                x = 128 + rng.normal(0, 40)
+                blade(draw, x, rng.uniform(70, (215, 160, 130)[n]), (x - 128) * 0.6 + rng.normal(0, 26), rng.uniform(4, 7), green(0.15 + i / 90))
+        elif n == 3:
+            for i in (0, 6, 1, 5, 2, 4, 3):
+                side = (i - 3) / 3
+                for k in np.linspace(0.12, 1, 17):
+                    x, y = 128 + side * 105 * k, 256 - (190 - abs(side) * 75) * (k * 1.5 - 0.5 * k * k) + abs(side) * 40 * k * k
+                    for s in (-1, 1):
+                        leaf(draw, x, y, -np.pi / 2 + side * 1.1 + s * 1.2, 26 * (1.1 - k), 3.4, green(0.1 + 0.3 * k, 0.5 + 0.4 * k))
+        elif n < 7:
+            for i in range(12):
+                x = 128 + rng.normal(0, 30)
+                blade(draw, x, rng.uniform(40, 95), rng.normal(0, 30), 5, green(0.2, 0.8))
+            petals = (("b8261f", "e8503a"), ("d99a1c", "ffdf5e"), ("4a5fc0", "9db4f5"))[n - 4]
+            for x, reach, lean in ((92, 165, -16), (136, 212, 10), (176, 140, 22)):
+                blade(draw, x, reach, lean, 3.5, green(0.3, 0.6))
+                cx, cy = x + lean, 256 - reach
+                for ring, size in ((8, 30), (7, 20)):
+                    for k in range(ring):
+                        shade = rng.random()
+                        leaf(draw, cx, cy, k * 2 * np.pi / ring + ring, size, size * 0.3, rgb(petals[0]) * (1 - shade) + rgb(petals[1]) * shade)
+                draw.ellipse([(cx - 7) * big, (cy - 7) * big, (cx + 7) * big, (cy + 7) * big], fill=(94, 62, 24, 255))
+        else:
+            for i in range(230):
+                turn, away = rng.random() * 2 * np.pi, np.sqrt(rng.random()) * 100
+                shade = np.clip(i / 230 * 0.8 + rng.normal(0.05, 0.12), 0, 1)
+                leaf(draw, 128 + np.cos(turn) * away, 128 + np.sin(turn) * away, turn + rng.normal(0, 0.8), rng.uniform(18, 28), rng.uniform(4.5, 7),
+                     paint(np.array([shade]), ["1a3216", "2a4c20", "3c672b", "528238", "71a047"])[0])
+        # Shrinking must not mix the empty background into the edges.
+        a = np.asarray(picture, float)
+        weight = a[..., 3:] / 255
+        small = lambda v: v.reshape(PLANT, big, PLANT, big, -1).mean((1, 3))
+        alpha = small(weight)
+        colour = small(a[..., :3] * weight) / np.maximum(alpha, 1e-3)
+        # Give the empty part the colour of what is near, for the smaller copies of the picture.
+        empty = alpha[..., 0] < 0.02
+        nearest = ndimage.distance_transform_edt(empty, return_distances=False, return_indices=True)
+        colour = colour[tuple(nearest)]
+        strip[:, n * PLANT:(n + 1) * PLANT] = np.concatenate([colour, alpha * 255], -1)
+    return strip
 
 
 def main(out):
     out.mkdir(parents=True, exist_ok=True)
-    atlas = np.zeros((SIZE * GRID, SIZE * GRID, 3), np.uint8)
-    for n, draw in [(n, draw) for n, (_, draw) in enumerate(TILES)] + [(SIDE_OF_GRASS, grass_side), (RUNE, vault)]:
+    colours = np.zeros((SIZE * GRID, SIZE * GRID, 4), np.uint8)
+    reliefs = np.zeros((SIZE * GRID, SIZE * GRID, 4), np.uint8)
+    for n, draw in TILES.items():
         row, column = divmod(n, GRID)
-        tile = np.clip(draw(), 0, 255).astype(np.uint8)
+        colour, glow, relief = draw()
         # Tile 0 is the bottom-left one, matching texture coordinates in Unity.
-        y = (GRID - 1 - row) * SIZE
-        atlas[y:y + SIZE, column * SIZE:(column + 1) * SIZE] = tile
-    for n, tile in ICONS.items():
-        row, column = divmod(n, GRID)
-        y = (GRID - 1 - row) * SIZE
-        atlas[y:y + SIZE, column * SIZE:(column + 1) * SIZE] = tile.astype(np.uint8)
-    Image.fromarray(atlas).save(out / "blocks.png")
+        area = np.s_[(GRID - 1 - row) * SIZE:(GRID - row) * SIZE, column * SIZE:(column + 1) * SIZE]
+        colours[area] = np.clip(np.concatenate([colour, (1 - glow[..., None]) * 255], -1), 0, 255)
+        reliefs[area] = np.clip(relief * 255, 0, 255)
+    Image.fromarray(colours).save(out / "blocks.png", optimize=True)
+    Image.fromarray(reliefs).save(out / "relief.png", optimize=True)
     Image.fromarray(cracks()).save(out / "cracks.png")
+    Image.fromarray(plants()).save(out / "plants.png", optimize=True)
 
 
 if __name__ == "__main__":

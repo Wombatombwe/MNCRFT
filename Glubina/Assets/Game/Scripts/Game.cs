@@ -110,6 +110,7 @@ namespace Glubina
             Teach();
             siegeView = new GameObject("Siege").AddComponent<SiegeView>();
             siegeView.Show(run, siege, view);
+            new GameObject("Look").AddComponent<Look>();
             skyView = new GameObject("Sky").AddComponent<SkyView>();
             skyView.Show(run, siege);
             Body body = save != null ? save.Body : new Body(run.World, Generator.SpawnCell(run.World));
@@ -600,7 +601,7 @@ namespace Glubina
             siegeView.Draw(playing ? seconds : 0f, player.Body);
             hud.Prompt(Invitation());
             float power = run.LampOn ? Mathf.Clamp01(0.35f + run.Oil / 40f) : 0f;
-            skyView.Draw(player.LampPosition, playing ? seconds : 0f);
+            skyView.Draw(player.LampPosition, layer, playing ? seconds : 0f);
             sounds.Pour(skyView.Rain * Mathf.Max(skyView.Open, layer == Layer.Surface ? 0.35f : 0f));
             view.Draw(player.LampPosition, power, layer, siege.Sun, skyView, Time.unscaledDeltaTime, player.Target, run.MiningProgress);
             hud.ShowLesson(lessons, run.Hero);

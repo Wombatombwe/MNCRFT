@@ -9,12 +9,15 @@ namespace Glubina
     public sealed class WorldView : MonoBehaviour
     {
         const int Grid = 8;
-        const int CrackStages = 6;
+        const int CrackStages = 6, Fires = 12, EndOfTimber = 61, SparksAtMost = 400;
         const int MaxCracksDrawn = 120;
 
         static readonly int LampId = Shader.PropertyToID("_GlubinaLamp");
         static readonly int FogId = Shader.PropertyToID("_GlubinaFog");
-        static readonly int SunId = Shader.PropertyToID("_GlubinaSun");
+        static readonly int FiresId = Shader.PropertyToID("_GlubinaFires");
+        static readonly int FlickerId = Shader.PropertyToID("_GlubinaFlicker");
+        static readonly int PlantsId = Shader.PropertyToID("_GlubinaPlants");
+        static readonly int DepthId = Shader.PropertyToID("_Depth");
         static readonly int LocalId = Shader.PropertyToID("_Local");
         static readonly int StageId = Shader.PropertyToID("_Stage");
         static readonly int TintId = Shader.PropertyToID("_Tint");
@@ -32,17 +35,23 @@ namespace Glubina
         int nextWanted;
         readonly Dictionary<Cell, GameObject> holders = new Dictionary<Cell, GameObject>();
         readonly Dictionary<Cell, GameObject> torches = new Dictionary<Cell, GameObject>();
+        readonly Dictionary<Cell, MeshRenderer> plants = new Dictionary<Cell, MeshRenderer>();
+        readonly List<(float away, Vector3 at)> near = new List<(float, Vector3)>();
+        readonly Vector4[] fires = new Vector4[Fires];
         readonly MeshData data = new MeshData();
         readonly List<Vector3> positions = new List<Vector3>();
         readonly List<Vector3> normals = new List<Vector3>();
-        readonly List<Vector3> uvs = new List<Vector3>();
-        readonly List<Vector3> shades = new List<Vector3>();
+        readonly List<Vector4> uvs = new List<Vector4>();
+        readonly List<Vector4> shades = new List<Vector4>();
 
         Run run;
-        Material blocks, colours, cracks;
+        Material blocks, colours, cracks, plantLook, sparkLook;
+        Texture2DArray tileLooks, tileReliefs;
+        Beauty built;
+        float nextFires, sparksOwed, motesOwed;
         MaterialPropertyBlock crackProperties, debrisProperties, globProperties;
         Mesh cube, rock;
-        ParticleSystem debris;
+        ParticleSystem debris, sparks;
         GameObject torchModel;
         AudioClip torchSound;
         Color fog;
@@ -53,9 +62,14 @@ namespace Glubina
         public void Show(Run newRun)
         {
             run = newRun;
-            Texture2D atlas = Art.Load<Texture2D>("Textures/blocks");
-            blocks = new Material(Load("Blocks")) { mainTexture = atlas };
-            blocks.SetTexture("_BaseMap", atlas);
+            tileLooks = Cut(Art.Load<Texture2D>("Textures/blocks"), false);
+            tileReliefs = Cut(Art.Load<Texture2D>("Textures/relief"), true);
+            blocks = new Material(Load("Blocks"));
+            blocks.SetTexture("_Colours", tileLooks);
+            blocks.SetTexture("_Reliefs", tileReliefs);
+            plantLook = new Material(Load("Plants"));
+            plantLook.SetTexture("_BaseMap", Art.Load<Texture2D>("Textures/plants"));
+            sparkLook = new Material(Load("Sky")) { renderQueue = 3100 };
             colours = new Material(Load("VertexColour"));
             cracks = new Material(Load("Cracks"));
             cracks.SetTexture("_BaseMap", Art.Load<Texture2D>("Textures/cracks"));
@@ -69,6 +83,8 @@ namespace Glubina
             cube = MakeCube(new Color32(205, 240, 90, 255));
             rock = MakeCube(new Color32(150, 92, 70, 255));
             debris = MakeDebris();
+            sparks = MakeSparks();
+            Adjust();
 
             for (int i = 0; i < run.World.CellCount; i++)
             {
@@ -82,7 +98,33 @@ namespace Glubina
         public void Adjust()
         {
             sortedFrom = null;
+            Beauty now = Settings.Now.Beauty;
+            blocks.SetFloat(DepthId, now == Beauty.High ? 0.055f : 0f);
+            Shader.SetGlobalVector(PlantsId, new Vector4(PlantsSeen, 1f, 0f, 0f));
+            // Plants are grown together with the land.
+            if (now != built && (now == Beauty.Low || built == Beauty.Low))
+                foreach (Cell chunk in new List<Cell>(chunks.Keys)) Drop(chunk);
+            built = now;
             foreach (GameObject torch in torches.Values) torch.GetComponent<AudioSource>().volume = TorchVolume * Settings.Now.effects / 100f;
+        }
+
+        static float PlantsSeen => Settings.Now.Beauty == Beauty.High ? 72f : Settings.Now.Beauty == Beauty.Middle ? 44f : 0f;
+
+        /// <summary>Lays the tiles of an atlas on top of each other, so that each repeats without touching the others.</summary>
+        static Texture2DArray Cut(Texture2D atlas, bool linear)
+        {
+            int size = atlas.width / Grid, levels = (int)Mathf.Log(size, 2f) + 1;
+            var tiles = new Texture2DArray(size, size, Grid * Grid, atlas.format, levels, linear)
+            {
+                name = atlas.name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8
+            };
+            for (int tile = 0; tile < Grid * Grid; tile++)
+            for (int level = 0; level < levels; level++)
+            {
+                int side = size >> level;
+                Graphics.CopyTexture(atlas, 0, level, tile % Grid * side, tile / Grid * side, side, side, tiles, tile, level, 0, 0);
+            }
+            return tiles;
         }
 
         static Shader Load(string shader) => Art.Load<Shader>("Shaders/" + shader);
@@ -93,7 +135,13 @@ namespace Glubina
             if (run != null) run.World.Changed -= OnChanged;
             foreach (Mesh mesh in chunks.Values)
                 if (mesh) Destroy(mesh);
+            foreach (MeshRenderer green in plants.Values)
+                if (green) Destroy(green.GetComponent<MeshFilter>().sharedMesh);
             Destroy(blocks);
+            Destroy(plantLook);
+            Destroy(sparkLook);
+            Destroy(tileLooks);
+            Destroy(tileReliefs);
             Destroy(colours);
             Destroy(cracks);
             Destroy(cube);
@@ -123,6 +171,7 @@ namespace Glubina
                     if (away < Sight(chunk) && !chunks.ContainsKey(chunk)) wanted.Add((away, chunk));
                 }
                 wanted.Sort((a, b) => a.away.CompareTo(b.away));
+                foreach (KeyValuePair<Cell, MeshRenderer> green in plants) green.Value.enabled = Away(green.Key, from) < PlantsSeen + size * 2;
             }
             watch.Restart();
             while (nextWanted < wanted.Count)
@@ -144,6 +193,11 @@ namespace Glubina
             Mesh mesh = chunks[chunk];
             chunks.Remove(chunk);
             if (!mesh) return;
+            if (plants.TryGetValue(chunk, out MeshRenderer green))
+            {
+                Destroy(green.GetComponent<MeshFilter>().sharedMesh);
+                plants.Remove(chunk);
+            }
             Destroy(holders[chunk]);
             holders.Remove(chunk);
             Destroy(mesh);
@@ -154,8 +208,28 @@ namespace Glubina
             chunks.TryGetValue(chunk, out Mesh mesh);
             Mesher.Build(run.World, run.Light, chunk, data);
             if (!mesh && data.VertexCount > 0) mesh = AddChunk(chunk);
-            if (mesh) Fill(mesh);
+            if (mesh)
+            {
+                Fill(mesh);
+                Grow(chunk);
+            }
             chunks[chunk] = mesh;
+        }
+
+        void Grow(Cell chunk)
+        {
+            if (Settings.Now.Beauty == Beauty.Low) return;
+            bool any = Plants.Grow(run, chunk);
+            if (!plants.TryGetValue(chunk, out MeshRenderer green))
+            {
+                if (!any) return;
+                var holder = new GameObject("Plants");
+                holder.transform.SetParent(holders[chunk].transform, false);
+                holder.AddComponent<MeshFilter>().sharedMesh = new Mesh { name = "Plants" };
+                plants[chunk] = green = holder.AddComponent<MeshRenderer>();
+                green.sharedMaterial = plantLook;
+            }
+            Plants.Fill(green.GetComponent<MeshFilter>().sharedMesh);
         }
 
         Mesh AddChunk(Cell chunk)
@@ -168,7 +242,8 @@ namespace Glubina
             holder.AddComponent<MeshFilter>().sharedMesh = mesh;
             var shape = holder.AddComponent<MeshRenderer>();
             shape.sharedMaterial = blocks;
-            shape.shadowCastingMode = ShadowCastingMode.Off;
+            // Nothing below the ground can shade what the sun shines on.
+            shape.shadowCastingMode = (chunk.Y + 1) * World.ChunkSize > Generator.Ground(run.World) - 6 ? ShadowCastingMode.On : ShadowCastingMode.Off;
             holders[chunk] = holder;
             return mesh;
         }
@@ -181,13 +256,17 @@ namespace Glubina
             shades.Clear();
             for (int i = 0; i < data.VertexCount; i++)
             {
-                positions.Add(new Vector3(data.Positions[i * 3], data.Positions[i * 3 + 1], data.Positions[i * 3 + 2]));
-                normals.Add(new Vector3(data.Normals[i * 3], data.Normals[i * 3 + 1], data.Normals[i * 3 + 2]));
-                shades.Add(new Vector3(data.Shade[i * 3], data.Shade[i * 3 + 1], data.Shade[i * 3 + 2]));
+                var at = new Vector3(data.Positions[i * 3], data.Positions[i * 3 + 1], data.Positions[i * 3 + 2]);
+                var normal = new Vector3(data.Normals[i * 3], data.Normals[i * 3 + 1], data.Normals[i * 3 + 2]);
+                positions.Add(at);
+                normals.Add(normal);
+                shades.Add(new Vector4(data.Shade[i * 3], data.Shade[i * 3 + 1], data.Shade[i * 3 + 2], data.Uvs[i * 2 + 1]));
                 int tile = data.Tiles[i];
-                Rect area = TileArea(tile);
-                bool glows = tile == (int)Block.Heart || tile == (int)Block.Crystal || tile == (int)Block.Hearth || tile == Mesher.RuneTile;
-                uvs.Add(new Vector3(area.x + data.Uvs[i * 2] * area.width, area.y + data.Uvs[i * 2 + 1] * area.height, glows ? 1f : 0f));
+                if (tile == (int)Block.Timber && normal.y != 0f) tile = EndOfTimber;
+                // The picture lies along the world, so it runs on from block to block. A chunk is an even number of blocks.
+                float perMetre = Crafted(tile) ? 1f : 0.5f;
+                float along = normal.x != 0f ? at.z : at.x, up = normal.y != 0f ? at.z : at.y;
+                uvs.Add(new Vector4(along * perMetre, up * perMetre, tile, perMetre));
             }
             mesh.Clear();
             mesh.SetVertices(positions);
@@ -196,6 +275,10 @@ namespace Glubina
             mesh.SetUVs(1, shades);
             mesh.SetTriangles(data.Triangles, 0);
         }
+
+        /// <summary>One picture for one block; the others spread over two by two.</summary>
+        static bool Crafted(int tile) => tile == (int)Block.Support || tile == (int)Block.Hearth || tile == (int)Block.Chest || tile == (int)Block.Vault
+            || tile == (int)Block.Heart || tile == Mesher.RuneTile || tile == EndOfTimber;
 
         /// <summary>Where a tile sits in the atlas, pulled in slightly so neighbours never bleed.</summary>
         public static Rect TileArea(int tile)
@@ -294,7 +377,7 @@ namespace Glubina
             float flicker = 0.94f + 0.06f * Mathf.PerlinNoise(Time.time * 6f, 0f);
             Shader.SetGlobalVector(LampId, new Vector4(lampPosition.x, lampPosition.y, lampPosition.z, lampPower * flicker));
             fog = Color.Lerp(fog, Air(layer, lampPosition, sun, above), 1f - Mathf.Exp(-seconds * 1.2f));
-            Shader.SetGlobalFloat(SunId, sun * (1f - 0.3f * above.Rain - 0.2f * above.Mist));
+            Kindle(lampPosition, lampPower, layer, seconds);
             Shader.SetGlobalVector(FogId, new Vector4(fog.r, fog.g, fog.b, fog.a));
             Camera.main.backgroundColor = new Color(fog.r, fog.g, fog.b).gamma;
 
@@ -309,6 +392,55 @@ namespace Glubina
             }
         }
 
+        /// <summary>Tells the shaders where the nearest flames are, and lets sparks fly from them.</summary>
+        void Kindle(Vector3 from, float lampPower, Layer layer, float seconds)
+        {
+            if (Time.unscaledTime >= nextFires)
+            {
+                nextFires = Time.unscaledTime + 0.2f;
+                near.Clear();
+                Cell h = run.World.Hearth;
+                Add(new Vector3(h.X + 0.5f, h.Y + 1.25f, h.Z + 0.5f));
+                foreach (Cell c in torches.Keys) Add(new Vector3(c.X + 0.5f, c.Y + 0.7f, c.Z + 0.5f));
+                near.Sort((a, b) => a.away.CompareTo(b.away));
+                for (int i = 0; i < Fires; i++) fires[i] = i < near.Count ? new Vector4(near[i].at.x, near[i].at.y, near[i].at.z, 1f) : Vector4.zero;
+            }
+            Shader.SetGlobalVectorArray(FiresId, fires);
+            Shader.SetGlobalFloat(FlickerId, 0.93f + 0.12f * Mathf.PerlinNoise(Time.time * 5f, 7f));
+
+            if (Settings.Now.Beauty == Beauty.Low || Time.timeScale == 0f) return;
+            int lit = Mathf.Min(near.Count, 8);
+            for (sparksOwed += seconds * lit * 3f; sparksOwed >= 1f && lit > 0; sparksOwed--)
+            {
+                Vector3 at = near[Random.Range(0, lit)].at;
+                sparks.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at + Random.insideUnitSphere * 0.1f,
+                    velocity = new Vector3(Random.Range(-0.25f, 0.25f), Random.Range(0.5f, 1.3f), Random.Range(-0.25f, 0.25f)),
+                    startSize = Random.Range(0.012f, 0.028f),
+                    startLifetime = Random.Range(0.5f, 1.3f),
+                    startColor = new Color(1f, Random.Range(0.45f, 0.8f), 0.2f, 1f)
+                }, 1);
+            }
+            // Dust hangs in the light of the lamp.
+            if (layer == Layer.Surface || lampPower <= 0f) return;
+            for (motesOwed += seconds * 14f; motesOwed >= 1f; motesOwed--)
+                sparks.Emit(new ParticleSystem.EmitParams
+                {
+                    position = from + Random.onUnitSphere * Random.Range(1f, 5f),
+                    velocity = Random.insideUnitSphere * 0.12f,
+                    startSize = Random.Range(0.006f, 0.014f),
+                    startLifetime = Random.Range(2f, 5f),
+                    startColor = new Color(0.75f, 0.62f, 0.45f, 0.4f)
+                }, 1);
+
+            void Add(Vector3 at)
+            {
+                float away = (at - from).sqrMagnitude;
+                if (away < 40f * 40f) near.Add((away, at));
+            }
+        }
+
         // Linear colour and density: open sky, then ever thicker air.
         Color Air(Layer layer, Vector3 at, float sun, SkyView above)
         {
@@ -320,7 +452,7 @@ namespace Glubina
                     Color day = Color.Lerp(new Color(0.010f, 0.018f, 0.045f, 0.018f), new Color(0.36f, 0.55f, 0.75f, 0.0105f), sun);
                     // The haze hides where the land ends, wherever that is.
                     day.a *= UsualSight / Settings.Now.Sight;
-                    float light = Mathf.Lerp(0.03f, 1f, (sun - 0.16f) / 0.84f);
+                    float light = Mathf.Lerp(0.05f, 1f, (sun - 0.16f) / 0.84f);
                     day = Color.Lerp(day, new Color(0.17f * light, 0.21f * light, 0.26f * light + 0.006f, 0.019f), above.Rain);
                     day = Color.Lerp(day, new Color(0.40f * light + 0.004f, 0.45f * light + 0.006f, 0.49f * light + 0.01f, 0.065f), above.Mist);
                     return Color.Lerp(Air(Layer.Roots, at, sun, above), day, Mathf.Clamp01(sky / 9f));
@@ -361,7 +493,9 @@ namespace Glubina
                 for (int y = 0; y < 4; y++)
                 for (int x = 0; x < 4; x++)
                     sum += pixels[(tile / Grid * 4 + y) * Grid * 4 + tile % Grid * 4 + x];
-                result[tile] = sum / 16f;
+                sum /= 16f;
+                sum.a = 1f;
+                result[tile] = sum;
             }
             return result;
         }
@@ -390,6 +524,29 @@ namespace Glubina
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        ParticleSystem MakeSparks()
+        {
+            var holder = new GameObject("Sparks");
+            holder.transform.SetParent(transform, false);
+            var system = holder.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = system.main;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = SparksAtMost;
+            ParticleSystem.EmissionModule emission = system.emission;
+            emission.enabled = false;
+            ParticleSystem.ShapeModule shape = system.shape;
+            shape.enabled = false;
+            ParticleSystem.SizeOverLifetimeModule size = system.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.15f, 1f), new Keyframe(1f, 0f)));
+            var look = holder.GetComponent<ParticleSystemRenderer>();
+            look.sharedMaterial = sparkLook;
+            look.applyActiveColorSpace = false;
+            look.shadowCastingMode = ShadowCastingMode.Off;
+            return system;
         }
 
         ParticleSystem MakeDebris()
