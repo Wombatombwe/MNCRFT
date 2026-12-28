@@ -157,6 +157,26 @@ def brute():
     return parts
 
 
+def keeper():
+    rock, dark, light, fire, core = "6b6478", "453f52", "8d8598", "ff7a2e", "ffd08a"
+    body = [(-11, -7, 20, 11, 7, 40, rock), (-13, -8, 33, 13, 8, 43, light), (-8, -6, 17, 8, 6, 21, dark), (-6, -10, 40, 6, 2, 50, rock),
+            (-6.6, -10.6, 46.5, 6.6, -8, 49, dark), (-4.6, -10.5, 43.6, -1.4, -9.6, 45.8, fire), (1.4, -10.5, 43.6, 4.6, -9.6, 45.8, fire),
+            (-3, -10.4, 41, 3, -9.8, 41.8, fire), (-3.4, -8.6, 27, 3.4, -6.8, 34, fire), (-1.8, -9, 28.6, 1.8, -8.4, 32.4, core),
+            (-7.6, -7.5, 23, -6.6, -6.8, 32, fire), (6.6, -7.5, 23, 7.6, -6.8, 32, fire)]
+    for side in (-1, 1):
+        for x0, x1, z0, z1 in ((6, 8.5, 47, 50), (8, 10, 49, 53), (9, 10.6, 52, 56)):
+            body.append((min(side * x0, side * x1), -5, z0, max(side * x0, side * x1), -2.4, z1, light))
+        body.append((side * 11 - 2.4, -3, 42.5, side * 11 + 2.4, 3, 46, dark))
+    parts = [model("Keeper_Body", body, 0.5)]
+    for side, name in ((-1, "A"), (1, "B")):
+        x = side * 5.6
+        parts.append(model(f"Keeper_Leg{name}", [(x - 4, -4.4, 0, x + 4, 4.4, 8, light), (x - 3.2, -3.4, 8, x + 3.2, 3.4, 20, dark)], 0.4, (x, 0, 20)))
+        x = side * 16.4
+        parts.append(model(f"Keeper_Arm{'BA'[side > 0]}", [(x - 3.2, -3.6, 21, x + 3.2, 3.6, 41, rock), (x - 4.6, -5, 9, x + 4.6, 5, 21, light),
+                                                           (x - 4.8, -5.2, 13, x + 4.8, 5.2, 14.4, fire)], 0.4, (x, 0, 39)))
+    return parts
+
+
 def swing(obj):
     """Pickaxe strike: wind up, hit, recover. the +X tip goes forward and down. 12 frames at 30 fps, loops while mining."""
     obj.rotation_mode = "XYZ"
@@ -217,7 +237,7 @@ def main(out, picture=None):
               staff("StaffCrystal", "2a7f96", "e0c8ff", "ffffff")]
     for obj in picks + swords + others:
         export([obj], out / f"{obj.name}.fbx", obj in picks + swords)
-    for parts in (crawler(), spitter(), brute()):
+    for parts in (crawler(), spitter(), brute(), keeper()):
         export(parts, out / f"{parts[0].name.split('_')[0]}.fbx", False)
     if picture:
         preview(picks + others, picture)

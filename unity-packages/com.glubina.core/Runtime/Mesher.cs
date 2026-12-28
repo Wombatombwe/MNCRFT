@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Glubina.Core
@@ -34,6 +35,8 @@ namespace Glubina.Core
     {
         /// <summary>Atlas tile for the side of a grass block; other tiles equal the block value.</summary>
         public const int GrassSideTile = 63;
+        /// <summary>Stone of the Keeper's hall with a glowing rune.</summary>
+        public const int RuneTile = 62;
 
         // Right and up for each direction in Cell.Neighbours, with right x up = -normal,
         // which gives clockwise front faces as Unity expects.
@@ -65,9 +68,17 @@ namespace Glubina.Core
                 for (int side = 0; side < 6; side++)
                 {
                     Cell front = c + Cell.Neighbours[side];
-                    if (!world.IsSolid(front)) AddFace(world, light, mesh, local, front, side, Tile(block, side));
+                    if (!world.IsSolid(front)) AddFace(world, light, mesh, local, front, side, block == Block.Vault && Rune(world, c, side) ? RuneTile : Tile(block, side));
                 }
             }
+        }
+
+        // A ring on the floor and a belt along the wall.
+        static bool Rune(World world, Cell c, int side)
+        {
+            int x = c.X - world.Heart.X, y = c.Y - world.Heart.Y, z = c.Z - world.Heart.Z;
+            if (side == 2) return y == -1 && Math.Abs(Math.Sqrt(x * x + z * z) - 7) < 0.5;
+            return side != 3 && y == 3 && (x + z) % 2 == 0;
         }
 
         static int Tile(Block block, int side)

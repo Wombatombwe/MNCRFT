@@ -8,7 +8,7 @@ namespace Glubina.Core
     public sealed class Save
     {
         const uint Magic = 0x42554C47; // "GLUB"
-        const int Version = 3, OldestVersion = 2;
+        const int Version = 4, OldestVersion = 2;
         const int MaxCells = 64 * 1024 * 1024;
 
         public Run Run;
@@ -109,11 +109,13 @@ namespace Glubina.Core
             }
             foreach (byte block in world.Raw)
                 if (block >= Blocks.Count) throw new InvalidDataException($"Unknown block {block}.");
+            // The hall of the Keeper came with version 4.
+            if (version < 4) Generator.Hall(world);
             Run run = Run.Read(from, world, version);
             return new Save
             {
                 Run = run,
-                Body = Body.Read(from, world),
+                Body = Freed(Body.Read(from, world), world),
                 Siege = Siege.Read(from, run),
                 Yaw = from.ReadSingle(),
                 Pitch = from.ReadSingle(),
@@ -121,6 +123,13 @@ namespace Glubina.Core
                 Deepest = from.ReadSingle(),
                 Slot = from.ReadInt32()
             };
+        }
+
+        // The hall may have been set down on a player who stood by the Heart.
+        static Body Freed(Body body, World world)
+        {
+            if (body.Stuck) body.MoveTo(world.Heart + new Cell(0, 0, 1 - Generator.HallRadius));
+            return body;
         }
 
         static void Write(BinaryWriter to, Cell c)

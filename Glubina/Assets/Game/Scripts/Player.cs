@@ -226,7 +226,7 @@ namespace Glubina
             if (mouse.leftButton.isPressed && found)
             {
                 Block block = run.World.Get(hit);
-                bool can = run.CanMine(block);
+                bool can = run.CanMine(block) && (block != Block.Heart || run.HeartFree);
                 if (armed)
                 {
                     armed = false;
@@ -239,7 +239,7 @@ namespace Glubina
                     digSoundIn = 0.4f;
                     sounds.Play(can ? "dig_" + Sounds.Material(block) : "deny", WorldView.Centre(hit), 0.8f);
                     if (can) view.Burst(before, block, 4);
-                    else hud.Say(block == Block.Hearth ? "Это Горн: его надо защищать" : block == Block.Bedrock ? "Это не пробить" : "Нужна кирка получше");
+                    else hud.Say(block == Block.Heart && !run.HeartFree ? "Сердце не отдать, пока жив Хранитель" : block == Block.Hearth ? "Это Горн: его надо защищать" : block == Block.Bedrock ? "Это не пробить" : "Нужна кирка получше");
                 }
                 if (run.Mine(hit, seconds))
                 {

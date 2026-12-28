@@ -92,7 +92,7 @@ namespace Glubina
             if (save != null) hud.Select(save.Slot);
             string choice = $"Enter — продолжить ({Progress()})    R — новая шахта";
             pauseText = "Три дня копай, на четвёртый защищай Горн от осады. Погаснет Горн — конец.\n" +
-                "Победа — достать Сердце со дна шахты. У Горна лечишься и пополняешь масло.\n\n" + Controls + "\n\n" + choice;
+                "Победа — достать Сердце со дна шахты, его стережёт Хранитель. У Горна лечишься и пополняешь масло.\n\n" + Controls + "\n\n" + choice;
             Pause(true);
             if (save != null)
             {
@@ -100,7 +100,7 @@ namespace Glubina
                 return;
             }
             string trouble = problem != null ? "Прошлое сохранение не открылось: оно от старой версии или повреждено.\n" : "";
-            Offer("Глубина", trouble + "Три дня копай, на четвёртый защищай Горн от осады. Погаснет Горн — конец.\nПобеда — достать Сердце со дна шахты. Выбери героя:",
+            Offer("Глубина", trouble + "Три дня копай, на четвёртый защищай Горн от осады. Погаснет Горн — конец.\nПобеда — достать Сердце со дна шахты, его стережёт Хранитель. Выбери героя:",
                 new[] { (Hud.Name(Hero.Warrior), Hud.About(Hero.Warrior)), (Hud.Name(Hero.Archer), Hud.About(Hero.Archer)), (Hud.Name(Hero.Mage), Hud.About(Hero.Mage)) },
                 Controls, chosen =>
                 {
@@ -239,7 +239,7 @@ namespace Glubina
             }
 
             Layer layer = Generator.LayerAt(run.World, player.Feet.Y);
-            sounds.Follow(layer, siege.Attacked && layer == Layer.Surface);
+            sounds.Follow(layer, siege.Attacked && layer == Layer.Surface, siege.Keeper != null);
             siegeView.Draw(playing ? seconds : 0f);
             float power = run.LampOn ? Mathf.Clamp01(0.35f + run.Oil / 40f) : 0f;
             view.Draw(player.LampPosition, power, layer, siege.Sun, Time.unscaledDeltaTime, player.Target, run.MiningProgress);
@@ -354,6 +354,34 @@ namespace Glubina
                     case SiegeEvent.Blast:
                         sounds.Play("blast", at);
                         view.Burst(cell, Block.Heart, 40);
+                        break;
+                    case SiegeEvent.KeeperWakes:
+                        sounds.Play("keeper_wakes");
+                        view.Burst(cell, Block.Vault, 60);
+                        hud.Say("Хранитель Сердца проснулся", 4f);
+                        break;
+                    case SiegeEvent.KeeperWarns:
+                        sounds.Play("keeper_warns", at);
+                        break;
+                    case SiegeEvent.KeeperSlams:
+                        sounds.Play("slam");
+                        for (int i = 0; i < 16; i++)
+                        {
+                            float angle = i * Mathf.PI / 8f, away = i % 2 == 0 ? 2.5f : Siege.KeeperSlamReach;
+                            view.Burst(cell + new Cell(Mathf.RoundToInt(Mathf.Cos(angle) * away), 0, Mathf.RoundToInt(Mathf.Sin(angle) * away)), Block.Vault, 6);
+                        }
+                        break;
+                    case SiegeEvent.KeeperRoars:
+                        sounds.Play("keeper_roars");
+                        hud.Say(siege.Stage == 2 ? "Хранитель в ярости: берегись тарана" : "Потолок рушится: смотри под ноги", 4f);
+                        break;
+                    case SiegeEvent.KeeperSleeps:
+                        hud.Say("Хранитель снова уснул", 4f);
+                        break;
+                    case SiegeEvent.KeeperDies:
+                        sounds.Play("keeper_dies");
+                        for (int i = 0; i < 4; i++) view.Burst(cell + new Cell(0, i - 1, 0), Block.Heart, 60);
+                        hud.Say("Хранитель повержен. Сердце твоё: добудь его киркой", 6f);
                         break;
                     case SiegeEvent.HearthHurt:
                         sounds.Play("hearth_hurt", at, 0.8f);

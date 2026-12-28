@@ -9,6 +9,8 @@ namespace Glubina.Core
     public static class Generator
     {
         public const int SkyRows = 32;
+        /// <summary>Free space around the Heart, and from its floor to the top of the dome.</summary>
+        public const int HallRadius = 10, HallHeight = 8;
         const float CampRadius = 11f;
 
         /// <summary>Height of the camp: the first air row above flat ground.</summary>
@@ -38,7 +40,7 @@ namespace Glubina.Core
             double away = width * (0.16 + 0.19 * random.NextDouble());
             world.Heart = new Cell(width / 2 + (int)(Math.Cos(angle) * away), 3, width / 2 + (int)(Math.Sin(angle) * away));
             OldMines(world, random);
-            Chamber(world);
+            Hall(world);
             world.Hearth = new Cell(width / 2, Ground(world), width / 2);
             world.Set(world.Hearth, Block.Hearth);
             return world;
@@ -196,17 +198,20 @@ namespace Glubina.Core
 
         static Cell Along(Cell from, Cell step, int count) => from + new Cell(step.X * count, 0, step.Z * count);
 
-        // The Heart sits in its own chamber, lit from within.
-        static void Chamber(World world)
+        /// <summary>The Keeper's hall around the Heart: a dome of runed stone that lights itself and never falls.</summary>
+        internal static void Hall(World world)
         {
-            for (int y = -1; y <= 3; y++)
-            for (int z = -3; z <= 3; z++)
-            for (int x = -3; x <= 3; x++)
+            const int outer = HallRadius + 1;
+            for (int y = -1; y <= HallHeight; y++)
+            for (int z = -outer; z <= outer; z++)
+            for (int x = -outer; x <= outer; x++)
             {
+                float flat = x * x + z * z, rise = Math.Max(0, y - 3) * HallRadius / (HallHeight - 2.5f);
                 Cell c = world.Heart + new Cell(x, y, z);
-                if (y == -1) world.Set(c, Block.Basalt);
-                else if (Math.Abs(x) + Math.Abs(z) + Math.Max(0, y - 1) <= 3) world.Set(c, Block.Air);
-                else if (world.Get(c) == Block.Torch) world.Set(c, Block.Air);
+                bool inside = y >= 0 && y < HallHeight && flat + rise * rise < (HallRadius + 0.5f) * (HallRadius + 0.5f);
+                float shell = Math.Max(0, y - 4) * HallRadius / (HallHeight - 2.5f);
+                if (inside) world.Set(c, Block.Air);
+                else if (flat + shell * shell < (outer + 0.6f) * (outer + 0.6f)) world.Set(c, Block.Vault);
             }
             world.Set(world.Heart, Block.Heart);
         }

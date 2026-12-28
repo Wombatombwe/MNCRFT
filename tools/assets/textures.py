@@ -121,8 +121,23 @@ def chest():
     return tile
 
 
+def vault(rune=True):
+    """Dressed stone of the Keeper's hall, with or without a glowing rune."""
+    tile = ground(["3a3546", "433d51", "4c465b", "565066"], grain=0.35)
+    tile[[0, 15]] = tile[:, [0, 15]] = [32, 29, 40]
+    if not rune:
+        return tile
+    sign = ["........", "..#..#..", "..####..", "...##...", ".######.", "...##...", "..#..#..", "........"]
+    for y, row in enumerate(sign):
+        for x, mark in enumerate(row):
+            if mark == "#":
+                tile[y + 4, x + 4] = [236, 112, 48] if (x + y) % 3 else [255, 176, 92]
+    return tile
+
+
 # Order follows the Block enum. The side of grass has the last place in the atlas.
 SIDE_OF_GRASS = GRID * GRID - 1
+RUNE = GRID * GRID - 2
 TILES = [
     ("air", lambda: np.zeros((SIZE, SIZE, 3))),
     ("grass", lambda: ground(["3d6b34", "4a7d3c", "588f45", "6aa350"])),
@@ -143,6 +158,7 @@ TILES = [
     ("hearth", hearth),
     ("leaves", lambda: ground(["24401f", "2f5228", "3b6631", "497a3b"], 6, 0.65)),
     ("chest", chest),
+    ("vault", lambda: vault(False)),
 ]
 
 
@@ -166,7 +182,7 @@ def cracks(stages=6):
 def main(out):
     out.mkdir(parents=True, exist_ok=True)
     atlas = np.zeros((SIZE * GRID, SIZE * GRID, 3), np.uint8)
-    for n, draw in [(n, draw) for n, (_, draw) in enumerate(TILES)] + [(SIDE_OF_GRASS, grass_side)]:
+    for n, draw in [(n, draw) for n, (_, draw) in enumerate(TILES)] + [(SIDE_OF_GRASS, grass_side), (RUNE, vault)]:
         row, column = divmod(n, GRID)
         tile = np.clip(draw(), 0, 255).astype(np.uint8)
         # Tile 0 is the bottom-left one, matching texture coordinates in Unity.

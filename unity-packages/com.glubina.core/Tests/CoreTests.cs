@@ -282,6 +282,8 @@ namespace Glubina.Core.Tests
             Assert.That(run.Mine(heart, 100f), Is.False);
             for (int i = 0; i < 4; i++) run.Mine(new Cell(i, 19, 1), 100f);
             Assert.That(run.Craft(Recipe.CrystalPick), Is.True);
+            Assert.That(run.Mine(heart, 100f), Is.False, "the Keeper lives");
+            run.FreeHeart();
             Assert.That(run.Mine(heart, 100f), Is.True);
             Assert.That(run.State, Is.EqualTo(RunState.Won));
         }

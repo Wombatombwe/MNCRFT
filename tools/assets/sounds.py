@@ -142,9 +142,9 @@ def chirp(start, end, seconds):
     return (np.sin(phase) + 0.4 * np.sin(2 * phase)) * hit(seconds, seconds / 4)
 
 
-def drums():
+def drums(beat=0.5, drone=(49, 73.5)):
     """Eight bars that repeat exactly: the tail of the last beat wraps to the start."""
-    beat, beats = 0.5, 32
+    beats = 32
     length = int(beat * beats * RATE)
     out = np.zeros(length)
     for n in range(beats * 2):
@@ -154,7 +154,7 @@ def drums():
             out[(int(n * beat / 2 * RATE) + np.arange(len(x))) % length] += x
     time = np.arange(length) / RATE
     # Whole numbers of cycles, so the drone has no seam either.
-    for freq, level in ((49, 0.16), (73.5, 0.09)):
+    for freq, level in zip(drone, (0.16, 0.09)):
         out += level * np.sin(2 * np.pi * round(freq * length / RATE) * time * RATE / length) * (0.7 + 0.3 * np.sin(2 * np.pi * 4 * time * RATE / length))
     return out
 
@@ -218,6 +218,14 @@ def main(out):
     save("frost", mix(1.6, *[(i * 0.05, 0.5 * tone(1200 + 260 * i, 1.2, 0.22, ((1, 1), (1.51, 0.5)))) for i in range(6)])
          + 0.35 * unit(band(white(1.6), 3000, 9000)) * hit(1.6, 0.3), 0.55)
     save("perk", melody((392, 523.3, 784), 0.1, 0.4), 0.5)
+
+    # The Keeper.
+    save("keeper_wakes", mix(3.6, (0, 0.8 * collapse()), (0.7, 1.1 * growl(62, 2.6, 0.7))), 0.9)
+    save("keeper_roars", growl(78, 1.7, 0.6) + 0.4 * unit(low(white(1.7), 300)) * hit(1.7, 0.5), 0.85)
+    for n in range(1, 3):
+        save(f"keeper_warns_{n}", growl(rng.uniform(88, 104), 0.7, 1.35), 0.6)
+    save("keeper_dies", mix(4.6, (0, growl(84, 2.4, 0.35)), (1.2, collapse()), (2.0, 0.6 * collapse())), 0.9)
+    save("ambience_keeper", drums(0.38, (41.2, 58.3)), 0.5)
 
 
 if __name__ == "__main__":

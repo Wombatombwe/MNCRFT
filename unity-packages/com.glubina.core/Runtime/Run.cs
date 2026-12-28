@@ -37,6 +37,9 @@ namespace Glubina.Core
         public int WeaponTier { get; private set; }
         public Hero Hero { get; private set; }
         public int PerksTaken { get; private set; }
+        /// <summary>The Heart cannot be taken while its Keeper lives.</summary>
+        public bool HeartFree { get; private set; }
+        internal void FreeHeart() => HeartFree = true;
         readonly int[] perks = new int[Perks.Count];
         public float HealthLimit => MaxHealth + 25f * Has(Perk.Vigour);
         /// <summary>Part of an attacker's damage that gets through.</summary>
@@ -97,6 +100,7 @@ namespace Glubina.Core
             to.Write((byte)Hero);
             to.Write(perks.Length);
             foreach (int count in perks) to.Write(count);
+            to.Write(HeartFree);
         }
 
         internal static Run Read(BinaryReader from, World world, int version)
@@ -120,6 +124,7 @@ namespace Glubina.Core
             if (hero > (byte)Hero.Mage || perks < 0 || perks > run.perks.Length) throw new InvalidDataException("Unknown hero.");
             run.Hero = (Hero)hero;
             for (int i = 0; i < perks; i++) run.PerksTaken += run.perks[i] = from.ReadInt32();
+            run.HeartFree = version >= 4 && from.ReadBoolean();
             return run;
         }
 
@@ -139,7 +144,7 @@ namespace Glubina.Core
         public bool Mine(Cell c, float seconds)
         {
             Block block = World.Get(c);
-            if (State != RunState.Playing || !CanMine(block))
+            if (State != RunState.Playing || !CanMine(block) || (block == Block.Heart && !HeartFree))
             {
                 StopMining();
                 return false;

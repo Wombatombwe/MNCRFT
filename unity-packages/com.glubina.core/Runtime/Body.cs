@@ -121,6 +121,8 @@ namespace Glubina.Core
             }
         }
 
+        internal bool Stuck => Hits(X, Y + 0.01f, Z);
+
         bool Hits(float x, float y, float z)
         {
             int x0 = Floor(x - HalfWidth), x1 = Floor(x + HalfWidth);

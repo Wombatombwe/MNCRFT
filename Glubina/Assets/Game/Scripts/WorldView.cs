@@ -41,7 +41,7 @@ namespace Glubina
         Run run;
         Material blocks, colours, cracks;
         MaterialPropertyBlock crackProperties, debrisProperties, globProperties;
-        Mesh cube;
+        Mesh cube, rock;
         ParticleSystem debris;
         GameObject torchModel;
         AudioClip torchSound;
@@ -66,7 +66,8 @@ namespace Glubina
             torchModel = Art.Load<GameObject>("Models/Torch");
             torchSound = Art.Load<AudioClip>("Sounds/torch_loop");
             tileColours = AverageTiles();
-            cube = MakeCube();
+            cube = MakeCube(new Color32(205, 240, 90, 255));
+            rock = MakeCube(new Color32(150, 92, 70, 255));
             debris = MakeDebris();
 
             for (int i = 0; i < run.World.CellCount; i++)
@@ -89,6 +90,7 @@ namespace Glubina
             Destroy(colours);
             Destroy(cracks);
             Destroy(cube);
+            Destroy(rock);
         }
 
         /// <summary>Builds what is near, a little of what is further, and drops what was left behind.</summary>
@@ -177,7 +179,7 @@ namespace Glubina
                 shades.Add(new Vector3(data.Shade[i * 3], data.Shade[i * 3 + 1], data.Shade[i * 3 + 2]));
                 int tile = data.Tiles[i];
                 Rect area = TileArea(tile);
-                bool glows = tile == (int)Block.Heart || tile == (int)Block.Crystal || tile == (int)Block.Hearth;
+                bool glows = tile == (int)Block.Heart || tile == (int)Block.Crystal || tile == (int)Block.Hearth || tile == Mesher.RuneTile;
                 uvs.Add(new Vector3(area.x + data.Uvs[i * 2] * area.width, area.y + data.Uvs[i * 2 + 1] * area.height, glows ? 1f : 0f));
             }
             mesh.Clear();
@@ -257,10 +259,22 @@ namespace Glubina
         }
 
         /// <summary>A glowing drop in flight, for this frame only.</summary>
-        public void DrawGlob(Vector3 at, float size)
+        public void DrawGlob(Vector3 at, float size) => DrawFlying(cube, at, size);
+
+        /// <summary>A hot rock in flight; when it drops from the roof, its place on the floor is marked.</summary>
+        public void DrawRock(Vector3 at, bool falls)
+        {
+            DrawFlying(rock, at, 0.55f);
+            if (!falls) return;
+            var floor = new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(at.y), Mathf.FloorToInt(at.z));
+            while (floor.Y > 0 && !run.World.IsSolid(floor)) floor = floor.Down;
+            DrawCrack(floor, 5, new Color(1f, 0.35f, 0.1f, 0.95f));
+        }
+
+        void DrawFlying(Mesh shape, Vector3 at, float size)
         {
             var parameters = new RenderParams(colours) { matProps = globProperties };
-            Graphics.RenderMesh(parameters, cube, 0, Matrix4x4.TRS(at, Quaternion.Euler(Time.time * 300f, Time.time * 200f, 0f), Vector3.one * size));
+            Graphics.RenderMesh(parameters, shape, 0, Matrix4x4.TRS(at, Quaternion.Euler(Time.time * 300f, Time.time * 200f, 0f), Vector3.one * size));
         }
 
         public void Draw(Vector3 lampPosition, float lampPower, Layer layer, float sun, float seconds, Cell? target, float progress)
@@ -340,7 +354,7 @@ namespace Glubina
             return result;
         }
 
-        static Mesh MakeCube()
+        static Mesh MakeCube(Color32 colour)
         {
             var one = new World(3, 3, 3);
             one.Set(new Cell(1, 1, 1), Block.Stone);
@@ -357,9 +371,9 @@ namespace Glubina
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, coordinates);
             // Globs take their colour from here; debris brings its own.
-            var green = new List<Color32>();
-            for (int i = 0; i < vertices.Count; i++) green.Add(new Color32(205, 240, 90, 255));
-            mesh.SetColors(green);
+            var colours = new List<Color32>();
+            for (int i = 0; i < vertices.Count; i++) colours.Add(colour);
+            mesh.SetColors(colours);
             mesh.SetTriangles(shape.Triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();

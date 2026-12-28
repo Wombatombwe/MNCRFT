@@ -40,7 +40,9 @@ namespace Glubina
         readonly Text[] cardTitles = new Text[MaxCards], cardTexts = new Text[MaxCards];
         Text footer;
         Image health, oil, hurt, hearth, hearthMark, heartMark;
-        GameObject hearthBar;
+        GameObject hearthBar, keeperBar;
+        Image keeper;
+        Text keeperName;
         Text day, place, goal, message, supplies, title, details;
         GameObject craft, screen, playing;
         int selected;
@@ -78,6 +80,11 @@ namespace Glubina
             Image hearthBack = Box(root, "Hearth", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -124), new Vector2(420, 14), Back);
             hearthBar = hearthBack.gameObject;
             hearth = Box(hearthBack.transform, "Fill", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.98f, 0.55f, 0.18f));
+            Image keeperBack = Box(root, "Keeper", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 190), new Vector2(900, 20), Back);
+            keeperBar = keeperBack.gameObject;
+            keeper = Box(keeperBack.transform, "Fill", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.86f, 0.3f, 0.12f));
+            keeperName = Label(keeperBack.transform, "Name", new Vector2(0.5f, 1), new Vector2(0, 40), new Vector2(900, 36), 27, TextAnchor.MiddleCenter);
+            keeperBar.SetActive(false);
             health = Bar(root, "Здоровье", 92, new Color(0.78f, 0.25f, 0.2f));
             oil = Bar(root, "Масло", 46, new Color(0.93f, 0.66f, 0.26f));
 
@@ -254,10 +261,16 @@ namespace Glubina
                 enemyMarks[i].enabled = shown;
                 if (shown) Point(enemyMarks[i], siege.Enemies[i].Body.X - body.X, siege.Enemies[i].Body.Z - body.Z, yaw);
             }
+            keeperBar.SetActive(siege.Keeper != null);
+            if (siege.Keeper != null)
+            {
+                Fill(keeper, siege.Keeper.Health / siege.Keeper.Info.Health);
+                keeperName.text = siege.Act == KeeperAct.Stunned ? "Хранитель Сердца оглушён: бей!" : "Хранитель Сердца";
+            }
             hearthBar.SetActive(siege.Attacked || siege.Hearth < Siege.MaxHearth);
             Fill(hearth, siege.Hearth / Siege.MaxHearth);
             int left = Mathf.CeilToInt(siege.UntilSiege);
-            day.text = siege.Attacked ? $"Осада {siege.Beaten + 1}: осталось врагов {siege.Left}" : $"День {siege.Day}, осада через {left / 60}:{left % 60:00}";
+            day.text = siege.Attacked ? $"Осада {siege.Beaten + 1}: осталось врагов {siege.Left}" : $"День {siege.Day}, осада через {left / 60}:{left % 60:00}" + (siege.Keeper != null ? " (время замерло)" : "");
             day.color = siege.Attacked || left < 60 ? new Color(1f, 0.5f, 0.32f) : Bright;
         }
 
@@ -269,7 +282,7 @@ namespace Glubina
             place.text = $"{Name(Generator.LayerAt(run.World, feet.Y))}   {Mathf.Max(0, ground - feet.Y)} м";
             int left = Mathf.Max(0, feet.Y - run.World.Heart.Y);
             float dx = run.World.Heart.X + 0.5f - body.X, dz = run.World.Heart.Z + 0.5f - body.Z;
-            goal.text = $"Сердце: {left} м вниз и {Mathf.Sqrt(dx * dx + dz * dz):0} м по красной метке";
+            goal.text = run.HeartFree ? "Хранитель повержен: забери Сердце" : $"Сердце: {left} м вниз и {Mathf.Sqrt(dx * dx + dz * dz):0} м по красной метке";
             string slam = SpecialName(run.Hero).ToLowerInvariant() + (siege.SpecialRest > 0f ? $" ({Mathf.CeilToInt(siege.SpecialRest)} с)" : "");
             string horn = siege.CanReturn ? "рог: домой и обратно" : "рог: домой";
             supplies.text = $"Уголь  {run.Count(Block.Coal)}\nЖелезо  {run.Count(Block.Iron)}\nКристаллы  {run.Count(Block.Crystal)}\n<color=#f5ebd699>Tab — сделать\nQ — {slam}\nH — {horn}</color>";

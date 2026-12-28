@@ -380,8 +380,39 @@ namespace Glubina.Tests
         {
             yield return Tap(Key.Enter);
             Cell heart = World.Heart;
+            game.Player.Stand(heart + new Cell(0, 0, -6), 0f, 2f);
+            Time.captureDeltaTime = 1f / 30f;
+            yield return new WaitForSeconds(0.2f);
+            Assert.That(game.Siege.Keeper, Is.Not.Null);
+            float end = Time.time + 60f;
+            var seen = new System.Collections.Generic.HashSet<string>();
+            while (!Run.HeartFree && Time.time < end)
+            {
+                Run.Rest(100f, 100f);
+                Enemy keeper = game.Siege.Keeper;
+                Body me = game.Player.Body;
+                float x = keeper.Body.X - me.X, z = keeper.Body.Z - me.Z;
+                game.Player.Look(Mathf.Atan2(x, z) * Mathf.Rad2Deg, 0f);
+                string act = game.Siege.Act + (game.Siege.Stage == 3 ? "3" : "");
+                bool rocks = game.Siege.Stage == 3 && game.Siege.Shots.Any(s => s.Falls && s.Y < heart.Y + 5);
+                if (rocks) act = "Rocks";
+                if ((game.Siege.ActPart > (act.StartsWith("Charge") ? 0.05f : 0.7f) || rocks) && x * x + z * z > 9f && act is "Rise" or "RaiseArms" or "LiftRock" or "Charge" or "Rocks" && seen.Add(act))
+                    yield return Shot("9_" + act);
+                // On to the next stage once this one has been seen; the rules tests play the whole fight.
+                float whole = keeper.Info.Health;
+                if (game.Siege.Stage == 1 && seen.Contains("LiftRock")) keeper.Health = whole * 0.6f;
+                if (game.Siege.Stage == 2 && seen.Contains("Charge")) keeper.Health = whole * 0.3f;
+                if (seen.Contains("Rocks")) keeper.Health = Mathf.Min(keeper.Health, 5f);
+                game.Siege.Strike(keeper.Body.X, keeper.MiddleY, keeper.Body.Z - 2f, 0f, 0f, 1f);
+                if (x * x + z * z < 20f && game.Siege.Act == KeeperAct.Walk)
+                    game.Player.Stand(heart + new Cell(keeper.Body.X > heart.X ? -6 : 6, 0, keeper.Body.Z > heart.Z ? -5 : 5), 0f, 0f);
+                yield return null;
+            }
+            Assert.That(Run.HeartFree, Is.True);
+            Assert.That(seen, Is.SupersetOf(new[] { "Rise", "LiftRock", "Charge", "Rocks" }));
+            Time.captureDeltaTime = 0f;
             game.Player.Stand(heart + new Cell(0, 0, -2), 0f, 20f);
-            yield return new WaitForSeconds(1.5f);
+            yield return new WaitForSeconds(1f);
             yield return Shot("9_heart");
 
             for (int i = 0; i < 3; i++)
