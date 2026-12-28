@@ -28,16 +28,6 @@ namespace Glubina.Core
         }
     }
 
-    /// <summary>A rescued gnome who stands by the Hearth and shoots at attackers.</summary>
-    public sealed class Helper
-    {
-        public Cell Post { get; internal set; }
-        public float FaceX { get; internal set; }
-        public float FaceZ { get; internal set; }
-        /// <summary>Seconds until the next shot; HelperEvery right after one.</summary>
-        public float Rest { get; internal set; }
-    }
-
     public static partial class Generator
     {
         public const int MostSites = 12;
@@ -129,16 +119,8 @@ namespace Glubina.Core
         public const float HelperReach = 16f, HelperEvery = 1.5f, HelperDamage = 7f;
         const float AmbushLeave = 26f;
 
-        static readonly Cell[] Posts =
-        {
-            new Cell(2, 0, 2), new Cell(-2, 0, -2), new Cell(-2, 0, 2), new Cell(2, 0, -2),
-            new Cell(3, 0, 0), new Cell(-3, 0, 0), new Cell(0, 0, 3), new Cell(1, 0, -3)
-        };
-
-        readonly List<Helper> helpers = new List<Helper>();
         Site fighting;
 
-        public IReadOnlyList<Helper> Helpers => helpers;
         /// <summary>The chest whose guests are being fought, or null.</summary>
         public Site Ambush => fighting;
 
@@ -261,41 +243,6 @@ namespace Glubina.Core
             Close(site);
             AddHelper();
             return true;
-        }
-
-        void AddHelper()
-        {
-            if (helpers.Count >= MostHelpers) return;
-            Cell side = Posts[helpers.Count], post = world.Hearth + side;
-            float length = (float)Math.Sqrt(side.X * side.X + side.Z * side.Z);
-            // They look outwards, with their backs to the fire.
-            helpers.Add(new Helper { Post = Post(post), FaceX = side.X / length, FaceZ = side.Z / length, Rest = 0.4f * helpers.Count });
-        }
-
-        Cell Post(Cell wish)
-        {
-            Cell top = Generator.TopCell(world, Inside(wish.X), Inside(wish.Z));
-            return Math.Abs(top.Y - wish.Y) <= 6 ? top : Generator.Beside(world, world.Hearth, wish, 3) ?? top;
-        }
-
-        void Help(float seconds)
-        {
-            for (int i = 0; i < helpers.Count; i++)
-            {
-                Helper helper = helpers[i];
-                Cell post = world.Hearth + Posts[i];
-                // He climbs on whatever is built or dug there.
-                helper.Post = Post(post);
-                if (!Attacked || !world.HasHearth) continue;
-                helper.Rest -= seconds;
-                if (helper.Rest > 0f) continue;
-                float x = helper.Post.X + 0.5f, y = helper.Post.Y + 0.95f, z = helper.Post.Z + 0.5f;
-                if (!Snipe(x, y, z, 0f, HelperReach * Clarity, HelperDamage, false, out float faceX, out float faceZ)) continue;
-                helper.FaceX = faceX;
-                helper.FaceZ = faceZ;
-                helper.Rest = HelperEvery;
-                Note(SiegeEvent.HelperShoots, x, y, z);
-            }
         }
 
         // Chest.

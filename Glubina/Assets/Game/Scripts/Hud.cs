@@ -409,6 +409,35 @@ namespace Glubina
             }
         }
 
+        static readonly string[] Names = { "Брун", "Хольм", "Юкка", "Ворчун", "Медун", "Тилль", "Оскар", "Гросс" };
+        public static string Name(Helper helper) => Names[helper.Number % Names.Length];
+        public static string Name(Job job) => job == Job.Miner ? "Рудокоп" : job == Job.Cook ? "Повар" : job == Job.Lamplighter ? "Фонарщик" : "Страж";
+
+        public static string About(Job job)
+        {
+            switch (job)
+            {
+                case Job.Miner: return "Роет свою шахту и носит руду, корни и камень.\nБерёт то, что под силу твоей кирке";
+                case Job.Cook: return "Собирает ягоды и грибы, варит похлёбку для всех: одна из трёх";
+                case Job.Lamplighter: return "Ставит факелы в твоих ходах, чтобы не зарастали.\nНужны корни и уголь из кладовой";
+                default: return "Следит за домом и метко стреляет во врагов у Горна";
+            }
+        }
+
+        /// <summary>What a settler says when he is spoken to.</summary>
+        public static string Says(Helper helper)
+        {
+            if (helper.Hungry) return "«Есть хочется, руки едва двигаются. Оставь ягод или грибов в кладовой»";
+            switch (helper.Lack)
+            {
+                case Lack.Way: return "«Негде начать шахту. Освободи место в трёх шагах от Горна»";
+                case Lack.Torches: return "«Факелы кончились. Нужны корень и уголь в кладовой»";
+                case Lack.Food: return "«Котёл пуст, и рядом ничего не растёт»";
+                case Lack.Work: return helper.Job == Job.Cook ? "«Похлёбки полный котёл!»" : "«Во всех ходах, куда дошёл, светло»";
+                default: return helper.Job == Job.Guard ? "«Пока я здесь, дом цел»" : "«Работа идёт»";
+            }
+        }
+
         /// <summary>What E does with the thing in front of the player, or nothing.</summary>
         public void Prompt(string text) => prompt.text = text;
 
@@ -446,6 +475,12 @@ namespace Glubina
                 case Block.Iron: return $"{count} железа";
                 case Block.Crystal: return $"{count} {Plural(count, "кристалл", "кристалла", "кристаллов")}";
                 case Block.Coal: return $"{count} угля";
+                case Block.Stone: return $"{count} камня";
+                case Block.Slate: return $"{count} сланца";
+                case Block.Basalt: return $"{count} базальта";
+                case Block.Torch: return $"{count} {Plural(count, "факел", "факела", "факелов")}";
+                case Block.Berries: return $"{count} {Plural(count, "ягода", "ягоды", "ягод")}";
+                case Block.Mushroom: return $"{count} {Plural(count, "гриб", "гриба", "грибов")}";
                 default: return $"{count} {Plural(count, "корень", "корня", "корней")}";
             }
         }

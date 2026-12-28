@@ -12,7 +12,8 @@ namespace Glubina.Core
         Pricks, TrapBreaks, TurretBreaks, KegHisses, KegBlows,
         FlyerDives, BlasterFizzes, BlasterBlows,
         TorchDrowns, ShadeRises, ShadeDies,
-        DeepStirs, DeepTurns, CaveOpens }
+        DeepStirs, DeepTurns, CaveOpens,
+        SettlerDigs, SettlerBrings, SettlerCooks, SettlerLights, SettlersHungry }
 
     public readonly struct EnemyInfo
     {
@@ -955,6 +956,7 @@ namespace Glubina.Core
             WriteTraps(to);
             to.Write(Noise);
             WriteDeep(to);
+            WriteSettlers(to);
         }
 
         internal static Siege Read(BinaryReader from, Run run, int version)
@@ -984,6 +986,7 @@ namespace Glubina.Core
             if (version >= 7) siege.ReadTraps(from);
             if (version >= 8) siege.Noise = from.ReadSingle();
             if (version >= 9) siege.ReadDeep(from);
+            if (version >= 10) siege.ReadSettlers(from);
             siege.random = new Random(run.World.Heart.GetHashCode() + siege.Beaten * 31 + siege.coming.Count);
             return siege;
         }

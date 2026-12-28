@@ -211,7 +211,23 @@ def gnomes():
               box(-3.8, -2.75, 10, 3.8, 2.75, 10.8, "7a4c2b", "leather")]
     looks = (("GnomeArcher", "4f8a4a", "2f5a38", "3f7a44", "c9762e", "4a78b8", "e0503a"), ("GnomeArcherTwo", "3f6f96", "294a68", "35608a", "6a4a30", "7a5a34", "f0c040"), ("GnomeArcherThree", "8f7a3c", "5c4d26", "7a6832", "d8d0c4", "5a9a6a", "5ab0e0"))
     archers = [gnome(name, coat, trim, hat, beard, iris, back=quiver, held=crossbow(), top=[box(2.6, -1.4, 17, 3.2, -0.6, 21, feather, "hair"), box(2.7, -0.8, 20.6, 3.1, 0.4, 22, feather, "hair")]) for name, coat, trim, hat, beard, iris, feather in looks]
-    return trader, buried, *archers
+    pick = [box(-5.3, -8.6, 4.2, -4.3, 3, 5.2, "8a5f37", "wood"), box(-5.6, -8.8, 1.6, -4, -7.2, 7.8, "9aa0a8", "metal"), box(-5.4, -8.6, -0.4, -4.2, -7.4, 1.8, "c4cad2", "metal"), box(-5.4, -8.6, 7.6, -4.2, -7.4, 9.8, "c4cad2", "metal")]
+    basket = [box(-3.6, 2.4, 5.4, 3.6, 6.6, 11.6, "8a5f37", "wood"), box(-3.9, 2.3, 11, 3.9, 6.9, 12.1, "6b4326", "wood"), box(-2.6, 3, 11.8, -0.4, 5, 13.4, "3a3638", "stone"), box(0, 3.4, 11.8, 2.4, 5.8, 13, "b5733c", "stone"),
+              *both(box(2.2, -2.75, 6.8, 3, 2.7, 11.9, "553823", "leather"))]
+    miner = gnome("GnomeMiner", "7a5a3c", "4a3626", "c8792c", "3e3a40", "5a9a6a", back=basket, held=pick, helmet=True)
+    apron = [box(-3.1, -3.05, 4.4, 3.1, -2.4, 10.6, "efe8d8", "cloth"), box(-4.1, -2.85, 7.1, 4.1, 2.85, 7.8, "efe8d8", "cloth")]
+    ladle = [box(-5.2, -8.4, 4.3, -4.4, 2.4, 5.1, "8a5f37", "wood"), box(-5.8, -10.4, 3.4, -3.8, -8.2, 5.6, "9aa0a8", "metal")]
+    toque = [box(-3.5, -3.5, 17, 3.5, 3.3, 19, "f4efe4", "cloth"), box(-4.3, -4, 18.8, 4.3, 5.1, 22.2, "f4efe4", "cloth"), box(-2.8, -2.8, 22, 2.8, 2.6, 23, "e4ddcf", "cloth")]
+    cook = gnome("GnomeCook", "a8443c", "efe8d8", "f4efe4", "8a4a2a", "6a4a30", back=apron, held=ladle, top=toque)
+    bundle = [box(-3, 2.4, 5.6, 3, 5.4, 10.6, "6b4326", "leather"), *(b for x, y in ((-2, 3.2), (-0.4, 4.2), (1.3, 3.2)) for b in (box(x, y, 10.4, x + 0.9, y + 0.9, 14, "a3794e", "wood"), box(x - 0.2, y - 0.2, 13.8, x + 1.1, y + 1.1, 15.4, "4a3626", "cloth"))),
+              *both(box(2.2, -2.75, 6.8, 3, 2.7, 11.9, "6b4326", "leather"))]
+    lamp = gnome("GnomeLamplighter", "3c4a6e", "d8a840", "2f3a5a", "d8d0c4", "5ab0e0", back=bundle, held=[box(-5.3, -1.6, 4.4, -4.3, 1.4, 5.2, "6b4326", "wood")])
+    lamp.append(model("GnomeLamplighter_Hang", lantern(-4.8, -1.4, 4.6), pivot=(-4.8, -1.4, 4.6)))
+    iron = "4a4a52"
+    pot = [model("Cauldron_Body", [*(box(x - 0.6, y - 0.6, 0, x + 0.6, y + 0.6, 3, iron, "metal") for x in (-3, 3) for y in (-3, 3)), box(-4, -4, 2.4, 4, 4, 8, iron, "metal"), box(-4.8, -4.8, 7.6, 4.8, 4.8, 9, "5c5c66", "metal"), box(-3.8, -3.8, 8.8, 3.8, 3.8, 9.3, "b5662c", "plain"),
+                                   box(-2.4, -1.6, 9.2, -0.8, 0, 9.8, "5fb8a8", "plain"), box(0.6, 0.8, 9.2, 1.8, 2, 9.8, "d0453a", "plain"), box(1, -2.6, 9.2, 2.6, -1.2, 9.7, "e8c070", "plain"),
+                                   box(-3.4, -0.7, 0, 3.4, 0.7, 1.2, "6b4326", "wood"), box(-0.7, -3.4, 0.2, 0.7, 3.4, 1.4, "6b4326", "wood"), box(-1.6, -1.6, 1.2, 1.6, 1.6, 2.3, "ff9a3c", "glow")])]
+    return trader, buried, *archers, miner, cook, lamp, pot
 
 
 ENEMIES = (crawler, spitter, brute, keeper, flyer, blaster, shade)

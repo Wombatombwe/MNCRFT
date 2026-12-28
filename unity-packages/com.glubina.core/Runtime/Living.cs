@@ -52,6 +52,8 @@ namespace Glubina.Core
         const float SiteHolds = 5f, BetweenPlaces = 0.8f;
 
         readonly HashSet<int> wounds = new HashSet<int>();
+        /// <summary>Tunnels that have turned to rock. A lamplighter still remembers the way.</summary>
+        readonly HashSet<int> scars = new HashSet<int>();
         readonly List<int> healed = new List<int>();
         readonly Queue<(Cell middle, bool fresh)> turning = new Queue<(Cell, bool)>();
         readonly List<(Cell cell, float reach)> holders = new List<(Cell, float)>();
@@ -157,7 +159,9 @@ namespace Glubina.Core
                 }
                 if (Held(c)) continue;
                 Quietly(() => world.Set(c, now == Block.Air ? Block.Growth : Generator.Regrown(world, c, Turns)));
-                if (now == Block.Growth) wounds.Remove(i);
+                if (now != Block.Growth) continue;
+                wounds.Remove(i);
+                scars.Add(i);
             }
         }
 

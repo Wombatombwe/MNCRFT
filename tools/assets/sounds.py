@@ -268,5 +268,9 @@ def main(out):
     save("shade_dies", mix(1.5, (0, unit(band(white(1.4), 900, 4500)) * hit(1.4, 0.35)), (0, 0.6 * chirp(520, 130, 1.0))), 0.5)
 
 
+    # A pot on the fire.
+    save("stew", mix(1.6, (0, 0.5 * unit(low(white(1.6), 500)) * np.sin(np.pi * t(1.6) / 1.6)), *[(rng.uniform(0, 1.3), chirp(rng.uniform(260, 420), rng.uniform(500, 800), 0.14)) for _ in range(12)]), 0.4)
+
+
 if __name__ == "__main__":
     main(Path(sys.argv[1]))

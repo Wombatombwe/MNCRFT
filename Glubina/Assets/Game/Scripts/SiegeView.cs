@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Glubina.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -18,6 +19,9 @@ namespace Glubina
             public Joint Body, Skull;
             public Vector3 Last;
             /// <summary>Pace is 0 when standing and 1 at a run. Wind is the wind-up before a blow.</summary>
+            /// <summary>0..1: how much a settler is walking, and how much he is at work.</summary>
+            public float Stride, Toil;
+            public string Model;
             public float Walked, Turn, Phase, Pace, Wind, LookX, LookY, Clock;
             /// <summary>The flame on a blaster's keg.</summary>
             public GameObject Spark;
@@ -31,7 +35,7 @@ namespace Glubina
         enum Role { Body, Head, Jaw, Lid, Hang, Sack, Tail, Leg, Shin, Arm, Fore, Tip, Fuse }
 
         /// <summary>What a gnome is doing.</summary>
-        enum Mood { Trade, Call, Guard, Aim }
+        enum Mood { Trade, Call, Guard, Aim, Idle, Dig, Stir }
 
         /// <summary>A part that turns about its own point. Turns are given in the axes of the whole figure: X nods, Y looks aside, Z leans.</summary>
         sealed class Joint
@@ -123,17 +127,55 @@ namespace Glubina
         {
             for (int i = 0; i < siege.Helpers.Count; i++)
             {
-                if (helpers.Count <= i)
-                {
-                    helpers.Add(Make(Archers[i % Archers.Length]));
-                    helpers[i].Phase = i * 1.9f;
-                }
                 Helper helper = siege.Helpers[i];
+                var at = new Vector3(helper.X, helper.Y, helper.Z);
+                string model = helper.Job == Job.Guard ? Archers[i % Archers.Length] : "Gnome" + helper.Job;
+                if (helpers.Count <= i) helpers.Add(null);
+                if (helpers[i] == null || helpers[i].Model != model)
+                {
+                    // A new job, new clothes.
+                    if (helpers[i] != null) Destroy(helpers[i].Root);
+                    helpers[i] = Make(model);
+                    helpers[i].Model = model;
+                    helpers[i].Phase = i * 1.9f;
+                    helpers[i].Last = at;
+                }
                 Figure figure = helpers[i];
+                bool shown = (at - new Vector3(player.X, player.Y, player.Z)).sqrMagnitude < TrapShown * TrapShown;
+                figure.Root.SetActive(shown);
+                if (helper.Job == Job.Cook) DrawPot(helper, player);
+                if (!shown) continue;
                 figure.Turn = Mathf.LerpAngle(figure.Turn, Mathf.Atan2(helper.FaceX, helper.FaceZ) * Mathf.Rad2Deg, 1f - Mathf.Exp(-Time.deltaTime * 10f));
-                float recoil = siege.Attacked ? Mathf.Clamp01((helper.Rest - Siege.HelperEvery + 0.3f) / 0.3f) : 0f;
-                Live(figure, new Vector3(helper.Post.X + 0.5f, helper.Post.Y, helper.Post.Z + 0.5f), siege.Attacked ? Mood.Aim : Mood.Guard, helper.Post, 0.7f, seconds, player, recoil);
+                float recoil = helper.Doing == Doing.Shoot && helper.Job == Job.Guard ? Mathf.Clamp01((helper.Rest - Siege.HelperEvery + 0.3f) / 0.3f) : 0f;
+                Vector3 moved = at - figure.Last;
+                figure.Last = at;
+                moved.y = 0f;
+                figure.Walked += Mathf.Min(1f, moved.magnitude);
+                figure.Stride = Mathf.MoveTowards(figure.Stride, helper.Doing == Doing.Walk ? 1f : 0f, seconds * 6f);
+                bool works = helper.Doing == Doing.Dig || helper.Doing == Doing.Cook;
+                figure.Toil = Mathf.MoveTowards(figure.Toil, works ? 1f : 0f, seconds * 4f);
+                Mood mood = helper.Job == Job.Guard ? helper.Doing == Doing.Shoot ? Mood.Aim : Mood.Guard
+                    : helper.Doing == Doing.Shoot ? Mood.Aim : helper.Job == Job.Cook ? Mood.Stir : helper.Job == Job.Miner || works ? Mood.Dig : Mood.Idle;
+                var middle = new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(at.y + 0.5f), Mathf.FloorToInt(at.z));
+                Live(figure, at, mood, middle, helper.Job == Job.Guard ? 0.7f : 1.4f, seconds, player, recoil);
             }
+            if (pot != null && !siege.Helpers.Any(h => h.Job == Job.Cook)) pot.Root.SetActive(false);
+        }
+
+        Figure pot;
+
+        /// <summary>The cook's pot stands between him and the fire.</summary>
+        void DrawPot(Helper cook, Body player)
+        {
+            pot ??= Make("Cauldron");
+            Cell h = run.World.Hearth;
+            var place = new Vector3(cook.Post.X + 0.5f, cook.Post.Y, cook.Post.Z + 0.5f);
+            Vector3 to = new Vector3(h.X + 0.5f, cook.Post.Y, h.Z + 0.5f) - place;
+            Vector3 at = place + to.normalized * 0.85f;
+            var cell = new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(at.y + 0.1f), Mathf.FloorToInt(at.z));
+            bool stands = run.World.HasHearth && !run.World.IsSolid(cell) && run.World.IsSolid(cell.Down) && ((at - new Vector3(player.X, player.Y, player.Z)).sqrMagnitude < SiteShown * SiteShown);
+            pot.Root.SetActive(stands);
+            if (stands) Stand(pot, at, cell, cook.Doing == Doing.Cook ? 1.6f + 0.3f * Mathf.Sin(Time.time * 9f) : 0.2f);
         }
 
         void DrawTraps(Body player)
@@ -190,6 +232,9 @@ namespace Glubina
             Look(figure, player, at, mood == Mood.Aim ? 0f : 1f, seconds);
             // Now and then he has something to say.
             float talk = mood == Mood.Trade || mood == Mood.Call ? Mathf.Clamp01(Mathf.Sin(t * 0.7f) * 3f) : 0f;
+            float step = Mathf.Sin(figure.Walked * 7f) * figure.Stride, lift = Mathf.Cos(figure.Walked * 7f), toil = Mathf.SmoothStep(0f, 1f, figure.Toil);
+            // A slow lift and a quick blow.
+            float swing = Mathf.Repeat(t / 0.55f, 1f), blow = swing < 0.65f ? Mathf.SmoothStep(0f, 1f, swing / 0.65f) : 1f - (swing - 0.65f) / 0.35f;
             bool shut = Mathf.Repeat(t, 3.7f) < 0.13f || recoil > 0.6f;
             foreach (Joint joint in figure.Joints)
             {
@@ -198,8 +243,8 @@ namespace Glubina
                 switch (joint.Role)
                 {
                     case Role.Body:
-                        joint.Part.position = root.position + root.rotation * (joint.Place * root.localScale.y + Vector3.up * (breath * 0.006f));
-                        Bend(figure, joint, 2f * aim - 7f * recoil, mood == Mood.Call ? 6f * Mathf.Sin(t * 4.5f) : 3f * Mathf.Sin(t * 0.8f) * (1f - aim), mood == Mood.Call ? 4f * Mathf.Sin(t * 9f) : 1.5f * Mathf.Sin(t * 0.8f));
+                        joint.Part.position = root.position + root.rotation * (joint.Place * root.localScale.y + Vector3.up * (breath * 0.006f + Mathf.Abs(lift) * 0.03f * figure.Stride));
+                        Bend(figure, joint, 2f * aim - 7f * recoil + 5f * figure.Stride + (mood == Mood.Dig ? toil * (12f - 14f * blow) : mood == Mood.Stir ? 7f * toil : 0f), mood == Mood.Call ? 6f * Mathf.Sin(t * 4.5f) : 3f * Mathf.Sin(t * 0.8f) * (1f - aim), mood == Mood.Call ? 4f * Mathf.Sin(t * 9f) : 1.5f * Mathf.Sin(t * 0.8f));
                         break;
                     case Role.Head:
                         Bend(figure, joint, figure.LookY + breath + talk * 2.5f * Mathf.Sin(t * 8f) + 5f * aim - 8f * recoil, figure.LookX, 3f * Mathf.Sin(t * 0.6f) * (1f - aim) + 7f * aim);
@@ -217,12 +262,25 @@ namespace Glubina
                     case Role.Arm:
                         if (mood == Mood.Call) Bend(figure, joint, -150f + 24f * Mathf.Sin(t * 9f + side), 0f, 14f * outer);
                         else if (mood == Mood.Trade) Bend(figure, joint, right ? -34f + 4f * breath : -14f - 34f * talk + 9f * talk * Mathf.Sin(t * 5f), 0f, 5f * outer);
+                        else if (mood == Mood.Dig || mood == Mood.Stir || mood == Mood.Idle)
+                        {
+                            float rest = (mood == Mood.Idle && right ? -26f : -8f) + 2f * breath - step * side * 30f;
+                            float work = mood == Mood.Stir ? (right ? -58f + 9f * Mathf.Sin(t * 3f) : -24f) : right ? -38f - 82f * blow : -34f - 62f * blow;
+                            Bend(figure, joint, Mathf.Lerp(rest, work, toil), right ? 14f * toil * (mood == Mood.Stir ? Mathf.Cos(t * 3f) : 0.6f) : 0f, 4f * outer * (1f - toil));
+                        }
                         else Bend(figure, joint, Mathf.Lerp(-8f + 2f * breath, right ? -88f : -66f, aim) - 12f * recoil, right ? 0f : -30f * aim * outer, 4f * outer * (1f - aim));
                         break;
                     case Role.Fore:
                         if (mood == Mood.Call) Bend(figure, joint, -18f + 18f * Mathf.Sin(t * 9f + side + 0.8f));
                         else if (mood == Mood.Trade) Bend(figure, joint, right ? -48f : -16f - 34f * talk);
+                        else if (mood == Mood.Dig || mood == Mood.Stir || mood == Mood.Idle) Bend(figure, joint, Mathf.Lerp(mood == Mood.Idle && right ? -40f : -14f - 10f * figure.Stride, mood == Mood.Stir ? 14f : -30f, toil));
                         else Bend(figure, joint, Mathf.Lerp(right ? -72f : -58f, right ? -2f : -20f, aim) - 6f * recoil, right ? 0f : -24f * outer * (1f - aim));
+                        break;
+                    case Role.Leg:
+                        Bend(figure, joint, step * side * 34f);
+                        break;
+                    case Role.Shin:
+                        Bend(figure, joint, Mathf.Max(0f, -lift * side) * 46f * figure.Stride);
                         break;
                     default:
                         Bend(figure, joint, 0f);

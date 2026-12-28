@@ -57,6 +57,7 @@ namespace Glubina
         Lessons lessons;
         string perkTitle;
         bool canLeave;
+        int leaving;
         Action<int> pick;
         int marked, choices;
         float cardsShown, perkIn;
@@ -351,8 +352,9 @@ namespace Glubina
         }
 
         /// <summary>Shows cards and waits. The game goes on after a choice.</summary>
-        void Offer(string heading, string text, (string, string)[] cards, string below, Action<int> chosen, bool leave = false)
+        void Offer(string heading, string text, (string, string)[] cards, string below, Action<int> chosen, bool leave = false, int away = int.MaxValue)
         {
+            leaving = away == int.MaxValue ? cards.Length - 1 : away;
             pick = chosen;
             // The last card is the way out, and so is Esc.
             canLeave = leave;
@@ -377,7 +379,7 @@ namespace Glubina
             if (under >= 0 && mouse.delta.ReadValue() != Vector2.zero) marked = under;
             if (under >= 0 && mouse.leftButton.wasPressedThisFrame) chosen = under;
             if (keys.enterKey.wasPressedThisFrame) chosen = marked;
-            if (canLeave && keys.escapeKey.wasPressedThisFrame) chosen = choices - 1;
+            bool left = canLeave && keys.escapeKey.wasPressedThisFrame;
             hud.MarkCard(marked);
             // Shards are spent before a run begins, never during one.
             if (time == 0f && keys.oKey.wasPressedThisFrame)
@@ -390,7 +392,8 @@ namespace Glubina
                 OpenSettings();
                 return;
             }
-            if (chosen < 0) return;
+            if (left) chosen = leaving;
+            if (chosen < 0 && !left) return;
             Action<int> done = pick;
             pick = null;
             Pause(false);
@@ -425,6 +428,9 @@ namespace Glubina
             Site site = playing ? Ahead() : null;
             if (site == null)
             {
+                Helper helper = playing ? Settler() : null;
+                if (helper != null) return $"E — {Hud.Name(helper)}, {Hud.Name(helper.Job).ToLowerInvariant()}";
+                if (playing && siege.Helpers.Count > 0 && player.Target is Cell fire && run.World.Get(fire) == Block.Hearth) return "E — кладовая";
                 Trap trap = playing && player.Target is Cell c ? siege.TrapAt(c) : null;
                 return trap == null ? "" : trap.Kind == Block.Turret ? $"Самострел: осталось выстрелов {Siege.UsesLeft(trap)}"
                     : trap.Kind == Block.Spikes ? $"Шипы: осталось уколов {Siege.UsesLeft(trap)}" : "Бочка с порохом";
@@ -434,9 +440,65 @@ namespace Glubina
             return site.Kind == SiteKind.Trader ? "E — торговать" : site.Kind == SiteKind.Gnome ? "E — вытащить гнома" : "E — проклятый сундук";
         }
 
+        Vector3 Eye => new Vector3(player.Body.X, player.Body.Y + Body.EyeHeight, player.Body.Z);
+
+        Helper Settler()
+        {
+            Vector3 from = Eye, along = Quaternion.Euler(player.Pitch, player.Yaw, 0f) * Vector3.forward;
+            return siege.HelperAhead(from.x, from.y, from.z, along.x, along.y, along.z);
+        }
+
+        void TalkTo(Helper helper)
+        {
+            var cards = new (string, string)[4];
+            for (int i = 0; i < 4; i++) cards[i] = (Hud.Name((Job)i), (helper.Job == (Job)i ? "<color=#a8d98a>Сейчас занят этим</color>\n" : "\n") + Hud.About((Job)i));
+            Pause(true);
+            Offer(Hud.Name(helper), Hud.Says(helper) + "\nКаким делом ему заняться?", cards, "Esc — ничего не менять", chosen =>
+            {
+                if (chosen < 0 || helper.Job == (Job)chosen) return;
+                siege.Assign(helper, (Job)chosen);
+                sounds.Play("craft");
+                hud.Say($"{Hud.Name(helper)} теперь {Hud.Name(helper.Job).ToLowerInvariant()}", 3f);
+            }, true, -1);
+        }
+
+        static readonly Block[] Goods = { Block.Coal, Block.Iron, Block.Crystal, Block.Timber, Block.Stone, Block.Slate, Block.Basalt, Block.Torch };
+
+        void OpenStore(string note)
+        {
+            var goods = new List<string>();
+            foreach (Block item in Goods)
+                if (siege.Stored(item) > 0) goods.Add(Hud.Name(item, siege.Stored(item)).Replace(' ', '\u00a0'));
+            var left = new List<string>();
+            foreach (Block item in new[] { Block.Berries, Block.Mushroom, Block.Coal, Block.Timber })
+                if (siege.Spare(item) > 0) left.Add(Hud.Name(item, siege.Spare(item)).Replace(' ', '\u00a0'));
+            int stew = siege.Stored(Block.Stew);
+            Pause(true);
+            Offer("Кладовая", note != "" ? note : "Сюда поселенцы приносят добычу и отсюда едят", new[]
+            {
+                ("Взять добычу", "\n" + (goods.Count > 0 ? string.Join(", ", goods) : "Пока пусто")),
+                ("Взять похлёбку", $"\nПохлёбка: {stew}\nЯгоды: {siege.Stored(Block.Berries)}, грибы: {siege.Stored(Block.Mushroom)}\n\nПоселенцы едят то же самое"),
+                ("Оставить припасы", "\n" + (left.Count > 0 ? string.Join(", ", left) : "У тебя нет ни еды, ни угля с корнями, которые им нужны")),
+                ("Уйти", "")
+            }, "Esc — уйти", chosen =>
+            {
+                if (chosen == 3) return;
+                bool done = chosen == 0 ? siege.TakeGoods() : chosen == 1 ? siege.TakeStew() : siege.LeaveSupplies();
+                sounds.Play(done ? "coins" : "deny");
+                OpenStore(!done ? chosen == 0 && goods.Count > 0 ? "Это запас фонарщика" : chosen == 2 ? "Оставить нечего" : "Здесь пусто" : chosen == 2 ? "Поселенцы благодарят!" : "Теперь это в твоей сумке");
+            }, true);
+        }
+
         void Meet(Site site)
         {
-            if (site == null || site.State != SiteState.Waiting) return;
+            if (site == null)
+            {
+                Helper helper = Settler();
+                if (helper != null) TalkTo(helper);
+                else if (siege.Helpers.Count > 0 && player.Target is Cell fire && run.World.Get(fire) == Block.Hearth) OpenStore("");
+                return;
+            }
+            if (site.State != SiteState.Waiting) return;
             if (site.Kind == SiteKind.Trader) Trade(site, "");
             else if (site.Kind == SiteKind.Pack)
             {
@@ -449,7 +511,7 @@ namespace Glubina
             {
                 sounds.Play("unlock");
                 view.Burst(site.Cell, Block.Rubble, 24);
-                hud.Say("Гном спасён и ушёл к Горну. Когда придёт орда, он будет стрелять от Горна", 6f);
+                hud.Say($"{Hud.Name(siege.Helpers[siege.Helpers.Count - 1])} спасён и ушёл к Горну. Подойди к нему и нажми E, чтобы дать дело", 7f);
             }
         }
 
@@ -840,6 +902,23 @@ namespace Glubina
                         break;
                     case SiegeEvent.HelperShoots:
                         sounds.Play("bow", at, 0.5f);
+                        break;
+                    case SiegeEvent.SettlerDigs:
+                        if ((at - Eye).sqrMagnitude > 24f * 24f) break;
+                        sounds.Play("dig_" + Sounds.Material(run.World.Get(cell)), at, 0.5f);
+                        view.Burst(cell, run.World.Get(cell), 4);
+                        break;
+                    case SiegeEvent.SettlerBrings:
+                        if ((at - Eye).sqrMagnitude < 24f * 24f) sounds.Play("place", at, 0.7f);
+                        break;
+                    case SiegeEvent.SettlerCooks:
+                        if ((at - Eye).sqrMagnitude < 24f * 24f) sounds.Play("stew", at, 0.8f);
+                        break;
+                    case SiegeEvent.SettlerLights:
+                        if ((at - Eye).sqrMagnitude < 24f * 24f) sounds.Play("place", at, 0.7f);
+                        break;
+                    case SiegeEvent.SettlersHungry:
+                        hud.Say("Поселенцам нечего есть: оставь ягод или грибов в кладовой у Горна", 5f);
                         break;
                     case SiegeEvent.AmbushBeaten:
                         sounds.Play("unlock");

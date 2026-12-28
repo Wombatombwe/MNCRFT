@@ -640,6 +640,102 @@ namespace Glubina.Tests
         }
 
         [UnityTest]
+        public IEnumerator SettlersHaveJobsAndWork()
+        {
+            yield return Tap(Key.Enter);
+            Siege siege = game.Siege;
+            foreach (Site other in World.AllSites.Where(s => s.Kind == SiteKind.Gnome).ToArray()) siege.Rescue(other);
+            Assert.That(siege.Helpers.Count, Is.GreaterThan(2));
+            Helper miner = siege.Helpers[0], cook = siege.Helpers[1], lamp = siege.Helpers[2];
+            yield return StandBeside(miner);
+            Assert.That(Shown("Prompt"), Does.StartWith("E — Брун, страж"));
+            yield return Tap(Key.E);
+            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(Card(1), Is.EqualTo("2. Рудокоп"));
+            yield return Shot("90_talk");
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Tap(Key.Escape);
+            Assert.That(miner.Job, Is.EqualTo(Job.Guard), "leaving changes nothing");
+            yield return Tap(Key.E);
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Tap(Key.Digit2);
+            Assert.That(miner.Job, Is.EqualTo(Job.Miner));
+            siege.Assign(cook, Job.Cook);
+            siege.Assign(lamp, Job.Lamplighter);
+            Run.Give(Block.Berries, 12);
+            Run.Give(Block.Mushroom, 12);
+            Run.Give(Block.Coal, 5);
+            Run.Give(Block.Timber, 5);
+
+            Cell hearth = World.Hearth;
+            game.Player.Stand(hearth + new Cell(0, 0, -2), 0f, 30f);
+            yield return new WaitForSeconds(0.4f);
+            Assert.That(Shown("Prompt"), Is.EqualTo("E — кладовая"));
+            yield return Tap(Key.E);
+            yield return Shot("91_store");
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Tap(Key.Digit3);
+            Assert.That(Run.Count(Block.Berries), Is.Zero);
+            Assert.That(siege.Stored(Block.Berries), Is.GreaterThan(8));
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Tap(Key.Escape);
+            Assert.That(Time.timeScale, Is.EqualTo(1f));
+
+            float end = Time.time + 20f;
+            while (cook.Doing != Doing.Cook && Time.time < end) yield return null;
+            Assert.That(cook.Doing, Is.EqualTo(Doing.Cook));
+            Look(cook.Post + new Cell(3, 0, -1), new Vector3(cook.X, cook.Y + 0.6f, cook.Z));
+            yield return new WaitForSeconds(1f);
+            yield return Shot("92_cook");
+
+            Time.captureDeltaTime = 0.05f;
+            end = Time.time + 150f;
+            // Nothing is drawn meanwhile, so it takes a moment.
+            for (float t = 0f; t < 150f && (miner.Mine.Count < 9 || miner.Doing != Doing.Dig); t += 0.05f) Hurry(siege);
+            Assert.That(miner.Mine.Count, Is.GreaterThan(8));
+            Cell behind = miner.Mine[miner.Mine.Count - 4];
+            Look(behind, new Vector3(miner.X, miner.Y + 0.8f, miner.Z));
+            for (int i = 0; i < 10; i++) yield return null;
+            yield return Shot("93_miner");
+            Cell mouth = miner.Mine[0];
+            Look(mouth + new Cell(miner.Mine[0].X - miner.Mine[1].X, 0, miner.Mine[0].Z - miner.Mine[1].Z), new Vector3(miner.Mine[3].X + 0.5f, miner.Mine[3].Y + 1f, miner.Mine[3].Z + 0.5f));
+            for (int i = 0; i < 6; i++) yield return null;
+            yield return Shot("94_mine");
+
+            siege.Begin();
+            end = Time.time + 60f;
+            for (float t = 0f; t < 60f && !miner.AtHome; t += 0.05f) Hurry(siege);
+            Assert.That(miner.AtHome, Is.True);
+            Look(hearth + new Cell(-5, 0, -5), new Vector3(hearth.X + 0.5f, hearth.Y + 0.7f, hearth.Z + 0.5f));
+            for (int i = 0; i < 20; i++) yield return null;
+            yield return Shot("95_all_home");
+        }
+
+        void Hurry(Siege siege)
+        {
+            Run.Rest(99f, 99f);
+            Run.Tick(0.05f, game.Player.Feet);
+            siege.Tick(0.05f, game.Player.Body);
+        }
+
+        IEnumerator StandBeside(Helper helper)
+        {
+            Cell place = helper.Post + new Cell(helper.Post.X > World.Hearth.X ? 2 : -2, 0, 0);
+            Look(place, new Vector3(helper.X, helper.Y + 0.8f, helper.Z));
+            yield return new WaitForSeconds(0.5f);
+            Look(game.Player.Feet, new Vector3(helper.X, helper.Y + 0.8f, helper.Z));
+            yield return new WaitForSeconds(0.2f);
+        }
+
+        void Look(Cell from, Vector3 to)
+        {
+            Cell top = World.IsSolid(from) || World.IsSolid(from.Up) ? Generator.TopCell(World, from.X, from.Z) : from;
+            while (!World.IsSolid(top.Down)) top = top.Down;
+            Vector3 way = to - new Vector3(top.X + 0.5f, top.Y + Body.EyeHeight, top.Z + 0.5f);
+            game.Player.Stand(top, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, -Mathf.Atan2(way.y, new Vector2(way.x, way.z).magnitude) * Mathf.Rad2Deg);
+        }
+
+        [UnityTest]
         public IEnumerator TrapsAreMadeAndWork()
         {
             yield return Tap(Key.Enter);
