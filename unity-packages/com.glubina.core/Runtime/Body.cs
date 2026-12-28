@@ -26,6 +26,13 @@ namespace Glubina.Core
         /// <summary>Damage from a landing in the last step, otherwise zero.</summary>
         public float LandingDamage { get; private set; }
         float highest;
+        /// <summary>How deep the feet are under water.</summary>
+        public float Depth => world.WaterOver(X, Y + 0.01f, Z);
+        /// <summary>Deep enough to swim.</summary>
+        public bool Swimming => Depth > SwimFrom;
+        /// <summary>The eyes, or what a creature has near the top of it, are under water.</summary>
+        public bool Submerged => world.WaterOver(X, Y + Math.Min(EyeHeight, Height * 0.9f), Z) > 0f;
+        const float SwimFrom = 0.95f, SwimUp = 3.4f, Sink = 1.5f, WaterHolds = 7f, ClimbOut = 7.2f;
 
         public Body(World world, Cell feet, float halfWidth = 0.3f, float height = 1.75f)
         {
@@ -72,8 +79,27 @@ namespace Glubina.Core
         {
             LandingDamage = 0f;
             Unbury();
-            if (jump && Grounded) FallSpeed = -JumpSpeed;
-            FallSpeed = Math.Min(MaxFall, FallSpeed + Gravity * seconds);
+            float depth = Depth;
+            if (depth > 0.15f)
+            {
+                float slow = 1f - 0.42f * Math.Min(1f, depth / 1.2f);
+                velocityX *= slow;
+                velocityZ *= slow;
+            }
+            if (depth > SwimFrom)
+            {
+                // Water carries: up while the key is held, slowly down otherwise, and no fall hurts.
+                FallSpeed += ((jump ? -SwimUp : Sink) - FallSpeed) * (1f - (float)Math.Exp(-WaterHolds * seconds));
+                highest = Y;
+                // At the edge of the water one pulls oneself out.
+                bool shore = Hits(X + Math.Sign(velocityX) * 0.2f, Y, Z) || Hits(X, Y, Z + Math.Sign(velocityZ) * 0.2f);
+                if (jump && shore && !Submerged) FallSpeed = -ClimbOut;
+            }
+            else
+            {
+                if (jump && Grounded) FallSpeed = -JumpSpeed;
+                FallSpeed = Math.Min(MaxFall, FallSpeed + Gravity * seconds);
+            }
 
             float dx = velocityX * seconds, dy = -FallSpeed * seconds, dz = velocityZ * seconds;
             // Small steps, so a slow frame cannot carry the box through a block.

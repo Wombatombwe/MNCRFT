@@ -12,6 +12,7 @@ namespace Glubina
         const int CrackStages = 6, Fires = 12, EndOfTimber = 61, SparksAtMost = 400;
         const int MaxCracksDrawn = 120;
 
+        static readonly int FlameId = Shader.PropertyToID("_GlubinaFlame");
         static readonly int LampId = Shader.PropertyToID("_GlubinaLamp");
         static readonly int FogId = Shader.PropertyToID("_GlubinaFog");
         static readonly int FiresId = Shader.PropertyToID("_GlubinaFires");
@@ -50,6 +51,13 @@ namespace Glubina
         readonly List<Vector4> shades = new List<Vector4>();
 
         Run run;
+        readonly HashSet<Cell> shown = new HashSet<Cell>();
+        /// <summary>Water and gas.</summary>
+        internal FluidView Fluids { get; private set; }
+        bool wasUnder;
+        float blue;
+        /// <summary>How blue gas has turned the flame of the lamp, 0 to 1.</summary>
+        public float Blue => blue;
         Material blocks, colours, cracks, plantLook, sparkLook;
         Texture2DArray tileLooks, tileReliefs;
         Beauty built;
@@ -90,6 +98,9 @@ namespace Glubina
             rock = MakeCube(new Color32(150, 92, 70, 255));
             debris = MakeDebris();
             sparks = MakeSparks();
+            Fluids = new GameObject("Fluids").AddComponent<FluidView>();
+            Fluids.transform.SetParent(transform, false);
+            Fluids.Show(run);
             Adjust();
 
             for (int i = 0; i < run.World.CellCount; i++)
@@ -226,6 +237,8 @@ namespace Glubina
         {
             Mesh mesh = chunks[chunk];
             chunks.Remove(chunk);
+            shown.Remove(chunk);
+            Fluids.Drop(chunk);
             if (!mesh) return;
             if (plants.TryGetValue(chunk, out MeshRenderer green))
             {
@@ -248,6 +261,8 @@ namespace Glubina
                 Grow(chunk);
             }
             chunks[chunk] = mesh;
+            shown.Add(chunk);
+            Fluids.Touch(chunk);
         }
 
         void Grow(Cell chunk)
@@ -388,10 +403,10 @@ namespace Glubina
         }
 
         /// <summary>Gives a vertex-coloured model our material and its light level.</summary>
-        public void Paint(GameObject model, float sky, float lamp, float glow)
+        public void Paint(GameObject model, float sky, float lamp, float glow, float cold = 0f)
         {
             var properties = new MaterialPropertyBlock();
-            properties.SetVector(LocalId, new Vector4(sky, lamp, glow, 0f));
+            properties.SetVector(LocalId, new Vector4(sky, lamp, glow, cold));
             foreach (Renderer part in model.GetComponentsInChildren<Renderer>())
             {
                 part.sharedMaterial = colours;
@@ -439,15 +454,25 @@ namespace Glubina
             Graphics.RenderMesh(parameters, shape, 0, Matrix4x4.TRS(at, Quaternion.Euler(Time.time * 300f, Time.time * 200f, 0f), Vector3.one * size));
         }
 
-        public void Draw(Vector3 lampPosition, float lampPower, Layer layer, float sun, SkyView above, float seconds, Cell? target, float progress)
+        public void Draw(Vector3 lampPosition, float lampPower, Layer layer, float sun, SkyView above, float seconds, Cell? target, float progress, float fumes = 0f, IReadOnlyList<Cell> burning = null)
         {
+            Vector3 eyes = Camera.main.transform.position;
             Refresh(lampPosition);
             Stream(lampPosition);
             Tend(lampPosition);
+            Fluids.Draw(lampPosition, burning ?? System.Array.Empty<Cell>(), shown, Time.timeScale == 0f ? 0f : seconds);
 
+            // In gas the flame turns blue and beats faster and faster.
+            blue = Mathf.MoveTowards(blue, fumes > 0f ? 0.75f + 0.25f * fumes : 0f, seconds * 3f);
+            Shader.SetGlobalVector(FlameId, Color.Lerp(Color.white, new Color(0.2f, 0.62f, 2.3f), blue));
             float flicker = 0.94f + 0.06f * Mathf.PerlinNoise(Time.time * 6f, 0f);
+            flicker *= 1f - blue * 0.45f * Mathf.PerlinNoise(Time.time * (7f + 16f * fumes), 3f);
             Shader.SetGlobalVector(LampId, new Vector4(lampPosition.x, lampPosition.y, lampPosition.z, lampPower * flicker));
-            fog = Color.Lerp(fog, Air(layer, lampPosition, sun, above), 1f - Mathf.Exp(-seconds * 1.2f));
+            bool under = run.World.WaterOver(eyes.x, eyes.y, eyes.z) > 0f;
+            Color air = under ? Murk(eyes, sun, lampPower) : Air(layer, lampPosition, sun, above);
+            // Going under and coming up happen at once.
+            fog = under != wasUnder ? air : Color.Lerp(fog, air, 1f - Mathf.Exp(-seconds * (under ? 5f : 1.2f)));
+            wasUnder = under;
             Kindle(lampPosition, lampPower, layer, seconds);
             Shader.SetGlobalVector(FogId, new Vector4(fog.r, fog.g, fog.b, fog.a));
             Camera.main.backgroundColor = new Color(fog.r, fog.g, fog.b).gamma;
@@ -510,6 +535,14 @@ namespace Glubina
                 float away = (at - from).sqrMagnitude;
                 if (away < 40f * 40f) near.Add((away, at));
             }
+        }
+
+        /// <summary>What one sees through under water: thick and green-blue, lighter under the sky.</summary>
+        Color Murk(Vector3 at, float sun, float lamp)
+        {
+            var c = new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(at.y), Mathf.FloorToInt(at.z));
+            float light = 0.012f + 0.5f * Mathf.Pow(run.Light.Sky(c) / 15f, 2f) * sun + 0.12f * Mathf.Pow(run.Light.Lamp(c) / 15f, 2f) + 0.02f * lamp;
+            return new Color(0.16f * light, 0.62f * light, 0.78f * light, 0.17f);
         }
 
         // Linear colour and density: open sky, then ever thicker air.
@@ -596,6 +629,7 @@ namespace Glubina
                 result[tile] = sum;
             }
             result[(int)Block.Bush] = result[(int)Block.BerryBush] = result[(int)Block.Leaves];
+            result[(int)Block.Pump] = new Color32(150, 108, 66, 255);
             result[(int)Block.Mushroom] = new Color32(80, 184, 196, 255);
             return result;
         }

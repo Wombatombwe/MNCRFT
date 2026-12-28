@@ -44,6 +44,7 @@ namespace Glubina.Core
             world.Hearth = new Cell(width / 2, Ground(world), width / 2);
             world.Set(world.Hearth, Block.Hearth);
             Sites(world, seed);
+            Wet(world, seed);
             Grow(world, seed);
             return world;
         }

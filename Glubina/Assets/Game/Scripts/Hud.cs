@@ -11,7 +11,7 @@ namespace Glubina
         static readonly Block[] Slots =
         {
             Block.Support, Block.Torch, Block.Dirt, Block.Stone, Block.Rubble, Block.Timber, Block.Slate, Block.Basalt,
-            Block.Spikes, Block.Keg, Block.Turret, Block.Planks, Block.Mushroom, Block.Bush, Block.Hearth
+            Block.Spikes, Block.Keg, Block.Turret, Block.Planks, Block.Pump, Block.Mushroom, Block.Bush, Block.Hearth
         };
 
         static readonly (Recipe recipe, string text)[] Recipes =
@@ -27,7 +27,8 @@ namespace Glubina
             (Recipe.Kegs, "2 бочки с порохом — 3 угля, 1 корень"),
             (Recipe.Turret, "Самострел — 4 железа, 2 корня"),
             (Recipe.Planks, "4 доски — 1 корень"),
-            (Recipe.Stew, "Похлёбка — 2 гриба, 2 ягоды, только у Горна")
+            (Recipe.Stew, "Похлёбка — 2 гриба, 2 ягоды, только у Горна"),
+            (Recipe.Pump, "Насос: пьёт воду и газ — 3 железа, 2 корня")
         };
 
         static readonly Color Bright = new Color(0.96f, 0.92f, 0.84f), Dim = new Color(0.96f, 0.92f, 0.84f, 0.4f);
@@ -56,7 +57,8 @@ namespace Glubina
         readonly Text[] cardTitles = new Text[MaxCards], cardTexts = new Text[MaxCards];
         Text footer;
         Image health, food, oil, hurt, noise, hearthMark, heartMark;
-        GameObject noiseBar, keeperBar;
+        GameObject noiseBar, keeperBar, breathBar;
+        Image breath, wet;
         Image keeper;
         Text keeperName;
         Text day, place, goal, message, supplies, title, details;
@@ -80,6 +82,7 @@ namespace Glubina
 
             hurt = Box(transform, "Hurt", new Vector2(0, 0), new Vector2(1, 1), Vector2.zero, Vector2.zero, new Color(0.6f, 0.05f, 0.03f, 0f));
             hurt.rectTransform.sizeDelta = Vector2.zero;
+            wet = Box(transform, "Wet", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Color.clear);
             playing = Group("Playing");
             Transform root = playing.transform;
             Middle(Box(root, "Aim", Half, Half, Vector2.zero, new Vector2(5, 5), new Color(1f, 1f, 1f, 0.8f)));
@@ -113,6 +116,11 @@ namespace Glubina
             keeper = Box(keeperBack.transform, "Fill", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.86f, 0.3f, 0.12f));
             keeperName = Label(keeperBack.transform, "Name", new Vector2(0.5f, 1), new Vector2(0, 40), new Vector2(900, 36), 27, TextAnchor.MiddleCenter);
             keeperBar.SetActive(false);
+            Image breathBack = Box(root, "Breath", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 160), new Vector2(360, 16), Back);
+            breathBar = breathBack.gameObject;
+            breath = Box(breathBack.transform, "Fill", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Bright);
+            Label(breathBack.transform, "Name", new Vector2(0, 0.5f), new Vector2(-92, 0), new Vector2(84, 30), 20, TextAnchor.MiddleRight).text = "Воздух";
+            breathBar.SetActive(false);
             health = Bar(root, "Здоровье", 122, new Color(0.78f, 0.25f, 0.2f));
             food = Bar(root, "Еда", 84, new Color(0.55f, 0.72f, 0.3f));
             oil = Bar(root, "Масло", 46, new Color(0.93f, 0.66f, 0.26f));
@@ -130,7 +138,7 @@ namespace Glubina
                 counts[i] = Label(frames[i].transform, "Count", new Vector2(1, 0), new Vector2(-4, 1), new Vector2(58, 26), 20, TextAnchor.LowerRight);
             }
 
-            craft = Box(root, "Craft", Half, Half, new Vector2(0, 60), new Vector2(760, 650), new Color(0.05f, 0.045f, 0.05f, 0.93f)).gameObject;
+            craft = Box(root, "Craft", Half, Half, new Vector2(0, 60), new Vector2(760, 696), new Color(0.05f, 0.045f, 0.05f, 0.93f)).gameObject;
             Label(craft.transform, "Title", new Vector2(0, 1), new Vector2(30, -22), new Vector2(700, 40), 30, TextAnchor.UpperLeft).text = "Сделать";
             for (int i = 0; i < Recipes.Length; i++)
                 recipeLines[i] = Label(craft.transform, "Recipe", new Vector2(0, 1), new Vector2(30, -80 - i * 46), new Vector2(700, 40), 26, TextAnchor.UpperLeft);
@@ -316,7 +324,7 @@ namespace Glubina
             messageLeft = seconds;
         }
 
-        static string KeyOf(int place) => place < 10 ? ((place + 1) % 10).ToString() : place == 10 ? "-" : "=";
+        static string KeyOf(int place) => place < 10 ? ((place + 1) % 10).ToString() : place == 10 ? "-" : place == 11 ? "=" : "Backspace";
 
         public void ToggleCraft() => craft.SetActive(!craft.activeSelf);
         public void Select(int slot) => selected = (slot % Slots.Length + Slots.Length) % Slots.Length;
@@ -461,6 +469,7 @@ namespace Glubina
                 case Block.Spikes: return "Шипы: ранят тех, кто наступит";
                 case Block.Keg: return "Бочка с порохом: взорвётся рядом с врагом, отойди подальше";
                 case Block.Planks: return "Доски";
+                case Block.Pump: return "Насос: поставь у воды или в газу, и он их выпьет. Гудит, и это слышно внизу";
                 case Block.Mushroom: return "Гриб: посади на землю в темноте, и разрастётся";
                 case Block.Bush: return "Куст: посади на землю, со временем даст ягоды";
                 case Block.Hearth: return "Горн: поставь там, где будет дом";
@@ -580,6 +589,10 @@ namespace Glubina
             }
             noiseBar.SetActive(!siege.Attacked && siege.Noise > 0.25f);
             Fill(noise, siege.Noise);
+            breathBar.SetActive(siege.Breath < 1f);
+            Fill(breath, siege.Breath);
+            breath.color = siege.Breath < 0.3f ? Color.Lerp(new Color(1f, 0.35f, 0.25f), Color.white, Mathf.PingPong(Time.time * 3f, 0.5f)) : new Color(0.5f, 0.82f, 0.95f);
+            wet.color = body.Submerged ? new Color(0.02f, 0.2f, 0.3f, 0.16f) : Color.clear;
             noise.color = siege.Noise > Siege.NoiseLoud ? new Color(1f, 0.42f, 0.25f) : new Color(0.85f, 0.8f, 0.7f);
             int left = Mathf.CeilToInt(siege.UntilSiege);
             day.text = siege.Attacked ? $"Орда {siege.Beaten + 1}{Sky(siege.Weather)}: осталось врагов {siege.Left}"

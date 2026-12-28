@@ -5,7 +5,7 @@ using System.IO;
 namespace Glubina.Core
 {
     public enum RunState { Playing, Won, Lost }
-    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret, Planks, Stew }
+    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret, Planks, Stew, Pump }
 
     public enum Difficulty { Easy, Usual, Hard }
 
@@ -23,6 +23,7 @@ namespace Glubina.Core
 
         public readonly World World;
         public readonly LightMap Light;
+        public readonly Fluids Fluids;
         public readonly CaveIn CaveIn;
 
         readonly int[] items = new int[Blocks.Count];
@@ -76,6 +77,7 @@ namespace Glubina.Core
             World = world;
             Light = new LightMap(world);
             CaveIn = new CaveIn(world);
+            Fluids = new Fluids(world, Light);
             items[(int)Block.Support] = 6;
             items[(int)Block.Torch] = 8;
         }
@@ -233,7 +235,7 @@ namespace Glubina.Core
         {
             Block block = World.Get(c);
             if (State != RunState.Playing || !World.Contains(c) || !CanMine(block)) return false;
-            if (block == Block.Heart || block == Block.Hearth || block == Block.Vault || block == Block.Support || block == Block.Torch || block == Block.Chest || Blocks.IsTrap(block)) return false;
+            if (block == Block.Heart || block == Block.Hearth || block == Block.Vault || block == Block.Support || block == Block.Torch || block == Block.Chest || block == Block.Pump || Blocks.IsTrap(block)) return false;
             Break(c, block);
             Broken?.Invoke(c, block, true);
             return true;
@@ -291,7 +293,7 @@ namespace Glubina.Core
             if (State != RunState.Playing || block == Block.Air || block == Block.Heart || Blocks.IsItem(block)) return false;
             if (!World.Contains(c) || World.Get(c) != Block.Air || Count(block) == 0) return false;
             if (Blocks.IsSolid(block) && (c.Equals(feet) || c.Equals(feet.Up))) return false;
-            if (Blocks.NeedsFloor(block) && !World.IsSolid(c.Down)) return false;
+            if (Blocks.NeedsFloor(block) && (!World.IsSolid(c.Down) || World.Water(c) > 1)) return false;
             if (Blocks.IsPlant(block) && !Generator.IsSoil(World.Get(c.Down))) return false;
             if (!TouchesSolid(c)) return false;
             items[(int)block]--;
@@ -324,6 +326,7 @@ namespace Glubina.Core
                 case Recipe.Turret: return Has(Block.Iron, 4) && Has(Block.Timber, 2);
                 case Recipe.Planks: return Has(Block.Timber, 1);
                 case Recipe.Stew: return ByFire && Has(Block.Mushroom, 2) && Has(Block.Berries, 2);
+                case Recipe.Pump: return Has(Block.Iron, 3) && Has(Block.Timber, 2);
                 default: return false;
             }
         }
@@ -390,6 +393,11 @@ namespace Glubina.Core
                     items[(int)Block.Berries] -= 2;
                     items[(int)Block.Stew]++;
                     break;
+                case Recipe.Pump:
+                    items[(int)Block.Iron] -= 3;
+                    items[(int)Block.Timber] -= 2;
+                    items[(int)Block.Pump]++;
+                    break;
             }
             return true;
         }
@@ -424,6 +432,7 @@ namespace Glubina.Core
 
             Live(seconds);
             CaveIn.Tick(seconds, falls);
+            Fluids.Tick(seconds);
             foreach (Fall fall in falls)
             {
                 Cell head = feet.Up;

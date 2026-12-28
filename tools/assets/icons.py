@@ -12,7 +12,7 @@ from PIL import Image
 SIZE, GRID = 128, 8
 TILE = 256
 BLOCKS = [2, 3, 5, 6, 9, 11, 14, 16, 29]
-MODELS = {15: "Torch", 21: "Spikes", 22: "Keg", 23: "Turret", 24: "Bush", 26: "Mushroom"}
+MODELS = {15: "Torch", 21: "Spikes", 22: "Keg", 23: "Turret", 24: "Bush", 26: "Mushroom", 31: "Pump"}
 # The halves of a natural tile are whole blocks.
 CRAFTED, TOPS = {14, 16, 29}, {6: 61}
 

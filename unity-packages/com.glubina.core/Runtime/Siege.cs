@@ -13,7 +13,8 @@ namespace Glubina.Core
         FlyerDives, BlasterFizzes, BlasterBlows,
         TorchDrowns, ShadeRises, ShadeDies,
         DeepStirs, DeepTurns, CaveOpens,
-        SettlerDigs, SettlerBrings, SettlerCooks, SettlerLights, SettlersHungry }
+        SettlerDigs, SettlerBrings, SettlerCooks, SettlerLights, SettlersHungry,
+        LampTurnsBlue, GasBlows, GasBehind, WaterBehind }
 
     public readonly struct EnemyInfo
     {
@@ -194,6 +195,7 @@ namespace Glubina.Core
             random = new Random(world.Heart.GetHashCode());
             FindTraps();
             WatchTorches();
+            WatchFluids();
             WatchLand();
             prey = Generator.SpawnCell(world);
         }
@@ -304,6 +306,7 @@ namespace Glubina.Core
             Help(seconds);
             WorkTraps(player, seconds);
             PassWeather(player, seconds);
+            PassFluids(player, seconds);
 
             if (!Attacked)
             {
@@ -412,7 +415,11 @@ namespace Glubina.Core
             if (sees && toPlayer < reach && (info.Reach > 5f || Math.Abs(py) < 1.8f))
             {
                 Face(enemy, px, pz);
-                if (enemy.Kind == EnemyKind.Blaster) LightFuse(enemy);
+                if (enemy.Kind == EnemyKind.Blaster)
+                {
+                    // Wet powder does not burn.
+                    if (body.Depth < 0.6f) LightFuse(enemy);
+                }
                 else if (enemy.Rest <= 0f)
                 {
                     enemy.Rest = info.Every;
@@ -841,6 +848,7 @@ namespace Glubina.Core
             Note(fire ? SiegeEvent.Blast : m.Kind == MissileKind.Bomb ? SiegeEvent.BombHits : m.Kind == MissileKind.Charge ? SiegeEvent.ChargeHits
                 : SiegeEvent.BoltHits, m.X, m.Y, m.Z);
             LightKegs(m.X, m.Y, m.Z, reach + 0.5f);
+            run.Fluids.Ignite(m.X, m.Y, m.Z, reach);
             if (powder || fire) MakeNoise(m.Kind == MissileKind.Charge ? 0.06f : 0.02f);
             if (m.Kind == MissileKind.Charge) Quarry(CellAt(m.X, m.Y, m.Z));
             if (!fire) return;

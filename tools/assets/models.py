@@ -184,6 +184,20 @@ def turret():
     return [model("Turret_Base", base, 0.2), model("Turret_Head", head, 0.2)]
 
 
+def pump():
+    """A cask bound with iron, a rod that beats in it, a pipe down and a spout up."""
+    wood, dark, iron, light, copper, shine = "7a5230", "4a2f1d", "6d727b", "aab0b8", "9a5a34", "d08a54"
+    base = [(-6.5, -6.5, 0, 6.5, 6.5, 1.4, dark), (-4.4, -4.4, 1.4, 4.4, 4.4, 9.4, wood), (-5, -3, 1.6, 5, 3, 9.2, wood), (-3, -5, 1.6, 3, 5, 9.2, wood)]
+    for z in (2.2, 7.4):
+        base += [(-4.7, -4.7, z, 4.7, 4.7, z + 1, iron), (-5.3, -3.3, z, 5.3, 3.3, z + 1, iron), (-3.3, -5.3, z, 3.3, 5.3, z + 1, iron)]
+    base += [(-3.6, -3.6, 9.4, 3.6, 3.6, 10.2, iron), (-1.6, -1.6, 10.2, 1.6, 1.6, 11, light)]
+    # The pipe that drinks, over the edge and down, and a gauge.
+    base += [(5, -1.2, 5, 7.6, 1.2, 7, copper), (6, -1.4, 0, 7.9, 1.4, 5.6, copper), (5.8, -1.6, 3, 8, 1.6, 3.8, shine), (-7.4, -0.9, 6.4, -5, 0.9, 8, copper), (-7.6, -1.1, 6.6, -6.4, 1.1, 10, copper), (-7.8, -1.3, 9.4, -6.2, 1.3, 10.3, shine)]
+    base += [(-1.7, -6, 3.8, 1.7, -5, 7, iron), (-1.3, -6.3, 4.2, 1.3, -6, 6.6, "e6dfd0"), (-0.2, -6.5, 5.3, 0.9, -6.3, 5.7, "b8402e")]
+    rod = [(-0.7, -0.7, 9, 0.7, 0.7, 14, light), (-3.4, -0.9, 12.4, 3.4, 0.9, 13.6, wood), (-3.9, -1.1, 12.2, -3, 1.1, 13.8, iron), (3, -1.1, 12.2, 3.9, 1.1, 13.8, iron)]
+    return [model("Pump_Base", base, 0.2), model("Pump_Rod", rod, 0.15)]
+
+
 def swing(obj):
     """Pickaxe strike: wind up, hit, recover. the +X tip goes forward and down. 12 frames at 30 fps, loops while mining."""
     obj.rotation_mode = "XYZ"
@@ -226,7 +240,7 @@ def main(root):
               crossbow("CrossbowCrystal", "2a5f7f", "4fc4d8", "d4fbff"),
               wand("WandStone", "6b4828", "ffc23c", "fff0b0"), wand("WandIron", "9aa0a8", "ffd84a", "fff6c8"), wand("WandCrystal", "2a7f96", "8af0ff", "ffffff"),
               bomb("BombStone", "3a2a20", "4a4640", "7a7468"), bomb("BombIron", "8a5a2a", "3c4048", "aab0b8"), bomb("BombCrystal", "2b3f55", "2a7f96", "d4fbff")]
-    groups = [*(make() for make in creatures.ENEMIES), *creatures.gnomes(), cursed_chest(), spikes(), keg(), turret(), bush("Bush", False), bush("BerryBush", True), mushroom(), bag()]
+    groups = [*(make() for make in creatures.ENEMIES), *creatures.gnomes(), cursed_chest(), spikes(), keg(), turret(), bush("Bush", False), bush("BerryBush", True), mushroom(), bag(), pump()]
     pack(root / "Textures/skins.png")
     for obj in picks + swords + others:
         export([obj], out / f"{obj.name}.fbx", obj in picks + swords)

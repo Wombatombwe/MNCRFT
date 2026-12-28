@@ -30,7 +30,12 @@ namespace Glubina
             public Transform Head;
             public Quaternion HeadRest;
             public float HeadTurn;
+            /// <summary>The sound of a pump.</summary>
+            public AudioSource Hum;
         }
+
+        readonly Dictionary<Fluids.Pump, Figure> pumps = new Dictionary<Fluids.Pump, Figure>();
+        readonly List<Fluids.Pump> idle = new List<Fluids.Pump>();
 
         enum Role { Body, Head, Jaw, Lid, Hang, Sack, Tail, Leg, Shin, Arm, Fore, Tip, Fuse }
 
@@ -212,6 +217,44 @@ namespace Glubina
             }
         }
 
+        void DrawPumps(Body player, float seconds)
+        {
+            idle.Clear();
+            idle.AddRange(pumps.Keys);
+            foreach (Fluids.Pump pump in run.Fluids.Pumps)
+            {
+                idle.Remove(pump);
+                var at = new Vector3(pump.Cell.X + 0.5f, pump.Cell.Y, pump.Cell.Z + 0.5f);
+                if (!pumps.TryGetValue(pump, out Figure figure))
+                {
+                    pumps[pump] = figure = Make("Pump");
+                    foreach (Renderer part in figure.Parts)
+                        if (part.name.Contains("_Rod")) figure.Head = part.transform;
+                    figure.Turn = (pump.Cell.GetHashCode() & 3) * 90f;
+                    figure.Hum = figure.Root.AddComponent<AudioSource>();
+                    figure.Hum.clip = Art.Load<AudioClip>("Sounds/pump_loop");
+                    figure.Hum.loop = true;
+                    figure.Hum.spatialBlend = 1f;
+                    figure.Hum.rolloffMode = AudioRolloffMode.Linear;
+                    figure.Hum.maxDistance = 26f;
+                }
+                figure.Pace = Mathf.MoveTowards(figure.Pace, pump.Working ? 1f : 0f, seconds * 1.5f);
+                figure.Clock += seconds * figure.Pace;
+                figure.Hum.volume = figure.Pace * 0.7f * Settings.Now.effects / 100f;
+                if (figure.Pace > 0f && !figure.Hum.isPlaying) figure.Hum.Play();
+                else if (figure.Pace <= 0f && figure.Hum.isPlaying) figure.Hum.Stop();
+                Stand(figure, at, pump.Cell, 0.3f + figure.Pace);
+                // The rod goes up slowly and down with a thump.
+                float beat = Mathf.Repeat(figure.Clock * 1.5f, 1f);
+                if (figure.Head) figure.Head.position = at + Vector3.up * (0.2f * (beat < 0.65f ? Mathf.SmoothStep(0f, 1f, beat / 0.65f) : Mathf.SmoothStep(1f, 0f, (beat - 0.65f) / 0.35f)));
+            }
+            foreach (Fluids.Pump pump in idle)
+            {
+                Destroy(pumps[pump].Root);
+                pumps.Remove(pump);
+            }
+        }
+
         /// <summary>A thing on its spot.</summary>
         void Stand(Figure figure, Vector3 at, Cell cell, float glow)
         {
@@ -333,6 +376,7 @@ namespace Glubina
             DrawSites(player, seconds);
             DrawHelpers(player, seconds);
             DrawTraps(player);
+            DrawPumps(player, seconds);
         }
 
         void DrawMissiles()

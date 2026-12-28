@@ -37,7 +37,9 @@ namespace Glubina.Core
         Stew = 28,
         Planks = 29,
         /// <summary>What the deep heals its wounds with.</summary>
-        Growth = 30
+        Growth = 30,
+        /// <summary>Drinks up water and gas around it, and hums.</summary>
+        Pump = 31
     }
 
     public readonly struct BlockInfo
@@ -63,7 +65,7 @@ namespace Glubina.Core
 
     public static class Blocks
     {
-        public const int Count = 31;
+        public const int Count = 32;
 
         static readonly BlockInfo[] Infos =
         {
@@ -97,7 +99,8 @@ namespace Glubina.Core
             new BlockInfo(false, 0f, -1, -1),        // Berries
             new BlockInfo(false, 0f, -1, -1),        // Stew
             new BlockInfo(true, 0.9f, 0, 5),         // Planks
-            new BlockInfo(true, 0.35f, 0, -1, 4)     // Growth
+            new BlockInfo(true, 0.35f, 0, -1, 4),    // Growth
+            new BlockInfo(true, 0.8f, 0, -1)         // Pump
         };
 
         public static BlockInfo Info(Block block) => Infos[(int)block];
@@ -109,7 +112,7 @@ namespace Glubina.Core
         /// <summary>Only for the bag.</summary>
         public static bool IsItem(Block block) => block == Block.Berries || block == Block.Stew;
         /// <summary>Fills its cell, so that it hides what is behind it and stops light. Things drawn as models do not.</summary>
-        public static bool IsOpaque(Block block) => IsSolid(block) && block != Block.Site && !IsTrap(block);
+        public static bool IsOpaque(Block block) => IsSolid(block) && block != Block.Site && block != Block.Pump && !IsTrap(block);
     }
 
     public readonly struct Cell : System.IEquatable<Cell>

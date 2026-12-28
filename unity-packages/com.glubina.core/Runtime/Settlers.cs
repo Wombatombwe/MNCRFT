@@ -365,17 +365,23 @@ namespace Glubina.Core
                         if (!Passes(n.Up.Up) || !Passes(c.Up.Up)) continue;
                         n = n.Up;
                     }
-                    else if (!world.IsSolid(n.Down))
+                    else
                     {
-                        n = n.Down;
+                        // A step down may have grown over: then there are two ways to go on.
+                        if (Passes(n.Down) && world.IsSolid(n.Down.Down)) Visit(n.Down, c);
                         if (!world.IsSolid(n.Down)) continue;
                     }
-                    if (cameFrom.ContainsKey(n)) continue;
-                    cameFrom[n] = c;
-                    open.Enqueue(n);
+                    Visit(n, c);
                 }
             }
             return null;
+
+            void Visit(Cell n, Cell before)
+            {
+                if (cameFrom.ContainsKey(n) || world.Water(n.Up) > 2) return;
+                cameFrom[n] = before;
+                open.Enqueue(n);
+            }
         }
 
         static void Send(Helper helper, IEnumerable<Cell> way, Helper.Errand task)
@@ -555,6 +561,8 @@ namespace Glubina.Core
                 Cell at = c + new Cell(0, y, 0);
                 if (world.IsSolid(at) && !May(at)) return false;
                 if (!May(at) && !world.Contains(at)) return false;
+                // They smell water and gas through the wall, and turn aside.
+                if (!Dry(at)) return false;
             }
             if (c.X < 5 || c.Z < 5 || c.X > world.SizeX - 6 || c.Z > world.SizeZ - 6 || c.Y < 8) return false;
             Block floor = world.Get(c.Down);
@@ -579,7 +587,7 @@ namespace Glubina.Core
                 helper.Since++;
                 foreach (Cell place in new[] { next, next.Up })
                 foreach (Cell side in Cell.Neighbours)
-                    if (side.Y >= 0 && IsOre(world.Get(place + side)) && May(place + side)) helper.Todo.Add(place + side);
+                    if (side.Y >= 0 && IsOre(world.Get(place + side)) && May(place + side) && Dry(place + side)) helper.Todo.Add(place + side);
                 return;
             }
             if (helper.Dug.Count % TorchEvery == 3) Niche(helper);
@@ -634,11 +642,11 @@ namespace Glubina.Core
             {
                 Cell c = at.Up + new Cell(side.X * way, 0, side.Z * way);
                 if (world.Get(c) == Block.Torch) return;
-                if (!world.IsSolid(c) || !May(c) || !world.IsSolid(c.Down) || !world.IsSolid(c.Up)) continue;
+                if (!world.IsSolid(c) || !May(c) || !world.IsSolid(c.Down) || !world.IsSolid(c.Up) || !Dry(c)) continue;
                 world.Set(c, Block.Torch);
                 return;
             }
-            if (world.Get(at) == Block.Air && world.IsSolid(at.Down)) world.Set(at, Block.Torch);
+            if (world.Get(at) == Block.Air && world.IsSolid(at.Down) && Lightable(at)) world.Set(at, Block.Torch);
         }
 
         // The kitchen.
@@ -712,7 +720,7 @@ namespace Glubina.Core
 
         void LightUp(Helper helper)
         {
-            if (helper.Task == Helper.Errand.Spot && world.Get(helper.At) == Block.Air && world.IsSolid(helper.At.Down) && Stored(Block.Torch) > 0)
+            if (helper.Task == Helper.Errand.Spot && world.Get(helper.At) == Block.Air && world.IsSolid(helper.At.Down) && Lightable(helper.At) && Stored(Block.Torch) > 0)
             {
                 store[(int)Block.Torch]--;
                 world.Set(helper.At, Block.Torch);
@@ -747,9 +755,10 @@ namespace Glubina.Core
         {
             if (!wounds.Contains(world.Index(c)) || !world.IsSolid(c.Down)) return false;
             Block block = world.Get(c);
-            if (block != Block.Air && block != Block.Growth) return false;
+            if ((block != Block.Air && block != Block.Growth) || !Lightable(c)) return false;
             foreach (Cell torch in torches)
                 if (Generator.Between(torch, c) <= MostHold) return false;
+            if (HeldByPlace(c)) return false;
             left--;
             return !Held(c);
         }

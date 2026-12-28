@@ -19,19 +19,19 @@ namespace Glubina.Core
                 for (int k = random.Next(1, 4); k > 0; k--)
                 {
                     Cell c = TopCell(world, x + random.Next(-2, 3), z + random.Next(-2, 3));
-                    if (FromCamp(world, c.X, c.Z) > 7f && world.Get(c) == Block.Air && world.Get(c.Down) == Block.Grass) world.Set(c, Block.BerryBush);
+                    if (FromCamp(world, c.X, c.Z) > 7f && world.Water(c) == 0 && world.Get(c) == Block.Air && world.Get(c.Down) == Block.Grass) world.Set(c, Block.BerryBush);
                 }
             }
             for (int i = width * width / 32; i > 0; i--)
             {
                 var c = new Cell(random.Next(3, width - 3), random.Next(8, ground - 9), random.Next(3, width - 3));
-                if (world.Get(c) != Block.Air || Between(c, world.Heart) < HallRadius + 5) continue;
+                if (world.Get(c) != Block.Air || world.Water(c) > 0 || world.Gas(c) > 0 || Between(c, world.Heart) < HallRadius + 5) continue;
                 while (!world.IsSolid(c.Down)) c = c.Down;
                 for (int k = random.Next(1, 4); k > 0; k--)
                 {
                     Cell at = c + new Cell(random.Next(-1, 2), 0, random.Next(-1, 2));
                     Block under = world.Get(at.Down);
-                    if (world.Get(at) == Block.Air && (IsSoil(under) || under == Block.Stone || under == Block.Slate || under == Block.Basalt)) world.Set(at, Block.Mushroom);
+                    if (world.Get(at) == Block.Air && world.Water(at) == 0 && world.Gas(at) == 0 && (IsSoil(under) || under == Block.Stone || under == Block.Slate || under == Block.Basalt)) world.Set(at, Block.Mushroom);
                 }
             }
         }

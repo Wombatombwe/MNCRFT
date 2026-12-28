@@ -711,6 +711,109 @@ namespace Glubina.Tests
             yield return Shot("95_all_home");
         }
 
+        [UnityTest]
+        public IEnumerator WaterFloodsAndGasBlowsUp()
+        {
+            yield return Tap(Key.Enter);
+            Siege siege = game.Siege;
+            var view = UnityEngine.Object.FindAnyObjectByType<FluidView>();
+            int ground = Generator.Ground(World);
+            var ponds = new System.Collections.Generic.List<Cell>();
+            for (int i = 0; i < World.CellCount; i++)
+            {
+                Cell c = World.CellAt(i);
+                if (c.Y > ground - 9 && World.Water(c) > 0 && World.Get(c.Up) == Block.Air && World.Water(c.Up) == 0 && Run.Light.Sky(c) > 12) ponds.Add(c);
+            }
+            Assert.That(ponds, Is.Not.Empty);
+            // The middle of the widest one.
+            Cell pond = ponds.OrderByDescending(p => ponds.Count(q => q.Y == p.Y && Mathf.Abs(q.X - p.X) + Mathf.Abs(q.Z - p.Z) < 7)).First();
+            Cell shore = Enumerable.Range(0, 32).Select(k => Quaternion.Euler(0f, k * 11.25f, 0f) * Vector3.forward).SelectMany(way => new[] { 8f, 10f, 12f, 14f }.Select(far => way * far))
+                .Select(at => Generator.TopCell(World, pond.X + (int)at.x, pond.Z + (int)at.z)).Where(c => World.Water(c) == 0 && c.Y > pond.Y && c.Y < pond.Y + 7 && World.Get(c.Down) == Block.Grass)
+                .OrderByDescending(c => c.Y).First();
+            siege.Skip(0.2f * Siege.DayLength);
+            Time.captureDeltaTime = 1f / 30f;
+            Look(shore, WorldView.Centre(pond));
+            yield return new WaitForSeconds(3f);
+            Assert.That(view.Sheets, Is.GreaterThan(0));
+            yield return Shot("96_pond");
+            game.Player.Stand(pond, 30f, 14f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("97_wading");
+
+            // A tank of water behind the wall of a cellar with a torch in it.
+            Cell room = World.Hearth + new Cell(-30, -40, 0);
+            for (int y = -3; y <= 7; y++)
+            for (int z = -8; z <= 8; z++)
+            for (int x = -10; x <= 20; x++)
+            {
+                Cell c = room + new Cell(x, y, z);
+                bool cellar = x >= -8 && x <= 5 && Mathf.Abs(z) <= 3 && y >= 0 && y <= 3, tank = x >= 7 && x <= 17 && Mathf.Abs(z) <= 5 && y >= 0 && y <= 5;
+                World.SetWater(c, 0);
+                World.SetGas(c, 0);
+                World.Set(c, cellar || tank ? Block.Air : Block.Stone);
+                if (tank) World.SetWater(c, World.Full);
+            }
+            World.Set(room + new Cell(3, 0, -2), Block.Torch);
+            World.Set(room + new Cell(-3, 0, 3), Block.Torch);
+            Look(room + new Cell(-6, 0, -1), WorldView.Centre(room + new Cell(6, 1, 1)));
+            yield return new WaitForSeconds(1.5f);
+            Assert.That(siege.Events, Is.Not.Null);
+            for (int y = 0; y < 3; y++) World.Set(room + new Cell(6, y, 1), Block.Air);
+            yield return new WaitForSeconds(0.5f);
+            yield return Shot("98_burst");
+            yield return new WaitForSeconds(4f);
+            Assert.That(World.Get(room + new Cell(3, 0, -2)), Is.EqualTo(Block.Air), "the torch has gone out");
+            yield return Shot("99_flood");
+
+            // Under water in the tank.
+            game.Player.Stand(room + new Cell(14, 0, 0), -90f, -5f);
+            yield return new WaitForSeconds(2f);
+            Assert.That(game.Player.Body.Submerged, Is.True);
+            Assert.That(siege.Breath, Is.LessThan(0.95f));
+            yield return Shot("99a_under");
+
+            // A pump drinks it all.
+            for (int y = 0; y < 2; y++) World.Set(room + new Cell(-7, y, 0), Block.Stone);
+            World.Set(room + new Cell(-5, 0, 2), Block.Pump);
+            Look(room + new Cell(-6, 2, 0), WorldView.Centre(room + new Cell(-5, 0, 2)));
+            yield return new WaitForSeconds(1f);
+            Assert.That(Run.Fluids.Pumps[0].Working, Is.True);
+            yield return Shot("99b_pump");
+            for (float t = 0f; t < 220f && Run.Fluids.Pumps[0].Working; t += 0.05f) Hurry(siege);
+            Assert.That(World.Water(room + new Cell(2, 0, 0)), Is.LessThan(2));
+
+            // Gas under the ceiling, a lamp in it, and then the fire.
+            World.Set(room + new Cell(-5, 0, 2), Block.Air);
+            World.Set(room + new Cell(-3, 0, 3), Block.Air);
+            for (int y = 0; y < 3; y++) World.Set(room + new Cell(6, y, 1), Block.Stone);
+            if (Run.LampOn) Run.ToggleLamp();
+            for (int z = -3; z <= 3; z++)
+            for (int x = -4; x <= 5; x++)
+            for (int y = 0; y <= 3; y++) World.SetGas(room + new Cell(x, y, z), World.Full);
+            Look(room + new Cell(-7, 0, -2), WorldView.Centre(room + new Cell(2, 1, 0)));
+            World.Set(room + new Cell(-7, 0, 3), Block.Air);
+            Run.ToggleLamp();
+            float end = Time.time + 8f;
+            while (siege.Fumes < 0.45f && Time.time < end) yield return null;
+            Assert.That(siege.Fumes, Is.GreaterThan(0.4f));
+            Assert.That(view.Wisps, Is.GreaterThan(5));
+            Assert.That(Shown("Message"), Does.StartWith("Пламя посинело"));
+            yield return Shot("99c_gas");
+            Run.Rest(999f, 999f);
+            float health = Run.Health;
+            bool blown = false;
+            while (!blown && Time.time < end)
+            {
+                yield return null;
+                blown = siege.Flames.Count > 0 || Run.Health < health - 5f;
+            }
+            Assert.That(blown, Is.True, $"fumes {siege.Fumes}, lamp {Run.LampOn}, gas {World.Gas(game.Player.Feet.Up)}, at {game.Player.Feet} in {room}, {Run.State}, {Time.timeScale}, {end - Time.time}");
+            yield return null;
+            yield return null;
+            yield return Shot("99d_fire");
+            Assert.That(Run.Health, Is.LessThan(health));
+        }
+
         void Hurry(Siege siege)
         {
             Run.Rest(99f, 99f);

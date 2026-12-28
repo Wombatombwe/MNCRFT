@@ -125,6 +125,7 @@ namespace Glubina.Core
                 Hurt(enemy, BlasterToOthers, x, z, 7f);
             }
             LightKegs(x, y, z, BlasterReach);
+            run.Fluids.Ignite(x, y, z, BlasterReach);
             if (!lit) return;
 
             float px = player.X - x, py = player.Y + 0.9f - y, pz = player.Z - z;

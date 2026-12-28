@@ -272,5 +272,24 @@ def main(out):
     save("stew", mix(1.6, (0, 0.5 * unit(low(white(1.6), 500)) * np.sin(np.pi * t(1.6) / 1.6)), *[(rng.uniform(0, 1.3), chirp(rng.uniform(260, 420), rng.uniform(500, 800), 0.14)) for _ in range(12)]), 0.4)
 
 
+    # Water and gas. A stream is a rush with many small drops in it.
+    def gurgle(seconds, count, lo, hi, long=0.09):
+        return mix(seconds, *[(rng.uniform(0, seconds - long * 1.5), rng.uniform(0.2, 1) * chirp(f := rng.uniform(lo, hi), f * rng.uniform(1.3, 2), long)) for _ in range(count)])
+
+    save("water_loop", loop(0.55 * unit(band(white(7), 350, 3200)) + 0.35 * unit(low(white(7), 260)) + 0.45 * unit(gurgle(7, 170, 260, 900)), 1.0), 0.45)
+    save("water_behind", unit(low(0.6 * unit(band(white(2.8), 120, 520)) + 0.7 * unit(gurgle(2.8, 42, 130, 380, 0.14)), 700)) * np.sin(np.pi * t(2.8) / 2.8) ** 0.7, 0.5)
+    save("splash", unit(band(white(1.0), 400, 5200)) * hit(1.0, 0.16) + 0.6 * unit(low(white(1.0), 300)) * hit(1.0, 0.1) + 0.4 * unit(gurgle(1.0, 16, 300, 900)) * np.exp(-t(1.0) / 0.5), 0.55)
+    for n in range(1, 4):
+        swell = np.sin(np.pi * np.minimum(1, t(0.45) / 0.45)) ** 1.5
+        save(f"wade_{n}", unit(band(white(0.45), 300 * rng.uniform(0.9, 1.2), 2600)) * swell + 0.4 * unit(gurgle(0.45, 6, 300, 800)) * swell, 0.4)
+    save("gasp", mix(0.9, (0, unit(band(white(0.5), 700, 3800)) * np.sin(np.pi * t(0.5) / 0.5) ** 2), (0.05, 0.4 * unit(gurgle(0.6, 8, 500, 1200)))), 0.35)
+    save("gas_hiss", unit(band(white(2.6), 2600, 7000)) * np.sin(np.pi * t(2.6) / 2.6) ** 0.8 * (0.75 + 0.25 * np.sin(2 * np.pi * 1.7 * t(2.6))), 0.22)
+    save("lamp_blue", unit(low(white(1.4), 420)) * (0.5 + 0.5 * np.sin(2 * np.pi * (9 + 6 * t(1.4)) * t(1.4))) * np.sin(np.pi * t(1.4) / 1.4) + 0.35 * tone(196, 1.4, 0.6, ((1, 1), (1.06, 0.8))), 0.55)
+    save("gas_burns", mix(2.6, (0, unit(low(white(2.4), 520)) * np.minimum(1, t(2.4) / 0.06) * hit(2.4, 0.55)), (0.05, 0.4 * unit(band(white(2.2), 700, 4200)) * hit(2.2, 0.35))), 0.85)
+    beat = 4 / 6
+    save("pump_loop", loop(mix(5, *[(k * beat, 0.8 * tone(64, 0.5, 0.09) + 0.35 * tone(410, 0.5, 0.03, ((1, 1), (2.7, 0.5)))) for k in range(7)],
+        *[(k * beat + 0.2, 0.35 * unit(band(white(0.4), 500, 2600)) * np.sin(np.pi * t(0.4) / 0.4)) for k in range(7)], *[(k * beat + 0.25, 0.3 * unit(gurgle(0.4, 5, 240, 600))) for k in range(6)]), 1.0), 0.5)
+
+
 if __name__ == "__main__":
     main(Path(sys.argv[1]))

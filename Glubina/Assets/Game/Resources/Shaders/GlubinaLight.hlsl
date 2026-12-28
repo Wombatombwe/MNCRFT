@@ -9,6 +9,7 @@
 
 // Set once per frame by WorldView and SkyView.
 float4 _GlubinaLamp;            // xyz position, w strength 0..1
+float4 _GlubinaFlame;           // rgb colour of the flame in the lamp, usually white
 float4 _GlubinaSkyLight;        // rgb light that comes from the whole sky
 float4 _GlubinaFires[FIRES];    // xyz position, w strength; torches and the Hearth near the eyes
 float _GlubinaFlicker;          // about 1
@@ -111,7 +112,7 @@ half3 GlubinaLight(Surface s, float4 positionCS)
     {
         toLamp /= max(away, 0.001);
         half fall = 0.16 + 0.95 * saturate(dot(s.normal, toLamp)) + 0.3 * s.through;
-        colour += half3(1.75, 1.28, 0.82) * (reach * reach * _GlubinaLamp.w) * cornerLight * (s.colour * fall + Shine(s.normal, toLamp, toEye, s.gloss) * 0.7);
+        colour += half3(1.75, 1.28, 0.82) * _GlubinaFlame.rgb * (reach * reach * _GlubinaLamp.w) * cornerLight * (s.colour * fall + Shine(s.normal, toLamp, toEye, s.gloss) * 0.7);
     }
     return colour;
 }

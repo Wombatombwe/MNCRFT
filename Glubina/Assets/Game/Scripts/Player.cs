@@ -145,7 +145,8 @@ namespace Glubina
                 if (walked > 0.1f)
                 {
                     string ground = Sounds.Material(run.World.Get(body.Feet.Down));
-                    sounds.Play(ground == "soft" ? "step_soft" : "step_stone", null, 0.8f);
+                    if (body.Depth > 0.15f) sounds.Play("wade", null, 0.5f);
+                    else sounds.Play(ground == "soft" ? "step_soft" : "step_stone", null, 0.8f);
                 }
             }
 
@@ -284,7 +285,11 @@ namespace Glubina
                     sounds.Play("place", WorldView.Centre(before));
                     if (hud.Selected == Block.Hearth) hud.Say("Теперь твой дом здесь: сюда вернёт рог, здесь очнёшься после смерти", 6f);
                 }
-                else sounds.Play("deny", null, 0.5f);
+                else
+                {
+                    sounds.Play("deny", null, 0.5f);
+                    if (hud.Selected == Block.Torch && run.World.Water(before) > 1) hud.Say("Под водой факел не горит");
+                }
             }
         }
 
@@ -306,7 +311,7 @@ namespace Glubina
             Cell head = body.Feet.Up;
             float sky = run.Light.Sky(head) / 15f, light = run.Light.Lamp(head) / 15f;
             view.Paint(tool, sky, light, 0f);
-            view.Paint(lamp.gameObject, sky, light, run.LampOn ? 1.3f : 0f);
+            view.Paint(lamp.gameObject, sky, light, run.LampOn ? 1.3f : 0f, view.Blue * 0.85f);
         }
 
         public Vector3 LampPosition => eye.transform.position + eye.transform.TransformVector(new Vector3(-0.3f, -0.1f, 0.1f));

@@ -159,6 +159,13 @@ namespace Glubina.Core
         void Smoulder(Trap keg, Body player, float seconds)
         {
             float x = keg.Cell.X + 0.5f, y = keg.Cell.Y + 0.5f, z = keg.Cell.Z + 0.5f;
+            // Wet powder does not burn.
+            foreach (Cell side in Cell.Neighbours)
+                if (world.Water(keg.Cell + side) > 3)
+                {
+                    keg.Fuse = null;
+                    return;
+                }
             if (keg.Fuse == null)
             {
                 foreach (Enemy enemy in enemies)
@@ -185,6 +192,7 @@ namespace Glubina.Core
             float px = player.X - x, py = player.Y + 0.9f - y, pz = player.Z - z;
             if (px * px + py * py + pz * pz < KegReach * KegReach && Free(x, y, z, player.X, player.Y + 0.9f, player.Z)) run.Damage(KegToPlayer * run.Exposed);
             LightKegs(x, y, z, KegReach);
+            run.Fluids.Ignite(x, y, z, KegReach);
         }
 
         void Light(Trap keg, float fuse)

@@ -35,6 +35,9 @@ namespace Glubina
         Player player;
         Hud hud;
         bool playing, warnedOil, warnedDark, warnedFood, toldGrowth, warnedLoud;
+        bool toldGas, toldWater, toldSwim, wasUnder, warnedBreath, toldFlood;
+        float strokeIn;
+        AudioLowPassFilter muffle;
         /// <summary>New kinds of enemies already explained since the game was started.</summary>
         readonly HashSet<EnemyKind> met = new HashSet<EnemyKind>();
         const float MeetingReach = 18f;
@@ -97,6 +100,9 @@ namespace Glubina
                 eye.tag = "MainCamera";
             }
             if (!FindAnyObjectByType<AudioListener>()) eye.gameObject.AddComponent<AudioListener>();
+            muffle = FindAnyObjectByType<AudioListener>().gameObject.AddComponent<AudioLowPassFilter>();
+            muffle.cutoffFrequency = 650f;
+            muffle.enabled = false;
             eye.clearFlags = CameraClearFlags.SolidColor;
             eye.nearClipPlane = 0.05f;
             eye.farClipPlane = 260f;
@@ -683,7 +689,7 @@ namespace Glubina
             float power = run.LampOn ? Mathf.Clamp01(0.35f + run.Oil / 40f) : 0f;
             skyView.Draw(player.LampPosition, layer, playing ? seconds : 0f);
             sounds.Pour(skyView.Rain * Mathf.Max(skyView.Open, layer == Layer.Surface ? 0.35f : 0f));
-            view.Draw(player.LampPosition, power, layer, siege.Sun, skyView, Time.unscaledDeltaTime, player.Target, run.MiningProgress);
+            view.Draw(player.LampPosition, power, layer, siege.Sun, skyView, Time.unscaledDeltaTime, player.Target, run.MiningProgress, siege.Fumes, playing ? siege.Flames : null);
             hud.ShowLesson(lessons, run.Hero);
             hud.Refresh(run, siege, player.Body, player.Yaw, seconds);
         }
@@ -691,9 +697,9 @@ namespace Glubina
         void Choose(Keyboard keys)
         {
             if (keys.tabKey.wasPressedThisFrame) hud.ToggleCraft();
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 13; i++)
             {
-                KeyControl digit = i == 10 ? keys.minusKey : i == 11 ? keys.equalsKey : keys[(Key)((int)Key.Digit1 + i)];
+                KeyControl digit = i == 10 ? keys.minusKey : i == 11 ? keys.equalsKey : i == 12 ? keys.backspaceKey : keys[(Key)((int)Key.Digit1 + i)];
                 if (!digit.wasPressedThisFrame) continue;
                 if (!hud.CraftOpen) hud.Select(i);
                 else if (Hud.RecipeAt(i) is Recipe recipe) sounds.Play(run.Craft(recipe) ? "craft" : "deny");
@@ -708,6 +714,7 @@ namespace Glubina
             ReactToSiege();
             MeetEnemies();
             LookUp();
+            Swim(seconds);
 
             creakIn -= seconds;
             if (run.CaveIn.CrackingCount > 0 && creakIn <= 0f)
@@ -784,6 +791,28 @@ namespace Glubina
             pauseText = text + "\n\nИтог: " + Progress() + (earned > 0 ? $"\n\n<color=#ffcc66>Добыто: {Hud.Shards(earned)}. Всего: {legacy.Shards}</color>" : "") + (legacyKept ? "" : "\nНе удалось сохранить осколки") +
                 "\n\nEnter — жить дальше    R — новый мир    N — настройки    Q — выйти";
             ShowScreen(heading, pauseText);
+        }
+
+        void Swim(float seconds)
+        {
+            bool under = player.Body.Submerged;
+            muffle.enabled = under;
+            if (under != wasUnder) sounds.Play(under ? "splash" : "gasp", null, under ? 0.8f : siege.Breath < 0.5f ? 0.7f : 0.25f);
+            wasUnder = under;
+            strokeIn -= seconds;
+            if (player.Body.Swimming && strokeIn <= 0f)
+            {
+                strokeIn = 1.1f;
+                sounds.Play("wade", null, 0.4f);
+            }
+            if (player.Body.Swimming && !toldSwim)
+            {
+                toldSwim = true;
+                hud.Say("Держи пробел, чтобы всплыть. Под водой следи за воздухом", 5f);
+            }
+            bool low = siege.Breath < 0.3f && under;
+            if (low && !warnedBreath) hud.Say("Воздух кончается! Наверх!", 3f);
+            warnedBreath = low;
         }
 
         void ReactToSiege()
@@ -944,6 +973,31 @@ namespace Glubina
                         break;
                     case SiegeEvent.TorchDrowns:
                         sounds.Play("douse", at, 0.6f);
+                        if (siege.Flooded && !toldFlood)
+                        {
+                            toldFlood = true;
+                            hud.Say("Вода залила факел");
+                        }
+                        break;
+                    case SiegeEvent.LampTurnsBlue:
+                        sounds.Play("lamp_blue");
+                        hud.Say("Пламя посинело: здесь газ! F — погаси лампу, пока не рвануло", 4f);
+                        break;
+                    case SiegeEvent.GasBlows:
+                        sounds.Play("charge", at);
+                        sounds.Play("gas_burns", at);
+                        break;
+                    case SiegeEvent.GasBehind:
+                        sounds.Play("gas_hiss", at, 0.8f);
+                        if (toldGas) break;
+                        toldGas = true;
+                        hud.Say("За стеной шипит газ. Не ломай её с огнём: F — погасить лампу. Газ выпьет насос", 7f);
+                        break;
+                    case SiegeEvent.WaterBehind:
+                        sounds.Play("water_behind", at, 0.9f);
+                        if (toldWater) break;
+                        toldWater = true;
+                        hud.Say("За стеной шумит вода. Пробьёшь — хлынет сюда", 6f);
                         break;
                     case SiegeEvent.ShadeRises:
                         sounds.Play("shade", at);

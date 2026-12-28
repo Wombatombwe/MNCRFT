@@ -65,6 +65,7 @@ namespace Glubina.Core
                     {
                         world.Set(gone, Block.Air);
                         run.Give(Block.Torch, 1);
+                        Flooded = false;
                         Note(SiegeEvent.TorchDrowns, gone);
                     }
                 }
