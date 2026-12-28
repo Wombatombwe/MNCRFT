@@ -498,6 +498,14 @@ namespace Glubina
             mark.rectTransform.anchoredPosition = new Vector2(Mathf.Clamp(angle / CompassAngle, -0.5f, 0.5f) * CompassWidth, 0f);
         }
 
+        void Lead(string what, Cell to, Body body, float yaw)
+        {
+            float x = to.X + 0.5f - body.X, z = to.Z + 0.5f - body.Z;
+            Point(siteMark, x, z, yaw);
+            int up = to.Y - body.Feet.Y;
+            nearby.text = $"{what}: {Mathf.Sqrt(x * x + z * z):0} м" + (up > 1 ? $", на {up} м выше" : up < -1 ? $", на {-up} м ниже" : ", на этой глубине");
+        }
+
         void ShowSiege(Siege siege, World world, Body body, float yaw)
         {
             hearthMark.enabled = world.HasHearth;
@@ -520,11 +528,14 @@ namespace Glubina
             siteMark.enabled = nearby.enabled = site != null;
             if (site != null)
             {
-                float x = site.Cell.X + 0.5f - body.X, z = site.Cell.Z + 0.5f - body.Z;
-                Point(siteMark, x, z, yaw);
                 siteMark.color = nearby.color = Colour(site.Kind);
-                int up = site.Cell.Y - body.Feet.Y;
-                nearby.text = $"{Name(site.Kind)}: {Mathf.Sqrt(x * x + z * z):0} м" + (up > 1 ? $", на {up} м выше" : up < -1 ? $", на {-up} м ниже" : ", на этой глубине");
+                Lead(Name(site.Kind), site.Cell, body, yaw);
+            }
+            if (site == null && siege.Fresh is Cell cave && body.Feet.Y < Generator.Ground(world) - 6)
+            {
+                siteMark.enabled = nearby.enabled = true;
+                siteMark.color = nearby.color = new Color(0.35f, 0.9f, 0.8f);
+                Lead("Свежая пещера", cave, body, yaw);
             }
             keeperBar.SetActive(siege.Keeper != null);
             if (siege.Keeper != null)
@@ -566,7 +577,7 @@ namespace Glubina
                 case Lesson.Food: return ("Найди еду", "На лугу растут кусты с красными ягодами. Держи левую кнопку, чтобы собрать, и нажми G, когда проголодаешься. Куст потом даст новые.\nСытый герой понемногу лечится сам.");
                 case Lesson.Torch: return ("Поставь факел", "Нажми 2 и щёлкни правой кнопкой по земле. Факелы светят всегда, а масло в лампе кончается. Ещё факелы: Tab, затем 2 — нужны корень и уголь.");
                 case Lesson.Descend: return ("Спускайся", "Копай вниз ступеньками, а не колодцем: по ним легко вернуться, и не упадёшь в пещеру.");
-                case Lesson.Support: return ("Укрепи потолок", "Широкий потолок без опоры трескается и падает. Нажми 1 и поставь опору под потолок правой кнопкой. Увидел красные трещины — отойди.");
+                case Lesson.Support: return ("Укрепи потолок", "Широкий потолок без опоры трескается и падает. Нажми 1 и поставь опору под потолок правой кнопкой. Увидел красные трещины — отойди.\nГлубина живая: ходы без факелов и опор со временем зарастают.");
                 case Lesson.Iron: return ("Найди железо", "Рыжие точки в камне, глубже 20 м. Ещё нужен корень: он темнее земли и похож на дерево.\nПещеры и старые шахты сберегут время.");
                 case Lesson.Pick: return ("Сделай железную кирку", "Tab — открыть список, 4 — железная кирка. Ею можно копать сланец и кристаллы.");
                 case Lesson.Horn: return ("Вернись по рогу", "Держи H три секунды: рог перенесёт к Горну. Там лечишься и пополняешь масло. Ещё раз H у Горна — обратно в шахту.");

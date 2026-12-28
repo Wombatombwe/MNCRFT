@@ -34,7 +34,7 @@ namespace Glubina
         Sounds sounds;
         Player player;
         Hud hud;
-        bool playing, warnedOil, warnedDark, warnedFood, warnedLoud;
+        bool playing, warnedOil, warnedDark, warnedFood, toldGrowth, warnedLoud;
         /// <summary>New kinds of enemies already explained since the game was started.</summary>
         readonly HashSet<EnemyKind> met = new HashSet<EnemyKind>();
         const float MeetingReach = 18f;
@@ -691,6 +691,11 @@ namespace Glubina
             bool hungry = run.Food < Run.Hungry;
             if (hungry && !warnedFood) hud.Say(run.Food > 0f ? "Ты голоден. G — поесть: ягоды растут на лугах, грибы в пещерах" : "Ты умираешь от голода", 4f);
             warnedFood = hungry;
+            if (!toldGrowth && player.Target is Cell seen && run.World.Get(seen) == Block.Growth)
+            {
+                toldGrowth = true;
+                hud.Say("Глубина затягивает раны. Прорубись, а чтобы ход не зарастал, оставляй в нём факелы, опоры или доски", 7f);
+            }
             bool loud = siege.Noise > Siege.NoiseLoud;
             if (loud && !warnedLoud && !siege.Attacked) hud.Say("Слишком шумно: внизу прислушиваются. Копай потише или жди гостей", 4f);
             warnedLoud = siege.Noise > 0.45f && (loud || warnedLoud);
@@ -741,6 +746,24 @@ namespace Glubina
                     case SiegeEvent.Prowlers:
                         sounds.Play("ambush");
                         hud.Say("На твой шум кто-то пришёл!", 4f);
+                        break;
+                    case SiegeEvent.DeepStirs:
+                    {
+                        bool below = player.Feet.Y < Generator.Ground(run.World) - 6;
+                        sounds.Play("deep_stirs", null, below ? 1f : 0.4f);
+                        if (below) hud.Say(siege.Turns < 3 ? "Глубина ворочается: сейчас сдвинутся пещеры. Там, где факелы и опоры, всё останется" : "Глубина ворочается", siege.Turns < 3 ? 7f : 4f);
+                        break;
+                    }
+                    case SiegeEvent.DeepTurns:
+                    {
+                        float away = Vector3.Distance(at, player.LampPosition);
+                        if (away < 60f) sounds.Play("collapse", null, 0.4f * (1f - away / 60f));
+                        break;
+                    }
+                    case SiegeEvent.CaveOpens:
+                        if (player.Feet.Y >= Generator.Ground(run.World) - 6) break;
+                        sounds.Play("cave_opens", null, 0.7f);
+                        hud.Say("Открылась свежая пещера с рудой: иди по бирюзовой метке, пока не затянулась", 6f);
                         break;
                     case SiegeEvent.EnemyHurt:
                         sounds.Play("enemy_hurt", at);

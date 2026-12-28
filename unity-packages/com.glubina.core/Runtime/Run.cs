@@ -258,6 +258,11 @@ namespace Glubina.Core
                 items[(int)above]++;
             }
             if (block == Block.Chest) Loot(c);
+            else if (block == Block.Growth)
+            {
+                // Some of it is good wood.
+                if ((c.GetHashCode() & 3) == 0) items[(int)Block.Timber]++;
+            }
             else if (block != Block.Leaves) items[(int)(block == Block.Grass ? Block.Dirt : block)]++;
             if (block == Block.Heart) State = RunState.Won;
         }

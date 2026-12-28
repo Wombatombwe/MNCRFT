@@ -466,6 +466,75 @@ namespace Glubina.Tests
             Assert.That((Run.Count(Block.Stew), Run.Pack.HasValue), Is.EqualTo((1, false)));
         }
 
+        [UnityTest]
+        public IEnumerator TheDeepHealsAndOpensACave()
+        {
+            Settings.Now.lesson = Lessons.Count;
+            Settings.Now.Keep(saves);
+            yield return Reload();
+            yield return Tap(Key.Enter);
+            // A tunnel by hand: the near half has a torch, the far half has nothing.
+            var from = new Cell(60, Generator.Ground(World) - 34, 60);
+            for (int y = -2; y <= 5; y++)
+            for (int z = -3; z <= 36; z++)
+            for (int x = -4; x <= 5; x++) World.Set(from + new Cell(x, y, z), Block.Stone);
+            for (int z = 0; z < 34; z++)
+            for (int y = 0; y < 3; y++)
+            for (int x = 0; x < 2; x++) Run.Mine(from + new Cell(x, y, z), 100f);
+            foreach (int z in new[] { 3, 12 }) World.Set(from + new Cell(0, 0, z), Block.Torch);
+            Cell away = from + new Cell(0, 0, -40), opened = default;
+            Hollow(away, 2, 2, 2);
+            game.Player.Stand(away, 0f, 0f);
+            bool stirred = false, caves = false;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            double worst = 0;
+            for (int i = 0; i < 20 * 420; i++)
+            {
+                watch.Restart();
+                game.Siege.Tick(0.05f, game.Player.Body);
+                worst = Math.Max(worst, watch.Elapsed.TotalMilliseconds);
+                stirred |= game.Siege.Events.Any(e => e.what == SiegeEvent.DeepStirs);
+                caves |= game.Siege.Events.Any(e => e.what == SiegeEvent.CaveOpens);
+                opened = game.Siege.Fresh ?? opened;
+                Run.Rest(100f, 100f);
+                // So much digging was heard, and the deep waits while there are guests.
+                foreach (Enemy guest in game.Siege.Enemies) guest.Health = 0f;
+            }
+            TestContext.WriteLine($"Worst tick of the deep: {worst:0.0} ms");
+            Assert.That((stirred, caves), Is.EqualTo((true, true)));
+            int Grown(int first, int last) => Enumerable.Range(first, last - first).Sum(z => Enumerable.Range(0, 6).Count(i => World.Get(from + new Cell(i % 2, i / 2, z)) == Block.Growth));
+            Assert.That(Grown(0, 18), Is.Zero, "torches hold it");
+            Assert.That(Grown(20, 34), Is.GreaterThan(20));
+            game.Player.Stand(from + new Cell(0, 0, 13), 5f, 4f);
+            yield return new WaitForSeconds(2f);
+            yield return Shot("86_growth");
+            game.Player.Stand(from + new Cell(0, 0, 17), 5f, 12f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("87_growth_near");
+
+            // Another turn while the player listens.
+            float end = Time.time + 200f;
+            Time.captureDeltaTime = 0.1f;
+            while (Time.time < end && !game.Siege.Fresh.HasValue)
+            {
+                Run.Rest(100f, 100f);
+                yield return Settle(0f);
+            }
+            Assert.That(game.Siege.Fresh.HasValue, Is.True);
+            opened = game.Siege.Fresh.Value;
+            yield return Settle(0.5f);
+            Assert.That(Shown("Nearby"), Does.StartWith("Свежая пещера"));
+            yield return Shot("88_cave_opens");
+            Cell floor = opened;
+            while (!World.IsSolid(floor.Down)) floor = floor.Down;
+            Cell stand = floor;
+            for (int i = 1; i <= 3 && !World.IsSolid(floor + new Cell(0, 0, -i)) && !World.IsSolid(floor + new Cell(0, 1, -i)); i++) stand = floor + new Cell(0, 0, -i);
+            game.Player.Stand(stand, 0f, 6f);
+            yield return Settle(2.5f);
+            yield return Shot("89_fresh_cave");
+            Assert.That(game.Siege.Fresh.HasValue, Is.False, "found");
+        }
+
         IEnumerator StandBefore(Site site)
         {
             game.Player.Stand(site.Cell + new Cell(0, 0, -2), 0f, 24f);

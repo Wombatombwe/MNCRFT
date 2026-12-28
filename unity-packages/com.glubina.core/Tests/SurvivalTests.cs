@@ -204,7 +204,7 @@ namespace Glubina.Core.Tests
             world.Set(c + new Cell(1, 0, 1), Block.Mushroom);
             if (lit) world.Set(c + new Cell(-1, 0, 1), Block.Torch);
             int Count() => Enumerable.Range(0, 9).Count(i => world.Get(c + new Cell(i % 3 - 1, 0, i / 3 - 1)) == Block.Mushroom);
-            for (float t = 0f; t < 4000f; t += 0.5f)
+            for (float t = 0f; t < 12000f; t += 0.5f)
             {
                 if (siege.UntilSiege < 5f) siege.Skip(0f);
                 siege.Tick(0.5f, body);

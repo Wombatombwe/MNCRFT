@@ -199,6 +199,23 @@ namespace Glubina
             }
         }
 
+        /// <summary>Draws anew what has changed: at once when it is near, and a few at a time when it is further.</summary>
+        void Refresh(Vector3 from)
+        {
+            HashSet<Cell> dirty = run.Light.DirtyChunks;
+            if (dirty.Count == 0) return;
+            far.Clear();
+            far.AddRange(dirty);
+            watch.Restart();
+            foreach (Cell chunk in far)
+            {
+                bool shown = chunks.ContainsKey(chunk);
+                if (shown && Away(chunk, from) > AtOnce && watch.Elapsed.TotalMilliseconds > BuildMilliseconds) continue;
+                if (shown) Build(chunk);
+                dirty.Remove(chunk);
+            }
+        }
+
         static float Away(Cell chunk, Vector3 from) =>
             Vector3.Distance(new Vector3(chunk.X + 0.5f, chunk.Y + 0.5f, chunk.Z + 0.5f) * World.ChunkSize, from);
 
@@ -424,9 +441,7 @@ namespace Glubina
 
         public void Draw(Vector3 lampPosition, float lampPower, Layer layer, float sun, SkyView above, float seconds, Cell? target, float progress)
         {
-            foreach (Cell chunk in run.Light.DirtyChunks)
-                if (chunks.ContainsKey(chunk)) Build(chunk);
-            run.Light.DirtyChunks.Clear();
+            Refresh(lampPosition);
             Stream(lampPosition);
             Tend(lampPosition);
 

@@ -416,6 +416,38 @@ def boards():
     return tile(whole[0], whole[1], whole[2], wrap=False)
 
 
+def growth():
+    """What heals the deep: strands wound over each other, with a cold light between them."""
+    global rng
+    before, rng = rng, np.random.default_rng(77)
+    height, tone = np.zeros((SIZE, SIZE)), np.zeros((SIZE, SIZE))
+    colour = paint(cloudy(8), ["07100f", "0f1f1d", "173330"])
+    glow = smooth(cloudy(4, octaves=3), 0.25, 0.7) * 0.9
+    colour = colour * (1 - glow[..., None]) + rgb("3fd8bc") * glow[..., None]
+    fibre = cloudy(24, 24, 3, 0.7)
+    strands = 30
+    for n in range(strands):
+        x, y, angle, r = *rng.uniform(0, SIZE, 2), rng.uniform(0, 2 * np.pi), rng.uniform(11, 14) - 6 * n / strands
+        near = np.full((SIZE, SIZE), 1e9)
+        turn = 0
+        for _ in range(46):
+            near = np.minimum(near, np.hypot((X - x + HALF) % SIZE - HALF, (Y - y + HALF) % SIZE - HALF))
+            turn = turn * 0.85 + rng.normal(0, 0.09)
+            angle += turn
+            x, y = x + np.cos(angle) * 5, y + np.sin(angle) * 5
+        round_ = np.sqrt(np.clip(1 - (near / r) ** 2, 0, 1))
+        # A strand throws a shadow on what lies under it.
+        shade = 1 - 0.6 * smooth(near, r + 7, r)
+        colour, glow, height = colour * shade[..., None], glow * shade, height * (0.6 + 0.4 * shade)
+        inside = near < r
+        look = np.clip(round_ * 0.75 + fibre * 0.35 - 0.2 + 0.2 * n / strands, 0, 1)
+        colour[inside] = paint(look, rng.choice([["15120f", "2b251d", "453b2c", "655841"], ["121814", "243127", "3b4c38", "5a6d4c"]]))[inside]
+        glow[inside] = 0
+        height[inside] = (0.25 + 0.35 * n / strands + 0.4 * round_)[inside]
+    rng = before
+    return tile(np.clip(height, 0, 1), colour, 0.2, glow, depth=1.3)
+
+
 def chest():
     height, colour = planks(5, ["4a2f18", "68451f", "85592f", "a87846"])
     whole = (height, colour, np.full((SIZE, SIZE), 0.25))
@@ -488,7 +520,7 @@ TILES = {
     10: lambda: nuggets(shale(), ["11667f", "2aa7c4", "78e4f2", "e4fdff"], 0.95, 0.75, spots=6, size=(10, 19)),
     11: basalt, 12: heart,
     13: lambda: cobbles(22, ["0c0c10", "17171c", "25252c", "383841"], "030304", 0.35),
-    14: support, 16: hearth, 17: leaves, 18: chest, 19: vault, 29: boards,
+    14: support, 16: hearth, 17: leaves, 18: chest, 19: vault, 29: boards, 30: growth,
     SIDE_OF_GRASS: grass_side, RUNE: rune, END_OF_TIMBER: timber_end,
 }
 

@@ -35,6 +35,9 @@ namespace Glubina.Core
         float now;
         int fallingRow = -1;
 
+        /// <summary>While set, changes loosen nothing.</summary>
+        internal bool Still;
+
         /// <param name="warning">Seconds between a ceiling starting to crack and falling.</param>
         public CaveIn(World world, float warning = 1.5f)
         {
@@ -95,7 +98,7 @@ namespace Glubina.Core
 
         void OnChanged(Cell c, Block old, Block current)
         {
-            if (Blocks.IsSolid(old) == Blocks.IsSolid(current)) return;
+            if (Still || Blocks.IsSolid(old) == Blocks.IsSolid(current)) return;
             int row = fallingRow < 0 ? 0 : fallingRow;
             const int reach = 5;
             for (int x = -reach; x <= reach; x++)

@@ -11,7 +11,8 @@ namespace Glubina.Core
         SiteHeard, HelperShoots, AmbushBeaten, AmbushFades,
         Pricks, TrapBreaks, TurretBreaks, KegHisses, KegBlows,
         FlyerDives, BlasterFizzes, BlasterBlows,
-        TorchDrowns, ShadeRises, ShadeDies }
+        TorchDrowns, ShadeRises, ShadeDies,
+        DeepStirs, DeepTurns, CaveOpens }
 
     public readonly struct EnemyInfo
     {
@@ -296,6 +297,7 @@ namespace Glubina.Core
             specialRest = Math.Max(0f, specialRest - seconds);
             Soar(player, seconds);
             LiveOn(player, seconds);
+            LiveBelow(player, seconds);
             WatchHeart(player);
             WatchSites(player);
             Help(seconds);
@@ -558,6 +560,7 @@ namespace Glubina.Core
             }
             wallDamage.Remove(c);
             world.Set(c, Block.Air);
+            Wound(c);
             Note(SiegeEvent.WallBreaks, c);
             return true;
         }
@@ -951,6 +954,7 @@ namespace Glubina.Core
             WriteSites(to);
             WriteTraps(to);
             to.Write(Noise);
+            WriteDeep(to);
         }
 
         internal static Siege Read(BinaryReader from, Run run, int version)
@@ -979,6 +983,7 @@ namespace Glubina.Core
             if (version >= 6) siege.ReadSites(from);
             if (version >= 7) siege.ReadTraps(from);
             if (version >= 8) siege.Noise = from.ReadSingle();
+            if (version >= 9) siege.ReadDeep(from);
             siege.random = new Random(run.World.Heart.GetHashCode() + siege.Beaten * 31 + siege.coming.Count);
             return siege;
         }

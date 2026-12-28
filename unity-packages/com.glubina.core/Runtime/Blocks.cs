@@ -35,7 +35,9 @@ namespace Glubina.Core
         /// <summary>Carried, but not a thing to place. So is <see cref="Stew"/>.</summary>
         Berries = 27,
         Stew = 28,
-        Planks = 29
+        Planks = 29,
+        /// <summary>What the deep heals its wounds with.</summary>
+        Growth = 30
     }
 
     public readonly struct BlockInfo
@@ -61,7 +63,7 @@ namespace Glubina.Core
 
     public static class Blocks
     {
-        public const int Count = 30;
+        public const int Count = 31;
 
         static readonly BlockInfo[] Infos =
         {
@@ -94,7 +96,8 @@ namespace Glubina.Core
             new BlockInfo(false, 0.1f, 0, -1, 5),    // Mushroom
             new BlockInfo(false, 0f, -1, -1),        // Berries
             new BlockInfo(false, 0f, -1, -1),        // Stew
-            new BlockInfo(true, 0.9f, 0, 5)          // Planks
+            new BlockInfo(true, 0.9f, 0, 5),         // Planks
+            new BlockInfo(true, 0.35f, 0, -1, 4)     // Growth
         };
 
         public static BlockInfo Info(Block block) => Infos[(int)block];

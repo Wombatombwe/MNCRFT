@@ -108,6 +108,7 @@ namespace Glubina
                 case Block.Grass:
                 case Block.Dirt:
                 case Block.Leaves:
+                case Block.Growth:
                 case Block.Bush:
                 case Block.BerryBush:
                 case Block.Mushroom:

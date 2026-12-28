@@ -148,12 +148,28 @@ def skip_drums():
         white(0.9)
 
 
+def deep():
+    """The deep turns over. Has its own chance, so that the other sounds stay as they are."""
+    global rng
+    before, rng = rng, np.random.default_rng(77)
+    swell = np.sin(np.pi * np.minimum(t(6.0) / 6.0, 1)) ** 1.5
+    stirs = ((0.8 * unit(low(white(6.0), 90)) + 0.5 * growl(41, 6.0, 1.12) + 0.35 * tone(55, 6.0, 9.0, ((1, 1), (1.06, 0.7), (1.5, 0.4)))) * swell
+             + 0.3 * grains(6.0, 40, 200, 1200))
+    opens = mix(3.0, (0, 0.6 * collapse()), (0.9, 0.5 * melody((330, 392, 587), 0.16, 0.7)))
+    rng = before
+    return stirs, opens
+
+
 def main(out):
     out.mkdir(parents=True, exist_ok=True)
 
     def save(name, x, peak):
         x = unit(x - x.mean()) * peak
         wavfile.write(out / f"{name}.wav", RATE, (x * 32767).astype(np.int16))
+
+    stirs, opens = deep()
+    save("deep_stirs", stirs, 0.85)
+    save("cave_opens", opens, 0.8)
 
     for kind in ("soft", "stone", "wood", "crystal"):
         for n in range(1, 5):

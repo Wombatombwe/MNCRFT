@@ -194,7 +194,11 @@ namespace Glubina.Core
                 if (old == Block.Mushroom) mushrooms.Remove(c);
                 Plant(c, now);
             };
-            run.Broken += (c, block, blast) => MakeNoise(Blocks.Info(block).Hardness * (blast ? 0.003f : 0.006f));
+            run.Broken += (c, block, blast) =>
+            {
+                MakeNoise(Blocks.Info(block).Hardness * (blast ? 0.003f : 0.006f));
+                Wound(c);
+            };
         }
 
         void Plant(Cell c, Block block)
@@ -294,6 +298,8 @@ namespace Glubina.Core
                 if (!Burrow(c) || !Burrow(c.Up) || !world.IsSolid(c.Down)) continue;
                 world.Set(c, Block.Air);
                 world.Set(c.Up, Block.Air);
+                Wound(c);
+                Wound(c.Up);
                 Note(SiegeEvent.WallBreaks, c);
                 return c;
             }
