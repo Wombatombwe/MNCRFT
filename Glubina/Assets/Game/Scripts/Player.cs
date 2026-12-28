@@ -288,7 +288,7 @@ namespace Glubina
             {
                 if (siege.PutCart(hit, along.x, along.z)) return;
                 sounds.Play("deny", null, 0.5f);
-                hud.Say(run.Count(Block.Cart) == 0 ? "Вагонетки нет: Tab дважды, затем 7" : run.World.Get(hit) == Block.Rail ? "Здесь уже стоит вагонетка" : "Вагонетку ставят на рельсы");
+                hud.Say(run.Count(Block.Cart) == 0 ? "Вагонетки нет: Tab, X, затем 7" : run.World.Get(hit) == Block.Rail ? "Здесь уже стоит вагонетка" : "Вагонетку ставят на рельсы");
                 return;
             }
             if (mouse.rightButton.wasPressedThisFrame && found)

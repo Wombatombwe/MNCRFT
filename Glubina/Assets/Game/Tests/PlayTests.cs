@@ -831,7 +831,7 @@ namespace Glubina.Tests
             foreach (Block item in new[] { Block.Iron, Block.Timber, Block.Stone }) Run.Give(item, 20);
             Assert.That(GameObject.Find("Machines"), Is.Null, "no second row yet");
             yield return Tap(Key.Tab);
-            yield return Tap(Key.Tab);
+            yield return Tap(Key.X);
             foreach (Key key in new[] { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7 }) yield return Tap(key);
             yield return Shot("120_machines");
             yield return Tap(Key.Tab);

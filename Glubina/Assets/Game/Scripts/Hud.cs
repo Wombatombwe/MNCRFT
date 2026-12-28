@@ -351,15 +351,9 @@ namespace Glubina
 
         static string KeyOf(int place) => place < 10 ? ((place + 1) % 10).ToString() : place == 10 ? "-" : place == 11 ? "=" : "Backspace";
 
-        /// <summary>Closed, the usual things, machines, and closed again.</summary>
         public void ToggleCraft()
         {
-            if (!CraftOpen) craftPage = 0;
-            else if (craftPage == 0)
-            {
-                craftPage = 1;
-                return;
-            }
+            craftPage = 0;
             craft.SetActive(!CraftOpen);
         }
 
@@ -371,9 +365,13 @@ namespace Glubina
         }
 
         public void Scroll(int by) => Select(selected + by);
-        /// <summary>From one row to the other and back.</summary>
-        public void ChangeRow() => Select(selected >= FirstRow ? 0 : lastMachine);
-        public void SelectBlock(Block block) => Select(System.Array.IndexOf(Slots, block));
+
+        /// <summary>From the usual things to the machines and back: in the open list, or in the rows below.</summary>
+        public void ToMachines()
+        {
+            if (CraftOpen) craftPage = 1 - craftPage;
+            else if (machines) Select(selected >= FirstRow ? 0 : lastMachine);
+        }
         public Recipe? RecipeAt(int index)
         {
             if (index < 0 || index >= MachineRecipe) return null;
@@ -756,7 +754,7 @@ namespace Glubina
                 frames[i].color = i == selected ? new Color(0.93f, 0.66f, 0.26f, 0.9f) : new Color(0.05f, 0.045f, 0.05f, 0.85f);
             }
             held.text = $"{(selected < 12 ? "«" + KeyOf(selected) + "» — " : "")}{Name(Slots[selected])}";
-            craftTitle.text = craftPage == 0 ? "Сделать<size=22>      Tab — механизмы</size>" : "Механизмы<size=22>      Tab — закрыть</size>";
+            craftTitle.text = craftPage == 0 ? "Сделать<size=22>      X — механизмы, Tab — закрыть</size>" : "Механизмы<size=22>      X — остальное, Tab — закрыть</size>";
             for (int i = 0; i < MachineRecipe; i++)
             {
                 int which = i + craftPage * MachineRecipe;

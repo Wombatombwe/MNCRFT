@@ -749,7 +749,7 @@ namespace Glubina
         void Choose(Keyboard keys)
         {
             if (keys.tabKey.wasPressedThisFrame) hud.ToggleCraft();
-            if (keys.xKey.wasPressedThisFrame) hud.ChangeRow();
+            if (keys.xKey.wasPressedThisFrame) hud.ToMachines();
             for (int i = 0; i < 13; i++)
             {
                 KeyControl digit = i == 10 ? keys.minusKey : i == 11 ? keys.equalsKey : i == 12 ? keys.backspaceKey : keys[(Key)((int)Key.Digit1 + i)];
