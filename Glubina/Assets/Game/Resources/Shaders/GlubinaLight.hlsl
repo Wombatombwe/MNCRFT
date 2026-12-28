@@ -26,9 +26,13 @@ struct Surface
 
 half Shine(float3 normal, float3 toLight, float3 toEye, half gloss)
 {
+#if defined(GLUBINA_PLAIN)
+    return 0.0;
+#else
     float3 middle = normalize(toLight + toEye);
     half power = exp2(2.0 + 8.0 * gloss);
     return pow(saturate(dot(normal, middle)), power) * gloss * gloss * (0.4 + power * 0.03) * saturate(dot(normal, toLight) * 4.0);
+#endif
 }
 
 /// How much of the sun or the moon gets here: the shadow map near, the light of the cell further away.
@@ -46,6 +50,9 @@ half SunReach(float3 position, float3 face, half sky)
 half3 GlubinaLight(Surface s, float4 positionCS)
 {
     float3 toEye = normalize(_WorldSpaceCameraPos - s.position);
+#if defined(GLUBINA_PLAIN)
+    s.gloss = 0.0;
+#endif
     half closed = 1.0;
 #if defined(_SCREEN_SPACE_OCCLUSION)
     closed = SampleAmbientOcclusion(GetNormalizedScreenSpaceUV(positionCS));
@@ -73,6 +80,10 @@ half3 GlubinaLight(Surface s, float4 positionCS)
     UNITY_BRANCH
     if (s.lamp > 0.0)
     {
+        half3 fire = half3(1.45, 0.82, 0.38) * (s.lamp * s.lamp * _GlubinaFlicker);
+#if defined(GLUBINA_PLAIN)
+        colour += s.colour * fire * (cornerLight * (0.8 + 0.15 * s.normal.y));
+#else
         float3 from = 0;
         float sum = 0.0001;
         for (int n = 0; n < FIRES; n++)
@@ -86,9 +97,9 @@ half3 GlubinaLight(Surface s, float4 positionCS)
         from /= sum;
         half sure = saturate(length(from));
         float3 way = from / max(length(from), 0.01);
-        half3 fire = half3(1.45, 0.82, 0.38) * (s.lamp * s.lamp * _GlubinaFlicker);
         half fall = lerp(0.8, 0.42 + 0.85 * saturate(dot(s.normal, way)), sure);
         colour += fire * cornerLight * (s.colour * fall + Shine(s.normal, way, toEye, s.gloss) * sure);
+#endif
     }
 
     // The lamp in the hand.

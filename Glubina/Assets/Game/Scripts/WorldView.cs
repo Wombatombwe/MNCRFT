@@ -101,6 +101,14 @@ namespace Glubina
             Beauty now = Settings.Now.Beauty;
             blocks.SetFloat(DepthId, now == Beauty.High ? 0.055f : 0f);
             Shader.SetGlobalVector(PlantsId, new Vector4(PlantsSeen, 1f, 0f, 0f));
+            bool plain = now == Beauty.Low;
+            if (plain) Shader.EnableKeyword("GLUBINA_PLAIN");
+            else Shader.DisableKeyword("GLUBINA_PLAIN");
+            foreach (Texture2DArray tiles in new[] { tileLooks, tileReliefs })
+            {
+                tiles.filterMode = plain ? FilterMode.Bilinear : FilterMode.Trilinear;
+                tiles.anisoLevel = plain ? 1 : 8;
+            }
             // Plants are grown together with the land.
             if (now != built && (now == Beauty.Low || built == Beauty.Low))
                 foreach (Cell chunk in new List<Cell>(chunks.Keys)) Drop(chunk);

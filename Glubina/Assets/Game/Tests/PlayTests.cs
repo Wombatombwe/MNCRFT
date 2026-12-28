@@ -377,8 +377,7 @@ namespace Glubina.Tests
             }
             yield return Tap(Key.Escape);
             yield return Tap(Key.N);
-            yield return Tap(Key.UpArrow);
-            yield return Tap(Key.UpArrow);
+            for (int i = 0; i < 3; i++) yield return Tap(Key.UpArrow);
             yield return Shot("53_switch");
             yield return Tap(Key.RightArrow);
             yield return Tap(Key.Escape);

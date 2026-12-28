@@ -42,6 +42,7 @@ namespace Glubina
         int toldDay = 1;
         bool toldNight;
         SkyView skyView;
+        Look look;
         bool sureAboutNew;
         float creakIn, deepest, time, saveIn = SaveEvery;
         SaveSlot slot;
@@ -110,7 +111,7 @@ namespace Glubina
             Teach();
             siegeView = new GameObject("Siege").AddComponent<SiegeView>();
             siegeView.Show(run, siege, view);
-            new GameObject("Look").AddComponent<Look>();
+            look = new GameObject("Look").AddComponent<Look>();
             skyView = new GameObject("Sky").AddComponent<SkyView>();
             skyView.Show(run, siege);
             Body body = save != null ? save.Body : new Body(run.World, Generator.SpawnCell(run.World));
@@ -238,6 +239,7 @@ namespace Glubina
             Settings.Now.Apply(eye);
             if (Settings.Now.lesson != (lessons?.Learned ?? Lessons.Count)) Teach();
             view.Adjust();
+            look.Adjust();
             settings.Show(Settings.Now.Keep(Folder) ? "" : "Не удалось сохранить настройки");
             sounds.Play("place");
         }

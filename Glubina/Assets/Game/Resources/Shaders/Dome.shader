@@ -23,6 +23,12 @@ Shader "Glubina/Dome"
             HLSLPROGRAM
             #pragma vertex Vertex
             #pragma fragment Fragment
+            #pragma multi_compile_fragment _ GLUBINA_PLAIN
+#if defined(GLUBINA_PLAIN)
+            #define OCTAVES 3
+#else
+            #define OCTAVES 5
+#endif
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "GlubinaAir.hlsl"
 
@@ -63,7 +69,7 @@ Shader "Glubina/Dome"
             float Heap(float2 p)
             {
                 float sum = 0.0, size = 0.5;
-                for (int n = 0; n < 5; n++)
+                for (int n = 0; n < OCTAVES; n++)
                 {
                     sum += Noise(p) * size;
                     p = float2(p.x * 1.6 + p.y * 1.2, p.y * 1.6 - p.x * 1.2) + 3.7;
@@ -85,7 +91,11 @@ Shader "Glubina/Dome"
                 float edge = 1.0 - _Cover;
                 float body = smoothstep(edge, edge + 0.2, thick);
                 // Thinner towards the sun means a lit side.
+#if defined(GLUBINA_PLAIN)
+                float toSun = 0.5;
+#else
                 float toSun = Heap(place + normalize(_GlubinaSunWay.xz + 0.001) * 0.16);
+#endif
                 float lit = saturate(0.55 + (thick - toSun) * 3.2 - (thick - edge) * 0.7);
                 half3 colour = lerp(_Dark.rgb, _Lit.rgb, lit) + (air - _GlubinaFog.rgb) * (1.0 - body * 0.6);
                 float far = smoothstep(0.015, 0.22, way.y);

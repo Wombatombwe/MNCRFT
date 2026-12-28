@@ -8,11 +8,12 @@ namespace Glubina
     public sealed class Look : MonoBehaviour
     {
         VolumeProfile profile;
+        Bloom bloom;
 
         void Awake()
         {
             profile = ScriptableObject.CreateInstance<VolumeProfile>();
-            var bloom = profile.Add<Bloom>();
+            bloom = profile.Add<Bloom>();
             bloom.threshold.Override(1f);
             bloom.intensity.Override(0.45f);
             bloom.scatter.Override(0.62f);
@@ -25,6 +26,16 @@ namespace Glubina
             volume.isGlobal = true;
             volume.priority = 10f;
             volume.sharedProfile = profile;
+            Adjust();
+        }
+
+        /// <summary>Call after the settings have changed.</summary>
+        public void Adjust()
+        {
+            bool plain = Settings.Now.Beauty == Beauty.Low;
+            bloom.highQualityFiltering.Override(!plain);
+            bloom.downscale.Override(plain ? BloomDownscaleMode.Quarter : BloomDownscaleMode.Half);
+            bloom.maxIterations.Override(plain ? 4 : 6);
         }
 
         void OnDestroy() => Destroy(profile);

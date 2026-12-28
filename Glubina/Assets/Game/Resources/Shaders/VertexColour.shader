@@ -19,6 +19,7 @@ Shader "Glubina/VertexColour"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ GLUBINA_PLAIN
             #include "GlubinaLight.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
@@ -60,7 +61,11 @@ Shader "Glubina/VertexColour"
                 float3 face = normalize(i.normalWS);
                 half gloss = saturate(1.0 - i.colour.a);
                 half bright = smoothstep(0.55, 0.95, i.colour.r) * saturate(_Local.z);
+#if defined(GLUBINA_PLAIN)
+                float grain = 0.5;
+#else
                 float grain = GlubinaNoise(i.place * 90.0) * 0.6 + GlubinaNoise(i.place * float3(260.0, 260.0, 60.0)) * 0.4;
+#endif
                 half3 colour = i.colour.rgb * lerp(1.0, lerp(0.78, 1.2, grain), 1.0 - bright);
                 colour = lerp(colour, half3(0.25, 0.6, 1.0) * (0.35 + dot(colour, half3(0.3, 0.5, 0.2))), _Local.w);
 

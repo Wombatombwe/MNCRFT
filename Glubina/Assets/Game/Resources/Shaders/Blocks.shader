@@ -20,6 +20,7 @@ Shader "Glubina/Blocks"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ GLUBINA_PLAIN
             #include "GlubinaLight.hlsl"
 
             #define DIRT 2
@@ -96,12 +97,14 @@ Shader "Glubina/Blocks"
                 float3 toEye = _WorldSpaceCameraPos - i.positionWS;
                 float away = length(toEye);
 
+#if !defined(GLUBINA_PLAIN)
                 UNITY_BRANCH
                 if (_Depth > 0.0 && away < SEEN_DEEP)
                 {
                     float3 look = toEye / away;
                     uv = Sink(uv, base, float3(dot(look, right), dot(look, up), dot(look, face)), dx, dy, perMetre, saturate(2.0 - 2.0 * away / SEEN_DEEP));
                 }
+#endif
 
                 half4 colour = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Colours, sampler_Colours, uv, base, dx, dy);
                 half4 relief = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, uv, base, dx, dy);
@@ -121,10 +124,14 @@ Shader "Glubina/Blocks"
                 }
 
                 // Large patches, so that the land does not look like wallpaper.
+#if defined(GLUBINA_PLAIN)
+                float patch = 0.5;
+#else
                 float patch = GlubinaNoise(i.positionWS * 0.21) * 0.6 + GlubinaNoise(i.positionWS * 0.9) * 0.4;
                 colour.rgb *= lerp(0.8, 1.18, patch);
                 bool green = tile == 1.0 || side || tile == 17.0;
                 if (green) colour.rgb *= lerp(half3(1.0, 1.0, 1.0), half3(1.14, 1.02, 0.78), saturate(GlubinaNoise(i.positionWS * 0.08 + 7.0) * 1.6 - 0.5));
+#endif
                 // Blocks stay readable: a thin worn line where two of them meet.
                 if (perMetre < 0.9)
                 {
