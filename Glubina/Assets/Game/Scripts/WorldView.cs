@@ -72,6 +72,7 @@ namespace Glubina
             plantLook.SetTexture("_BaseMap", Art.Load<Texture2D>("Textures/plants"));
             sparkLook = new Material(Load("Sky")) { renderQueue = 3100 };
             colours = new Material(Load("VertexColour"));
+            colours.SetTexture("_Skin", Art.Load<Texture2D>("Textures/skins"));
             cracks = new Material(Load("Cracks"));
             cracks.SetTexture("_BaseMap", Art.Load<Texture2D>("Textures/cracks"));
             crackProperties = new MaterialPropertyBlock();
@@ -100,7 +101,7 @@ namespace Glubina
         {
             sortedFrom = null;
             Beauty now = Settings.Now.Beauty;
-            blocks.SetFloat(DepthId, now == Beauty.High ? 0.055f : 0f);
+            blocks.SetFloat(DepthId, 0f);
             Shader.SetGlobalVector(PlantsId, new Vector4(PlantsSeen, 1f, 0f, 0f));
             bool plain = now == Beauty.Low;
             if (plain) Shader.EnableKeyword("GLUBINA_PLAIN");

@@ -28,7 +28,10 @@ namespace Glubina
             public float HeadTurn;
         }
 
-        enum Role { Body, Head, Jaw, Sack, Tail, Leg, Shin, Arm, Fore, Tip, Fuse }
+        enum Role { Body, Head, Jaw, Lid, Hang, Sack, Tail, Leg, Shin, Arm, Fore, Tip, Fuse }
+
+        /// <summary>What a gnome is doing.</summary>
+        enum Mood { Trade, Call, Guard, Aim }
 
         /// <summary>A part that turns about its own point. Turns are given in the axes of the whole figure: X nods, Y looks aside, Z leans.</summary>
         sealed class Joint
@@ -90,7 +93,7 @@ namespace Glubina
 
         const float SiteShown = 40f, TrapShown = 60f;
 
-        void DrawSites(Body player)
+        void DrawSites(Body player, float seconds)
         {
             foreach (Site site in run.World.AllSites)
             {
@@ -109,21 +112,28 @@ namespace Glubina
                 if (!shown) continue;
                 // People follow the player with their eyes, a chest stays as it is.
                 if (site.Kind != SiteKind.Chest) figure.Turn = Mathf.LerpAngle(figure.Turn, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 1f - Mathf.Exp(-Time.deltaTime * 6f));
-                float wave = site.Kind == SiteKind.Gnome ? -130f + 25f * Mathf.Sin(Time.time * 9f) : site.Kind == SiteKind.Trader ? -28f + 5f * Mathf.Sin(Time.time * 1.7f) : 0f;
                 float glow = site.Kind != SiteKind.Chest ? 0.5f : (site.State == SiteState.Fighting ? 1.6f : 1f) + 0.4f * Mathf.Sin(Time.time * (site.State == SiteState.Fighting ? 9f : 2.5f));
-                Stand(figure, at, wave, site.Cell, glow);
+                if (site.Kind == SiteKind.Chest) Stand(figure, at, site.Cell, glow);
+                else Live(figure, at, site.Kind == SiteKind.Trader ? Mood.Trade : Mood.Call, site.Cell, glow, seconds, player, 0f);
             }
         }
 
-        void DrawHelpers()
+        static readonly string[] Archers = { "GnomeArcher", "GnomeArcherTwo", "GnomeArcherThree" };
+
+        void DrawHelpers(Body player, float seconds)
         {
             for (int i = 0; i < siege.Helpers.Count; i++)
             {
-                if (helpers.Count <= i) helpers.Add(Make("GnomeArcher"));
+                if (helpers.Count <= i)
+                {
+                    helpers.Add(Make(Archers[i % Archers.Length]));
+                    helpers[i].Phase = i * 1.9f;
+                }
                 Helper helper = siege.Helpers[i];
                 Figure figure = helpers[i];
                 figure.Turn = Mathf.LerpAngle(figure.Turn, Mathf.Atan2(helper.FaceX, helper.FaceZ) * Mathf.Rad2Deg, 1f - Mathf.Exp(-Time.deltaTime * 10f));
-                Stand(figure, new Vector3(helper.Post.X + 0.5f, helper.Post.Y, helper.Post.Z + 0.5f), siege.Attacked ? -90f : -12f, helper.Post, 0.5f);
+                float recoil = siege.Attacked ? Mathf.Clamp01((helper.Rest - Siege.HelperEvery + 0.3f) / 0.3f) : 0f;
+                Live(figure, new Vector3(helper.Post.X + 0.5f, helper.Post.Y, helper.Post.Z + 0.5f), siege.Attacked ? Mood.Aim : Mood.Guard, helper.Post, 0.7f, seconds, player, recoil);
             }
         }
 
@@ -146,7 +156,7 @@ namespace Glubina
                 if (!shown) continue;
                 // A lit keg blinks faster than anyone can miss.
                 float glow = trap.Fuse.HasValue ? 1.5f + Mathf.Sin(Time.time * 45f) : 0.4f;
-                Stand(figure, at, 0f, trap.Cell, glow);
+                Stand(figure, at, trap.Cell, glow);
                 if (!figure.Head) continue;
                 figure.HeadTurn = Mathf.LerpAngle(figure.HeadTurn, Mathf.Atan2(trap.FaceX, trap.FaceZ) * Mathf.Rad2Deg, 1f - Mathf.Exp(-Time.deltaTime * 14f));
                 figure.Head.rotation = Quaternion.Euler(0f, figure.HeadTurn, 0f) * figure.HeadRest;
@@ -161,15 +171,66 @@ namespace Glubina
             }
         }
 
-        /// <summary>Someone on the spot, with the right arm turned by an angle.</summary>
-        void Stand(Figure figure, Vector3 at, float arm, Cell cell, float glow)
+        /// <summary>A thing on its spot.</summary>
+        void Stand(Figure figure, Vector3 at, Cell cell, float glow)
         {
-            Quaternion turn = Quaternion.Euler(0f, figure.Turn, 0f);
-            figure.Root.transform.SetPositionAndRotation(at, turn);
+            figure.Root.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, figure.Turn, 0f));
+            Light(figure, cell, 0f, glow, 0f);
+        }
+
+        /// <summary>A gnome on his spot: he breathes, blinks, looks about and does what his mood says.</summary>
+        void Live(Figure figure, Vector3 at, Mood mood, Cell cell, float glow, float seconds, Body player, float recoil)
+        {
+            figure.Clock += seconds;
+            float t = figure.Clock + figure.Phase, breath = Mathf.Sin(t * 2f);
+            // Raised arms and a lowered weapon change over in a moment, not at once.
+            figure.Pace = Mathf.MoveTowards(figure.Pace, mood == Mood.Aim ? 1f : 0f, seconds * 4f);
+            float aim = Mathf.SmoothStep(0f, 1f, figure.Pace);
+            Transform root = figure.Root.transform;
+            root.SetPositionAndRotation(at, Quaternion.Euler(0f, figure.Turn, 0f));
+            Look(figure, player, at, mood == Mood.Aim ? 0f : 1f, seconds);
+            // Now and then he has something to say.
+            float talk = mood == Mood.Trade || mood == Mood.Call ? Mathf.Clamp01(Mathf.Sin(t * 0.7f) * 3f) : 0f;
+            bool shut = Mathf.Repeat(t, 3.7f) < 0.13f || recoil > 0.6f;
             foreach (Joint joint in figure.Joints)
-                if (joint.Role == Role.Arm && joint.Side < 0f) joint.Part.rotation = turn * Quaternion.Euler(arm, 0f, 0f) * joint.Rest;
-            properties.SetVector(LocalId, new Vector4(run.Light.Sky(cell) / 15f, run.Light.Lamp(cell) / 15f, glow, 0f));
-            foreach (Renderer part in figure.Parts) part.SetPropertyBlock(properties);
+            {
+                float side = joint.Side, outer = Mathf.Sign(joint.Place.x);
+                bool right = side < 0f;
+                switch (joint.Role)
+                {
+                    case Role.Body:
+                        joint.Part.position = root.position + root.rotation * (joint.Place * root.localScale.y + Vector3.up * (breath * 0.006f));
+                        Bend(figure, joint, 2f * aim - 7f * recoil, mood == Mood.Call ? 6f * Mathf.Sin(t * 4.5f) : 3f * Mathf.Sin(t * 0.8f) * (1f - aim), mood == Mood.Call ? 4f * Mathf.Sin(t * 9f) : 1.5f * Mathf.Sin(t * 0.8f));
+                        break;
+                    case Role.Head:
+                        Bend(figure, joint, figure.LookY + breath + talk * 2.5f * Mathf.Sin(t * 8f) + 5f * aim - 8f * recoil, figure.LookX, 3f * Mathf.Sin(t * 0.6f) * (1f - aim) + 7f * aim);
+                        break;
+                    case Role.Jaw:
+                        Bend(figure, joint, -2f - breath - talk * 5f * (1f + Mathf.Sin(t * 13f)));
+                        break;
+                    case Role.Lid:
+                        joint.Part.gameObject.SetActive(shut);
+                        break;
+                    case Role.Hang:
+                        // A lantern hangs straight down, whatever the hand does.
+                        joint.Part.rotation = root.rotation * Quaternion.Euler(6f * Mathf.Sin(t * 2.1f), 0f, 5f * Mathf.Sin(t * 1.6f)) * joint.Rest;
+                        break;
+                    case Role.Arm:
+                        if (mood == Mood.Call) Bend(figure, joint, -150f + 24f * Mathf.Sin(t * 9f + side), 0f, 14f * outer);
+                        else if (mood == Mood.Trade) Bend(figure, joint, right ? -34f + 4f * breath : -14f - 34f * talk + 9f * talk * Mathf.Sin(t * 5f), 0f, 5f * outer);
+                        else Bend(figure, joint, Mathf.Lerp(-8f + 2f * breath, right ? -88f : -66f, aim) - 12f * recoil, right ? 0f : -30f * aim * outer, 4f * outer * (1f - aim));
+                        break;
+                    case Role.Fore:
+                        if (mood == Mood.Call) Bend(figure, joint, -18f + 18f * Mathf.Sin(t * 9f + side + 0.8f));
+                        else if (mood == Mood.Trade) Bend(figure, joint, right ? -48f : -16f - 34f * talk);
+                        else Bend(figure, joint, Mathf.Lerp(right ? -72f : -58f, right ? -2f : -20f, aim) - 6f * recoil, right ? 0f : -24f * outer * (1f - aim));
+                        break;
+                    default:
+                        Bend(figure, joint, 0f);
+                        break;
+                }
+            }
+            Light(figure, cell, 0f, glow, 0f);
         }
 
         public void Draw(float seconds, Body player)
@@ -210,8 +271,8 @@ namespace Glubina
                 else view.DrawGlob(at, 0.22f);
             }
             DrawMissiles();
-            DrawSites(player);
-            DrawHelpers();
+            DrawSites(player, seconds);
+            DrawHelpers(player, seconds);
             DrawTraps(player);
         }
 
@@ -290,9 +351,9 @@ namespace Glubina
             {
                 Role? above = joint.Role switch
                 {
-                    Role.Body => null, Role.Leg => null, Role.Jaw => Role.Head, Role.Shin => Role.Leg, Role.Fore => Role.Arm, Role.Tip => Role.Arm, _ => Role.Body
+                    Role.Body => null, Role.Leg => null, Role.Jaw => Role.Head, Role.Lid => Role.Head, Role.Hang => Role.Fore, Role.Shin => Role.Leg, Role.Fore => Role.Arm, Role.Tip => Role.Arm, _ => Role.Body
                 };
-                if (above.HasValue) joint.Parent = figure.Joints.Find(j => j.Role == above.Value && (joint.Role != Role.Shin && joint.Role != Role.Fore && joint.Role != Role.Tip || j.Side == joint.Side));
+                if (above.HasValue) joint.Parent = figure.Joints.Find(j => j.Role == above.Value && (joint.Role != Role.Shin && joint.Role != Role.Fore && joint.Role != Role.Tip && joint.Role != Role.Hang || j.Side == joint.Side));
                 if (joint.Parent != null) joint.Part.SetParent(joint.Parent.Part, true);
                 joint.Size = joint.Part.localScale;
             }
@@ -300,7 +361,7 @@ namespace Glubina
         }
 
         static readonly Role[] Roles = (Role[])System.Enum.GetValues(typeof(Role));
-        static int Depth(Role role) => role == Role.Body || role == Role.Leg ? 0 : role == Role.Shin || role == Role.Head || role == Role.Arm || role == Role.Sack || role == Role.Tail || role == Role.Fuse ? 1 : 2;
+        static int Depth(Role role) => role == Role.Body || role == Role.Leg ? 0 : role == Role.Shin || role == Role.Head || role == Role.Arm || role == Role.Sack || role == Role.Tail || role == Role.Fuse ? 1 : role == Role.Hang ? 3 : 2;
 
         static Vector3 Place(Enemy enemy) => new Vector3(enemy.Body.X, enemy.Body.Y, enemy.Body.Z);
 

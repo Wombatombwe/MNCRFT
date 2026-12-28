@@ -296,7 +296,7 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
-        public void MeshFacesPointOutwardAndEdgesAreRound()
+        public void MeshFacesPointOutwardAndEdgesAreWorn()
         {
             var world = new World(16, 16, 16);
             world.Set(new Cell(8, 8, 8), Block.Grass);
@@ -320,7 +320,7 @@ namespace Glubina.Core.Tests
             for (int i = 0; i < mesh.VertexCount; i++)
             {
                 double away = Math.Sqrt(Math.Pow(mesh.Positions[i * 3] - 8.5, 2) + Math.Pow(mesh.Positions[i * 3 + 1] - 8.5, 2) + Math.Pow(mesh.Positions[i * 3 + 2] - 8.5, 2));
-                Assert.That(away, Is.InRange(0.45, 0.68), "the corner of a sharp block is at 0.87");
+                Assert.That(away, Is.InRange(0.5, 0.82), "the corner of a sharp block is at 0.87");
             }
         }
 

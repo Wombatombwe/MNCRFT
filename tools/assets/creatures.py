@@ -1,253 +1,217 @@
-"""The enemies. They look towards -Y; units are sixteenths of a metre.
-Parts named Body, Head, Jaw, Sack, Tail, Leg, Shin, Arm, Fore and Tip are joints which the game moves (SiegeView.cs).
+"""Enemies and gnomes out of boxes. They look towards -Y; units are sixteenths of a metre.
+Parts named Body, Head, Jaw, Lid, Hang, Sack, Tail, Leg, Shin, Arm, Fore and Tip are joints which the game moves (SiegeView.cs).
 Legs and arms on opposite sides swing in turn: letters A and B."""
 import math
 
-import numpy as np
+from voxel import both, box, model, twin
 
-from sculpt import Shape, ball, block, both, cracks, limb, linear, noise, path, plate, sculpt
-
-BONE, EMBER, CORE = "bdb29c", "ff8a2a", "ffd08a"
+BONE = "d6ccb4"
 
 
-def mirror(p, side):
-    return (p[0] * side, p[1], p[2])
-
-
-def one(side, *shapes):
-    """Shapes are given for the side of +X."""
-    out = []
-    for s in shapes:
-        out += s if isinstance(s, list) else [s]
-    return out if side > 0 else [s.mirrored() for s in out]
-
-
-def eye(x, y, z, r, colour, pupil=True):
-    """An eyeball that looks forward out of a dark rim."""
-    eyes = [ball((x, y, z), r, colour)]
-    if pupil:
-        eyes.append(ball((x * 0.96, y - r * 0.72, z), (r * 0.36, r * 0.46, r * 0.74), "0c0808"))
-    return eyes
-
-
-def speckled(size, amount, belly=None, seed=0):
-    """Uneven hide, lighter below."""
-    def paint(p, n, colour):
-        spots = np.clip(noise(p / size, seed) * 3 - 0.6, 0, 1) * amount
-        colour = colour * (1 - spots)[:, None] * (1 + 0.16 * noise(p / 0.7, seed + 1))[:, None]
-        if belly:
-            under = np.clip(-n[:, 2] * 0.7 - n[:, 1] * 0.55 - 0.15, 0, 1) * 0.8
-            colour = colour + (linear(belly) - colour) * under[:, None]
-        return colour
-    return paint
-
-
-def stone(size, seed, glow=0.0):
-    """Lumps of rock with gaps between them; in the deepest gaps the fire inside shows."""
-    def rough(p):
-        gap = cracks(p, size, seed)
-        return 0.55 * np.exp(-(gap / 0.34) ** 2) + 0.16 * noise(p / 1.5, seed) - 0.1
-
-    def paint(p, n, colour):
-        gap = cracks(p, size, seed)
-        colour = colour * (1 + 0.28 * noise(p / size, seed + 3))[:, None] * (0.45 + 0.55 * np.clip(gap / 0.55, 0, 1))[:, None]
-        lit = np.clip((noise(p / (size * 1.6), seed + 9) + glow - 0.12) * 5, 0, 1) * np.clip(1.35 - gap / (0.035 * size + 0.05), 0, 1)
-        return colour + (linear(EMBER) - colour) * lit[:, None]
-    return dict(rough=rough, paint=paint)
+def limbs(name, part, boxes, pivot, letters="AB"):
+    """The boxes are given for the right side (+X)."""
+    return [model(f"{name}_{part}{letters[0]}", [twin(b) for b in boxes], pivot=(-pivot[0], *pivot[1:])),
+            model(f"{name}_{part}{letters[1]}", boxes, pivot=pivot)]
 
 
 def crawler():
-    shell, hide, limbs, fire = "4a3560", "6a4a72", "2e2438", "ffb04a"
-    hump = [ball((0, 4.2, 8.2), (4.6, 5.4, 4.0), shell), ball((0, -1.4, 7.8), (3.7, 3.8, 3.3), shell, 1.2), ball((0, 1.2, 6), (3.4, 6, 2.2), hide, 1.5)]
-    spikes = [path([(0, y, z), (0, y + 1.2, z + h * 0.6), (0, y + 2.6, z + h)], [0.9, 0.6, 0.12], BONE, 0.2) for y, z, h in ((-2.4, 10.4, 2.0), (0.6, 11.2, 2.8), (4, 11.7, 3.0), (7, 10.8, 2.2))]
-
-    def ridges(p):
-        # Plates of the shell overlap like roof tiles.
-        s = ((p[:, 1] + 0.16 * p[:, 0] ** 2 * 0.5 + 20) / 2.3) % 1
-        return -0.3 * s * np.clip((p[:, 2] - 6.8) / 1.5, 0, 1)
-    parts = [sculpt("Crawler_Body", hump, spikes, (0, 1, 7), 0.42, ridges, speckled(1.6, 0.45, hide, 1))]
-    skull = [ball((0, -5.6, 7.4), (2.7, 2.9, 2.2), hide), ball((0, -7.6, 6.7), (1.8, 1.7, 1.3), hide, 1), both([limb((0.7, -6.8, 9), (2.6, -5.8, 9), 0.7, 0.5, shell, 0.5)])]
-    looks = both([eye(1.35, -7.55, 8.1, 0.85, fire), limb((0.4, -8.2, 8.45), (2.1, -7.6, 9.1), 0.32, 0.28, shell), ball((2.35, -6.4, 7.7), 0.45, fire), ball((0.55, -7.9, 9), 0.32, fire)])
-    parts.append(sculpt("Crawler_Head", skull, looks, (0, -4, 7.4), 0.36, None, speckled(1.2, 0.4, None, 2)))
-    fangs = both([path([(1.2, -7, 5.6), (2.3, -8.8, 5.2), (1.5, -10.4, 4.7), (0.5, -10.9, 4.6)], [0.75, 0.62, 0.4, 0.08], BONE, 0.2)])
-    parts.append(sculpt("Crawler_Jaw", [ball((0, -6.4, 5.6), (1.8, 2.2, 0.8), limbs)], fangs, (0, -4.6, 5.8), 0.33))
-    for n, (y, out) in enumerate(((-3, -2.6), (1, 0.2), (5, 3))):
+    shell, hide, leg, dark = "54407a", "6d5590", "33294a", "221b33"
+    marks = (["..m....m..", ".mm....mm.", "..m.mm.m..", "....mm....", "...m..m...", "..m....m.."], {"m": "8f6bc2"})
+    body = [box(-4, 1, 5.5, 4, 10, 12, shell, "scale", top=marks), box(-3.4, 1.8, 11.8, 3.4, 9, 12.8, hide, "scale", top=marks), box(-3, -4.2, 6, 3, 1.4, 10.8, hide, "fur"),
+            box(-2.4, 9.8, 6.6, 2.4, 11, 10.6, shell, "scale")]
+    for y, h in ((-2.6, 1.6), (0, 2), (3, 2.4), (6, 2)):
+        z = 10.6 if y < 1 else 12.6
+        body += [box(-0.75, y, z, 0.75, y + 1.7, z + h * 0.6, BONE, "bone"), box(-0.4, y + 0.6, z + h * 0.5, 0.4, y + 1.9, z + h, BONE, "bone")]
+    face = (["..............", ".ww..o..o..ww.", ".wwd......dww.", "..dYYd..dYYd..", "..dYKd..dKYd..", "..dYKd..dKYd..", "...dd....dd...", ".o..........o.", "....d.dd.d....", "..............", ".............."],
+            {"d": dark, "Y": "ffc23c*", "K": "1a0f08", "o": "ff8a2a*", "w": "8f6bc2"})
+    parts = [model("Crawler_Body", body, pivot=(0, 1, 7)),
+             model("Crawler_Head", [box(-3.5, -9.4, 5.4, 3.5, -4, 10.9, shell, "fur", front=face), box(-3, -9, 10.8, 3, -4.6, 11.5, hide, "fur")], pivot=(0, -4, 7.4)),
+             model("Crawler_Jaw", both(box(0.9, -10.8, 4.6, 2.4, -8.6, 6.2, dark, "skin"), box(1.2, -12.2, 3.8, 2.2, -10.6, 5.6, BONE, "bone"), box(0.6, -12.8, 3.4, 1.5, -11.9, 4.6, BONE, "bone")), pivot=(0, -8.4, 5.6))]
+    for n, y in enumerate((-3, 0.4, 4)):
+        d = (n - 1) * 1.4
+        boxes = [box(2.6, y - 0.8, 7.4, 6.6, y + 0.8, 9, leg, "fur"), box(5.6, y - 1 + d * 0.4, 7.8, 7.6, y + 1 + d * 0.4, 9.8, hide, "scale"),
+                 box(6, y - 0.7 + d * 0.6, 3.4, 7.4, y + 0.7 + d * 0.6, 8, leg, "fur"), box(6.3, y - 0.5 + d * 0.8, 0.8, 7.3, y + 0.5 + d * 0.8, 3.6, dark, "fur"), box(6.5, y - 0.3 + d * 0.8, 0, 7.1, y + 0.3 + d * 0.8, 1, BONE, "bone")]
         for side in (-1, 1):
             letter = "AB"[(n + (side > 0)) % 2]
-            hip, knee, foot = (2.8, y, 7.2), (6.4, y + out * 0.7, 9.4), (8, y + out * 1.4, 0.35)
-            leg = one(side, path([hip, knee, (7.6, y + out * 1.1, 4.6), foot], [1.15, 0.9, 0.6, 0.22], limbs, 0.5), ball(knee, 1.05, shell, 0.6))
-            parts.append(sculpt(f"Crawler_Leg{letter}{n * 2 + (side > 0)}", leg, (), mirror(hip, side), 0.36))
+            parts.append(model(f"Crawler_Leg{letter}{n * 2 + (side > 0)}", boxes if side > 0 else [twin(b) for b in boxes], pivot=(side * 2.8, y, 8.2)))
     return parts
 
 
 def spitter():
-    skin, dark, glow, fire = "61753f", "3a4a2c", "cfe84a", "ffc04a"
-    paint = speckled(1.5, 0.55, "8a9a5a", 11)
-    warts = [ball((x, y, z), r, dark, 0.4) for x, y, z, r in ((2.4, 2.6, 15.5, 0.7), (-2.0, 3.2, 14, 0.8), (1.2, 3.6, 12.6, 0.6), (-2.9, 1.8, 11.6, 0.6), (0.2, 3.4, 16.6, 0.7))]
-    trunk = [ball((0, 0.8, 11), (3.4, 3.0, 3.6), skin), ball((0, 0.2, 15.2), (3.3, 2.6, 3), skin, 2), *warts]
-    parts = [sculpt("Spitter_Body", trunk, (), (0, 0.6, 9.4), 0.42, None, paint)]
-    head = [ball((0, -1.6, 20), (3.9, 3.4, 2.5), skin), ball((0, -4, 19.6), (3.2, 2.2, 1.5), skin, 1.2), both([ball((2.3, -2.4, 21.9), 1.45, skin, 0.7)]),
-            both([path([(2.6, 0.4, 20.6), (4.6, 1.8, 21.2), (6, 3.4, 20.6)], [1, 0.7, 0.1], dark, 0.6)]), path([(0, 0, 22), (0, 1.8, 22.6), (0, 3.6, 21.8)], [0.5, 0.9, 0.1], dark, 0.6)]
-    parts.append(sculpt("Spitter_Head", head, both([eye(2.4, -3.0, 22.1, 1.15, fire), limb((1.1, -4.05, 22.35), (3.5, -3.3, 23.3), 0.5, 0.42, dark), [limb((x, -5.2 + x * 0.35, 18.8), (x, -5.4 + x * 0.35, 17.9), 0.34, 0.08, BONE) for x in (0.7, 1.6, 2.4)]]), (0, 0, 18.4), 0.4, None, paint))
-    parts.append(sculpt("Spitter_Jaw", [ball((0, -3.2, 17.7), (3.1, 2.7, 1), dark), ball((0, -3.4, 18.2), (2.3, 2, 0.5), "a83a4a", 0.3)], both([limb((1.2, -5.2, 18.1), (1.2, -5.3, 19), 0.34, 0.08, BONE)]), (0, -0.4, 17.8), 0.36))
-    parts.append(sculpt("Spitter_Sack", [ball((0, -2.6, 15.2), (2.5, 2.2, 2.2), glow), ball((0, -2.2, 13.4), (1.7, 1.5, 1.4), "9ac832", 1)], (), (0, -1, 15.6), 0.36))
-    parts.append(sculpt("Spitter_Tail0", path([(0, 2.6, 9.6), (0, 5.4, 7.6), (0, 8, 6.4), (0, 10.4, 7.2)], [1.9, 1.3, 0.8, 0.15], skin, 1), (), (0, 2.4, 9.8), 0.36, None, paint))
-    for side in (-1, 1):
-        leg, arm = "AB"[side > 0], "BA"[side > 0]
-        hip, knee = (2.0, 0.6, 9), (2.5, -1.4, 5)
-        parts.append(sculpt(f"Spitter_Leg{leg}", one(side, limb(hip, knee, 1.7, 1.05, skin)), (), mirror(hip, side), 0.36, None, paint))
-        toes = [limb((2.6, -0.4, 0.8), (2.6 + a, -2.9, 0.4), 0.6, 0.35, dark, 0.4) for a in (-1.1, 0, 1.1)]
-        parts.append(sculpt(f"Spitter_Shin{leg}", one(side, path([knee, (2.6, 0.8, 2.6), (2.6, -0.2, 0.8)], [1.05, 0.7, 0.75], skin), toes), (), mirror(knee, side), 0.33, None, paint))
-        shoulder, elbow, hand = (3.1, 0, 15.6), (4.9, 0.6, 12.4), (4.6, -2.2, 10)
-        parts.append(sculpt(f"Spitter_Arm{arm}", one(side, limb(shoulder, elbow, 1.05, 0.7, skin)), (), mirror(shoulder, side), 0.33, None, paint))
-        claws = [limb((4.6 + a * 0.5, -2.4, 9.8), (4.6 + a, -4, 9), 0.36, 0.08, BONE) for a in (-0.9, 0, 0.9)]
-        parts.append(sculpt(f"Spitter_Fore{arm}", one(side, limb(elbow, hand, 0.72, 0.62, skin), ball(hand, (0.95, 0.9, 0.8), dark, 0.5)), one(side, *claws), mirror(elbow, side), 0.33, None, paint))
+    skin, dark, belly, sack = "5f8a42", "41652f", "a3b56a", "c4e23c"
+    tummy = (["bbbbbbbbbb", "bbbbbbbbbb", "cccccccccc", "bbbbbbbbbb", "bbbbbbbbbb", "cccccccccc", "bbbbbbbbbb", ".bbbbbbbb."], {"b": belly, "c": "8a9c55"})
+    spots = (["..d....d..", ".dd...ddd.", "......dd..", "...d......", "..ddd...d.", "...d...dd.", ".......d.."], {"d": dark})
+    trunk = [box(-3.4, -2.4, 8.6, 3.4, 2.6, 16.6, skin, "skin", front=(*tummy, None, 7), back=spots, left=spots, right=spots), box(-3.8, -2.7, 8.2, 3.8, 2.9, 10, dark, "leather", front=(["yyy", "yKy", "yyy"], {"y": "d2a63c", "K": "5a3f14"}))]
+    trunk += [box(x, 2.4, z, x + 1.4, 3.5, z + 1.4, dark) for x, z in ((-2.6, 14.4), (0.8, 15), (-0.8, 12.6), (1.6, 11.4), (-2.8, 11.2))]
+    muzzle = (["..................", "..................", "..................", "...n..........n...", "..................", "dddddddddddddddddd"], {"n": "24381a", "d": "2d4720"})
+    look = (["bbbbb", "YYKKb", "YYKKY", "YYKKY"], {"b": "2d4720", "Y": "ffc84a*", "K": "140d06"})
+    head = [box(-4.5, -5.6, 17.6, 4.5, 2.6, 20.9, skin, "skin", front=muzzle, back=spots, top=spots), box(-4, -4.4, 20.6, 4, 2.2, 21.6, skin, "skin", top=spots),
+            *both(box(1.5, -5.2, 20.6, 4.1, -2.2, 23, skin, "skin", front=look), box(1.2, -5.5, 22.6, 4.4, -2, 23.4, dark), box(4.4, -1.4, 18.6, 5.8, -0.4, 21.6, dark, "scale"), box(5.7, -0.9, 19.4, 7, 0, 22.4, dark, "scale")),
+            *(box(-0.4, y, 21.4, 0.4, y + 1.5, 21.4 + h, dark, "scale") for y, h in ((-2, 1.2), (-0.2, 1.8), (1.4, 1.2)))]
+    jaw = [box(-4.2, -5.3, 16, 4.2, 1.6, 17.7, belly, "skin"), box(-3.7, -4.9, 17.6, 3.7, 0, 17.9, "a8404a", "plain"),
+           *both(box(3.2, -5.5, 17.2, 3.9, -4.8, 18.8, BONE, "bone"), box(1.4, -5.5, 17.2, 2, -4.9, 18.3, BONE, "bone"))]
+    parts = [model("Spitter_Body", trunk, pivot=(0, 0.6, 9.4)), model("Spitter_Head", head, pivot=(0, 0, 17.8)), model("Spitter_Jaw", jaw, pivot=(0, 1, 17.6)),
+             model("Spitter_Sack", [box(-2.5, -4.4, 12.6, 2.5, -2.2, 16.2, sack, "gem"), box(-1.8, -4.9, 13.3, 1.8, -4.2, 15.6, "ecff8a", "gem")], pivot=(0, -2, 15.4)),
+             model("Spitter_Tail0", [box(-1.6, 2.4, 8.6, 1.6, 5.6, 11, skin, "skin"), box(-1.1, 5.4, 7.8, 1.1, 8.4, 9.6, skin, "skin"), box(-0.7, 8.2, 7.2, 0.7, 10.8, 8.6, dark)], pivot=(0, 2.4, 9.8))]
+    parts += limbs("Spitter", "Leg", [box(0.8, -1.2, 4.8, 3.2, 1.6, 9.4, skin, "skin")], (2, 0.4, 9))
+    parts += limbs("Spitter", "Shin", [box(1, -0.6, 1, 2.9, 1.4, 5.2, dark), box(0.7, -2.8, 0, 3.3, 1.6, 1.3, skin, "skin"), *(box(x, -3.7, 0, x + 0.7, -2.6, 0.8, dark) for x in (0.8, 1.7, 2.6))], (2, 0.2, 5))
+    parts += limbs("Spitter", "Arm", [box(3.4, -1, 12.4, 5, 1, 16, skin, "skin")], (4.1, 0, 15.4), "BA")
+    parts += limbs("Spitter", "Fore", [box(3.5, -0.9, 9, 4.9, 0.9, 12.6, dark), box(3.2, -1.2, 7.8, 5.2, 1.1, 9.4, skin, "skin"), *(box(x, -1.8, 7, x + 0.5, -0.9, 8.4, BONE, "bone") for x in (3.3, 4, 4.7))], (4.2, 0, 12.4), "BA")
     return parts
 
 
 def brute():
-    rock, light, moss = "5f5a55", "7a746c", "4a5a34"
-    skin = stone(3.4, 4, 0.1)
-    trunk = [block((0, 0, 14.5), (4.4, 3.4, 4), 2, rock), block((0, 0.4, 20.4), (6.8, 4.6, 4.2), 2.6, rock, 2), both([ball((6, 0.8, 23), (3.1, 3.4, 2.8), light, 1.2)]),
-             ball((0, 3, 22.4), (5, 3, 3), light, 1.4), ball((3.4, 3, 25), (3, 2.2, 1.2), moss, 0.5), ball((-5.6, 2, 25.2), (2.2, 2, 1), moss, 0.5),
-             ball((0, -4.6, 18), (1.9, 1.6, 2.2), rock, 0.6, cut=True)]
-    parts = [sculpt("Brute_Body", trunk, [ball((0, -3.4, 18), (1.7, 1.2, 2), CORE)], (0, 0, 11.5), 0.5, **skin)]
-    head = [block((0, -4.6, 25.4), (2.7, 2.6, 2.4), 1.3, rock), block((0, -6.9, 26.9), (2.9, 0.9, 0.8), 0.6, light, 0.5)]
-    horns = both([path([(2.2, -4.4, 27), (3.8, -4.8, 28.4), (4, -6, 30.2)], [0.95, 0.7, 0.12], BONE, 0.4)])
-    parts.append(sculpt("Brute_Head", head, both([ball((1.25, -7.1, 25.7), (0.75, 0.5, 0.5), EMBER)]) + horns, (0, -2.6, 24.6), 0.4, **stone(2.6, 6, -0.2)))
-    parts.append(sculpt("Brute_Jaw", [block((0, -5.4, 22.9), (2.9, 2.5, 1.1), 0.8, light)], both([path([(1.9, -7.4, 23.4), (2.2, -8, 24.6), (2, -7.9, 25.6)], [0.6, 0.45, 0.08], BONE, 0.2)]), (0, -3, 23.4), 0.38, **stone(2.4, 7, -0.6)))
-    for side in (-1, 1):
-        leg, arm = "AB"[side > 0], "BA"[side > 0]
-        hip, knee = (3.1, 0, 11.4), (3.5, -0.7, 5.8)
-        parts.append(sculpt(f"Brute_Leg{leg}", one(side, limb(hip, knee, 2.5, 2, rock)), (), mirror(hip, side), 0.45, **stone(2.8, 12 + side, -0.3)))
-        parts.append(sculpt(f"Brute_Shin{leg}", one(side, limb(knee, (3.6, 0, 2.2), 1.9, 2.2, rock), block((3.6, -0.7, 1.5), (2.5, 3, 1.5), 1.1, light, 0.8)), (), mirror(knee, side), 0.45, **stone(2.8, 15 + side, -0.4)))
-        shoulder, elbow = (7.6, 0.4, 22), (9.6, 0.6, 14.6)
-        parts.append(sculpt(f"Brute_Arm{arm}", one(side, limb(shoulder, elbow, 2.5, 1.8, rock)), (), mirror(shoulder, side), 0.45, **stone(2.8, 18 + side, -0.2)))
-        fist = [block((9.4, -1.4, 6), (2.9, 2.8, 2.8), 1.5, light, 1), [ball((7.6 + n * 1.2, -4, 6.6), 0.95, light, 0.4) for n in range(4)]]
-        parts.append(sculpt(f"Brute_Fore{arm}", one(side, limb(elbow, (9.5, -0.8, 8), 1.8, 2.5, rock), *fist[:1], *fist[1]), (), mirror(elbow, side), 0.45, **stone(3, 21 + side, 0.1)))
+    rock, light, moss = "6f6a66", "8c867f", "5f8238"
+    core = (["..kkkkkk..", ".kkOOOOkk.", ".kOYYYYOk.", "kkOYWWYOkk", "kkOYWWYOkk", ".kOYYYYOk.", ".kkOOOOkk.", "..kkkkkk.."], {"k": "2e2a29", "O": "ff7a22*", "Y": "ffb63c*", "W": "fff0a8*"})
+    trunk = [box(-4.2, -2.8, 11, 4.2, 2.8, 16, rock, "rock"), box(-7, -4, 15.4, 7, 4, 24.6, rock, "lava", front=(*core, None, 6)), box(-6, 3.8, 17, 6, 5.2, 25.4, light, "rock"),
+             *both(box(5, -4.4, 22.2, 10.4, 4.4, 26, light, "rock")), box(-10.6, -3.4, 25.8, -5.4, 3.6, 26.7, moss, "fur"), box(-10.8, -4.6, 24.9, -8.6, -1, 26, moss, "fur"), box(6, -0.6, 25.8, 9.6, 4.6, 26.6, moss, "fur"),
+             box(1, 2.6, 25.2, 4.6, 5.4, 26, moss, "fur")]
+    look = (["............", "............", "kkkkk..kkkkk", ".kOYk..kYOk.", ".kkkk..kkkk.", ".....kk.....", ".....kk.....", "............"], {"k": "2e2a29", "O": "ff8a2a*", "Y": "ffd86a*"})
+    head = [box(-3, -7.6, 22.8, 3, -2.4, 28.2, rock, "rock", front=look), box(-3.4, -8.2, 26.8, 3.4, -4.4, 28.4, light, "rock"),
+            *both(box(2.8, -5.8, 26.6, 4.8, -4.2, 28.2, BONE, "bone"), box(3.8, -5.7, 28, 4.9, -4.3, 30, BONE, "bone"), box(3.9, -6.3, 29.8, 4.6, -5.1, 31, BONE, "bone"))]
+    jaw = [box(-3.3, -8.2, 21.2, 3.3, -3, 23, light, "rock"), *both(box(1.8, -8.7, 22, 2.7, -7.9, 24.6, BONE, "bone"))]
+    parts = [model("Brute_Body", trunk, pivot=(0, 0, 11.5)), model("Brute_Head", head, pivot=(0, -2.6, 24.6)), model("Brute_Jaw", jaw, pivot=(0, -3.4, 22.6))]
+    parts += limbs("Brute", "Leg", [box(1, -2.4, 5.6, 5.4, 2.4, 11.8, rock, "rock")], (3.2, 0, 11.2))
+    parts += limbs("Brute", "Shin", [box(1.2, -2.1, 1.6, 5.2, 2.2, 6, rock, "rock"), box(0.7, -3.6, 0, 5.7, 2.8, 2.4, light, "rock")], (3.2, 0, 5.8))
+    parts += limbs("Brute", "Arm", [box(7.4, -2.2, 14, 11, 2.2, 23, rock, "rock")], (9, 0, 22), "BA")
+    knuckles = [box(x, -4.2, 5.2, x + 1.5, -3, 7.6, rock, "rock") for x in (7, 8.7, 10.4)]
+    parts += limbs("Brute", "Fore", [box(7.1, -2.5, 8.6, 11.3, 2.5, 14.4, light, "lava"), box(6.6, -3.3, 4, 11.9, 3, 9.4, light, "rock"), *knuckles], (9.2, 0, 14), "BA")
     return parts
 
 
 def flyer():
-    """Wings are arms with a joint in the middle."""
-    fur, dark, skin, fire = "5a3a50", "2f2030", "a04a60", "ffd04a"
-
-    def shaggy(p):
-        return 0.07 * noise(p * np.array([1.6, 0.8, 1.6]), 3)
-    paint = speckled(0.9, 0.3, "7a5464", 21)
-    parts = [sculpt("Flyer_Body", [ball((0, 0.6, 5), (2.5, 3.6, 2.4), fur), ball((0, -1.8, 5.6), (2.3, 2, 2.1), "7a5464", 1), both([path([(1.1, 1.6, 3.2), (1.3, 1, 1.4), (1.3, -0.2, 0.8)], [0.6, 0.36, 0.2], dark, 0.3)])],
-                    both([limb((1.3 + a, 0.2, 1), (1.3 + a * 2, -1.1, 0.3), 0.24, 0.06, BONE) for a in (-0.4, 0.4)]), (0, 0, 5), 0.32, shaggy, paint)]
-    ears = both([ear()])
-    head = [ball((0, -4.6, 6.6), (2.3, 2.1, 2), fur), ball((0, -6.3, 6), (1.2, 1.1, 0.9), skin, 0.7), both([ball((0.4, -7.2, 6.3), 0.42, dark, 0.2)]), *ears]
-    parts.append(sculpt("Flyer_Head", head, both([eye(1.15, -6, 7.5, 0.82, fire), limb((0.3, -6.65, 7.75), (1.9, -6.1, 8.6), 0.36, 0.3, dark), limb((0.6, -6.7, 5.4), (0.65, -6.9, 4.1), 0.28, 0.05, BONE)]), (0, -3.2, 6.2), 0.3, shaggy, paint))
-    parts.append(sculpt("Flyer_Jaw", [ball((0, -5.7, 4.9), (1.1, 1.4, 0.5), dark)], (), (0, -4.6, 5.1), 0.25))
-    spade = plate([(0, 8.6), (1.3, 9.6), (0, 12), (-1.3, 9.6)], lambda x, y: 5.4 + 0 * x, 0.34, skin, 0.3)
-    parts.append(sculpt("Flyer_Tail0", [*path([(0, 3.4, 5), (0, 6, 4.4), (0, 9, 5.4)], [0.8, 0.4, 0.25], dark, 0.5), spade], (), (0, 3.2, 5), 0.26))
-    sag = lambda x, y: 6 - 0.03 * (np.abs(x) - 2) ** 2 * 0.4 + 0.12 * np.sin(np.abs(x) * 2.1)
-    for side in (-1, 1):
-        name = "AB"[side > 0]
-        inner = plate([(1.6, -1.6), (7.4, -2.8), (7.8, 5.6), (6.3, 4.2), (4.6, 4.9), (3, 3.6), (1.6, 3.8)], sag, 0.34, skin)
-        bones = path([(1.6, -1.4, 6), (4.4, -3, 6.4), (7.4, -2.8, 6)], [0.7, 0.5, 0.5], dark, 0.3)
-        parts.append(sculpt(f"Flyer_Arm{name}", one(side, inner, bones, limb((7.4, -2.8, 6), (7.8, 5.6, 5.8), 0.4, 0.15, dark, 0.3)), one(side, limb((7.3, -3, 6.2), (7.7, -4.6, 6.7), 0.36, 0.06, BONE)), (side * 1.8, 0, 6), 0.26))
-        outer = plate([(7.4, -2.8), (11, -2.4), (14.6, 1.2), (12.6, 1.6), (11.6, 4.4), (9.8, 3.6), (7.8, 5.6)], sag, 0.32, skin)
-        fingers = [path([(7.4, -2.8, 6), (11, -2.4, 5.8), (14.6, 1.2, 5.2)], [0.5, 0.34, 0.1], dark, 0.3), limb((7.4, -2.8, 6), (11.6, 4.4, 5.6), 0.36, 0.1, dark, 0.3)]
-        parts.append(sculpt(f"Flyer_Tip{name}", one(side, outer, *fingers), (), (side * 7.5, 0, 6), 0.26))
+    fur, dark, skin, light = "6a4a72", "3a2a44", "b8506e", "8f6a92"
+    chest = (["..ll..", ".llll.", "llllll", "llllll", ".llll."], {"l": light})
+    body = [box(-2.5, -2, 3, 2.5, 3.6, 7.6, fur, "fur", front=chest), box(-2.1, 3.4, 3.6, 2.1, 4.6, 7, fur, "fur"), *both(box(0.8, 0, 1.6, 1.7, 1, 3.2, dark, "skin"), box(0.6, -1, 1, 1.1, 0.8, 1.8, BONE, "bone"), box(1.4, -1, 1, 1.9, 0.8, 1.8, BONE, "bone"))]
+    look = (["............", ".dd......dd.", ".Ydd....ddY.", ".YKKd..dKKY.", ".YKKY..YKKY.", "..YY....YY..", ".....pp.....", "....pppp....", "....KppK...."], {"d": dark, "Y": "ffd84a*", "K": "140d06", "p": skin})
+    ear = (["....", ".pp.", ".pp.", ".pp.", ".pp.", ".pp.", "...."], {"p": skin})
+    head = [box(-3, -6.6, 4.6, 3, -1.8, 9.2, fur, "fur", front=(*look, None, 0)), box(-0.9, -7.2, 5.4, 0.9, -6.4, 6.6, skin, "skin"), *both(box(1, -4.4, 9, 3, -3.4, 12.6, fur, "fur", front=ear), box(1.4, -4.3, 12.5, 2.6, -3.5, 13.6, dark, "fur"), box(0.7, -6.8, 3.6, 1.2, -6.3, 5, BONE, "bone"))]
+    parts = [model("Flyer_Body", body, pivot=(0, 0, 5)), model("Flyer_Head", head, pivot=(0, -2, 6.6)), model("Flyer_Jaw", [box(-1.8, -6.2, 4, 1.8, -2.4, 4.8, dark, "fur")], pivot=(0, -2.6, 4.6)),
+             model("Flyer_Tail0", [box(-0.5, 4.4, 4.8, 0.5, 9, 5.6, dark, "skin"), box(-1.3, 8.8, 4.9, 1.3, 10.4, 5.5, skin, "skin"), box(-0.6, 10.3, 4.9, 0.6, 11.4, 5.5, skin, "skin")], pivot=(0, 4.2, 5.2))]
+    parts += limbs("Flyer", "Arm", [box(2.2, -2.8, 5.8, 8, -1.6, 6.8, dark, "fur"), box(2.3, -1.7, 6, 4.4, 4.4, 6.4, skin, "skin"), box(4.8, -1.7, 6, 7.4, 5.4, 6.4, skin, "skin"), box(4.3, -1.7, 5.9, 4.9, 6, 6.6, dark, "skin"), box(7.3, -1.8, 5.9, 8, 6.4, 6.6, dark, "skin"), box(7.2, -3.8, 6.1, 7.8, -2.7, 6.7, BONE, "bone")], (2.2, 0, 6.2))
+    parts += limbs("Flyer", "Tip", [box(8, -2.7, 5.9, 13.4, -1.8, 6.6, dark, "fur"), box(8, -1.9, 6, 10.2, 4.8, 6.4, skin, "skin"), box(10.6, -1.9, 6, 12.6, 3.2, 6.4, skin, "skin"), box(10.1, -1.9, 5.9, 10.7, 5, 6.6, dark, "skin"), box(12.6, -1.9, 6, 14.2, 1, 6.4, skin, "skin"), box(13.3, -2.3, 5.9, 14.8, -1.5, 6.5, dark, "skin")], (7.8, 0, 6.2))
     return parts
 
 
-def ear():
-    """Tall and hollow, turned a little outward."""
-    outside = ball((2.0, -3.9, 9.8), (1.15, 0.6, 2.7), "5a3a50", 0.6)
-    inside = ball((2.05, -4.55, 9.9), (0.7, 0.45, 1.9), "a04a60", 0.25)
-    return [outside, inside]
-
-
 def blaster():
-    skin, dark, fire = "9a6238", "4a2f1e", "ffb040"
-    wood, hoop = "8a5a32", "5c6068"
-    paint = speckled(1.3, 0.35, "b88454", 31)
-    trunk = [ball((0, -0.2, 7.6), (3.1, 2.6, 3), skin), ball((0, -0.4, 10.4), (2.6, 2, 2), skin, 1.2), ball((0, -0.2, 5.6), (2.9, 2.4, 1.5), dark, 0.4), both([limb((2, -1.9, 11.6), (1.6, -2.5, 6.6), 0.42, 0.42, dark, 0.15)])]
-    parts = [sculpt("Blaster_Body", trunk, (), (0, 0, 5.6), 0.36, None, paint)]
-    head = [ball((0, -1.8, 14.2), (3.1, 2.7, 2.5), skin), ball((0, -4.7, 13.8), (0.95, 1.5, 0.9), "b8704a", 0.7), both([path([(2.4, -1.4, 14.6), (4.8, -0.9, 15.8), (7, -0.2, 16.2)], [1.05, 0.95, 0.1], skin, 0.8), limb((0.5, -4.2, 16), (2.2, -3.6, 16.5), 0.45, 0.35, dark, 0.3)]),
-            path([(0, -1, 16.4), (0, 0.4, 17.9), (0, 2.2, 18.2)], [0.9, 0.7, 0.1], dark, 0.5)]
-    parts.append(sculpt("Blaster_Head", head, both([eye(1.35, -3.7, 14.8, 0.95, fire)]), (0, -0.8, 12.2), 0.34, None, paint))
-    parts.append(sculpt("Blaster_Jaw", [ball((0, -2.7, 12), (2.3, 1.9, 0.8), skin), ball((0, -3.1, 12.5), (1.8, 1.5, 0.35), "5a1f1a", 0.2)], [block((x, -4.3 + abs(x) * 0.3, 12.7), (0.32, 0.25, 0.4), 0.12, BONE) for x in (-1.3, -0.45, 0.45, 1.3)], (0, -1, 12.2), 0.32, None, paint))
-    barrel = Shape(lambda p: np.maximum(np.hypot(p[:, 0], p[:, 1] - 5.8) - (3.7 - 0.028 * (p[:, 2] - 10.2) ** 2), np.abs(p[:, 2] - 10.2) - 5), (-3.8, 2, 5), (3.8, 9.6, 15.4), wood)
-    ring = lambda z: Shape(lambda p: np.linalg.norm(np.stack([np.hypot(p[:, 0], p[:, 1] - 5.8) - (3.62 - 0.028 * (z - 10.2) ** 2), (p[:, 2] - z) * 0.7]), axis=0) - 0.36, (-4.2, 1.6, z - 0.7), (4.2, 10, z + 0.7), hoop, shine=0.7)
-
-    def staves(p):
-        turn = np.arctan2(p[:, 1] - 5.8, p[:, 0]) * 14 / (2 * math.pi)
-        return 0.22 * np.exp(-((turn % 1 - 0.5) / 0.07) ** 2)
-
-    def grain(p, n, colour):
-        turn = np.floor(np.arctan2(p[:, 1] - 5.8, p[:, 0]) * 14 / (2 * math.pi) + 0.5)
-        return colour * (1 + 0.16 * np.sin(turn * 12.9) + 0.2 * noise(p * np.array([2, 2, 0.35]), 8))[:, None] * (1 - staves(p) * 2)[:, None]
-    warn = [ball((0, 9.3, 10.2), (1.7, 0.45, 1.7), "d8402a"), both([ball((0.6, 9.75, 10.5), (0.36, 0.2, 0.42), "1a0c08")]), limb((-0.6, 9.75, 9.5), (0.6, 9.75, 9.5), 0.16, 0.16, "1a0c08")]
-    parts.append(sculpt("Blaster_Tail0", [barrel], [*[ring(z) for z in (6.4, 8.4, 12, 14)], *warn[:1], *warn[1], warn[2], path([(0, 5.8, 15), (0.3, 5.8, 16.6), (0, 6.4, 17.8)], [0.4, 0.3, 0.3], "c9b48a")], (0, 2, 9), 0.36, staves, grain))
-    parts.append(sculpt("Blaster_Fuse", [ball((0, 6.5, 18.6), 1.0, "ffb040"), limb((0, 6.5, 18.6), (0.2, 6.6, 21), 0.8, 0.05, "fff0a8", 0.4)], (), (0, 6.4, 18), 0.25))
-    for side in (-1, 1):
-        leg, arm = "AB"[side > 0], "BA"[side > 0]
-        hip, knee = (1.7, 0, 5.6), (2.1, -0.7, 3)
-        parts.append(sculpt(f"Blaster_Leg{leg}", one(side, limb(hip, knee, 1.45, 1, dark)), (), mirror(hip, side), 0.32))
-        parts.append(sculpt(f"Blaster_Shin{leg}", one(side, limb(knee, (2.1, 0, 1), 0.95, 0.8, skin), ball((2.1, -1.1, 0.7), (1.2, 2.1, 0.75), skin, 0.6)), (), mirror(knee, side), 0.32, None, paint))
-        shoulder, elbow, hand = (2.6, -0.4, 11), (4.3, 0, 8.8), (4.2, -1.8, 7)
-        parts.append(sculpt(f"Blaster_Arm{arm}", one(side, limb(shoulder, elbow, 0.95, 0.7, skin)), (), mirror(shoulder, side), 0.32, None, paint))
-        parts.append(sculpt(f"Blaster_Fore{arm}", one(side, limb(elbow, hand, 0.7, 0.75, skin), ball(hand, 1, skin, 0.4), [limb(hand, (4.2 + a, -3.1, 6.4), 0.42, 0.32, skin, 0.3) for a in (-0.7, 0, 0.7)]), (), mirror(elbow, side), 0.3, None, paint))
+    skin, dark, cloth, wood, hoop = "b0713f", "6b4022", "4f5a6e", "8f5f35", "565b66"
+    vest = (["cccs..sccc", "cccs..sccc", "ccccsscccc", "cccccccccc", "cccccccccc", "cccccccccc"], {"c": cloth, "s": "39424f"})
+    body = [box(-3, -2, 5.4, 3, 2, 11.6, skin, "skin", front=(*vest, None, 1), left=(["cccc"] * 7, {"c": cloth}), right=(["cccc"] * 7, {"c": cloth})), box(-3.3, -2.3, 5.2, 3.3, 2.3, 6.8, dark, "leather", front=(["yy", "yy"], {"y": "d2a63c"})),
+            *both(box(1.6, -2.4, 6.6, 2.4, 2.4, 11.7, "5a3a22", "leather"))]
+    look = (["..............", "dddd......dddd", ".ddddd..ddddd.", ".YYYYd..dYYYY.", ".YYKKY..YKKYY.", ".YYKKY..YKKYY.", "..............", "..............", ".MWMWMMWMMWMW.", ".MMMMMMMMMMMM."], {"d": dark, "Y": "ffd24a*", "K": "140d06", "M": "4a1c14", "W": BONE})
+    inner = (["......", "pppppp", ".pppp."], {"p": "d88a5a"})
+    head = [box(-3.6, -4.4, 11.8, 3.6, 2, 17.2, skin, "skin", front=(*look, None, 0)), box(-0.8, -6, 13.2, 0.8, -4.2, 14.8, "c97f4a", "skin"), box(-0.7, -5.4, 14.6, 0.7, -4.2, 15.4, "c97f4a", "skin"),
+            *both(box(3.5, -1.2, 13.4, 6, -0.4, 16.2, skin, "skin", front=inner), box(5.8, -1, 14.6, 7.8, -0.2, 16.8, skin, "skin"), box(7.6, -0.8, 15.8, 8.8, -0.1, 17.4, skin, "skin")),
+            box(-1.4, -2, 17, 1.4, 1, 18, dark, "hair"), box(-0.7, -1.2, 17.8, 0.7, 1.6, 19.2, dark, "hair")]
+    skull = (["..rrrrrr..", ".rrrrrrrr.", "rrWWWWWWrr", "rWWWWWWWWr", "rWKKWWKKWr", "rWKKWWKKWr", "rrWWKKWWrr", ".rWWWWWWr.", "..rWKWKr..", "...rrrr..."], {"r": "b5301f", "W": "ece4d2", "K": "22100c"})
+    keg = [box(-3.8, 2.4, 4.6, 3.8, 9.6, 15, wood, "wood", back=skull), *both(box(3.7, 3.2, 5.2, 4.4, 8.8, 14.4, wood, "wood")), box(-3, 9.5, 5.2, 3, 10.1, 14.4, wood, "wood", back=skull),
+           *(box(-4.6, 2.2, z, 4.6, 10.3, z + 1, hoop, "metal") for z in (5.8, 12.8)), box(-1, 5, 15, 1, 7, 15.7, hoop, "metal"), box(-0.3, 5.7, 15.6, 0.3, 6.3, 17.6, "c9b48a", "plain")]
+    parts = [model("Blaster_Body", body, pivot=(0, 0, 5.6)), model("Blaster_Head", head, pivot=(0, -0.8, 12)), model("Blaster_Tail0", keg, pivot=(0, 2, 9)),
+             model("Blaster_Fuse", [box(-0.9, 5.1, 17.4, 0.9, 6.9, 19.2, "ff9a2e", "glow"), box(-0.5, 5.5, 19, 0.5, 6.5, 20.6, "fff0a8", "glow")], pivot=(0, 6, 17.4))]
+    parts += limbs("Blaster", "Leg", [box(0.5, -1.4, 2.8, 2.9, 1.4, 5.8, cloth, "cloth")], (1.7, 0, 5.4))
+    parts += limbs("Blaster", "Shin", [box(0.7, -1.2, 0.8, 2.7, 1.2, 3, skin, "skin"), box(0.4, -2.8, 0, 3, 1.5, 1.4, dark, "leather")], (1.7, 0, 2.9))
+    parts += limbs("Blaster", "Arm", [box(3, -1.1, 8, 5, 1.1, 11.4, skin, "skin")], (4, 0, 10.8), "BA")
+    parts += limbs("Blaster", "Fore", [box(3.1, -1, 5.6, 4.9, 1, 8.2, skin, "skin"), box(2.9, -1.3, 4.4, 5.1, 1.2, 6, dark, "leather")], (4, 0, 8.1), "BA")
     return parts
 
 
 def shade():
     """Night itself: an empty hood, long claws, a torn robe for legs."""
-    cloth, deep, fire = "2c2440", "08060c", "f2c4ff"
-
-    def folds(p):
-        turn = np.arctan2(p[:, 1], p[:, 0])
-        return 0.32 * np.sin(turn * 9 + p[:, 2] * 0.25) * np.clip((18 - p[:, 2]) / 9, 0, 1)
-
-    def dusk(p, n, colour):
-        # Paler to the hem, as if it dissolved into mist.
-        fade = np.clip((9 - p[:, 2]) / 9, 0, 1)
-        return colour * (1 + 0.25 * noise(p / 1.4, 41))[:, None] + (linear("5a4a86") - colour) * fade[:, None] * 0.6
-    robe = [limb((0, 0, 17), (0, 0.6, 8), 2.3, 3.3, cloth), both([ball((2.6, 0, 17), (1.8, 1.7, 1.4), cloth, 1.2)]), ball((0, 1, 4), (4.4, 4.4, 2.6), cloth, 0.8, cut=True)]
-    parts = [sculpt("Shade_Body", robe, (), (0, 0, 10), 0.4, folds, dusk)]
-    for n in range(7):
-        a = n * 2 * math.pi / 7 + 0.3
-        x, y = math.sin(a) * 2.5, 0.6 - math.cos(a) * 2.5
-        long = 3.2 + (n * 5 % 7) * 0.45
-        parts.append(sculpt(f"Shade_Tail{n}", path([(x, y, 8.6), (x * 1.25, y * 1.2 + 0.3, 8.4 - long * 0.6), (x * 1.3, y * 1.2 + 1.2, 8 - long * 1.3)], [1.35, 1.0, 0.1], cloth, 0.5), (), (x, y, 8.6), 0.34, None, dusk))
-    hood = [ball((0, 0.2, 20.8), (3, 3.2, 3.3), cloth), path([(0, 1.4, 22.6), (0, 3.6, 23.6), (0, 5.6, 22.4)], [1.9, 1.1, 0.1], cloth, 1), ball((0, -2.9, 20.4), (2.1, 2.4, 2.4), deep, 0.4, cut=True)]
-    parts.append(sculpt("Shade_Head", hood, [ball((0, -0.5, 20.4), (2.1, 1.4, 2.3), deep), *both([limb((0.55, -1.95, 20.4), (1.45, -1.75, 21), 0.42, 0.24, fire)])], (0, 0.4, 18), 0.36, None, dusk))
-    for side in (-1, 1):
-        arm = "BA"[side > 0]
-        shoulder, elbow, hand = (3.4, 0, 17), (5, 0.8, 12.4), (4.8, -1.8, 8.6)
-        parts.append(sculpt(f"Shade_Arm{arm}", one(side, limb(shoulder, elbow, 1.2, 1.1, cloth)), (), mirror(shoulder, side), 0.36, None, dusk))
-        claws = [path([(4.8 + a * 0.5, -2, 8.4), (4.8 + a, -3, 6.8), (4.8 + a * 0.9, -4.2, 5.4)], [0.36, 0.28, 0.05], "8a78a8", 0.2) for a in (-0.9, 0, 0.9)]
-        parts.append(sculpt(f"Shade_Fore{arm}", one(side, limb(elbow, (4.9, -0.8, 10), 1.0, 1.5, cloth), limb((4.9, -0.8, 10), hand, 0.7, 0.6, deep, 0.3)), one(side, *[c for claw in claws for c in claw]), mirror(elbow, side), 0.34, None, dusk))
+    cloth, light, pale = "372d52", "4c3f70", "6a5a9a"
+    robe = [box(-3.2, -2.1, 8, 3.2, 2.1, 17.6, cloth, "cloth"), box(-3.9, -2.7, 14.6, 3.9, 2.7, 18, light, "cloth"), box(-3.5, -2.4, 10.4, 3.5, 2.4, 11.4, pale, "cloth", front=(["vv", "vv"], {"v": "c08aff*"}))]
+    parts = [model("Shade_Body", robe, pivot=(0, 0, 10))]
+    for n, (x, y, long) in enumerate(((-2.4, -1.5, 5), (0, -1.6, 6.6), (2.4, -1.5, 4.4), (-2.4, 1.5, 6.2), (0, 1.6, 4.8), (2.4, 1.5, 6.6))):
+        parts.append(model(f"Shade_Tail{n}", [box(x - 1.2, y - 0.5, 8.4 - long * 0.6, x + 1.2, y + 0.5, 8.6, cloth, "cloth"), box(x - 0.8, y - 0.35, 8.4 - long, x + 0.6, y + 0.35, 8.5 - long * 0.6, light, "cloth"), box(x - 0.4, y - 0.25, 8.4 - long * 1.25, x + 0.2, y + 0.25, 8.5 - long, pale, "cloth")], pivot=(x, y, 8.5)))
+    void = (["..............", "...kkkkkkkk...", "..kkkkkkkkkk..", ".kkkkkkkkkkkk.", ".kVkkkkkkkkVk.", ".kVVkkkkkkVVk.", ".kkVWkkkkWVkk.", ".kkkVkkkkVkkk.", ".kkkkkkkkkkkk.", ".kkkkkkkkkkkk.", "..kkkkkkkkkk..", "..kkkkkkkkkk.."], {"k": "07060c", "V": "c98aff*", "W": "f6e0ff*"})
+    hood = [box(-3.6, -3.4, 18, 3.6, 3.4, 24.6, cloth, "cloth", front=(*void, None, 1)), box(-4, -4, 23.6, 4, 3.6, 25.4, light, "cloth"), *both(box(3.2, -4, 18, 4, -1, 24, light, "cloth")),
+            box(-2, 1, 25.2, 2, 4.4, 26.6, cloth, "cloth"), box(-1.1, 3.6, 24.6, 1.1, 6, 25.8, cloth, "cloth")]
+    parts.append(model("Shade_Head", hood, pivot=(0, 0.4, 18)))
+    parts += limbs("Shade", "Arm", [box(3.6, -1.3, 12, 6, 1.3, 17.6, cloth, "cloth")], (4.6, 0, 17), "BA")
+    parts += limbs("Shade", "Fore", [box(3.4, -1.7, 8.6, 6.2, 1.7, 12.4, light, "cloth"), box(4, -0.8, 7.4, 5.6, 0.8, 8.8, "15101f", "skin"), *(box(x, -1.5, 4.4, x + 0.5, -0.7, 7.8, pale, "bone") for x in (3.7, 4.55, 5.4))], (4.8, 0, 12.2), "BA")
     return parts
 
 
 def keeper():
-    rock, dark, light = "6b6478", "4a4458", "8d8598"
-    skin = stone(6.4, 51, 0.15)
-    trunk = [block((0, 0, 25), (7.4, 5.4, 6), 3, dark), block((0, 0, 35), (12, 7.4, 7.4), 4, rock, 4), both([ball((11, 1, 40), (5.4, 5.6, 5), light, 2)]), ball((0, 5, 40), (9, 5, 5), light, 2),
-             ball((0, -8.6, 32), (3.9, 3.4, 4.4), rock, 1, cut=True)]
-    spires = both([path([(9.5, 3, 43), (11.5, 5.5, 48), (11, 8.5, 53)], [2.4, 1.5, 0.15], light, 0.8), path([(4.6, 6, 43), (5.4, 9, 47), (5, 12, 50)], [2, 1.2, 0.15], light, 0.8)])
-    parts = [sculpt("Keeper_Body", trunk, [ball((0, -5.6, 32), (3.4, 2.4, 3.9), CORE), *spires], (0, 0, 20), 0.85, **skin)]
-    head = [block((0, -6.5, 45.5), (4.9, 4.6, 4.2), 2.2, rock), block((0, -10.6, 47.8), (5.3, 1.6, 1.3), 1, light, 0.8), limb((0, -10.8, 47), (0, -11.6, 43.6), 0.9, 1.2, rock, 0.8)]
-    horns = both([path([(4, -6, 48), (8.4, -5.6, 49.6), (10.4, -7, 53.6), (9.4, -9, 57)], [2.1, 1.7, 1.1, 0.15], BONE, 0.6), path([(1.6, -6, 49), (2, -5.6, 52), (1.8, -6.4, 54)], [1.2, 0.8, 0.1], light, 0.5)])
-    parts.append(sculpt("Keeper_Head", head, both([ball((2.5, -10.8, 45.7), (1.5, 0.9, 0.9), EMBER)]) + horns, (0, -3, 42), 0.62, **stone(4.6, 53, -0.2)))
-    teeth = both([path([(3.4, -10.4, 41), (4, -11.4, 43.4), (3.6, -11.2, 45)], [1, 0.75, 0.1], BONE, 0.3), limb((1.3, -11, 41.4), (1.3, -11.4, 43.2), 0.6, 0.15, BONE)])
-    parts.append(sculpt("Keeper_Jaw", [block((0, -7.4, 40.2), (4.7, 4.2, 1.9), 1.4, light), []], teeth + [limb((x, -10, 39.4), (x * 0.8, -11, 35.5 - (x == 0) * 1.6), 1.2, 0.2, dark) for x in (-2.4, 0, 2.4)], (0, -4, 41), 0.6, **stone(4.2, 54, -0.5)))
-    for side in (-1, 1):
-        leg, arm = "AB"[side > 0], "BA"[side > 0]
-        hip, knee = (5.6, 0, 20), (6.4, -1.4, 10.4)
-        parts.append(sculpt(f"Keeper_Leg{leg}", one(side, limb(hip, knee, 4.6, 3.6, dark)), (), mirror(hip, side), 0.75, **stone(5, 61 + side, -0.3)))
-        parts.append(sculpt(f"Keeper_Shin{leg}", one(side, limb(knee, (6.5, 0, 4), 3.5, 4.2, rock), block((6.5, -1.4, 2.6), (4.8, 5.8, 2.6), 1.8, light, 1.2)), (), mirror(knee, side), 0.75, **stone(5, 64 + side, -0.1)))
-        shoulder, elbow = (13.6, 0, 39), (16.6, 1, 26.4)
-        parts.append(sculpt(f"Keeper_Arm{arm}", one(side, limb(shoulder, elbow, 4.6, 3.3, rock)), (), mirror(shoulder, side), 0.75, **stone(5, 67 + side, 0)))
-        fist = [limb(elbow, (16.6, -1, 16), 3.4, 4.9, rock), block((16.4, -2, 11.6), (5, 5, 4.6), 2.4, light, 1.5), *[ball((13.2 + n * 2.1, -6.6, 12.4), 1.7, light, 0.6) for n in range(4)]]
-        parts.append(sculpt(f"Keeper_Fore{arm}", one(side, *fist), (), mirror(elbow, side), 0.75, **stone(5.4, 71 + side, 0.3)))
+    rock, dark, light, gold = "6f6880", "4c465c", "958da4", "c9983a"
+    heart = ([".....kkkkkk.....", "...kkkOOOOkkk...", "..kkOOYYYYOOkk..", ".kkOYYYWWYYYOkk.", ".kOYYWWWWWWYYOk.", "kkOYWWWWWWWWYOkk", "kOYYWWWWWWWWYYOk", "kOYYWWWWWWWWYYOk", "kkOYWWWWWWWWYOkk", ".kOYYWWWWWWYYOk.", ".kkOYYYWWYYYOkk.", "..kkOOYYYYOOkk..", "...kkkOOOOkkk...", ".....kkkkkk....."], {"k": "26222e", "O": "ff6a1c*", "Y": "ffae3a*", "W": "fff0b0*"})
+    trunk = [box(-8, -5.4, 19, 8, 5.4, 27, dark, "rock"), box(-12.4, -7, 26, 12.4, 7, 41, rock, "lava", front=(*heart, None, 9)), box(-10.6, 6.8, 28, 10.6, 9.2, 42, light, "rock"), box(-8.6, -6, 18.4, 8.6, 6, 20.6, gold, "metal"),
+             *both(box(9, -7.6, 37.6, 18.4, 7.6, 43.6, light, "rock"), box(10, -8, 40.4, 17.4, -7.4, 42, gold, "metal"), box(12, -2.4, 43.4, 16.6, 3, 46.6, light, "rock"), box(13.2, -1.4, 46.4, 15.6, 2, 50, light, "rock"), box(13.8, -0.6, 49.8, 15, 1, 52.6, light, "rock"))]
+    look = (["....................", "....................", "kkkkkkkk....kkkkkkkk", ".kkkkkkkk..kkkkkkkk.", ".kOYYYkkk..kkkYYYOk.", ".kOYWYYkk..kkYYWYOk.", ".kkOYYYk....kYYYOkk.", "..kkkkk......kkkkk..", "........kkkk........", ".......kk..kk.......", "...................."], {"k": "26222e", "O": "ff6a1c*", "Y": "ffb63c*", "W": "fff6c8*"})
+    head = [box(-5, -11, 41, 5, -2, 50, rock, "rock", front=(*look, None, 3)), box(-5.6, -11.8, 48, 5.6, -6, 50.6, light, "rock"), box(-5.4, -11.4, 50.4, 5.4, -1.8, 51.8, gold, "metal", front=(["r", "r"], {"r": "d8322e"})),
+            *(box(x - 0.8, -11.3, 51.6, x + 0.8, -10, 53.4 + (x == 0), gold, "metal") for x in (-4.4, 0, 4.4)), box(-0.9, -12.2, 44.4, 0.9, -10.8, 47.6, light, "rock"),
+            *both(box(4.8, -8, 46, 8.6, -4.8, 49.2, BONE, "bone"), box(7.4, -7.8, 48.8, 10, -5, 53, BONE, "bone"), box(8, -8.6, 52.8, 10, -6, 56, BONE, "bone"), box(8.2, -9.6, 55.6, 9.4, -7.6, 58, BONE, "bone"))]
+    jaw = [box(-5.4, -11.8, 38.4, 5.4, -3, 41.4, light, "rock"), *both(box(3.2, -12.6, 39.8, 4.6, -11.2, 44.4, BONE, "bone"), box(0.8, -12.4, 40.4, 1.8, -11.4, 42.8, BONE, "bone")),
+           *(box(x - 1.3, -11.6, z, x + 1.3, -9, 38.6, dark, "hair") for x, z in ((-3, 35.6), (0, 33.8), (3, 35.6)))]
+    parts = [model("Keeper_Body", trunk, pivot=(0, 0, 20)), model("Keeper_Head", head, pivot=(0, -3, 42)), model("Keeper_Jaw", jaw, pivot=(0, -4, 41))]
+    parts += limbs("Keeper", "Leg", [box(1.8, -4.2, 10, 9.4, 4.2, 20.4, dark, "rock")], (5.6, 0, 20))
+    parts += limbs("Keeper", "Shin", [box(2.2, -3.8, 3, 9, 4, 10.6, rock, "lava"), box(1.4, -6, 0, 9.8, 5, 4, light, "rock"), box(1.9, -4.4, 8.6, 9.3, 4.4, 10.4, gold, "metal")], (5.6, 0, 10.4))
+    parts += limbs("Keeper", "Arm", [box(12.8, -4, 25, 19.4, 4, 39.6, rock, "rock")], (16, 0, 38.6), "BA")
+    knuckles = [box(x, -7.2, 11, x + 2.4, -5.2, 15, rock, "rock") for x in (12, 14.9, 17.8)]
+    parts += limbs("Keeper", "Fore", [box(12.4, -4.4, 16, 19.8, 4.4, 26, light, "lava"), box(12, -4.9, 22.6, 20.2, 4.9, 24.6, gold, "metal"), box(11.4, -5.6, 8, 20.8, 5.4, 17, light, "rock"), *knuckles], (16.1, 0, 25.4), "BA")
     return parts
 
 
-ALL = (crawler, spitter, brute, keeper, flyer, blaster, shade)
+# ---- Gnomes
+
+SKIN, NOSE, EYE = "dca27c", "cf8462", 14.6
+
+
+def gnome(name, coat, trim, hat, beard, iris="4a78b8", grey=None, back=(), held=(), hand=(), top=(), helmet=False):
+    """held goes into the right hand, hand into the left; back is on the body, top on the head."""
+    brow = grey or beard
+    buttons = (["c.tt.c", "..yt..", "..tt..", "..yt..", "..tt..", "..yt.."], {"t": trim, "y": "e6bc4a"})
+    body = [box(-3.7, -2.5, 4.6, 3.7, 2.5, 11.4, coat, "cloth", front=(*buttons, None, 2)), box(-4, -2.8, 5.6, 4, 2.8, 7.2, "553823", "leather", front=(["yyyy", "yKKy", "yyyy"], {"y": "e6bc4a", "K": "553823"})),
+            box(-4, -2.8, 4, 4, 2.8, 5, trim, "cloth"), box(-3.2, -2.9, 10.6, 3.2, 2.9, 11.8, trim, "cloth"), *back]
+    face = (["............", ".bbbb..bbbb.", "..bbb..bbb..", ".WWIK..KIWW.", ".WWIK..KIWW.", "............", ".pp......pp.", ".pp......pp."], {"b": brow, "W": "e9e4da", "I": iris, "K": "17141c", "p": "e58a72"})
+    ear = (["...", ".p.", ".p."], {"p": NOSE})
+    head = [box(-3, -3, 11.6, 3, 2.8, 16.6, SKIN, "skin", front=(*face, None, 0)), box(-0.9, -4.3, 12.6, 0.9, -2.9, 14.2, NOSE, "skin"), *both(box(2.9, -0.8, 13, 3.9, 0.8, 14.8, SKIN, "skin", right=ear)),
+            box(-3.2, 0.6, 11.2, 3.2, 3.1, 15.8, brow, "hair"), *both(box(2.7, -1.6, 12.4, 3.25, 0.8, 16, brow, "hair"))]
+    if helmet:
+        head += [box(-3.4, -3.4, 15.9, 3.4, 3.4, 18, hat, "metal"), box(-2.6, -2.6, 17.8, 2.6, 2.6, 19, hat, "metal"), box(-3.9, -4.2, 15.6, 3.9, 3.7, 16.3, trim, "metal"),
+                 box(-1.2, -4.6, 16.4, 1.2, -3.2, 18.6, "5a4a34", "metal", front=(["YY", "YY"], {"Y": "ffe08a*"})), box(-0.7, -5, 16.9, 0.7, -4.5, 18.1, "ffe08a", "glow")]
+    else:
+        head += [box(-3.7, -3.7, 15.8, 3.7, 3.5, 17.2, trim, "fur"), box(-3, -3, 17, 3, 2.8, 19, hat, "cloth"), box(-2.1, -2, 18.8, 2.1, 2.5, 20.6, hat, "cloth"), box(-1.3, -0.6, 20.4, 1.3, 2.7, 21.8, hat, "cloth"), box(-0.8, 1.4, 20.2, 0.8, 3.9, 21.4, hat, "cloth"), box(-0.7, 3.4, 19, 0.7, 4.8, 20.4, trim, "fur")]
+    whiskers = [box(-3.3, -3.8, 9.4, 3.3, -2.4, 12.6, beard, "hair"), box(-2.7, -4, 7.8, 2.7, -2.8, 9.8, beard, "hair"), box(-1.7, -4.1, 6.4, 1.7, -2.9, 8, beard, "hair"), box(-0.8, -4.3, 7, 0.8, -3.9, 7.7, "e6bc4a", "metal"),
+                *both(box(0.1, -4.4, 11.6, 2.4, -3.2, 12.8, brow, "hair"), box(2.2, -4.1, 11, 3.5, -3, 12.2, brow, "hair"))]
+    parts = [model(f"{name}_Body", body, pivot=(0, 0, 5)), model(f"{name}_Head", [*head, *top], pivot=(0, 0, 11.8)), model(f"{name}_Jaw", whiskers, pivot=(0, -2.4, 12.2)),
+             model(f"{name}_Lid", both(box(0.45, -3.12, EYE - 0.55, 2.55, -2.8, EYE + 0.6, SKIN, "skin")), pivot=(0, -3, EYE))]
+    parts += limbs(name, "Leg", [box(0.4, -1.5, 2.4, 3.2, 1.5, 5, "4d4438", "cloth")], (1.8, 0, 4.8))
+    parts += limbs(name, "Shin", [box(0.3, -1.7, 0.6, 3.3, 1.7, 3, "5e3d25", "leather"), box(0.2, -2.9, 0, 3.4, 1.8, 1.5, "4a2f1d", "leather")], (1.8, 0, 2.7))
+    right = [box(3.8, -1.3, 7.8, 5.9, 1.3, 11.2, coat, "cloth")]
+    fore = [box(3.7, -1.4, 5.8, 6, 1.4, 8, trim, "cloth"), box(3.9, -1.2, 4.2, 5.8, 1.2, 6, SKIN, "skin")]
+    parts += limbs(name, "Arm", right, (4.8, 0, 10.6), "BA")
+    parts += [model(f"{name}_ForeB", [*(twin(b) for b in fore), *held], pivot=(-4.8, 0, 7.9)), model(f"{name}_ForeA", [*fore, *hand], pivot=(4.8, 0, 7.9))]
+    return parts
+
+
+def lantern(x, y, z):
+    """Hangs from its ring at the given place."""
+    iron = "4b4030"
+    return [box(x - 0.3, y - 0.3, z - 1.4, x + 0.3, y + 0.3, z, iron, "metal"), box(x - 1.2, y - 1.2, z - 2.1, x + 1.2, y + 1.2, z - 1.3, iron, "metal"), box(x - 0.9, y - 0.9, z - 4.3, x + 0.9, y + 0.9, z - 2, "ffd27a", "glow"),
+            box(x - 1.3, y - 1.3, z - 5, x + 1.3, y + 1.3, z - 4.2, iron, "metal"), *(box(x + a - 0.2, y + b - 0.2, z - 4.4, x + a + 0.2, y + b + 0.2, z - 1.9, iron, "metal") for a in (-0.95, 0.95) for b in (-0.95, 0.95))]
+
+
+def crossbow():
+    """Lies along the forearm, which the game raises to aim; the bolt points down here."""
+    x, wood, iron = -4.8, "8a5f37", "9aa0a8"
+    return [box(x - 0.6, -2.2, -2.6, x + 0.6, -1.1, 6.4, wood, "wood"), box(x - 0.8, -2.5, -3, x + 0.8, -0.9, -1.8, iron, "metal"), box(x - 2.6, -2.1, -2.4, x + 2.6, -1.3, -1.5, iron, "metal"),
+            *(box(x + s * 2.5, -2.1, -1.8, x + s * 4, -1.3, -0.6, iron, "metal") for s in (-1, 1)), box(x - 3.9, -1.85, -0.1, x + 3.9, -1.6, 0.15, "e6dfd0", "plain"),
+            box(x - 0.2, -2.6, -4.2, x + 0.2, -2.2, 0.6, "a3794e", "wood"), box(x - 0.45, -2.85, -5.2, x + 0.45, -1.95, -4.1, "d8dde4", "metal")]
+
+
+def gnomes():
+    pack = [box(-4.4, 2.5, 5, 4.4, 7.4, 13, "8a5a34", "leather", back=(["yy", "KK", "yy"], {"y": "e6bc4a", "K": "553823"})), box(-4.7, 2.6, 10.6, 4.7, 7.8, 13.6, "6b4326", "leather"), box(-5.2, 3.2, 13.5, 5.2, 6.6, 16.4, "b8543c", "cloth"),
+            *both(box(2.4, 3, 13.3, 3.2, 6.9, 16.7, "553823", "leather"), box(2.2, -2.7, 6.8, 3, 2.7, 11.9, "6b4326", "leather")), box(4.3, 3.6, 5.6, 5.8, 6.2, 9.2, "6b4326", "leather"), box(4.6, 4, 9, 5.5, 5.8, 10.8, "4fc4d8", "gem"),
+            box(-6, 3.6, 6, -4.3, 6.2, 8.8, "aab0b8", "metal"), box(-5.6, 4.4, 8.7, -4.7, 5.4, 9.6, "5a4a34", "metal"), box(-2.6, 7.3, 6, 2.6, 8.4, 9.4, "7a4c2b", "leather")]
+    trader = gnome("Trader", "6d4688", "e6d6b0", "7d4f9c", "e4dccb", "5a9a6a", back=pack, top=[box(-0.5, -4, 17, 0.5, -3.6, 18.2, "4fc4d8", "gem")], held=[box(-5.3, -1.6, 4.4, -4.3, 1.4, 5.2, "6b4326", "wood")])
+    trader.append(model("Trader_Hang", lantern(-4.8, -1.4, 4.6), pivot=(-4.8, -1.4, 4.6)))
+    soot = (["k..k.", ".kk..", "...k."], {"k": "3a3436"})
+    buried = gnome("Gnome", "b5563c", "7a3a2c", "d2a63c", "c9762e", back=[box(-3.8, 2.3, 7.6, 3.8, 2.7, 10, "8f432f", "cloth", back=soot)], helmet=True)
+    quiver = [box(0.2, 2.4, 6.6, 3, 4.6, 13, "7a4c2b", "leather"), *(box(x, y, 12.8, x + 0.3, y + 0.3, 15, "a3794e", "wood") for x, y in ((0.6, 2.8), (1.6, 3.8), (2.4, 2.9))), *(box(x - 0.2, y - 0.1, 14.4, x + 0.5, y + 0.4, 16, "e8e2d4", "plain") for x, y in ((0.6, 2.8), (1.6, 3.8), (2.4, 2.9))),
+              box(-3.8, -2.75, 10, 3.8, 2.75, 10.8, "7a4c2b", "leather")]
+    looks = (("GnomeArcher", "4f8a4a", "2f5a38", "3f7a44", "c9762e", "4a78b8", "e0503a"), ("GnomeArcherTwo", "3f6f96", "294a68", "35608a", "6a4a30", "7a5a34", "f0c040"), ("GnomeArcherThree", "8f7a3c", "5c4d26", "7a6832", "d8d0c4", "5a9a6a", "5ab0e0"))
+    archers = [gnome(name, coat, trim, hat, beard, iris, back=quiver, held=crossbow(), top=[box(2.6, -1.4, 17, 3.2, -0.6, 21, feather, "hair"), box(2.7, -0.8, 20.6, 3.1, 0.4, 22, feather, "hair")]) for name, coat, trim, hat, beard, iris, feather in looks]
+    return trader, buried, *archers
+
+
+ENEMIES = (crawler, spitter, brute, keeper, flyer, blaster, shade)

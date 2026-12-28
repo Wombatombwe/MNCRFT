@@ -51,6 +51,6 @@ tools/unity_tests.sh Game /tmp/out
 python tools/assets/textures.py Glubina/Assets/Game/Resources/Textures
 python tools/assets/sounds.py Glubina/Assets/Game/Resources/Sounds
 python tools/assets/music.py Glubina/Assets/Game/Resources/Music
-python tools/assets/models.py Glubina/Assets/Game/Resources/Models
+python tools/assets/models.py Glubina/Assets/Game/Resources
 python tools/assets/icons.py Glubina/Assets/Game/Resources  # после текстур и моделей
 ```

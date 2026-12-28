@@ -9,7 +9,7 @@ namespace Glubina.Editor
         bool Ours => assetPath.StartsWith("Assets/Game/Resources/");
 
         // Raise this after changing the rules below, so existing files are imported again.
-        public override uint GetVersion() => 6;
+        public override uint GetVersion() => 7;
 
         void OnPreprocessTexture()
         {

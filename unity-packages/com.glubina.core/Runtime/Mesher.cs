@@ -98,9 +98,7 @@ namespace Glubina.Core
         // Moves are whole parts of 2048 and places on a face whole parts of 16. Such numbers add up without any error,
         // so two chunks, or two faces that count from different corners, get the same point to the last bit.
         // How far from an edge the rounding begins, and how much of it crafted blocks get.
-        const float Round = 5f / 16f, Crisp = 0.28f, Swell = 0.035f;
-        // Natural ground is never quite even.
-        const float Uneven = 0.045f;
+        const float Round = 1f / 16f, Crisp = 0.6f;
         // By the number of filled cells out of eight around a point: how far it moves towards them, in units of Round.
         static readonly float[] Pull = { 0f, 1.05f, 0.68f, 0.34f, 0f, -0.26f, -0.52f, -0.85f, 0f };
 
@@ -161,17 +159,6 @@ namespace Glubina.Core
                 move = new Float3(Exact(outward.X * far), Exact(outward.Y * far), Exact(outward.Z * far));
                 return flat;
             }
-
-            /// <summary>A little move that belongs to a corner of the grid. Crafted blocks stay straight.</summary>
-            public Float3 Waver(int sx, int sy, int sz)
-            {
-                uint n = (uint)((at.X + (sx + 1) / 2) * 73856093 ^ (at.Y + (sy + 1) / 2) * 19349663 ^ (at.Z + (sz + 1) / 2) * 83492791);
-                n = (n ^ n >> 13) * 1274126177u;
-                n ^= n >> 16;
-                return new Float3(Part(n), Part(n >> 8), Part(n >> 16));
-            }
-
-            static float Part(uint n) => Exact(((n & 255) / 127.5f - 1f) * Uneven);
         }
 
         readonly struct Float3
@@ -187,7 +174,6 @@ namespace Glubina.Core
         }
 
         [ThreadStatic] static Around around;
-        [ThreadStatic] static Float3[] wavers;
         [ThreadStatic] static float[] lights;
 
         /// <summary>The visible faces of a single block, for example to draw cracks on it.</summary>
@@ -206,7 +192,6 @@ namespace Glubina.Core
         static void AddFace(World world, LightMap light, MeshData mesh, Cell local, Cell front, int side, int tile)
         {
             Cell n = Cell.Neighbours[side], r = Right[side], u = Up[side];
-            wavers ??= new Float3[4];
             lights ??= new float[12];
             bool flat0 = true, flat1 = true, flat2 = true, flat3 = true;
             for (int corner = 0; corner < 4; corner++)
@@ -214,8 +199,7 @@ namespace Glubina.Core
                 int cr = corner == 1 || corner == 2 ? 1 : -1;
                 int cu = corner >= 2 ? 1 : -1;
                 int sx = n.X + cr * r.X + cu * u.X, sy = n.Y + cr * r.Y + cu * u.Y, sz = n.Z + cr * r.Z + cu * u.Z;
-                bool flat = around.Point(sx, sy, sz, out _, out _, out bool soft);
-                wavers[corner] = soft ? around.Waver(sx, sy, sz) : default;
+                bool flat = around.Point(sx, sy, sz, out _, out _, out _);
                 if (corner == 0) flat0 = flat;
                 else if (corner == 1) flat1 = flat;
                 else if (corner == 2) flat2 = flat;
@@ -243,43 +227,13 @@ namespace Glubina.Core
                 return;
             }
             const float near = Round, far = 1f - Round;
-            // Next to a rounded edge the face itself begins to bend. These points belong to this face alone.
-            float s0 = Bend(-1, 0) + Bend(0, -1), s1 = Bend(1, 0) + Bend(0, -1), s2 = Bend(1, 0) + Bend(0, 1), s3 = Bend(-1, 0) + Bend(0, 1);
             int i0 = Add(near, near), i1 = Add(far, near), i2 = Add(far, far), i3 = Add(near, far);
             Four(i0, i1, i2, i3);
-            Sink(i0, s0, -1, -1);
-            Sink(i1, s1, 1, -1);
-            Sink(i2, s2, 1, 1);
-            Sink(i3, s3, -1, 1);
             // An edge between two flat corners stays one straight line: the face beyond it may be a single piece.
             Rim(c0, c1, i0, i1, flat0 && flat1, near, 0f, far, 0f);
             Rim(c1, c2, i1, i2, flat1 && flat2, 1f, near, 1f, far);
             Rim(c2, c3, i2, i3, flat2 && flat3, far, 1f, near, 1f);
             Rim(c3, c0, i3, i0, flat3 && flat0, 0f, far, 0f, near);
-
-            // 1 where the ground falls away behind an edge, -1 where it rises.
-            float Bend(int er, int eu)
-            {
-                bool flat = around.Point(n.X + er * r.X + eu * u.X, n.Y + er * r.Y + eu * u.Y, n.Z + er * r.Z + eu * u.Z, out Float3 move, out Float3 outward, out bool soft);
-                float along = move.X * n.X + move.Y * n.Y + move.Z * n.Z;
-                return flat || !soft || along == 0f ? 0f : along < 0f ? 1f : -1f;
-            }
-
-            void Sink(int point, float bend, int er, int eu)
-            {
-                if (bend == 0f) return;
-                int at = point * 3;
-                float down = Exact(-bend * Swell);
-                mesh.Positions[at] += n.X * down;
-                mesh.Positions[at + 1] += n.Y * down;
-                mesh.Positions[at + 2] += n.Z * down;
-                float lean = bend * 0.16f;
-                float x = n.X + (er * r.X + eu * u.X) * lean, y = n.Y + (er * r.Y + eu * u.Y) * lean, z = n.Z + (er * r.Z + eu * u.Z) * lean;
-                float length = (float)Math.Sqrt(x * x + y * y + z * z);
-                mesh.Normals[at] = x / length;
-                mesh.Normals[at + 1] = y / length;
-                mesh.Normals[at + 2] = z / length;
-            }
 
             void Rim(int from, int to, int inFrom, int inTo, bool straight, float ar, float au, float br, float bu)
             {
@@ -311,9 +265,9 @@ namespace Glubina.Core
             int Add(float pr, float pu)
             {
                 float w0 = (1f - pr) * (1f - pu), w1 = pr * (1f - pu), w2 = pr * pu, w3 = (1f - pr) * pu;
-                float x = wavers[0].X * w0 + wavers[1].X * w1 + wavers[2].X * w2 + wavers[3].X * w3;
-                float y = wavers[0].Y * w0 + wavers[1].Y * w1 + wavers[2].Y * w2 + wavers[3].Y * w3;
-                float z = wavers[0].Z * w0 + wavers[1].Z * w1 + wavers[2].Z * w2 + wavers[3].Z * w3;
+                float x = 0f;
+                float y = 0f;
+                float z = 0f;
                 float nx = n.X, ny = n.Y, nz = n.Z;
                 int er = pr == 0f ? -1 : pr == 1f ? 1 : 0, eu = pu == 0f ? -1 : pu == 1f ? 1 : 0;
                 if (er != 0 || eu != 0)

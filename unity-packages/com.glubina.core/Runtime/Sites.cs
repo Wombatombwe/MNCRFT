@@ -34,7 +34,8 @@ namespace Glubina.Core
         public Cell Post { get; internal set; }
         public float FaceX { get; internal set; }
         public float FaceZ { get; internal set; }
-        internal float Rest;
+        /// <summary>Seconds until the next shot; HelperEvery right after one.</summary>
+        public float Rest { get; internal set; }
     }
 
     public static partial class Generator

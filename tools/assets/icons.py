@@ -61,7 +61,7 @@ def material(s, tile, atlas):
     m = bpy.data.materials.new(f"Tile {tile}")
     m.use_nodes = True
     node = m.node_tree.nodes.new("ShaderNodeTexImage")
-    node.image = picture
+    node.image, node.interpolation = picture, "Closest"
     shader = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
     shader.inputs["Roughness"].default_value = 0.8
     m.node_tree.links.new(node.outputs["Color"], shader.inputs["Base Color"])
@@ -81,20 +81,20 @@ def block(s, tile, atlas):
             p = cube.data.vertices[cube.data.loops[i].vertex_index].co + Vector((0.5, 0.5, 0.5))
             uv[i].uv = (p.x, p.y) if abs(n.z) > 0.5 else (p.y, p.z) if abs(n.x) > 0.5 else (p.x, p.z)
     bevel = cube.modifiers.new("Round", "BEVEL")
-    bevel.width, bevel.segments = 0.07 if tile in CRAFTED else 0.17, 6
-    bpy.ops.object.shade_smooth()
+    bevel.width, bevel.segments = 0.03, 2
     return [cube]
 
 
-def painted(path):
+def painted(path, skins):
     bpy.ops.import_scene.fbx(filepath=str(path))
     parts = [o for o in bpy.context.selected_objects if o.type == "MESH"]
     m = bpy.data.materials.new("Painted")
     m.use_nodes = True
-    colour = m.node_tree.nodes.new("ShaderNodeVertexColor")
-    colour.layer_name = parts[0].data.color_attributes[0].name
+    node = m.node_tree.nodes.new("ShaderNodeTexImage")
+    node.image, node.interpolation = bpy.data.images.load(str(skins)), "Closest"
+    node.image.alpha_mode = "CHANNEL_PACKED"
     shader = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    m.node_tree.links.new(colour.outputs["Color"], shader.inputs["Base Color"])
+    m.node_tree.links.new(node.outputs["Color"], shader.inputs["Base Color"])
     for part in parts:
         part.data.materials.clear()
         part.data.materials.append(m)
@@ -107,7 +107,7 @@ def main(root):
     sheet = Image.new("RGBA", (SIZE * GRID, SIZE * GRID))
     for number in BLOCKS + list(MODELS):
         s = scene()
-        objects = painted(root / f"Models/{MODELS[number]}.fbx") if number in MODELS else block(s, number, atlas)
+        objects = painted(root / f"Models/{MODELS[number]}.fbx", root / "Textures/skins.png") if number in MODELS else block(s, number, atlas)
         bpy.context.view_layer.update()
         aim(s, [o.matrix_world @ v.co for o in objects for v in o.data.vertices], math.radians(-32 if number in MODELS else -45))
         s.render.filepath = str(shot)

@@ -73,7 +73,41 @@ def paint(value, colours):
     return np.stack([np.interp(value, stops, palette[:, k]) for k in range(3)], -1)
 
 
-def tile(height, colour, gloss=0.15, glow=0.0, depth=1.0, wrap=True):
+# How many texels make one painted pixel. A block has 32 of them to a side, whatever the size of its tile.
+PIXEL = 4
+
+
+def squares(a, size=None):
+    """The mean of every painted pixel."""
+    size = size or PIXEL
+    h, w = a.shape[0] // size, a.shape[1] // size
+    return a.reshape(h, size, w, size, -1).mean((1, 3)).reshape(h, w, *a.shape[2:])
+
+
+def enlarge(a, size=None):
+    size = size or PIXEL
+    return a.repeat(size, 0).repeat(size, 1)
+
+
+def few_colours(a, count):
+    """A picture of pixels lives from few, clear colours."""
+    picture = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    return np.asarray(picture.quantize(count, Image.MEDIANCUT, kmeans=3, dither=Image.NONE).convert("RGB"), float)
+
+
+def tile(height, colour, gloss=0.15, glow=0.0, depth=1.0, wrap=True, contrast=0.4):
+    """Draws a smooth picture as painted pixels, each a little higher or lower than its neighbours."""
+    full = lambda a: np.broadcast_to(np.asarray(a, float), height.shape)
+    mode = "grid-wrap" if wrap else "nearest"
+    h, c, g, light = squares(height), squares(colour), squares(full(gloss)), squares(full(glow))
+    # Averages are flat; give the pixels their contrast back and shade hollows.
+    c = c + (c - np.stack([ndimage.gaussian_filter(c[..., k], 2.5, mode=mode) for k in range(3)], -1)) * contrast
+    c = few_colours(c * np.clip(1 + (h - ndimage.gaussian_filter(h, 1.5, mode=mode)) * 1.3, 0.55, 1.3)[..., None], 20)
+    h = np.round(h * 7) / 7
+    return relief_of(enlarge(h), enlarge(c), enlarge(g), enlarge(light), depth * 0.5, wrap)
+
+
+def relief_of(height, colour, gloss=0.15, glow=0.0, depth=1.0, wrap=True):
     """Height and colour in, everything the shader needs out. Hollows are darker, ridges a little lighter."""
     mode = "grid-wrap" if wrap else "nearest"
     hollow = height - ndimage.gaussian_filter(height, 5, mode=mode)
@@ -177,8 +211,10 @@ GREEN = ["20371b", "315225", "446d32", "588542", "789f58"]
 
 def grass():
     height, colour = strokes(9500, (7, 16), (0.6, 1.25), GREEN)
+    # Blades gather into tufts, or the meadow would flicker.
+    height, colour = ndimage.gaussian_filter(height, 3, mode="grid-wrap"), ndimage.gaussian_filter(colour, (3, 3, 0), mode="grid-wrap")
     dry = smooth(cloudy(4, octaves=4), 0.55, 0.95)[..., None] * 0.35
-    return tile(height, colour * (1 - dry) + rgb("7f7f40") * dry, 0.1, depth=0.75)
+    return tile(height, colour * (1 - dry) + rgb("7f7f40") * dry, 0.1, depth=0.75, contrast=0.9)
 
 
 def leaves():
@@ -207,7 +243,7 @@ def grass_side():
     colour = colour * (1.08 - 0.45 * np.clip(down, 0, 1))[..., None]
     height = np.asarray(colour.sum(-1)) / 500
     colour, _, relief = tile(height, colour, 0.12)
-    return colour, 1 - hang, relief
+    return colour, 1 - enlarge((squares(hang) > 0.45).astype(float)), relief
 
 
 def cobbles(count, colours, grout, gloss, roundness=1.0):
@@ -549,12 +585,29 @@ def plants():
     return strip
 
 
+def pixels(strip, size, limit, colours=0):
+    """Turns a cut-out picture into painted pixels: each is there or not."""
+    a = strip.astype(float)
+    weight = a[..., 3:] / 255
+    alpha = squares(weight, size)
+    colour = squares(a[..., :3] * weight + a[..., :3] * 1e-4, size) / (alpha + 1e-4)
+    if colours:
+        colour = few_colours(colour, colours)
+    return enlarge(np.concatenate([colour, np.where(alpha > limit, a[..., 3].max(), 0)], -1), size).clip(0, 255).astype(np.uint8)
+
+
+# These have one block to a tile, the others two by two.
+CRAFTED = {12, 14, 16, 18, 19, RUNE, END_OF_TIMBER}
+
+
 def main(out):
+    global PIXEL
     out.mkdir(parents=True, exist_ok=True)
     colours = np.zeros((SIZE * GRID, SIZE * GRID, 4), np.uint8)
     reliefs = np.zeros((SIZE * GRID, SIZE * GRID, 4), np.uint8)
     for n, draw in TILES.items():
         row, column = divmod(n, GRID)
+        PIXEL = 8 if n in CRAFTED else 4
         colour, glow, relief = draw()
         # Tile 0 is the bottom-left one, matching texture coordinates in Unity.
         area = np.s_[(GRID - 1 - row) * SIZE:(GRID - row) * SIZE, column * SIZE:(column + 1) * SIZE]
@@ -562,8 +615,8 @@ def main(out):
         reliefs[area] = np.clip(relief * 255, 0, 255)
     Image.fromarray(colours).save(out / "blocks.png", optimize=True)
     Image.fromarray(reliefs).save(out / "relief.png", optimize=True)
-    Image.fromarray(cracks()).save(out / "cracks.png")
-    Image.fromarray(plants()).save(out / "plants.png", optimize=True)
+    Image.fromarray(pixels(cracks(), 4, 0.3)).save(out / "cracks.png")
+    Image.fromarray(pixels(plants(), 8, 0.36, 40)).save(out / "plants.png", optimize=True)
 
 
 if __name__ == "__main__":
