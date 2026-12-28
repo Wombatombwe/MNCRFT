@@ -147,7 +147,8 @@ namespace Glubina
             float grey = Mathf.Max(Rain, Mist);
             Color top = Color.Lerp(new Color(0.003f, 0.006f, 0.02f), new Color(0.055f, 0.19f, 0.52f), day);
             dome.SetColor(TopId, Color.Lerp(top, Color.Lerp(new Color(0.006f, 0.008f, 0.013f), new Color(0.13f, 0.16f, 0.2f), day), grey));
-            dome.SetFloat(OpenId, Open);
+            // In fog there is no sky, only the colour of the air behind everything.
+            dome.SetFloat(OpenId, Open * (1f - Mist));
             clouds.SetFloat(OpenId, Open * (1f - Mist));
             clouds.SetFloat(CoverId, Mathf.Lerp(0.5f, 0.78f, Rain));
             clouds.SetColor(LitId, Color.Lerp(direct * 0.5f + wide * 0.75f, wide * 0.55f, grey));
