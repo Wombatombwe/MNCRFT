@@ -54,6 +54,9 @@ namespace Glubina.Core
             }
         }
 
+        /// <summary>Tells whether a pump is switched off.</summary>
+        internal Func<Cell, bool> Stopped;
+
         public IReadOnlyList<Pump> Pumps => pumps;
         /// <summary>Cells that are still about to change.</summary>
         internal int Restless => water.Next.Count + gas.Next.Count;
@@ -290,6 +293,11 @@ namespace Glubina.Core
 
         void Drink(Pump pump)
         {
+            if (Stopped != null && Stopped(pump.Cell))
+            {
+                pump.Working = false;
+                return;
+            }
             seen.Clear();
             open.Clear();
             found.Clear();

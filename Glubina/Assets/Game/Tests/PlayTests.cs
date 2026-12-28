@@ -815,6 +815,143 @@ namespace Glubina.Tests
         }
 
         [UnityTest]
+        public IEnumerator MachinesObeyTheLeverAndCartsRoll()
+        {
+            yield return Tap(Key.Enter);
+            Siege siege = game.Siege;
+            siege.Skip(0.25f * Siege.DayLength);
+            // A level yard beside the fire.
+            Cell yard = World.Hearth + new Cell(0, 0, 14);
+            for (int z = -8; z <= 14; z++)
+            for (int x = -14; x <= 14; x++)
+            for (int y = -4; y <= 12; y++) World.Set(yard + new Cell(x, y, z), y < -1 ? Block.Dirt : y < 0 ? Block.Grass : Block.Air);
+            Time.captureDeltaTime = 1f / 30f;
+
+            // Made with the keys of the second page.
+            foreach (Block item in new[] { Block.Iron, Block.Timber, Block.Stone }) Run.Give(item, 20);
+            Assert.That(GameObject.Find("Machines"), Is.Null, "no second row yet");
+            yield return Tap(Key.Tab);
+            yield return Tap(Key.Tab);
+            foreach (Key key in new[] { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7 }) yield return Tap(key);
+            yield return Shot("120_machines");
+            yield return Tap(Key.Tab);
+            Assert.That((Run.Count(Block.Door), Run.Count(Block.Cord), Run.Count(Block.Rail), Run.Count(Block.Cart)), Is.EqualTo((1, 12, 16, 1)));
+            foreach (Block item in new[] { Block.Door, Block.Hatch, Block.Lever, Block.Plate, Block.Cord, Block.Rail, Block.Cart, Block.Spikes, Block.Keg }) Run.Give(item, 60);
+            yield return Tap(Key.X);
+
+            // A wall with a gate of two doors, a lever behind it and hidden spikes before it.
+            for (int x = -7; x <= 7; x++)
+            for (int y = 0; y < 3; y++)
+                if (x != 0 && x != 1 || y == 2) World.Set(yard + new Cell(x, y, 4), Mathf.Abs(x) == 7 || y == 2 ? Block.Timber : Block.Stone);
+            void Lay(Block block, params (int x, int z)[] cells)
+            {
+                foreach (var (x, z) in cells) Assert.That(Run.Place(yard + new Cell(x, 0, z), block, game.Player.Feet), Is.True, $"{block} {x} {z}");
+            }
+            Lay(Block.Door, (0, 4), (1, 4));
+            Lay(Block.Lever, (-3, 1));
+            Lay(Block.Cord, (-2, 1), (-1, 1), (-1, 2), (-1, 3), (0, 3));
+            Lay(Block.Plate, (4, 1));
+            Lay(Block.Cord, (4, 2), (4, 3));
+            World.Set(yard + new Cell(4, 0, 4), Block.Air);
+            Lay(Block.Cord, (4, 4), (4, 5));
+            Lay(Block.Spikes, (3, 6), (4, 6), (5, 6), (3, 7), (4, 7), (5, 7));
+            for (int x = -6; x <= -4; x++) for (int z = -3; z <= -1; z++)
+            {
+                World.Set(yard + new Cell(x, -1, z), Block.Air);
+                World.Set(yard + new Cell(x, -2, z), Block.Air);
+                World.Set(yard + new Cell(x, -3, z), Block.Air);
+                Assert.That(Run.Place(yard + new Cell(x, -1, z), Block.Hatch, game.Player.Feet), Is.True);
+            }
+            Look(yard + new Cell(0, 0, -4), WorldView.Centre(yard + new Cell(0, 0, 4)));
+            yield return new WaitForSeconds(1f);
+            yield return Shot("121_closed");
+            // The lever by hand.
+            Look(yard + new Cell(-3, 0, -1), WorldView.Centre(yard + new Cell(-3, 0, 1)));
+            yield return null;
+            yield return null;
+            Assert.That(Shown("Prompt"), Is.EqualTo("E — включить"));
+            yield return Tap(Key.E);
+            yield return new WaitForSeconds(0.6f);
+            Assert.That(World.Get(yard + new Cell(1, 1, 4)), Is.EqualTo(Block.OpenDoorTop));
+            siege.Turn(yard + new Cell(-4, -1, -1));
+            Look(yard + new Cell(-1, 0, -5), WorldView.Centre(yard + new Cell(0, 0, 3)));
+            yield return new WaitForSeconds(0.6f);
+            yield return Shot("122_open");
+            game.Player.Stand(yard + new Cell(1, 0, 11), 160f, 18f);
+            yield return new WaitForSeconds(0.6f);
+            Assert.That(siege.Hidden(yard + new Cell(4, 0, 6)), Is.True);
+            yield return Shot("123_hidden");
+            Enemy brute = new Enemy(EnemyKind.Brute, new Body(World, yard + new Cell(4, 0, 6), 0.45f, 2.2f));
+            siege.Put(brute);
+            siege.Turn(yard + new Cell(-3, 0, 1));
+            // Someone steps on the plate.
+            Enemy other = new Enemy(EnemyKind.Crawler, new Body(World, yard + new Cell(4, 0, 1), 0.4f, 0.8f));
+            siege.Put(other);
+            float full = brute.Health;
+            yield return new WaitForSeconds(0.15f);
+            Assert.That(brute.Health, Is.LessThan(full));
+            yield return Shot("124_spikes");
+            siege.Harm(brute, 999f, Way.Blade);
+            siege.Harm(other, 999f, Way.Blade);
+            yield return new WaitForSeconds(2f);
+
+            // Rails with a bend and a climb, and a ride.
+            for (int x = 6; x <= 13; x++) for (int z = -7; z <= -3; z++) World.Set(yard + new Cell(x, 0, z), Block.Stone);
+            for (int x = -12; x <= 5; x++) Lay(Block.Rail, (x, -6));
+            for (int z = -5; z <= 2; z++) Lay(Block.Rail, (-12, z));
+            for (int x = 6; x <= 12; x++) Assert.That(Run.Place(yard + new Cell(x, 1, -6), Block.Rail, game.Player.Feet), Is.True);
+            game.Player.Stand(yard + new Cell(-10, 0, 1), -110f, 40f);
+            yield return Tap(Key.X);
+            yield return Tap(Key.X);
+            Assert.That(siege.PutCart(yard + new Cell(-12, 0, 0), 0f, -1f), Is.True);
+            Look(yard + new Cell(-9, 0, -2), WorldView.Centre(yard + new Cell(-12, 0, -4)));
+            yield return new WaitForSeconds(0.5f);
+            yield return Shot("125_rails");
+            Cart cart = siege.Carts[0];
+            game.Player.Stand(yard + new Cell(-10, 0, 0), -90f, 30f);
+            yield return null;
+            yield return null;
+            Assert.That(Shown("Prompt"), Does.StartWith("E — сесть"));
+            yield return Tap(Key.E);
+            Assert.That(siege.Riding, Is.EqualTo(cart));
+            game.Player.Look(180f, 12f);
+            InputSystem.QueueStateEvent(keys, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(0.7f);
+            yield return Shot("126_ride");
+            for (int i = 0; i < 90 && cart.X < yard.X + 1; i++)
+            {
+                if (cart.Z < yard.Z - 5.2f) game.Player.Look(90f, 10f);
+                yield return null;
+            }
+            yield return Shot("127_climb");
+            for (int i = 0; i < 90 && cart.X < yard.X + 10; i++) yield return null;
+            Assert.That(cart.Y, Is.EqualTo(yard.Y + 1f));
+            InputSystem.QueueStateEvent(keys, new KeyboardState());
+            yield return new WaitForSeconds(2f);
+            yield return Tap(Key.E);
+            Assert.That(siege.Riding, Is.Null);
+            Look(yard + new Cell(3, 0, -1), WorldView.Centre(yard + new Cell(6, 0, -6)));
+            yield return new WaitForSeconds(0.5f);
+            yield return Shot("128_ramp");
+
+            // Powder on wheels meets a brute.
+            siege.Load(cart);
+            siege.Shove(cart, -1f, 0f);
+            brute = new Enemy(EnemyKind.Brute, new Body(World, yard + new Cell(-2, 0, -6), 0.45f, 2.2f));
+            siege.Put(brute);
+            Look(yard + new Cell(0, 0, 0), WorldView.Centre(yard + new Cell(0, 0, -6)));
+            for (int i = 0; i < 150 && siege.Carts.Count > 0; i++)
+            {
+                brute.Body.MoveTo(yard + new Cell(-2, 0, -6));
+                if (i == 20) yield return Shot("129_powder");
+                yield return null;
+            }
+            Assert.That(siege.Carts, Is.Empty);
+            yield return Shot("129a_blown");
+            Assert.That(UnityEngine.Object.FindAnyObjectByType<SiegeView>().MachinesShown, Is.GreaterThan(20));
+        }
+
+        [UnityTest]
         public IEnumerator TheHordeLearnsAndSendsAScout()
         {
             yield return Tap(Key.Enter);

@@ -300,5 +300,27 @@ def main(out):
     save("scout_flees", mix(1.0, *[(i * 0.09, chirp(900 - 50 * i, 1500 - 90 * i, 0.09) * hit(0.09, 0.05)) for i in range(7)]), 0.4)
 
 
+    # Machines.
+    def squeak(seconds, lo, hi, trill):
+        x = t(seconds)
+        return np.sin(2 * np.pi * np.cumsum(lo + (hi - lo) * x / seconds + 40 * np.sin(2 * np.pi * trill * x)) / RATE) * np.sin(np.pi * x / seconds) ** 1.5
+
+    clunk = lambda f, seconds=0.4: 0.8 * tone(f, seconds, 0.05, ((1, 1), (2.3, 0.5), (3.9, 0.3))) + 0.4 * unit(band(white(seconds), 300, 2600)) * hit(seconds, 0.02)
+    save("door_open", mix(0.9, (0, 0.5 * clunk(210)), (0.06, 0.22 * squeak(0.55, 340, 520, 23)), (0.5, clunk(120))), 0.55)
+    save("door_close", mix(0.8, (0, 0.18 * squeak(0.3, 480, 330, 21)), (0.24, clunk(96, 0.5)), (0.3, 0.5 * clunk(230))), 0.6)
+    save("hatch_open", mix(0.9, (0, 0.6 * clunk(260)), (0.18, clunk(105, 0.5)), (0.24, 0.6 * clunk(125))), 0.6)
+    save("hatch_close", mix(0.6, (0, clunk(135)), (0.05, 0.6 * clunk(180))), 0.5)
+    save("lever", mix(0.5, (0, 0.5 * clunk(420, 0.2)), (0.11, clunk(190)), (0.12, 0.4 * tone(1250, 0.3, 0.05, ((1, 1), (2.7, 0.5))))), 0.5)
+    save("plate", mix(0.35, (0, clunk(150, 0.3)), (0.03, 0.35 * unit(band(white(0.2), 600, 2400)) * hit(0.2, 0.04))), 0.45)
+    save("spikes_up", mix(0.6, (0, 0.8 * unit(band(white(0.3), 1800, 7000)) * hit(0.3, 0.04)), (0.02, 0.6 * tone(880, 0.5, 0.1, ((1, 1), (2.76, 0.7), (5.4, 0.4)))), (0, clunk(140))), 0.6)
+    save("cart_put", mix(0.6, (0, clunk(170)), (0.05, 0.4 * tone(620, 0.5, 0.12, ((1, 1), (2.76, 0.6)))), (0.12, 0.6 * clunk(200))), 0.5)
+    save("cart_stop", mix(0.6, (0, clunk(120, 0.5)), (0, 0.5 * tone(480, 0.5, 0.1, ((1, 1), (2.76, 0.7), (5.4, 0.3))))), 0.55)
+    for n in range(1, 3):
+        v = rng.uniform(0.92, 1.1)
+        save(f"cart_hit_{n}", mix(0.7, (0, 1.1 * clunk(92 * v, 0.5)), (0.01, 0.5 * tone(390 * v, 0.6, 0.12, ((1, 1), (2.76, 0.6)))), (0, 0.7 * unit(low(white(0.5), 420)) * hit(0.5, 0.07))), 0.8)
+    joints = [(k * 0.4 + shift, level * (0.7 * tone(150, 0.2, 0.03, ((1, 1), (2.4, 0.5))) + 0.4 * unit(band(white(0.2), 700, 3200)) * hit(0.2, 0.012))) for k in range(12) for shift, level in ((0, 0.8), (0.09, 0.55))]
+    save("cart_loop", loop(0.5 * unit(band(white(5), 90, 520)) * (0.8 + 0.2 * np.sin(2 * np.pi * 5 * t(5))) + 0.14 * unit(band(white(5), 1800, 4200)) + mix(5, *joints), 0.6), 0.5)
+
+
 if __name__ == "__main__":
     main(Path(sys.argv[1]))

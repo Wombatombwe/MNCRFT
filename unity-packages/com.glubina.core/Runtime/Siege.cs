@@ -15,7 +15,8 @@ namespace Glubina.Core
         DeepStirs, DeepTurns, CaveOpens,
         SettlerDigs, SettlerBrings, SettlerCooks, SettlerLights, SettlersHungry,
         LampTurnsBlue, GasBlows, GasBehind, WaterBehind,
-        ShieldHit, ShieldBreaks, TurretHurt, ScoutComes, ScoutHasSeen, ScoutFlees, ScoutReports, ScoutDies }
+        ShieldHit, ShieldBreaks, TurretHurt, ScoutComes, ScoutHasSeen, ScoutFlees, ScoutReports, ScoutDies,
+        LeverTurns, PlateDown, DoorOpens, DoorCloses, HatchOpens, HatchCloses, SpikesRise, SpikesHide, CartPut, CartTaken, CartStops, CartRams }
 
     public readonly struct EnemyInfo
     {
@@ -60,7 +61,7 @@ namespace Glubina.Core
         public float Hurt { get; internal set; }
         /// <summary>Seconds of slowness left from frost.</summary>
         public float Chill { get; internal set; }
-        internal float Rest, PushX, PushZ, Stuck, LastX, LastZ, Idle, Pricked;
+        internal float Rest, PushX, PushZ, Stuck, LastX, LastZ, Idle, Pricked, Rammed;
         /// <summary>Belongs to the hall of the Heart: hunts the player and does not count in a siege.</summary>
         public bool Guard { get; internal set; }
         /// <summary>A flyer on its way down to strike.</summary>
@@ -208,6 +209,7 @@ namespace Glubina.Core
             paths = new Paths(world);
             random = new Random(world.Heart.GetHashCode());
             FindTraps();
+            FindMachines();
             WatchTorches();
             WatchFluids();
             WatchLand();
@@ -321,6 +323,7 @@ namespace Glubina.Core
             WatchHeart(player);
             WatchSites(player);
             Help(seconds);
+            Work(player, seconds);
             WorkTraps(player, seconds);
             PassWeather(player, seconds);
             PassFluids(player, seconds);
@@ -960,8 +963,8 @@ namespace Glubina.Core
             {
                 Cell back = marker.Value;
                 marker = null;
-                world.Set(back, Block.Air);
-                world.Set(back.Up, Block.Air);
+                if (world.IsSolid(back)) world.Set(back, Block.Air);
+                if (world.IsSolid(back.Up)) world.Set(back.Up, Block.Air);
                 player.MoveTo(back);
             }
             else
@@ -1003,6 +1006,7 @@ namespace Glubina.Core
             WriteDeep(to);
             WriteSettlers(to);
             WriteHorde(to);
+            WriteMachines(to);
         }
 
         internal static Siege Read(BinaryReader from, Run run, int version)
@@ -1034,6 +1038,7 @@ namespace Glubina.Core
             if (version >= 9) siege.ReadDeep(from);
             if (version >= 10) siege.ReadSettlers(from);
             if (version >= 12) siege.ReadHorde(from);
+            if (version >= 13) siege.ReadMachines(from);
             siege.paths.Wary = siege.Detour;
             siege.random = new Random(run.World.Heart.GetHashCode() + siege.Beaten * 31 + siege.coming.Count);
             return siege;

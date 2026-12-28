@@ -17,8 +17,8 @@ namespace Glubina
     {
         const string Controls =
             "WASD — идти    Пробел — прыжок    Shift — бег\n" +
-            "ЛКМ — копать    ПКМ — поставить    Колесо или 1–0 — выбрать\n" +
-            "Tab — сделать предмет    F — лампа    Esc — пауза    E — поговорить\n" +
+            "ЛКМ — копать    ПКМ — поставить    Колесо или 1–0 — выбрать    X — механизмы\n" +
+            "Tab — сделать предмет    F — лампа    Esc — пауза    E — поговорить, открыть, включить\n" +
             "ЛКМ по врагу — оружие    Q — особый удар    H (держать) — рог: домой и обратно    G — поесть";
 
         const float SaveEvery = 30f;
@@ -437,15 +437,56 @@ namespace Glubina
             if (site == null)
             {
                 Helper helper = playing ? Settler() : null;
+                if (playing && siege.Riding != null) return siege.Riding.Speed > 3f ? "" : "W — разгон    S — тормоз и назад    A, D — куда свернуть    E — выйти";
                 if (helper != null) return $"E — {Hud.Name(helper)}, {Hud.Name(helper.Job).ToLowerInvariant()}";
                 if (playing && siege.Helpers.Count > 0 && player.Target is Cell fire && run.World.Get(fire) == Block.Hearth) return "E — кладовая";
+                if (playing && Ride() is Cart cart)
+                    return hud.Selected == Block.Keg && (cart.Powder || run.Count(Block.Keg) > 0) ? cart.Powder ? "E — забрать бочку" : "E — загрузить бочку" : cart.Powder ? "E — толкнуть. Рванёт у первого врага" : "E — сесть. Чтобы забрать, сними рельс под ней";
+                if (playing && player.Target is Cell thing && About(thing) is string about) return about;
                 Trap trap = playing && player.Target is Cell c ? siege.TrapAt(c) : null;
+                if (trap != null && siege.IsLinked(trap.Cell) && !siege.IsLive(trap.Cell)) return trap.Kind == Block.Spikes ? "Шипы спрятаны и ждут сигнала" : trap.Kind == Block.Keg ? "Бочка ждёт сигнала" : "Самострел ждёт сигнала";
                 return trap == null ? "" : trap.Kind == Block.Turret ? $"Самострел: осталось выстрелов {Siege.UsesLeft(trap)}"
                     : trap.Kind == Block.Spikes ? $"Шипы: осталось уколов {Siege.UsesLeft(trap)}" : "Бочка с порохом";
             }
             if (site.Kind == SiteKind.Pack) return "E — забрать свои вещи";
             if (site.State == SiteState.Fighting) return "Перебей всех, и он откроется";
             return site.Kind == SiteKind.Trader ? "E — торговать" : site.Kind == SiteKind.Gnome ? "E — вытащить гнома" : "E — проклятый сундук";
+        }
+
+        string About(Cell c)
+        {
+            Block block = run.World.Get(c);
+            string signal = siege.IsLinked(c) ? siege.IsLive(c) ? ". Сигнал есть" : ". Ждёт сигнала" : "";
+            switch (block)
+            {
+                case Block.Door:
+                case Block.DoorTop:
+                case Block.Hatch: return "E — открыть" + signal;
+                case Block.OpenDoor:
+                case Block.OpenDoorTop:
+                case Block.OpenHatch: return "E — закрыть" + signal;
+                case Block.Lever: return "E — включить";
+                case Block.LeverOn: return "E — выключить";
+                case Block.Plate: return "Чует всех. E — только врагов";
+                case Block.FoePlate: return "Чует только врагов. E — всех";
+                case Block.Cord: return siege.IsLive(c) ? "По шнуру идёт сигнал" : "Сигнала нет";
+                case Block.Rail: return signal == "" ? null : siege.IsLive(c) ? "Рельс гонит вагонетки" : "Рельс держит вагонетки до сигнала";
+                default: return null;
+            }
+        }
+
+        Cart Ride()
+        {
+            Vector3 from = Eye, along = Quaternion.Euler(player.Pitch, player.Yaw, 0f) * Vector3.forward;
+            return siege.CartAhead(from.x, from.y, from.z, along.x, along.y, along.z);
+        }
+
+        void Use(Cart cart)
+        {
+            Vector3 along = Quaternion.Euler(0f, player.Yaw, 0f) * Vector3.forward;
+            if (hud.Selected == Block.Keg && siege.Load(cart)) return;
+            if (cart.Powder) siege.Shove(cart, along.x, along.z);
+            else if (siege.Board(cart, player.Body)) player.Stop();
         }
 
         Vector3 Eye => new Vector3(player.Body.X, player.Body.Y + Body.EyeHeight, player.Body.Z);
@@ -499,10 +540,18 @@ namespace Glubina
 
         void Meet(Site site)
         {
+            if (siege.Riding != null)
+            {
+                siege.Leave(player.Body);
+                player.Stop();
+                return;
+            }
             if (site == null)
             {
                 Helper helper = Settler();
                 if (helper != null) TalkTo(helper);
+                else if (Ride() is Cart cart) Use(cart);
+                else if (player.Target is Cell thing && siege.Turn(thing)) return;
                 else if (siege.Helpers.Count > 0 && player.Target is Cell fire && run.World.Get(fire) == Block.Hearth) OpenStore("");
                 return;
             }
@@ -628,6 +677,7 @@ namespace Glubina
                 run.Difficulty = Settings.Now.Level;
                 run.Tick(seconds, player.Feet);
                 siege.Tick(seconds, player.Body);
+                if (siege.Riding != null) player.Ride();
                 if (run.Health < before - 5f) sounds.Play("hurt");
                 React(seconds);
                 if (keys.eKey.wasPressedThisFrame && run.State == RunState.Playing) Meet(Ahead());
@@ -699,12 +749,13 @@ namespace Glubina
         void Choose(Keyboard keys)
         {
             if (keys.tabKey.wasPressedThisFrame) hud.ToggleCraft();
+            if (keys.xKey.wasPressedThisFrame) hud.ChangeRow();
             for (int i = 0; i < 13; i++)
             {
                 KeyControl digit = i == 10 ? keys.minusKey : i == 11 ? keys.equalsKey : i == 12 ? keys.backspaceKey : keys[(Key)((int)Key.Digit1 + i)];
                 if (!digit.wasPressedThisFrame) continue;
                 if (!hud.CraftOpen) hud.Select(i);
-                else if (Hud.RecipeAt(i) is Recipe recipe) sounds.Play(run.Craft(recipe) ? "craft" : "deny");
+                else if (hud.RecipeAt(i) is Recipe recipe) sounds.Play(run.Craft(recipe) ? "craft" : "deny");
             }
             float wheel = Mouse.current != null ? Mouse.current.scroll.ReadValue().y : 0f;
             if (wheel != 0f) hud.Scroll(wheel > 0f ? -1 : 1);
@@ -1087,6 +1138,43 @@ namespace Glubina
                         hud.Say("Самострел развалился");
                         break;
                     case SiegeEvent.TrapBreaks:
+                    case SiegeEvent.LeverTurns:
+                        sounds.Play("lever", at);
+                        break;
+                    case SiegeEvent.PlateDown:
+                        sounds.Play("plate", at);
+                        break;
+                    case SiegeEvent.DoorOpens:
+                        sounds.Play("door_open", at, 0.8f);
+                        break;
+                    case SiegeEvent.DoorCloses:
+                        sounds.Play("door_close", at, 0.8f);
+                        break;
+                    case SiegeEvent.HatchOpens:
+                        sounds.Play("hatch_open", at, 0.7f);
+                        break;
+                    case SiegeEvent.HatchCloses:
+                        sounds.Play("hatch_close", at, 0.7f);
+                        break;
+                    case SiegeEvent.SpikesRise:
+                        sounds.Play("spikes_up", at, 0.7f);
+                        break;
+                    case SiegeEvent.SpikesHide:
+                        sounds.Play("plate", at, 0.6f);
+                        break;
+                    case SiegeEvent.CartPut:
+                        sounds.Play("cart_put", at);
+                        break;
+                    case SiegeEvent.CartTaken:
+                        sounds.Play("break", at);
+                        break;
+                    case SiegeEvent.CartStops:
+                        sounds.Play("cart_stop", at);
+                        break;
+                    case SiegeEvent.CartRams:
+                        sounds.Play("cart_hit", at);
+                        view.Burst(cell, Block.Slate, 12);
+                        break;
                     case SiegeEvent.WallBreaks:
                         sounds.Play("break", at);
                         view.Burst(cell, Block.Rubble, 18);

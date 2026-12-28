@@ -79,7 +79,10 @@ namespace Glubina.Core
             for (int i = traps.Count - 1; i >= 0; i--)
             {
                 Trap trap = traps[i];
-                if (trap.Kind == Block.Turret) Shoot(trap, seconds);
+                if (trap.Kind == Block.Turret)
+                {
+                    if (!fedBy.ContainsKey(trap.Cell) || live.Contains(trap.Cell)) Shoot(trap, seconds);
+                }
                 else if (trap.Kind == Block.Keg) Smoulder(trap, player, seconds);
                 else if (!world.IsSolid(trap.Cell.Down)) world.Set(trap.Cell, Block.Air);
             }
@@ -87,7 +90,7 @@ namespace Glubina.Core
             {
                 enemy.Pricked -= seconds;
                 Cell feet = enemy.Body.Feet;
-                if (enemy.Pricked > 0f || enemy.Kind == EnemyKind.Flyer || enemy.Health <= 0f || enemy.Body.Y - feet.Y > 0.6f || world.Get(feet) != Block.Spikes) continue;
+                if (enemy.Pricked > 0f || enemy.Kind == EnemyKind.Flyer || enemy.Health <= 0f || enemy.Body.Y - feet.Y > 0.6f || world.Get(feet) != Block.Spikes || Hidden(feet)) continue;
                 enemy.Pricked = SpikeEvery;
                 Hurt(enemy, SpikeDamage, enemy.Body.X, enemy.Body.Z, 0f, Way.Spikes);
                 Note(SiegeEvent.Pricks, feet);
@@ -168,6 +171,8 @@ namespace Glubina.Core
                 }
             if (keg.Fuse == null)
             {
+                // On a cord it waits for the signal.
+                if (fedBy.ContainsKey(keg.Cell)) return;
                 foreach (Enemy enemy in enemies)
                 {
                     float ex = enemy.Body.X - x, ez = enemy.Body.Z - z, near = KegNotice + enemy.Body.HalfWidth;
@@ -181,7 +186,12 @@ namespace Glubina.Core
             if (keg.Fuse > 0f) return;
 
             world.Set(keg.Cell, Block.Air);
-            Note(SiegeEvent.KegBlows, keg.Cell);
+            Explode(x, y, z, player);
+        }
+
+        void Explode(float x, float y, float z, Body player)
+        {
+            Note(SiegeEvent.KegBlows, x, y, z);
             MakeNoise(0.1f);
             foreach (Enemy enemy in enemies)
             {
@@ -209,6 +219,11 @@ namespace Glubina.Core
             {
                 float dx = trap.Cell.X + 0.5f - x, dy = trap.Cell.Y + 0.5f - y, dz = trap.Cell.Z + 0.5f - z;
                 if (trap.Kind == Block.Keg && dx * dx + dy * dy + dz * dz < reach * reach) Light(trap, 0.15f);
+            }
+            foreach (Cart cart in carts)
+            {
+                float dx = cart.X - x, dy = cart.Y + 0.5f - y, dz = cart.Z - z;
+                if (cart.Powder && !cart.Fuse.HasValue && dx * dx + dy * dy + dz * dz < reach * reach) cart.Fuse = CartFuse;
             }
         }
 

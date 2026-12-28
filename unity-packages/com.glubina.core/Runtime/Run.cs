@@ -5,7 +5,7 @@ using System.IO;
 namespace Glubina.Core
 {
     public enum RunState { Playing, Won, Lost }
-    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret, Planks, Stew, Pump }
+    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret, Planks, Stew, Pump, Door, Hatches, Lever, Plates, Cord, Rails, Cart }
 
     public enum Difficulty { Easy, Usual, Hard }
 
@@ -235,7 +235,7 @@ namespace Glubina.Core
         {
             Block block = World.Get(c);
             if (State != RunState.Playing || !World.Contains(c) || !CanMine(block)) return false;
-            if (block == Block.Heart || block == Block.Hearth || block == Block.Vault || block == Block.Support || block == Block.Torch || block == Block.Chest || block == Block.Pump || Blocks.IsTrap(block)) return false;
+            if (block == Block.Heart || block == Block.Hearth || block == Block.Vault || block == Block.Support || block == Block.Torch || block == Block.Chest || block == Block.Pump || Blocks.IsTrap(block) || Blocks.IsMachine(block)) return false;
             Break(c, block);
             Broken?.Invoke(c, block, true);
             return true;
@@ -250,6 +250,11 @@ namespace Glubina.Core
             if (Pick(c)) return;
             Taking?.Invoke(c);
             World.Set(c, Block.Air);
+            if (Blocks.IsDoor(block))
+            {
+                Cell half = block == Block.DoorTop || block == Block.OpenDoorTop ? c.Down : c.Up;
+                if (Blocks.IsDoor(World.Get(half))) World.Set(half, Block.Air);
+            }
             // Nothing that needs a floor can hang in the air.
             Block above = World.Get(c.Up);
             if (Blocks.NeedsFloor(above))
@@ -257,7 +262,8 @@ namespace Glubina.Core
                 if (Pick(c.Up)) above = Block.Bush;
                 Taking?.Invoke(c.Up);
                 World.Set(c.Up, Block.Air);
-                items[(int)above]++;
+                if (Blocks.IsDoor(above) && Blocks.IsDoor(World.Get(c.Up.Up))) World.Set(c.Up.Up, Block.Air);
+                items[(int)Blocks.Item(above)]++;
             }
             if (block == Block.Chest) Loot(c);
             else if (block == Block.Growth)
@@ -265,7 +271,7 @@ namespace Glubina.Core
                 // Some of it is good wood.
                 if ((c.GetHashCode() & 3) == 0) items[(int)Block.Timber]++;
             }
-            else if (block != Block.Leaves) items[(int)(block == Block.Grass ? Block.Dirt : block)]++;
+            else if (block != Block.Leaves) items[(int)(block == Block.Grass ? Block.Dirt : Blocks.Item(block))]++;
             if (block == Block.Heart) State = RunState.Won;
         }
 
@@ -279,6 +285,13 @@ namespace Glubina.Core
             Layer layer = Generator.LayerAt(World, c.Y);
             items[(int)Block.Iron] += luck.Next(1, 4);
             if (layer >= Layer.Crystal) items[(int)Block.Crystal] += luck.Next(1, 4);
+            // At the end of old rails stands what once ran on them.
+            foreach (Cell side in Cell.Sideways)
+                if (World.Get(c + side) == Block.Rail)
+                {
+                    items[(int)Block.Cart]++;
+                    break;
+                }
         }
 
         public void StopMining()
@@ -293,12 +306,17 @@ namespace Glubina.Core
             if (State != RunState.Playing || block == Block.Air || block == Block.Heart || Blocks.IsItem(block)) return false;
             if (!World.Contains(c) || World.Get(c) != Block.Air || Count(block) == 0) return false;
             if (Blocks.IsSolid(block) && (c.Equals(feet) || c.Equals(feet.Up))) return false;
+            // Aimed at the wall, a door still stands on the ground.
+            if (block == Block.Door && !World.IsSolid(c.Down)) c = c.Down;
+            if (block == Block.Door && (!World.Contains(c.Up) || World.Get(c) != Block.Air || World.Get(c.Up) != Block.Air || c.Up.Equals(feet) || c.Equals(feet) || c.Equals(feet.Up))) return false;
+            if (Blocks.NeedsFloor(block) && Blocks.IsMachine(World.Get(c.Down))) return false;
             if (Blocks.NeedsFloor(block) && (!World.IsSolid(c.Down) || World.Water(c) > 1)) return false;
             if (Blocks.IsPlant(block) && !Generator.IsSoil(World.Get(c.Down))) return false;
             if (!TouchesSolid(c)) return false;
             items[(int)block]--;
             if (block == Block.Hearth) World.Hearth = c;
             World.Set(c, block);
+            if (block == Block.Door) World.Set(c.Up, Block.DoorTop);
             return true;
         }
 
@@ -327,6 +345,13 @@ namespace Glubina.Core
                 case Recipe.Planks: return Has(Block.Timber, 1);
                 case Recipe.Stew: return ByFire && Has(Block.Mushroom, 2) && Has(Block.Berries, 2);
                 case Recipe.Pump: return Has(Block.Iron, 3) && Has(Block.Timber, 2);
+                case Recipe.Door: return Has(Block.Timber, 2);
+                case Recipe.Hatches: return Has(Block.Timber, 2) && Has(Block.Iron, 1);
+                case Recipe.Lever: return Has(Block.Timber, 1) && Has(Block.Stone, 1);
+                case Recipe.Plates: return Has(Block.Stone, 2) && Has(Block.Iron, 1);
+                case Recipe.Cord: return Has(Block.Iron, 1);
+                case Recipe.Rails: return Has(Block.Iron, 2) && Has(Block.Timber, 1);
+                case Recipe.Cart: return Has(Block.Iron, 4) && Has(Block.Timber, 1);
                 default: return false;
             }
         }
@@ -398,8 +423,36 @@ namespace Glubina.Core
                     items[(int)Block.Timber] -= 2;
                     items[(int)Block.Pump]++;
                     break;
+                case Recipe.Door:
+                    Pay(Block.Timber, 2, Block.Air, 0, Block.Door, 1);
+                    break;
+                case Recipe.Hatches:
+                    Pay(Block.Timber, 2, Block.Iron, 1, Block.Hatch, 2);
+                    break;
+                case Recipe.Lever:
+                    Pay(Block.Timber, 1, Block.Stone, 1, Block.Lever, 1);
+                    break;
+                case Recipe.Plates:
+                    Pay(Block.Stone, 2, Block.Iron, 1, Block.Plate, 2);
+                    break;
+                case Recipe.Cord:
+                    Pay(Block.Iron, 1, Block.Air, 0, Block.Cord, 12);
+                    break;
+                case Recipe.Rails:
+                    Pay(Block.Iron, 2, Block.Timber, 1, Block.Rail, 16);
+                    break;
+                case Recipe.Cart:
+                    Pay(Block.Iron, 4, Block.Timber, 1, Block.Cart, 1);
+                    break;
             }
             return true;
+        }
+
+        void Pay(Block first, int firstCount, Block second, int secondCount, Block made, int count)
+        {
+            items[(int)first] -= firstCount;
+            items[(int)second] -= secondCount;
+            items[(int)made] += count;
         }
 
         bool Has(Block block, int count) => items[(int)block] >= count;

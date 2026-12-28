@@ -630,6 +630,10 @@ namespace Glubina
             }
             result[(int)Block.Bush] = result[(int)Block.BerryBush] = result[(int)Block.Leaves];
             result[(int)Block.Pump] = new Color32(150, 108, 66, 255);
+            for (Block block = Block.Door; block <= Block.Hatch + 1; block++) result[(int)block] = new Color32(128, 90, 56, 255);
+            for (Block block = Block.Lever; block <= Block.FoePlate; block++) result[(int)block] = new Color32(126, 131, 139, 255);
+            result[(int)Block.Cord] = new Color32(176, 112, 66, 255);
+            result[(int)Block.Rail] = new Color32(116, 108, 102, 255);
             result[(int)Block.Mushroom] = new Color32(80, 184, 196, 255);
             return result;
         }

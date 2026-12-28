@@ -39,7 +39,26 @@ namespace Glubina.Core
         /// <summary>What the deep heals its wounds with.</summary>
         Growth = 30,
         /// <summary>Drinks up water and gas around it, and hums.</summary>
-        Pump = 31
+        Pump = 31,
+        /// <summary>A door is two blocks high. Only the lower half is ever carried.</summary>
+        Door = 32,
+        DoorTop = 33,
+        OpenDoor = 34,
+        OpenDoorTop = 35,
+        /// <summary>A lid over a hole.</summary>
+        Hatch = 36,
+        OpenHatch = 37,
+        Lever = 38,
+        LeverOn = 39,
+        /// <summary>Gives a signal while someone stands on it.</summary>
+        Plate = 40,
+        /// <summary>The same plate, set to mind enemies only.</summary>
+        FoePlate = 41,
+        /// <summary>Carries signals along the ground.</summary>
+        Cord = 42,
+        Rail = 43,
+        /// <summary>Carried and put on a rail; there it is no block but a <see cref="Core.Cart"/>.</summary>
+        Cart = 44
     }
 
     public readonly struct BlockInfo
@@ -65,7 +84,7 @@ namespace Glubina.Core
 
     public static class Blocks
     {
-        public const int Count = 32;
+        public const int Count = 45;
 
         static readonly BlockInfo[] Infos =
         {
@@ -100,7 +119,20 @@ namespace Glubina.Core
             new BlockInfo(false, 0f, -1, -1),        // Stew
             new BlockInfo(true, 0.9f, 0, 5),         // Planks
             new BlockInfo(true, 0.35f, 0, -1, 4),    // Growth
-            new BlockInfo(true, 0.8f, 0, -1)         // Pump
+            new BlockInfo(true, 0.8f, 0, -1),        // Pump
+            new BlockInfo(true, 1.0f, 0, -1),        // Door
+            new BlockInfo(true, 1.0f, 0, -1),        // DoorTop
+            new BlockInfo(false, 1.0f, 0, -1),       // OpenDoor
+            new BlockInfo(false, 1.0f, 0, -1),       // OpenDoorTop
+            new BlockInfo(true, 0.6f, 0, -1),        // Hatch
+            new BlockInfo(false, 0.6f, 0, -1),       // OpenHatch
+            new BlockInfo(false, 0.2f, 0, -1),       // Lever
+            new BlockInfo(false, 0.2f, 0, -1),       // LeverOn
+            new BlockInfo(false, 0.2f, 0, -1),       // Plate
+            new BlockInfo(false, 0.2f, 0, -1),       // FoePlate
+            new BlockInfo(false, 0.1f, 0, -1),       // Cord
+            new BlockInfo(false, 0.2f, 0, -1),       // Rail
+            new BlockInfo(false, 0f, -1, -1)         // Cart
         };
 
         public static BlockInfo Info(Block block) => Infos[(int)block];
@@ -108,11 +140,18 @@ namespace Glubina.Core
         public static bool IsTrap(Block block) => block == Block.Spikes || block == Block.Keg || block == Block.Turret;
         public static bool IsPlant(Block block) => block == Block.Bush || block == Block.BerryBush || block == Block.Mushroom;
         /// <summary>Stands on the block below and comes off with it.</summary>
-        public static bool NeedsFloor(Block block) => block == Block.Torch || block == Block.Spikes || IsPlant(block);
+        public static bool NeedsFloor(Block block) => block == Block.Torch || block == Block.Spikes || IsPlant(block) || block == Block.Door || block == Block.OpenDoor || (block >= Block.Lever && block <= Block.Rail);
         /// <summary>Only for the bag.</summary>
-        public static bool IsItem(Block block) => block == Block.Berries || block == Block.Stew;
+        public static bool IsItem(Block block) => block == Block.Berries || block == Block.Stew || block == Block.Cart;
+        public static bool IsMachine(Block block) => block >= Block.Door && block <= Block.Rail;
+        public static bool IsDoor(Block block) => block >= Block.Door && block <= Block.OpenDoorTop;
+        public static bool IsHatch(Block block) => block == Block.Hatch || block == Block.OpenHatch;
+        /// <summary>What a block is in the bag.</summary>
+        public static Block Item(Block block) => IsDoor(block) ? Block.Door : IsHatch(block) ? Block.Hatch : block == Block.LeverOn ? Block.Lever : block == Block.FoePlate ? Block.Plate : block;
+        /// <summary>The lower half of the door a cell belongs to, or the cell itself.</summary>
+        public static Cell LowerDoor(Cell c, Block block) => block == Block.DoorTop || block == Block.OpenDoorTop ? c.Down : c;
         /// <summary>Fills its cell, so that it hides what is behind it and stops light. Things drawn as models do not.</summary>
-        public static bool IsOpaque(Block block) => IsSolid(block) && block != Block.Site && block != Block.Pump && !IsTrap(block);
+        public static bool IsOpaque(Block block) => IsSolid(block) && block != Block.Site && block != Block.Pump && !IsTrap(block) && !IsMachine(block);
     }
 
     public readonly struct Cell : System.IEquatable<Cell>

@@ -335,7 +335,7 @@ namespace Glubina.Core
         bool Passes(Cell c)
         {
             Block block = world.Get(c);
-            return !Blocks.IsSolid(block) || block == Block.Growth || (reopens && scars.Contains(world.Index(c)) && May(c));
+            return !Blocks.IsSolid(block) || block == Block.Growth || block == Block.Door || block == Block.DoorTop || (reopens && scars.Contains(world.Index(c)) && May(c));
         }
 
         /// <summary>The way on foot to the nearest cell that will do, without the first cell, or null.</summary>
@@ -417,6 +417,7 @@ namespace Glubina.Core
             Cell next = helper.Route.Peek(), from = helper.At;
             foreach (Cell c in new[] { next, next.Up, (next.Y < from.Y ? next : from).Up.Up })
             {
+                if (Blocks.IsDoor(world.Get(c))) LetThrough(c);
                 if (!world.IsSolid(c) || (c.Equals(from.Up.Up) && next.Y <= from.Y)) continue;
                 if (May(c)) Hack(helper, c, seconds);
                 else GiveUp(helper);
@@ -465,7 +466,7 @@ namespace Glubina.Core
         bool May(Cell c)
         {
             Block block = world.Get(c);
-            return c.X > 3 && c.Z > 3 && c.X < world.SizeX - 4 && c.Z < world.SizeZ - 4 && c.Y > 5 && !Kept(block) && run.CanMine(block)
+            return c.X > 3 && c.Z > 3 && c.X < world.SizeX - 4 && c.Z < world.SizeZ - 4 && c.Y > 5 && !Kept(block) && !Blocks.IsMachine(world.Get(c.Up)) && run.CanMine(block)
                 && Generator.Between(c, world.Heart) > Generator.HallRadius + 6;
         }
 

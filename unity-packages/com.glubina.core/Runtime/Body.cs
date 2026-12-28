@@ -123,6 +123,16 @@ namespace Glubina.Core
             }
         }
 
+        /// <summary>Carried by something else.</summary>
+        internal void Sit(float x, float y, float z)
+        {
+            X = x;
+            Y = highest = y;
+            Z = z;
+            FallSpeed = LandingDamage = 0f;
+            Grounded = true;
+        }
+
         /// <summary>Flies by a velocity in blocks per second, without weight. Slides along what is in the way.</summary>
         internal void Float(float velocityX, float velocityY, float velocityZ, float seconds)
         {

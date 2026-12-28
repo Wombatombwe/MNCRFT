@@ -132,7 +132,7 @@ namespace Glubina.Core
         {
             if (paths.Wary == 0 || away < 0.1f) return false;
             for (float ahead = 0.6f; ahead < Math.Min(away, 3f); ahead += 0.6f)
-                if (world.Get(CellAt(enemy.Body.X + x / away * ahead, enemy.Body.Y + 0.2f, enemy.Body.Z + z / away * ahead)) == Block.Spikes) return true;
+                if (world.Get(CellAt(enemy.Body.X + x / away * ahead, enemy.Body.Y + 0.2f, enemy.Body.Z + z / away * ahead)) == Block.Spikes && !Hidden(CellAt(enemy.Body.X + x / away * ahead, enemy.Body.Y + 0.2f, enemy.Body.Z + z / away * ahead))) return true;
             return false;
         }
 
@@ -272,6 +272,8 @@ namespace Glubina.Core
             foreach (Trap trap in traps)
             {
                 if (Generator.Between(trap.Cell, player.Feet) > ScoutStands) continue;
+                // What lies hidden a scout does not see.
+                if (trap.Kind == Block.Spikes && Hidden(trap.Cell)) continue;
                 if (trap.Kind == Block.Spikes) spikes++;
                 else if (trap.Kind == Block.Turret) turrets++;
             }

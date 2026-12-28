@@ -78,7 +78,7 @@ namespace Glubina.Core
         {
             int level = world.Water(c);
             Block block = world.Get(c);
-            if (level > 0 || !Blocks.IsSolid(block) || Blocks.IsOpaque(block)) return level;
+            if (level > 0 || !Blocks.IsSolid(block) || Blocks.IsOpaque(block) || Blocks.IsMachine(block)) return level;
             foreach (Cell side in Cell.Sideways) level = Math.Max(level, world.Water(c + side));
             return level;
         }

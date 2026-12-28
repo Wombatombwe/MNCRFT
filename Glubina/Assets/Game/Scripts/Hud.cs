@@ -11,8 +11,11 @@ namespace Glubina
         static readonly Block[] Slots =
         {
             Block.Support, Block.Torch, Block.Dirt, Block.Stone, Block.Rubble, Block.Timber, Block.Slate, Block.Basalt,
-            Block.Spikes, Block.Keg, Block.Turret, Block.Planks, Block.Pump, Block.Mushroom, Block.Bush, Block.Hearth
+            Block.Spikes, Block.Keg, Block.Turret, Block.Planks, Block.Pump, Block.Mushroom, Block.Bush, Block.Hearth,
+            // The second row: machines.
+            Block.Door, Block.Hatch, Block.Lever, Block.Plate, Block.Cord, Block.Rail, Block.Cart
         };
+        const int FirstRow = 16, MachineRecipe = 13;
 
         static readonly (Recipe recipe, string text)[] Recipes =
         {
@@ -28,7 +31,14 @@ namespace Glubina
             (Recipe.Turret, "Самострел — 4 железа, 2 корня"),
             (Recipe.Planks, "4 доски — 1 корень"),
             (Recipe.Stew, "Похлёбка — 2 гриба, 2 ягоды, только у Горна"),
-            (Recipe.Pump, "Насос: пьёт воду и газ — 3 железа, 2 корня")
+            (Recipe.Pump, "Насос: пьёт воду и газ — 3 железа, 2 корня"),
+            (Recipe.Door, "Дверь — 2 корня"),
+            (Recipe.Hatches, "2 люка — 1 железо, 2 корня"),
+            (Recipe.Lever, "Рычаг — 1 камень, 1 корень"),
+            (Recipe.Plates, "2 плиты — 1 железо, 2 камня"),
+            (Recipe.Cord, "Шнур, 12 штук — 1 железо"),
+            (Recipe.Rails, "Рельсы, 16 штук — 2 железа, 1 корень"),
+            (Recipe.Cart, "Вагонетка — 4 железа, 1 корень")
         };
 
         static readonly Color Bright = new Color(0.96f, 0.92f, 0.84f), Dim = new Color(0.96f, 0.92f, 0.84f, 0.4f);
@@ -37,7 +47,7 @@ namespace Glubina
         readonly Text[] counts = new Text[Slots.Length];
         readonly Image[] frames = new Image[Slots.Length];
         readonly RawImage[] icons = new RawImage[Slots.Length];
-        readonly Text[] recipeLines = new Text[Recipes.Length];
+        readonly Text[] recipeLines = new Text[MachineRecipe];
         Font font;
         const float CompassWidth = 560f, CompassAngle = 180f;
         const int MaxEnemyMarks = 24;
@@ -63,8 +73,12 @@ namespace Glubina
         Text keeperName;
         Text memory;
         Text day, place, goal, message, supplies, title, details;
-        GameObject craft, screen, playing;
-        int selected;
+        GameObject craft, screen, playing, row;
+        Text craftTitle;
+        /// <summary>0 for the first page of things to make, 1 for machines.</summary>
+        int craftPage;
+        int selected, lastMachine = FirstRow;
+        bool machines;
         float messageLeft, lastHealth = Run.MaxHealth, hurtShown;
 
         public Block Selected => Slots[selected];
@@ -128,11 +142,15 @@ namespace Glubina
             food = Bar(root, "Еда", 84, new Color(0.55f, 0.72f, 0.3f));
             oil = Bar(root, "Масло", 46, new Color(0.93f, 0.66f, 0.26f));
 
+            row = Group("Machines");
+            row.transform.SetParent(root, false);
+            Label(row.transform, "Key", new Vector2(0.5f, 0), new Vector2(-262, 122), new Vector2(40, 32), 22, TextAnchor.MiddleCenter).text = "X";
             Texture atlas = Art.Load<Texture2D>("Textures/icons");
             for (int i = 0; i < Slots.Length; i++)
             {
-                float x = (i - (Slots.Length - 1) / 2f) * 66f;
-                frames[i] = Box(root, "Slot", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(x, 72), new Vector2(62, 62), Back);
+                bool second = i >= FirstRow;
+                float x = second ? (i - FirstRow - (Slots.Length - FirstRow - 1) / 2f) * 66f : (i - (FirstRow - 1) / 2f) * 66f;
+                frames[i] = Box(second ? row.transform : root, "Slot", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(x, second ? 138 : 72), new Vector2(62, 62), Back);
                 icons[i] = new GameObject("Icon").AddComponent<RawImage>();
                 icons[i].transform.SetParent(frames[i].transform, false);
                 icons[i].texture = atlas;
@@ -142,8 +160,8 @@ namespace Glubina
             }
 
             craft = Box(root, "Craft", Half, Half, new Vector2(0, 60), new Vector2(760, 696), new Color(0.05f, 0.045f, 0.05f, 0.93f)).gameObject;
-            Label(craft.transform, "Title", new Vector2(0, 1), new Vector2(30, -22), new Vector2(700, 40), 30, TextAnchor.UpperLeft).text = "Сделать";
-            for (int i = 0; i < Recipes.Length; i++)
+            craftTitle = Label(craft.transform, "Title", new Vector2(0, 1), new Vector2(30, -22), new Vector2(700, 40), 30, TextAnchor.UpperLeft);
+            for (int i = 0; i < MachineRecipe; i++)
                 recipeLines[i] = Label(craft.transform, "Recipe", new Vector2(0, 1), new Vector2(30, -80 - i * 46), new Vector2(700, 40), 26, TextAnchor.UpperLeft);
             craft.SetActive(false);
 
@@ -333,10 +351,35 @@ namespace Glubina
 
         static string KeyOf(int place) => place < 10 ? ((place + 1) % 10).ToString() : place == 10 ? "-" : place == 11 ? "=" : "Backspace";
 
-        public void ToggleCraft() => craft.SetActive(!craft.activeSelf);
-        public void Select(int slot) => selected = (slot % Slots.Length + Slots.Length) % Slots.Length;
+        /// <summary>Closed, the usual things, machines, and closed again.</summary>
+        public void ToggleCraft()
+        {
+            if (!CraftOpen) craftPage = 0;
+            else if (craftPage == 0)
+            {
+                craftPage = 1;
+                return;
+            }
+            craft.SetActive(!CraftOpen);
+        }
+
+        public void Select(int slot)
+        {
+            int count = machines ? Slots.Length : FirstRow;
+            selected = (slot % count + count) % count;
+            if (selected >= FirstRow) lastMachine = selected;
+        }
+
         public void Scroll(int by) => Select(selected + by);
-        public static Recipe? RecipeAt(int index) => index >= 0 && index < Recipes.Length ? Recipes[index].recipe : (Recipe?)null;
+        /// <summary>From one row to the other and back.</summary>
+        public void ChangeRow() => Select(selected >= FirstRow ? 0 : lastMachine);
+        public void SelectBlock(Block block) => Select(System.Array.IndexOf(Slots, block));
+        public Recipe? RecipeAt(int index)
+        {
+            if (index < 0 || index >= MachineRecipe) return null;
+            index += craftPage * MachineRecipe;
+            return index < Recipes.Length ? Recipes[index].recipe : (Recipe?)null;
+        }
 
         public static string Name(Difficulty difficulty) => difficulty == Difficulty.Easy ? "Лёгкая" : difficulty == Difficulty.Hard ? "Тяжёлая" : "Обычная";
         public static string Name(Hero hero) => hero == Hero.Archer ? "Лучник" : hero == Hero.Mage ? "Маг" : hero == Hero.Sapper ? "Сапёр" : "Воин";
@@ -479,6 +522,13 @@ namespace Glubina
                 case Block.Pump: return "Насос: поставь у воды или в газу, и он их выпьет. Гудит, и это слышно внизу";
                 case Block.Mushroom: return "Гриб: посади на землю в темноте, и разрастётся";
                 case Block.Bush: return "Куст: посади на землю, со временем даст ягоды";
+                case Block.Door: return "Дверь: E — открыть. На шнуре слушается сигнала";
+                case Block.Hatch: return "Люк: крышка вровень с полом, E — открыть";
+                case Block.Lever: return "Рычаг: E — подать сигнал и убрать его";
+                case Block.Plate: return "Плита: подаёт сигнал, пока на ней стоят. E — только от врагов";
+                case Block.Cord: return "Шнур: ведёт сигнал к дверям, люкам, ловушкам, насосам и рельсам";
+                case Block.Rail: return "Рельсы: сами поворачивают и взбираются на ступеньку";
+                case Block.Cart: return "Вагонетка: ставь на рельсы";
                 case Block.Hearth: return "Горн: поставь там, где будет дом";
                 default: return "Самострел: стреляет сам, хватает на 40 выстрелов";
             }
@@ -690,6 +740,14 @@ namespace Glubina
             Fill(health, run.Health / run.HealthLimit);
             Fill(food, run.Food / Run.MaxFood);
             Fill(oil, run.Oil / run.OilLimit);
+            machines = false;
+            for (int i = FirstRow; i < Slots.Length; i++) machines |= run.Count(Slots[i]) > 0;
+            row.SetActive(machines);
+            if (!machines && selected >= FirstRow) selected = 0;
+            float above = machines ? 66f : 0f;
+            held.rectTransform.anchoredPosition = new Vector2(0, 108 + above * 1.06f);
+            ((RectTransform)breathBar.transform).anchoredPosition = new Vector2(0, 160 + above);
+            ((RectTransform)keeperBar.transform).anchoredPosition = new Vector2(0, 190 + above);
             for (int i = 0; i < Slots.Length; i++)
             {
                 int count = run.Count(Slots[i]);
@@ -698,10 +756,14 @@ namespace Glubina
                 frames[i].color = i == selected ? new Color(0.93f, 0.66f, 0.26f, 0.9f) : new Color(0.05f, 0.045f, 0.05f, 0.85f);
             }
             held.text = $"{(selected < 12 ? "«" + KeyOf(selected) + "» — " : "")}{Name(Slots[selected])}";
-            for (int i = 0; i < Recipes.Length; i++)
+            craftTitle.text = craftPage == 0 ? "Сделать<size=22>      Tab — механизмы</size>" : "Механизмы<size=22>      Tab — закрыть</size>";
+            for (int i = 0; i < MachineRecipe; i++)
             {
-                recipeLines[i].text = $"{KeyOf(i)}.  {string.Format(Recipes[i].text, Weapon(run.Hero, run.Second))}";
-                recipeLines[i].color = run.CanCraft(Recipes[i].recipe) ? Bright : Dim;
+                int which = i + craftPage * MachineRecipe;
+                recipeLines[i].gameObject.SetActive(which < Recipes.Length);
+                if (which >= Recipes.Length) continue;
+                recipeLines[i].text = $"{KeyOf(i)}.  {string.Format(Recipes[which].text, Weapon(run.Hero, run.Second))}";
+                recipeLines[i].color = run.CanCraft(Recipes[which].recipe) ? Bright : Dim;
             }
 
             if (run.Health < lastHealth) hurtShown = Mathf.Min(1f, hurtShown + (lastHealth - run.Health) * 0.05f);

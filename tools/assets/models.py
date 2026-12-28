@@ -198,6 +198,124 @@ def pump():
     return [model("Pump_Base", base, 0.2), model("Pump_Rod", rod, 0.15)]
 
 
+def door():
+    """Two narrow leaves in a frame. The leaves turn about the posts."""
+    wood, dark, warm, iron, light = "7a5230", "4a2f1d", "8d6239", "4f545c", "9aa0a8"
+    frame = [(-8, -2, 0, -7, 2, 32, dark), (7, -2, 0, 8, 2, 32, dark), (-7, -2, 31, 7, 2, 32, dark)]
+    parts = [model("Door_Frame", frame, 0.1)]
+    for name, side in (("Left", 1), ("Right", -1)):
+        def across(a, b, y0, z0, y1, z1, colour):
+            return (min(side * a, side * b), y0, z0, max(side * a, side * b), y1, z1, colour)
+        leaf = [across(0.1, 2.4, -1, 0.3, 1, 30.8, wood), across(2.4, 4.7, -0.85, 0.3, 0.85, 30.8, warm), across(4.7, 6.9, -1, 0.3, 1, 30.8, wood)]
+        for z in (3, 14.6, 26.4):
+            leaf += [across(0.1, 6.6, -1.35, z, 1.35, z + 1.6, iron), across(1, 1.7, -1.6, z + 0.45, 1.6, z + 1.15, light), across(5.2, 5.9, -1.6, z + 0.45, 1.6, z + 1.15, light)]
+        for y in (-1, 1):
+            leaf.append(across(1, 1.8, min(y, y * 2.1), 17.4, max(y, y * 2.1), 20.4, light))
+        parts.append(model(f"Door_{name}", leaf, 0.12, pivot=(7 * side, 0, 0)))
+    return parts
+
+
+def hatch():
+    """A lid of two halves level with the ground. They fall open downwards."""
+    wood, dark, warm, iron, light = "7a5230", "4a2f1d", "8d6239", "4f545c", "9aa0a8"
+    frame = [(-8, -8, 12.5, -7, 8, 16, dark), (7, -8, 12.5, 8, 8, 16, dark), (-7, -8, 12.5, 7, -7.4, 16, dark), (-7, 7.4, 12.5, 7, 8, 16, dark)]
+    parts = [model("Hatch_Frame", frame, 0.1)]
+    for name, side in (("Left", 1), ("Right", -1)):
+        def across(a, b, y0, z0, y1, z1, colour):
+            return (min(side * a, side * b), y0, z0, max(side * a, side * b), y1, z1, colour)
+        lid = [across(0.05, 6.9, y, 13.3, y + 3.6, 15.5 if i % 2 else 15.35, warm if i % 2 else wood) for i, y in enumerate((-7.3, -3.65, 0, 3.65))]
+        for y in (-5.6, 3.8):
+            lid += [across(0.05, 6.2, y, 13, y + 1.8, 15.8, iron), across(1, 1.8, y + 0.5, 15.8, y + 1.3, 16, light), across(4.8, 5.6, y + 0.5, 15.8, y + 1.3, 16, light)]
+        lid.append(across(0.6, 1.5, -1.4, 15.3, 1.4, 15.95, light))
+        parts.append(model(f"Hatch_{name}", lid, 0.12, pivot=(7 * side, 0, 14.5)))
+    return parts
+
+
+def lever():
+    stone, pale, iron, light, wood = "686d76", "8d929b", "4f545c", "aab0b8", "8a5f37"
+    base = [(-4.5, -5.5, 0, 4.5, 5.5, 1.6, stone), (-3.6, -4.6, 1.6, 3.6, 4.6, 2.4, pale), (-2.4, -3.4, 2.4, -1.1, 3.4, 4.4, iron), (1.1, -3.4, 2.4, 2.4, 3.4, 4.4, iron), (-2.7, -0.7, 2.9, 2.7, 0.7, 4.1, light)]
+    arm = [(-0.7, -0.7, 2.6, 0.7, 0.7, 9, iron), (-0.95, -0.95, 7, 0.95, 0.95, 11, wood), (-1.3, -1.3, 11, 1.3, 1.3, 13.4, "c0402e"), (-0.8, -0.8, 13.4, 0.8, 0.8, 13.9, "e0705a")]
+    return [model("Lever_Base", base, 0.15), model("Lever_Arm", arm, 0.12, pivot=(0, 0, 3.4))]
+
+
+def plate(name, colour, mark):
+    """A stone that gives way underfoot, in an iron rim. The mark tells whom it minds."""
+    rim = [(-7, -7, 0, 7, -6, 0.9, "4f545c"), (-7, 6, 0, 7, 7, 0.9, "4f545c"), (-7, -6, 0, -6, 6, 0.9, "4f545c"), (6, -6, 0, 7, 6, 0.9, "4f545c")]
+    top = [(-5.8, -5.8, 0, 5.8, 5.8, 1.7, colour)]
+    for x in (-1, 1):
+        for y in (-1, 1):
+            top.append((x * 4.4 - 0.6, y * 4.4 - 0.6, 1.7, x * 4.4 + 0.6, y * 4.4 + 0.6, 2, "aab0b8"))
+    if mark:
+        # A skull.
+        top += [(-2.4, -1, 1.7, 2.4, 2.8, 2, mark), (-1.5, -2.6, 1.7, 1.5, -1, 2, mark)]
+        top += [(-1.7, 0, 2, -0.5, 1.2, 2.1, "2a1512"), (0.5, 0, 2, 1.7, 1.2, 2.1, "2a1512")]
+    else:
+        # Two soles.
+        for x, y in ((-1.7, 0.7), (1.7, -0.7)):
+            top += [(x - 0.95, y - 2.6, 1.7, x + 0.95, y + 0.9, 2, "5a5f68"), (x - 0.8, y + 1.4, 1.7, x + 0.8, y + 2.7, 2, "5a5f68")]
+    return [model(f"{name}_Rim", rim, 0.1), model(f"{name}_Top", top, 0.1)]
+
+
+def cord():
+    """Copper cord: a knot, an arm to the edge and a climb up a wall. A coil in the bag."""
+    copper, shine, clasp = "9a5a34", "d08a54", "3f4148"
+    knot = [(-1.7, -1.7, 0, 1.7, 1.7, 1.3, clasp), (-1, -1, 1.3, 1, 1, 1.7, "ffb14a")]
+    arm = [(-0.75, -8, 0.15, 0.75, -1.4, 0.95, copper), (-0.35, -8, 0.95, 0.35, -1.4, 1.2, shine), (-1.2, -5.6, 0, 1.2, -4.6, 1.3, clasp)]
+    rise = [(-0.75, -8, 0.4, 0.75, -7.2, 16.8, copper), (-0.35, -7.3, 0.4, 0.35, -7, 16.8, shine), (-1.2, -8, 4.5, 1.2, -6.9, 5.5, clasp), (-1.2, -8, 11, 1.2, -6.9, 12, clasp)]
+    coil = []
+    for i, z in enumerate((0.2, 1.9, 3.6)):
+        r = 5.4 - 0.5 * i
+        for a, b in ((copper, shine),):
+            coil += [(-r + 1.6, -r, z, r - 1.6, -r + 1.6, z + 1.5, a), (-r + 1.6, r - 1.6, z, r - 1.6, r, z + 1.5, a), (-r, -r + 1.6, z, -r + 1.6, r - 1.6, z + 1.5, a), (r - 1.6, -r + 1.6, z, r, r - 1.6, z + 1.5, a),
+                     (-r + 0.7, -r + 0.7, z, -r + 1.9, -r + 1.9, z + 1.5, b), (r - 1.9, r - 1.9, z, r - 0.7, r - 0.7, z + 1.5, b), (-r + 0.7, r - 1.9, z, -r + 1.9, r - 0.7, z + 1.5, b), (r - 1.9, -r + 0.7, z, r - 0.7, -r + 1.9, z + 1.5, b)]
+    coil += [(-1.1, -6, 0, 1.1, -3, 5.6, clasp)]
+    return [[model("CordKnot", knot, 0.1)], [model("CordArm", arm, 0.08)], [model("CordRise", rise, 0.08)], [model("CordCoil", coil, 0.12)]]
+
+
+def rails():
+    wood, dark, iron, shine = "6b4828", "4a2f1d", "6d727b", "c4c9cf"
+    straight = [(-6.6, y - 1.3, 0, 6.6, y + 1.3, 1.1, wood if i % 2 else dark) for i, y in enumerate((-6, -2, 2, 6))]
+    for x in (-4.6, 4.6):
+        straight += [(x - 0.9, -8, 1.1, x + 0.9, 8, 1.5, iron), (x - 0.45, -8, 1.5, x + 0.45, 8, 2.3, iron), (x - 0.6, -8, 2.3, x + 0.6, 8, 2.8, shine)]
+        straight += [(x + s * 1.1 - 0.3, y - 0.4, 1.1, x + s * 1.1 + 0.3, y + 0.4, 1.6, "3f4148") for y in (-6, -2, 2, 6) for s in (-1, 1)]
+    # From the -Y edge to the -X edge, in short steps about the corner between them.
+    curve = []
+    for r in (3.4, 12.6):
+        steps = 5 if r < 5 else 13
+        for i in range(steps):
+            a, b = (math.pi / 2 * k / steps for k in (i, i + 1))
+            x0, x1 = sorted((-8 + r * math.cos(a), -8 + r * math.cos(b)))
+            y0, y1 = sorted((-8 + r * math.sin(a), -8 + r * math.sin(b)))
+            curve += [(x0 - 0.45, y0 - 0.45 if i else -8, 1.1, x1 + 0.45, y1 + 0.45, 2.3, iron), (x0 - 0.5, y0 - 0.5 if i else -8, 2.3, x1 + 0.5, y1 + 0.5, 2.8, shine)]
+            if i == steps - 1:
+                curve[-2:] = [(-8, y0 - 0.45, 1.1, x1 + 0.45, y1 + 0.45, 2.3, iron), (-8, y0 - 0.5, 2.3, x1 + 0.5, y1 + 0.5, 2.8, shine)]
+    for x0, y0, x1, y1 in ((-6.4, -7.2, 6.8, -4.6), (-7.2, -6.4, -4.6, 6.8), (-4.2, -3.4, 5.6, -0.8), (-3.4, -0.6, -0.8, 5.4), (-0.6, -0.6, 3.6, 2)):
+        curve.append((x0, y0, 0, x1, y1, 1.1, wood))
+    return [[model("Rail", straight, 0.1)], [model("RailCurve", curve, 0.06)]]
+
+
+def cart():
+    """An iron tub on four wheels, open towards the sky, and a keg to go in it."""
+    iron, dark, light, wood = "6d727b", "3f4148", "aab0b8", "7a5230"
+    tub = [(-5.6, -7, 4.4, 5.6, 7, 5.4, wood), (-6.2, -7.4, 5, -5.2, 7.4, 13, iron), (5.2, -7.4, 5, 6.2, 7.4, 13, iron), (-5.2, -7.4, 5, 5.2, -6.4, 13, iron), (-5.2, 6.4, 5, 5.2, 7.4, 13, iron)]
+    tub += [(-6.7, -7.9, 12.4, -4.9, 7.9, 13.6, dark), (4.9, -7.9, 12.4, 6.7, 7.9, 13.6, dark), (-4.9, -7.9, 12.4, 4.9, -6.2, 13.6, dark), (-4.9, 6.2, 12.4, 4.9, 7.9, 13.6, dark)]
+    for y in (-4.6, 0, 4.6):
+        for x in (-1, 1):
+            tub.append((min(x * 6.2, x * 6.6), y - 0.6, 5, max(x * 6.2, x * 6.6), y + 0.6, 12.4, dark))
+            tub.append((min(x * 6.6, x * 6.85), y - 0.35, 8.4, max(x * 6.6, x * 6.85), y + 0.35, 9.1, light))
+    for y in (-1, 1):
+        tub += [(-2, min(y * 7.4, y * 7.75), 7, 2, max(y * 7.4, y * 7.75), 10.6, light), (-1, min(y * 7.75, y * 7.95), 8, 1, max(y * 7.75, y * 7.95), 9.6, "c0402e"), (-1.1, min(y * 7, y * 8.6), 3.6, 1.1, max(y * 7, y * 8.6), 4.8, dark)]
+    tub += [(-3.4, -6.6, 3.2, 3.4, 6.6, 4.4, dark)]
+    parts = [model("Cart_Tub", tub, 0.15)]
+    for number, y in ((1, -4.4), (2, 4.4)):
+        axle = [(-5.2, -0.5, -0.5, 5.2, 0.5, 0.5, dark)]
+        for x in (-4.6, 4.6):
+            axle += [(x - 0.6, -1.9, -1.1, x + 0.6, 1.9, 1.1, light), (x - 0.6, -1.1, -1.9, x + 0.6, 1.1, 1.9, light), (x - 0.8, -0.7, -0.7, x + 0.8, 0.7, 0.7, dark), (x - 0.68, -1.5, -0.25, x + 0.68, 1.5, 0.25, dark)]
+        axle = [(a, b + y, c + 4.7, d, e + y, f + 4.7, colour) for a, b, c, d, e, f, colour in axle]
+        parts.append(model(f"Cart_Axle{number}", axle, 0.1, pivot=(0, y, 4.7)))
+    return parts
+
+
 def swing(obj):
     """Pickaxe strike: wind up, hit, recover. the +X tip goes forward and down. 12 frames at 30 fps, loops while mining."""
     obj.rotation_mode = "XYZ"
@@ -240,7 +358,8 @@ def main(root):
               crossbow("CrossbowCrystal", "2a5f7f", "4fc4d8", "d4fbff"),
               wand("WandStone", "6b4828", "ffc23c", "fff0b0"), wand("WandIron", "9aa0a8", "ffd84a", "fff6c8"), wand("WandCrystal", "2a7f96", "8af0ff", "ffffff"),
               bomb("BombStone", "3a2a20", "4a4640", "7a7468"), bomb("BombIron", "8a5a2a", "3c4048", "aab0b8"), bomb("BombCrystal", "2b3f55", "2a7f96", "d4fbff")]
-    groups = [*(make() for make in creatures.ENEMIES), *creatures.gnomes(), cursed_chest(), spikes(), keg(), turret(), bush("Bush", False), bush("BerryBush", True), mushroom(), bag(), pump(), creatures.shield()]
+    groups = [*(make() for make in creatures.ENEMIES), *creatures.gnomes(), cursed_chest(), spikes(), keg(), turret(), bush("Bush", False), bush("BerryBush", True), mushroom(), bag(), pump(), creatures.shield(),
+              door(), hatch(), lever(), plate("Plate", "8d929b", None), plate("FoePlate", "7d7068", "c0402e"), *cord(), *rails(), cart()]
     pack(root / "Textures/skins.png")
     for obj in picks + swords + others:
         export([obj], out / f"{obj.name}.fbx", obj in picks + swords)

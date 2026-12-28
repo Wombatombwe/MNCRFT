@@ -71,10 +71,17 @@ namespace Glubina.Core
                 Queue(new Cell(from.ReadInt32(), from.ReadInt32(), from.ReadInt32()), from.ReadInt32());
         }
 
+        // Gates open, so nothing rests on them.
+        bool Props(Cell c)
+        {
+            Block block = world.Get(c);
+            return Blocks.IsSolid(block) && !Blocks.IsMachine(block);
+        }
+
         public bool IsHeld(Cell c, int extraSpan = 0)
         {
             int span = Blocks.Info(world.Get(c)).Span;
-            if (span < 0 || !world.IsSolid(c) || world.IsSolid(c.Down)) return true;
+            if (span < 0 || !world.IsSolid(c) || Props(c.Down)) return true;
             span += extraSpan;
 
             walk.Clear();
@@ -89,7 +96,7 @@ namespace Glubina.Core
                 {
                     Cell n = cell + step;
                     if (!world.IsSolid(n) || !seen.Add(n)) continue;
-                    if (world.IsSolid(n.Down)) return true;
+                    if (Props(n.Down)) return true;
                     walk.Enqueue((n, steps + 1));
                 }
             }

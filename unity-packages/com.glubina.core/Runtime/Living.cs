@@ -82,7 +82,7 @@ namespace Glubina.Core
                 case Block.Pump:
                 case Block.Spikes: return 4f;
                 case Block.Planks: return 2f;
-                default: return 0f;
+                default: return Blocks.IsMachine(block) ? 3f : 0f;
             }
         }
 
@@ -217,7 +217,7 @@ namespace Glubina.Core
         }
 
         static bool Kept(Block block) => block == Block.Bedrock || block == Block.Vault || block == Block.Heart || block == Block.Hearth || block == Block.Site
-            || block == Block.Chest || block == Block.Torch || block == Block.Support || block == Block.Planks || block == Block.Pump || Blocks.IsTrap(block);
+            || block == Block.Chest || block == Block.Torch || block == Block.Support || block == Block.Planks || block == Block.Pump || Blocks.IsTrap(block) || Blocks.IsMachine(block);
 
         /// <summary>For tests: all at once.</summary>
         internal void Reshape(Cell middle, bool fresh, Body player)

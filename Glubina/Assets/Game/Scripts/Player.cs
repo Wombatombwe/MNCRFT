@@ -27,7 +27,7 @@ namespace Glubina
         bool armed;
         Vector3 toolAt;
         float recoil;
-        float yaw, pitch, walked, stepAt, digSoundIn, smoothY;
+        float yaw, pitch, walked, stepAt, digSoundIn, smoothY, sitting;
         Vector2 velocity;
 
         public Cell Feet => body.Feet;
@@ -133,12 +133,18 @@ namespace Glubina
             float angle = yaw * Mathf.Deg2Rad;
             wish = Vector2.ClampMagnitude(wish, 1f) * speed;
             wish = new Vector2(wish.x * Mathf.Cos(angle) + wish.y * Mathf.Sin(angle), wish.y * Mathf.Cos(angle) - wish.x * Mathf.Sin(angle));
+            if (siege.Riding != null)
+            {
+                Vector2 way = wish / speed;
+                siege.Drive(way.x, way.y);
+                wish = velocity = Vector2.zero;
+            }
             velocity = Vector2.Lerp(velocity, wish, 1f - Mathf.Exp(-seconds * (body.Grounded ? 14f : 4f)));
 
             float x = body.X, z = body.Z;
-            body.Step(velocity.x, velocity.y, keys.spaceKey.isPressed, seconds);
+            if (siege.Riding == null) body.Step(velocity.x, velocity.y, keys.spaceKey.isPressed, seconds);
             if (body.LandingDamage > 0f) run.Damage(body.LandingDamage);
-            if (body.Grounded) walked += new Vector2(body.X - x, body.Z - z).magnitude;
+            if (body.Grounded && siege.Riding == null) walked += new Vector2(body.X - x, body.Z - z).magnitude;
             if (walked >= stepAt)
             {
                 stepAt = walked + 1.9f;
@@ -278,6 +284,13 @@ namespace Glubina
                 digSoundIn = 0f;
             }
 
+            if (mouse.rightButton.wasPressedThisFrame && found && hud.Selected == Block.Cart)
+            {
+                if (siege.PutCart(hit, along.x, along.z)) return;
+                sounds.Play("deny", null, 0.5f);
+                hud.Say(run.Count(Block.Cart) == 0 ? "Вагонетки нет: Tab дважды, затем 7" : run.World.Get(hit) == Block.Rail ? "Здесь уже стоит вагонетка" : "Вагонетку ставят на рельсы");
+                return;
+            }
             if (mouse.rightButton.wasPressedThisFrame && found)
             {
                 if (run.Place(before, hud.Selected, body.Feet))
@@ -293,16 +306,20 @@ namespace Glubina
             }
         }
 
+        /// <summary>The cart has moved on, and the eyes with it.</summary>
+        public void Ride() => Place();
+
         /// <summary>Puts the camera and hands where the body is.</summary>
         void Place()
         {
             ShowTool();
             // Steps up are smoothed, falls are not.
-            smoothY = body.Y > smoothY && body.Y < smoothY + 1.6f ? Mathf.Lerp(smoothY, body.Y, 1f - Mathf.Exp(-Time.deltaTime * 18f)) : body.Y;
+            sitting = Mathf.MoveTowards(sitting, siege.Riding != null ? 0.5f : 0f, Time.deltaTime * 2.5f);
+            smoothY = siege.Riding == null && body.Y > smoothY && body.Y < smoothY + 1.6f ? Mathf.Lerp(smoothY, body.Y, 1f - Mathf.Exp(-Time.deltaTime * 18f)) : body.Y;
             // The camera itself never sways or shakes, only the hands do.
             float bob = Mathf.Sin(walked * 3.3f) * 0.035f * Mathf.Clamp01(velocity.magnitude / WalkSpeed);
             eye.transform.SetPositionAndRotation(
-                new Vector3(body.X, smoothY + Body.EyeHeight, body.Z),
+                new Vector3(body.X, smoothY + Body.EyeHeight - sitting, body.Z),
                 Quaternion.Euler(pitch, yaw, 0f));
             recoil = Mathf.MoveTowards(recoil, 0f, Time.deltaTime * 5f);
             if (tool && !swing) tool.transform.localPosition = toolAt + new Vector3(0f, 0f, -0.12f * recoil * recoil);

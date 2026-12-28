@@ -200,6 +200,13 @@ namespace Glubina.Core
                     if (world.IsSolid(c.Down)) world.Set(c, Block.Torch);
                 }
                 if (world.IsSolid(end.Down)) world.Set(end, Block.Chest);
+                // Rails to the chest, with gaps where the years have taken them.
+                if ((start.X + start.Z) % 2 == 0)
+                    for (int step = 1; step < length; step++)
+                    {
+                        Cell c = Along(start, along, step);
+                        if (world.IsSolid(c.Down) && (step * 7 + start.X) % 9 != 0) world.Set(c, Block.Rail);
+                    }
             }
         }
 

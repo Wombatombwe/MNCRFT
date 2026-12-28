@@ -38,6 +38,10 @@ namespace Glubina.Core
             }
         }
 
+        /// <summary>Tells whether spikes lie hidden: nobody goes round what cannot be seen.</summary>
+        internal Func<Cell, bool> Hidden = c => false;
+        internal void Forget() => stale = true;
+
         public Paths(World world)
         {
             this.world = world;
@@ -79,7 +83,7 @@ namespace Glubina.Core
             if (a == Never || b == Never || c == Never) return Never;
             for (int y = to.Y + 2; y <= from.Y + 1; y++)
                 if (world.IsSolid(new Cell(to.X, y, to.Z))) return Never;
-            return StepCost + (wary > 0 && world.Get(to) == Block.Spikes ? wary : 0) + a + b + c + (rise > 0 ? 4 : 0);
+            return StepCost + (wary > 0 && world.Get(to) == Block.Spikes && !Hidden(to) ? wary : 0) + a + b + c + (rise > 0 ? 4 : 0);
         }
 
         /// <summary>Keeps the map up to date, looking at no more than <paramref name="cells"/> cells.</summary>

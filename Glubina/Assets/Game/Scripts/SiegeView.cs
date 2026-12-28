@@ -7,7 +7,7 @@ using UnityEngine.Rendering;
 namespace Glubina
 {
     /// <summary>Draws attackers, what they spit, and the flame of the Hearth.</summary>
-    public sealed class SiegeView : MonoBehaviour
+    public sealed partial class SiegeView : MonoBehaviour
     {
         static readonly int LocalId = Shader.PropertyToID("_Local");
 
@@ -185,7 +185,7 @@ namespace Glubina
             if (stands) Stand(pot, at, cell, cook.Doing == Doing.Cook ? 1.6f + 0.3f * Mathf.Sin(Time.time * 9f) : 0.2f);
         }
 
-        void DrawTraps(Body player)
+        void DrawTraps(Body player, float seconds)
         {
             standing.Clear();
             foreach (Trap trap in siege.Traps)
@@ -204,7 +204,10 @@ namespace Glubina
                 if (!shown) continue;
                 // A lit keg blinks faster than anyone can miss.
                 float glow = trap.Fuse.HasValue ? 1.5f + Mathf.Sin(Time.time * 45f) : 0.4f;
-                Stand(figure, at, trap.Cell, glow);
+                // Spikes on a cord wait under the ground with only their tips to be seen, and leap up.
+                bool down = trap.Kind == Block.Spikes && siege.Hidden(trap.Cell);
+                figure.Pace = Mathf.MoveTowards(figure.Pace, down ? 1f : 0f, seconds * (down ? 3f : 14f));
+                Stand(figure, at + Vector3.down * (0.37f * figure.Pace), trap.Cell, glow);
                 if (!figure.Head) continue;
                 figure.HeadTurn = Mathf.LerpAngle(figure.HeadTurn, Mathf.Atan2(trap.FaceX, trap.FaceZ) * Mathf.Rad2Deg, 1f - Mathf.Exp(-Time.deltaTime * 14f));
                 figure.Head.rotation = Quaternion.Euler(0f, figure.HeadTurn, 0f) * figure.HeadRest;
@@ -377,8 +380,9 @@ namespace Glubina
             DrawMissiles();
             DrawSites(player, seconds);
             DrawHelpers(player, seconds);
-            DrawTraps(player);
+            DrawTraps(player, seconds);
             DrawPumps(player, seconds);
+            DrawMachines(player, seconds);
         }
 
         void DrawMissiles()

@@ -119,6 +119,13 @@ namespace Glubina
                 case Block.Chest:
                 case Block.Keg:
                 case Block.Turret:
+                case Block.Door:
+                case Block.DoorTop:
+                case Block.OpenDoor:
+                case Block.OpenDoorTop:
+                case Block.Hatch:
+                case Block.OpenHatch:
+                case Block.Rail:
                 case Block.Torch: return "wood";
                 case Block.Crystal:
                 case Block.Heart: return "crystal";
