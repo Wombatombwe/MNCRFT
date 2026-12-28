@@ -34,9 +34,11 @@ namespace Glubina.Core.Tests
                     float x = aim.Body.X - body.X, y = aim.MiddleY - body.Y - Body.EyeHeight, z = aim.Body.Z - body.Z;
                     x += ((float)random.NextDouble() - 0.5f) * 0.8f;
                     z += ((float)random.NextDouble() - 0.5f) * 0.8f;
+                    float flight = run.Hero == Hero.Sapper ? (float)Math.Sqrt(x * x + z * z) / Siege.BombSpeed : 0f;
+                    y += 4.5f * flight * flight;
                     float length = (float)Math.Sqrt(x * x + y * y + z * z);
                     siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, x / length, y / length, z / length);
-                    if (run.Hero == Hero.Archer || length < (run.Hero == Hero.Mage ? Siege.FrostReach : 4.5f)) siege.Special(body, x / length, y / length, z / length);
+                    if (run.Hero == Hero.Archer || run.Hero == Hero.Sapper || length < (run.Hero == Hero.Mage ? Siege.FrostReach : 4.5f)) siege.Special(body, x / length, y / length, z / length);
 
                     float kx = keeper.Body.X - body.X, kz = keeper.Body.Z - body.Z, away = Math.Max(0.1f, (float)Math.Sqrt(kx * kx + kz * kz));
                     float wanted = run.Hero == Hero.Warrior ? 2.6f : run.Hero == Hero.Mage ? 6f : 7f, toward = away > wanted + 0.5f ? 1f : away < wanted - 0.5f ? -1f : 0f;

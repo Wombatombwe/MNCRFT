@@ -6,7 +6,8 @@ namespace Glubina.Core
 {
     public enum EnemyKind : byte { Crawler, Spitter, Brute, Keeper }
     public enum SiegeEvent { Begins, Ends, EnemyHurt, EnemyDies, EnemyStrikes, Spit, HearthHurt, WallHit, WallBreaks, Recalled, ArrowHits, BoltHits, Blast,
-        KeeperWakes, KeeperWarns, KeeperSlams, KeeperRoars, KeeperSleeps, KeeperDies }
+        KeeperWakes, KeeperWarns, KeeperSlams, KeeperRoars, KeeperSleeps, KeeperDies,
+        BombHits, ChargeHits }
 
     public readonly struct EnemyInfo
     {
@@ -76,7 +77,7 @@ namespace Glubina.Core
         public bool Falls;
     }
 
-    public enum MissileKind { Arrow, FireArrow, Bolt }
+    public enum MissileKind { Arrow, FireArrow, Bolt, Spark, Bomb, Charge }
 
     /// <summary>Something the player has shot.</summary>
     public sealed class Missile
@@ -98,6 +99,10 @@ namespace Glubina.Core
         public const float SlamReach = 4.5f, SlamDamage = 14f;
         public const float BowEvery = 0.7f, ArrowSpeed = 34f, FireReach = 3.2f;
         public const float StaffEvery = 0.56f, BoltSpeed = 20f, BoltReach = 1.7f, BoltOil = 0.5f;
+        public const float HammerEvery = 1.05f, CrossbowEvery = 1.6f, BoltArrowSpeed = 48f, WandEvery = 0.26f, SparkReach = 0.9f, SparkOil = 0.2f;
+        public const float BombEvery = 1.05f, BombSpeed = 19f, BombReach = 2.4f, ChargeReach = 4f, QuarryReach = 2.3f;
+        // A charge never digs this close to the Hearth.
+        const float SafeCamp = 6f;
         public const float FrostReach = 7f, FrostTime = 4f;
         public const float SpecialEvery = 9f;
         const float ArrowGravity = 9f, ShootAway = 45f;
@@ -126,7 +131,7 @@ namespace Glubina.Core
         public IReadOnlyList<Shot> Shots => shots;
         public IReadOnlyList<Missile> Missiles => missiles;
         /// <summary>Perks earned but not picked yet.</summary>
-        public int Owed => Beaten - run.PerksTaken;
+        public int Owed => Beaten + run.Has(Unlock.Gift) - run.PerksTaken;
         public int Left
         {
             get
@@ -168,10 +173,20 @@ namespace Glubina.Core
             random = new Random(world.Heart.GetHashCode());
         }
 
-        public static float WeaponDamage(int tier, Hero hero = Hero.Warrior)
+        public static float WeaponDamage(int tier, Hero hero = Hero.Warrior, bool second = false)
         {
+            if (second)
+            {
+                switch (hero)
+                {
+                    case Hero.Archer: return tier == 0 ? 30f : tier == 1 ? 46f : 68f;
+                    case Hero.Mage: return tier == 0 ? 5f : tier == 1 ? 8.5f : 13.5f;
+                    default: return tier == 0 ? 24f : tier == 1 ? 40f : 62f;
+                }
+            }
             switch (hero)
             {
+                case Hero.Sapper: return tier == 0 ? 16f : tier == 1 ? 27f : 45f;
                 case Hero.Archer: return tier == 0 ? 12f : tier == 1 ? 19f : 28f;
                 case Hero.Mage: return tier == 0 ? 11f : tier == 1 ? 18f : 29f;
                 default: return tier == 0 ? 10f : tier == 1 ? 17f : 27f;
@@ -179,8 +194,23 @@ namespace Glubina.Core
         }
 
         /// <summary>Seconds between ordinary blows, perks included.</summary>
-        public float WeaponEvery =>
-            (run.Hero == Hero.Archer ? BowEvery : run.Hero == Hero.Mage ? StaffEvery : SwordEvery) * run.Less(Perk.Haste, 0.14f);
+        public float WeaponEvery => PlainEvery * run.Less(Perk.Haste, 0.14f);
+
+        float PlainEvery
+        {
+            get
+            {
+                switch (run.Hero)
+                {
+                    case Hero.Archer: return run.Second ? CrossbowEvery : BowEvery;
+                    case Hero.Mage: return run.Second ? WandEvery : StaffEvery;
+                    case Hero.Sapper: return BombEvery;
+                    default: return run.Second ? HammerEvery : SwordEvery;
+                }
+            }
+        }
+
+        float Damage => WeaponDamage(run.WeaponTier, run.Hero, run.Second) * Force;
 
         float Force => run.More(Perk.Strength, 0.2f);
         float Blade => SwordReach + 0.7f * run.Has(Perk.LongBlade);
@@ -466,7 +496,7 @@ namespace Glubina.Core
 
         void HurtHearth(float damage)
         {
-            Hearth = Math.Max(0f, Hearth - damage * run.Less(Perk.FirmHearth, 0.2f));
+            Hearth = Math.Max(0f, Hearth - damage * run.Less(Perk.FirmHearth, 0.2f) * (1f - 0.1f * run.Has(Unlock.StoutHearth)));
             Note(SiegeEvent.HearthHurt, world.Hearth);
         }
 
@@ -588,7 +618,7 @@ namespace Glubina.Core
         {
             if (weaponRest > 0f || run.State != RunState.Playing) return false;
             weaponRest = WeaponEvery;
-            float damage = WeaponDamage(run.WeaponTier, run.Hero) * Force;
+            float damage = Damage;
             switch (run.Hero)
             {
                 case Hero.Archer:
@@ -597,18 +627,22 @@ namespace Glubina.Core
                     {
                         // Extra arrows fan out sideways and are weaker.
                         float turn = (i + 1) / 2 * (i % 2 * 2 - 1) * 0.07f, cos = (float)Math.Cos(turn), sin = (float)Math.Sin(turn);
-                        Shoot(MissileKind.Arrow, x, y, z, dx * cos - dz * sin, dy, dx * sin + dz * cos, ArrowSpeed, i == 0 ? damage : damage * 0.6f);
+                        Shoot(MissileKind.Arrow, x, y, z, dx * cos - dz * sin, dy, dx * sin + dz * cos, run.Second ? BoltArrowSpeed : ArrowSpeed, i == 0 ? damage : damage * 0.6f);
                     }
                     break;
                 case Hero.Mage:
                     // Without oil the staff still sparks, but weakly.
-                    Shoot(MissileKind.Bolt, x, y, z, dx, dy, dz, BoltSpeed, run.Burn(BoltOil) ? damage : damage * 0.5f);
+                    Shoot(run.Second ? MissileKind.Spark : MissileKind.Bolt, x, y, z, dx, dy, dz, BoltSpeed,
+                        run.Burn(run.Second ? SparkOil : BoltOil) ? damage : damage * 0.5f);
+                    break;
+                case Hero.Sapper:
+                    Shoot(MissileKind.Bomb, x, y, z, dx, dy, dz, BombSpeed, damage);
                     break;
                 default:
                     foreach (Enemy enemy in enemies)
                     {
                         if (!InFront(enemy, x, y, z, dx, dy, dz, Blade, 0.62f)) continue;
-                        Hurt(enemy, damage, x, z, 5f);
+                        Hurt(enemy, damage, x, z, run.Second ? 12f : 5f);
                         run.Rest(1.5f * run.Has(Perk.Bloodthirst), 0f);
                     }
                     break;
@@ -618,7 +652,8 @@ namespace Glubina.Core
 
         /// <summary>
         /// The special blow of the class: the warrior throws everyone around back, the archer shoots an arrow that
-        /// bursts and lights a torch from the bag where it lands, the mage freezes everyone around.
+        /// bursts and lights a torch from the bag where it lands, the mage freezes everyone around, the sapper throws
+        /// a charge that also digs, unless a siege is on: then it spares the walls.
         /// </summary>
         public bool Special(Body player, float dx, float dy, float dz)
         {
@@ -629,6 +664,12 @@ namespace Glubina.Core
             {
                 Shoot(MissileKind.FireArrow, player.X, player.Y + Body.EyeHeight, player.Z, dx, dy, dz, ArrowSpeed,
                     WeaponDamage(run.WeaponTier, Hero.Archer) * 1.8f * Force);
+                return true;
+            }
+            if (run.Hero == Hero.Sapper)
+            {
+                Shoot(MissileKind.Charge, player.X, player.Y + Body.EyeHeight, player.Z, dx, dy, dz, BombSpeed * 0.8f,
+                    Damage * 2.2f * run.More(Perk.Quarry, 0.3f));
                 return true;
             }
             bool frost = run.Hero == Hero.Mage;
@@ -654,7 +695,7 @@ namespace Glubina.Core
             missiles.Add(new Missile
             {
                 Kind = kind, X = x, Y = y - 0.08f, Z = z, SpeedX = dx * speed, SpeedY = dy * speed, SpeedZ = dz * speed,
-                Damage = damage, Pierce = kind == MissileKind.Arrow ? run.Has(Perk.Piercing) : 0
+                Damage = damage, Pierce = kind == MissileKind.Arrow ? run.Has(Perk.Piercing) + (run.Second ? 1 : 0) : 0
             });
 
         void Soar(Body player, float seconds)
@@ -669,7 +710,7 @@ namespace Glubina.Core
                 for (int step = 0; step < steps && !gone; step++)
                 {
                     float x = m.X, y = m.Y, z = m.Z;
-                    if (m.Kind != MissileKind.Bolt) m.SpeedY -= ArrowGravity * part;
+                    if (m.Kind != MissileKind.Bolt && m.Kind != MissileKind.Spark) m.SpeedY -= ArrowGravity * part;
                     m.X += m.SpeedX * part;
                     m.Y += m.SpeedY * part;
                     m.Z += m.SpeedZ * part;
@@ -710,20 +751,50 @@ namespace Glubina.Core
                 return;
             }
             bool fire = m.Kind == MissileKind.FireArrow;
-            float reach = fire ? FireReach : BoltReach * run.More(Perk.WideBlast, 0.35f);
+            bool powder = m.Kind == MissileKind.Bomb || m.Kind == MissileKind.Charge;
+            float reach = Reach(m.Kind), aside = powder ? 0.8f : 0.6f;
             foreach (Enemy enemy in enemies)
             {
                 bool direct = enemy == hit;
                 if (enemy.Health <= 0f || (!direct && (Away(enemy, m.X, m.Y - 0.5f, m.Z) > reach
                     || !Free(m.X, m.Y, m.Z, enemy.Body.X, enemy.MiddleY, enemy.Body.Z)))) continue;
-                if (!fire && run.Has(Perk.Frostbite) > 0) enemy.Chill = Math.Max(enemy.Chill, 1.5f);
-                Hurt(enemy, direct ? m.Damage : m.Damage * 0.6f, direct ? m.X - m.SpeedX : m.X, direct ? m.Z - m.SpeedZ : m.Z, fire ? 6f : 2.5f);
+                if (run.Has(Perk.Frostbite) > 0) enemy.Chill = Math.Max(enemy.Chill, 1.5f);
+                Hurt(enemy, direct ? m.Damage : m.Damage * aside, direct ? m.X - m.SpeedX : m.X, direct ? m.Z - m.SpeedZ : m.Z, fire || powder ? 6f : m.Kind == MissileKind.Spark ? 1f : 2.5f);
             }
-            Note(fire ? SiegeEvent.Blast : SiegeEvent.BoltHits, m.X, m.Y, m.Z);
+            Note(fire ? SiegeEvent.Blast : m.Kind == MissileKind.Bomb ? SiegeEvent.BombHits : m.Kind == MissileKind.Charge ? SiegeEvent.ChargeHits
+                : SiegeEvent.BoltHits, m.X, m.Y, m.Z);
+            if (m.Kind == MissileKind.Charge) Quarry(CellAt(m.X, m.Y, m.Z));
             if (!fire) return;
             Cell c = CellAt(m.X, m.Y, m.Z);
             for (int down = 0; down < 12 && !world.IsSolid(c.Down); down++) c = c.Down;
             run.Place(c, Block.Torch, player.Feet);
+        }
+
+        float Reach(MissileKind kind)
+        {
+            switch (kind)
+            {
+                case MissileKind.FireArrow: return FireReach;
+                case MissileKind.Bomb: return BombReach * run.More(Perk.Powder, 0.25f);
+                case MissileKind.Charge: return ChargeReach * run.More(Perk.Powder, 0.25f);
+                case MissileKind.Spark: return SparkReach * run.More(Perk.WideBlast, 0.35f);
+                default: return BoltReach * run.More(Perk.WideBlast, 0.35f);
+            }
+        }
+
+        void Quarry(Cell middle)
+        {
+            if (Attacked) return;
+            float reach = QuarryReach + run.Has(Perk.Quarry);
+            int far = (int)Math.Ceiling(reach);
+            for (int y = far; y >= -far; y--)
+            for (int z = -far; z <= far; z++)
+            for (int x = -far; x <= far; x++)
+            {
+                Cell c = middle + new Cell(x, y, z);
+                float hx = c.X - world.Hearth.X, hy = c.Y - world.Hearth.Y, hz = c.Z - world.Hearth.Z;
+                if (x * x + y * y + z * z <= reach * reach && hx * hx + hy * hy + hz * hz > SafeCamp * SafeCamp) run.Blast(c);
+            }
         }
 
         void Hurt(Enemy enemy, float damage, float fromX, float fromZ, float push)

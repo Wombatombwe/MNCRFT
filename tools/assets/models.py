@@ -104,6 +104,34 @@ def staff(name, claw, gem, core):
     return model(name, boxes)
 
 
+def hammer(name, dark, mid, light):
+    return model(name, [(-0.55, -0.55, 0, 0.55, 0.55, 14, "5a3a24"), (-0.8, -0.8, -0.8, 0.8, 0.8, 0.6, dark), (-3.6, -1.9, 11, 3.6, 1.9, 15, mid),
+                        (-4.4, -2.2, 10.7, -3.2, 2.2, 15.3, dark), (3.2, -2.2, 10.7, 4.4, 2.2, 15.3, light), (-0.9, -2.1, 10.8, 0.9, 2.1, 15.2, dark)])
+
+
+def crossbow(name, dark, mid, light):
+    """Lies flat, the bolt points towards -Y."""
+    boxes = [(-0.7, -5, 0, 0.7, 6, 1.4, "5a3a24"), (-0.6, 3, -2.4, 0.6, 4.6, 0, "4a2f1d"), (-0.9, -6, -0.2, 0.9, -4.6, 1.6, dark)]
+    for side in (-1, 1):
+        for a, b, y, colour in ((0.8, 3.4, -5, mid), (3.4, 5.6, -4.2, mid), (5.6, 7.2, -3.2, light)):
+            boxes.append((min(side * a, side * b), y - 0.6, 0.3, max(side * a, side * b), y + 0.6, 1.2, colour))
+        boxes.append((min(0, side * 7), 0.4, 0.9, max(0, side * 7), 0.65, 1.1, "e6dfd0"))
+    boxes += [(-0.22, -7, 1.4, 0.22, 0.6, 1.8, "a3794e"), (-0.5, -8.2, 1.1, 0.5, -7, 2.1, "c9ced6")]
+    return model(name, boxes)
+
+
+def wand(name, claw, gem, core):
+    return model(name, [(-0.45, -0.45, 0, 0.45, 0.45, 8, "4a3448"), (-0.7, -0.7, -0.5, 0.7, 0.7, 1.8, claw), (-0.75, -0.75, 7.4, 0.75, 0.75, 8.4, claw),
+                        (-0.6, -0.6, 8.4, 0.6, 0.6, 10.6, gem), (-0.3, -0.3, 10.6, 0.3, 0.3, 11.8, core)])
+
+
+def bomb(name, dark, mid, light):
+    """The middle of the ball is the origin."""
+    return model(name, [(-2.4, -2.4, -2.4, 2.4, 2.4, 2.4, mid), (-2.7, -1.5, -1.5, 2.7, 1.5, 1.5, mid), (-1.5, -2.7, -1.5, 1.5, 2.7, 1.5, mid),
+                        (-2.55, -2.55, -0.5, 2.55, 2.55, 0.5, dark), (-0.9, -0.9, 2.4, 0.9, 0.9, 3.4, light),
+                        (-0.25, -0.25, 3.4, 0.25, 0.25, 5, "c9b48a"), (-0.5, -0.5, 5, 0.5, 0.5, 6, "ffb040")], 0.35)
+
+
 def arrow():
     return model("Arrow", [(-0.25, -5, -0.25, 0.25, 5, 0.25, "a3794e"), (-0.6, -6.4, -0.6, 0.6, -5, 0.6, "d8dde4"),
                            (-0.9, 3.4, -0.1, 0.9, 5.4, 0.1, "e8e2d4"), (-0.1, 3.4, -0.9, 0.1, 5.4, 0.9, "e8e2d4")], 0.05)
@@ -229,12 +257,18 @@ def main(out, picture=None):
              pickaxe("PickCrystal", "2a7f96", "4fc4d8", "d4fbff")]
     swords = [sword("SwordStone", "4d4038", "7d828b", "a3a8b0"), sword("SwordIron", "5c4a2e", "b4bac2", "eef1f4"),
               sword("SwordCrystal", "2b3f55", "4fc4d8", "d4fbff")]
+    swords += [hammer("HammerStone", "4d5058", "6d727b", "8d929b"), hammer("HammerIron", "5c4a2e", "aab0b8", "e2e6ea"),
+               hammer("HammerCrystal", "2b3f55", "3fa8c0", "d4fbff")]
     for obj in picks + swords:
         swing(obj)
     others = [lamp(), torch(), flame(), arrow(), bolt(),
               bow("BowStone", "5a3a24", "8a5f37", "a87a4a"), bow("BowIron", "5c6068", "9aa0a8", "e2e6ea"), bow("BowCrystal", "2a5f7f", "4fc4d8", "d4fbff"),
               staff("StaffStone", "6b4828", "ff9a3c", "ffe0a0"), staff("StaffIron", "9aa0a8", "ff7a5a", "ffe6d8"),
-              staff("StaffCrystal", "2a7f96", "e0c8ff", "ffffff")]
+              staff("StaffCrystal", "2a7f96", "e0c8ff", "ffffff"),
+              crossbow("CrossbowStone", "4d4038", "8a5f37", "a87a4a"), crossbow("CrossbowIron", "5c6068", "9aa0a8", "e2e6ea"),
+              crossbow("CrossbowCrystal", "2a5f7f", "4fc4d8", "d4fbff"),
+              wand("WandStone", "6b4828", "ffc23c", "fff0b0"), wand("WandIron", "9aa0a8", "ffd84a", "fff6c8"), wand("WandCrystal", "2a7f96", "8af0ff", "ffffff"),
+              bomb("BombStone", "3a2a20", "4a4640", "7a7468"), bomb("BombIron", "8a5a2a", "3c4048", "aab0b8"), bomb("BombCrystal", "2b3f55", "2a7f96", "d4fbff")]
     for obj in picks + swords + others:
         export([obj], out / f"{obj.name}.fbx", obj in picks + swords)
     for parts in (crawler(), spitter(), brute(), keeper()):

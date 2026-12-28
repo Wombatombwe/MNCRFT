@@ -41,7 +41,12 @@ namespace Glubina.Core
         public bool HeartFree { get; private set; }
         internal void FreeHeart() => HeartFree = true;
         readonly int[] perks = new int[Perks.Count];
-        public float HealthLimit => MaxHealth + 25f * Has(Perk.Vigour);
+        readonly int[] unlocks = new int[Legacy.Count];
+        /// <summary>Whether the second weapon of the class is used: hammer, crossbow or wand.</summary>
+        public bool Second { get; private set; }
+        internal int Has(Unlock unlock) => unlocks[(int)unlock];
+        public float HealthLimit => MaxHealth + 25f * Has(Perk.Vigour) + 10f * Has(Unlock.Toughness);
+        public float OilLimit => MaxOil + 30f * Has(Unlock.DeepLamp);
         /// <summary>Part of an attacker's damage that gets through.</summary>
         public float Exposed => (Hero == Hero.Warrior ? 0.75f : 1f) * Less(Perk.Armour, 0.15f);
         /// <summary>Seconds spent without enough light.</summary>
@@ -62,6 +67,22 @@ namespace Glubina.Core
 
         /// <summary>Picks the class. Meant for the very start of a run.</summary>
         public void Become(Hero hero) => Hero = hero;
+
+        /// <summary>Starts a run with everything bought so far. The run keeps its own copy, so later purchases do not change it.</summary>
+        public bool Begin(Hero hero, bool second, Legacy legacy)
+        {
+            if (!legacy.Open(hero) || (second && !legacy.HasSecond(hero))) return false;
+            Hero = hero;
+            Second = second;
+            for (int i = 0; i < unlocks.Length; i++) unlocks[i] = legacy.Level((Unlock)i);
+            Health = HealthLimit;
+            Oil = OilLimit;
+            PickTier = Has(Unlock.IronPick);
+            WeaponTier = Has(Unlock.IronWeapon);
+            items[(int)Block.Support] += 3 * Has(Unlock.Satchel);
+            items[(int)Block.Torch] += 4 * Has(Unlock.Satchel);
+            return true;
+        }
 
         public int Has(Perk perk) => perks[(int)perk];
         internal float Less(Perk perk, float each) => (float)Math.Pow(1f - each, Has(perk));
@@ -101,6 +122,9 @@ namespace Glubina.Core
             to.Write(perks.Length);
             foreach (int count in perks) to.Write(count);
             to.Write(HeartFree);
+            to.Write(Second);
+            to.Write(unlocks.Length);
+            foreach (int level in unlocks) to.Write(level);
         }
 
         internal static Run Read(BinaryReader from, World world, int version)
@@ -121,10 +145,13 @@ namespace Glubina.Core
             if (version < 3) return run;
             byte hero = from.ReadByte();
             int perks = from.ReadInt32();
-            if (hero > (byte)Hero.Mage || perks < 0 || perks > run.perks.Length) throw new InvalidDataException("Unknown hero.");
+            if (hero > (byte)Hero.Sapper || perks < 0 || perks > run.perks.Length) throw new InvalidDataException("Unknown hero.");
             run.Hero = (Hero)hero;
             for (int i = 0; i < perks; i++) run.PerksTaken += run.perks[i] = from.ReadInt32();
             run.HeartFree = version >= 4 && from.ReadBoolean();
+            if (version < 5) return run;
+            run.Second = from.ReadBoolean();
+            Legacy.ReadLevels(from, run.unlocks);
             return run;
         }
 
@@ -159,6 +186,22 @@ namespace Glubina.Core
             if (mined < MineTime(block)) return false;
 
             StopMining();
+            Break(c, block);
+            return true;
+        }
+
+        /// <summary>Breaks a block with an explosion. Only rock and earth the pickaxe could take, never what holds or lights a mine.</summary>
+        internal bool Blast(Cell c)
+        {
+            Block block = World.Get(c);
+            if (State != RunState.Playing || !World.Contains(c) || !CanMine(block)) return false;
+            if (block == Block.Heart || block == Block.Vault || block == Block.Support || block == Block.Torch || block == Block.Chest) return false;
+            Break(c, block);
+            return true;
+        }
+
+        void Break(Cell c, Block block)
+        {
             World.Set(c, Block.Air);
             // A torch cannot hang in the air.
             if (World.Get(c.Up) == Block.Torch)
@@ -169,7 +212,6 @@ namespace Glubina.Core
             if (block == Block.Chest) Loot(c);
             else if (block != Block.Leaves) items[(int)(block == Block.Grass ? Block.Dirt : block)]++;
             if (block == Block.Heart) State = RunState.Won;
-            return true;
         }
 
         // The place decides the find, so reloading a save cannot reroll it.
@@ -217,7 +259,7 @@ namespace Glubina.Core
             {
                 case Recipe.Supports: return Has(Block.Timber, 1);
                 case Recipe.Torches: return Has(Block.Timber, 1) && Has(Block.Coal, 1);
-                case Recipe.LampOil: return Has(Block.Coal, 1) && Oil < MaxOil;
+                case Recipe.LampOil: return Has(Block.Coal, 1) && Oil < OilLimit;
                 case Recipe.IronPick: return PickTier == 0 && Has(Block.Iron, 3) && Has(Block.Timber, 1);
                 case Recipe.CrystalPick: return PickTier == 1 && Has(Block.Crystal, 3) && Has(Block.Timber, 1);
                 case Recipe.IronWeapon: return WeaponTier == 0 && Has(Block.Iron, 4) && Has(Block.Timber, 1);
@@ -242,7 +284,7 @@ namespace Glubina.Core
                     break;
                 case Recipe.LampOil:
                     items[(int)Block.Coal]--;
-                    Oil = Math.Min(MaxOil, Oil + OilPerCoal);
+                    Oil = Math.Min(OilLimit, Oil + OilPerCoal);
                     break;
                 case Recipe.IronPick:
                     items[(int)Block.Iron] -= 3;
@@ -275,7 +317,7 @@ namespace Glubina.Core
         {
             if (State != RunState.Playing) return;
             Health = Math.Min(HealthLimit, Health + health);
-            Oil = Math.Min(MaxOil, Oil + oil);
+            Oil = Math.Min(OilLimit, Oil + oil);
         }
 
         public void Lose()

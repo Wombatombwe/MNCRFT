@@ -10,7 +10,7 @@ namespace Glubina
         const float WalkSpeed = 4.3f, RunSpeed = 6.2f, Reach = 4.6f, MouseSpeed = 0.09f;
 
         static readonly string[] PickModels = { "PickStone", "PickIron", "PickCrystal" };
-        static readonly string[] WeaponModels = { "Sword", "Bow", "Staff" };
+        static readonly string[] WeaponModels = { "Sword", "Bow", "Staff", "Bomb" }, SecondModels = { "Hammer", "Crossbow", "Wand" };
         static readonly string[] Tiers = { "Stone", "Iron", "Crystal" };
 
         Run run;
@@ -77,14 +77,17 @@ namespace Glubina
 
         void ShowTool()
         {
-            string wanted = armed ? WeaponModels[(int)run.Hero] + Tiers[run.WeaponTier] : PickModels[run.PickTier];
+            string wanted = armed ? (run.Second ? SecondModels : WeaponModels)[(int)run.Hero] + Tiers[run.WeaponTier] : PickModels[run.PickTier];
             if (shownTool == wanted) return;
             shownTool = wanted;
             if (tool) Destroy(tool);
             tool = new GameObject("Tool");
             tool.transform.SetParent(hand, false);
             if (!armed) Hold(new Vector3(0.4f, -0.46f, 0.72f), new Vector3(8f, 68f, 0f), 0.48f);
+            else if (run.Hero == Hero.Sapper) Hold(new Vector3(0.36f, -0.32f, 0.7f), new Vector3(0f, 0f, -12f), 0.3f);
+            else if (run.Hero == Hero.Archer && run.Second) Hold(new Vector3(0.3f, -0.34f, 0.66f), new Vector3(-4f, -4f, 0f), 0.62f);
             else if (run.Hero == Hero.Archer) Hold(new Vector3(0.3f, -0.42f, 0.7f), new Vector3(0f, -4f, -14f), 0.62f);
+            else if (run.Hero == Hero.Mage && run.Second) Hold(new Vector3(0.36f, -0.36f, 0.66f), new Vector3(28f, 0f, 8f), 0.62f);
             else if (run.Hero == Hero.Mage) Hold(new Vector3(0.4f, -0.5f, 0.75f), new Vector3(16f, 0f, 6f), 0.62f);
             else Hold(new Vector3(0.38f, -0.42f, 0.66f), new Vector3(18f, 62f, 8f), 0.55f);
             GameObject model = Instantiate(Art.Load<GameObject>("Models/" + wanted), tool.transform);
@@ -158,7 +161,8 @@ namespace Glubina
             if (!mouse.leftButton.isPressed) return false;
             Vector3 from = eye.transform.position, along = eye.transform.forward;
             bool block = Sight.Find(run.World, from.x, from.y, from.z, along.x, along.y, along.z, Reach, out Cell ahead, out _) && run.World.IsSolid(ahead);
-            if (!siege.WantsWeapon(from.x, from.y, from.z, along.x, along.y, along.z, block)) return false;
+            // The last blow is finished before the pickaxe comes out.
+            if (!siege.WantsWeapon(from.x, from.y, from.z, along.x, along.y, along.z, block)) return armed && swing && swing.isPlaying;
             Target = null;
             run.StopMining();
             armed = true;
@@ -171,7 +175,7 @@ namespace Glubina
                     swing.Play();
                 }
                 recoil = 1f;
-                sounds.Play(run.Hero == Hero.Archer ? "bow" : run.Hero == Hero.Mage ? "cast" : "swing", null, 0.8f);
+                sounds.Play(run.Hero == Hero.Archer ? "bow" : run.Hero == Hero.Mage ? "cast" : "swing", null, run.Hero == Hero.Mage && run.Second ? 0.45f : 0.8f);
             }
             return true;
         }
@@ -185,10 +189,10 @@ namespace Glubina
                 return;
             }
             recoil = 1f;
-            if (run.Hero == Hero.Archer)
+            if (run.Hero == Hero.Archer || run.Hero == Hero.Sapper)
             {
                 armed = true;
-                sounds.Play("bow");
+                sounds.Play(run.Hero == Hero.Archer ? "bow" : "swing");
                 return;
             }
             bool frost = run.Hero == Hero.Mage;

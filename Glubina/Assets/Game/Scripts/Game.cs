@@ -38,6 +38,11 @@ namespace Glubina
         bool sureAboutNew;
         float creakIn, deepest, time, saveIn = SaveEvery;
         SaveSlot slot;
+        LegacySlot legacySlot;
+        Legacy legacy;
+        bool shopping, legacyKept = true, paid;
+        int row, earned;
+        string trouble = "";
         string pauseText;
         Action<int> pick;
         int marked, choices;
@@ -49,10 +54,12 @@ namespace Glubina
         internal Run Run => run;
         internal Siege Siege => siege;
         internal Player Player => player;
+        internal Legacy Legacy => legacy;
 
         void Start()
         {
             slot = new SaveSlot(SaveFolder ?? Application.persistentDataPath);
+            ReadLegacy();
             Save save = slot.Read(out string problem);
             if (problem != null) Debug.LogWarning("Could not read a save. " + problem);
             if (save == null)
@@ -99,14 +106,136 @@ namespace Glubina
                 hud.ShowScreen("Глубина", pauseText);
                 return;
             }
-            string trouble = problem != null ? "Прошлое сохранение не открылось: оно от старой версии или повреждено.\n" : "";
+            if (problem != null) trouble += "Прошлое сохранение не открылось: оно от старой версии или повреждено.\n";
+            OfferHero();
+        }
+
+        void ReadLegacy()
+        {
+            legacySlot = new LegacySlot(SaveFolder ?? Application.persistentDataPath);
+            legacy = legacySlot.Read(out string problem);
+            if (problem != null) Debug.LogWarning("Could not read the unlocks. " + problem);
+            if (legacy != null) return;
+            legacy = new Legacy();
+            if (problem == null) return;
+            trouble = "Файл открытий не читается, осколки начинаются с нуля. Рядом с ним лежит копия.\n";
+            try
+            {
+                legacySlot.SetAside();
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("Could not copy the unlocks. " + e.Message);
+            }
+        }
+
+        bool KeepLegacy()
+        {
+            try
+            {
+                legacySlot.Write(legacy.ToBytes());
+                legacyKept = true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("Could not save the unlocks. " + e.Message);
+                legacyKept = false;
+            }
+            return legacyKept;
+        }
+
+        void OfferHero()
+        {
+            Pause(true);
+            var heroes = new (string, string)[4];
+            for (int i = 0; i < heroes.Length; i++)
+            {
+                var hero = (Hero)i;
+                heroes[i] = legacy.Open(hero) ? (Hud.Name(hero), Hud.About(hero))
+                    : (Hud.Name(hero), $"Закрыт: {Hud.Shards(legacy.Price(Unlock.Sapper) ?? 0)}\n\n" + Hud.Describe(Unlock.Sapper).text);
+            }
             Offer("Глубина", trouble + "Три дня копай, на четвёртый защищай Горн от осады. Погаснет Горн — конец.\nПобеда — достать Сердце со дна шахты, его стережёт Хранитель. Выбери героя:",
-                new[] { (Hud.Name(Hero.Warrior), Hud.About(Hero.Warrior)), (Hud.Name(Hero.Archer), Hud.About(Hero.Archer)), (Hud.Name(Hero.Mage), Hud.About(Hero.Mage)) },
-                Controls, chosen =>
+                heroes, $"<color=#ffcc66>O — открытия: у тебя {Hud.Shards(legacy.Shards)}</color>\n\n" + Controls, chosen =>
                 {
-                    run.Become((Hero)chosen);
-                    player.Arm();
+                    var hero = (Hero)chosen;
+                    if (!legacy.Open(hero)) OpenShop((int)Unlock.Sapper);
+                    else if (legacy.HasSecond(hero)) OfferWeapon(hero);
+                    else Begin(hero, false);
                 });
+        }
+
+        void OfferWeapon(Hero hero)
+        {
+            Pause(true);
+            Offer(Hud.Name(hero), "Выбери оружие:", Hud.Weapons(hero), "", chosen => Begin(hero, chosen == 1));
+        }
+
+        void Begin(Hero hero, bool second)
+        {
+            run.Begin(hero, second, legacy);
+            player.Arm();
+        }
+
+        void OpenShop(int at)
+        {
+            Pause(true);
+            pick = null;
+            shopping = true;
+            row = at;
+            ShowShop("");
+        }
+
+        void ShowShop(string note) => hud.ShowShop(legacy, row, (note != "" ? note + "\n" : "") + "Стрелки и Enter или мышь — открыть    O или Esc — к выбору героя");
+
+        void Shop(Keyboard keys)
+        {
+            if (keys.oKey.wasPressedThisFrame || keys.escapeKey.wasPressedThisFrame)
+            {
+                shopping = false;
+                OfferHero();
+                return;
+            }
+            int before = row;
+            if (keys.downArrowKey.wasPressedThisFrame) row = (row + 1) % Legacy.Count;
+            if (keys.upArrowKey.wasPressedThisFrame) row = (row + Legacy.Count - 1) % Legacy.Count;
+            bool buy = keys.enterKey.wasPressedThisFrame;
+            Mouse mouse = Mouse.current;
+            int under = mouse != null ? hud.RowAt(mouse.position.ReadValue()) : -1;
+            if (under >= 0 && mouse.delta.ReadValue() != Vector2.zero) row = under;
+            if (under >= 0 && mouse.leftButton.wasPressedThisFrame)
+            {
+                row = under;
+                buy = true;
+            }
+            if (!buy)
+            {
+                if (row != before) ShowShop("");
+                return;
+            }
+            var unlock = (Unlock)row;
+            if (legacy.Buy(unlock))
+            {
+                sounds.Play("unlock");
+                ShowShop(KeepLegacy() ? $"Открыто: {Hud.Describe(unlock).title}" : "Не удалось сохранить открытия");
+                return;
+            }
+            sounds.Play("deny");
+            ShowShop(legacy.Price(unlock) is int price ? $"Не хватает: {Hud.Shards(price - legacy.Shards)}" : "Это уже открыто");
+        }
+
+        int Worth() => Legacy.Worth(siege.Beaten, Generator.Ground(run.World) - deepest, run.HeartFree, run.State == RunState.Won);
+
+        /// <summary>Pays for the run and only then removes its save, so a crash in between cannot lose the shards.</summary>
+        void Finish()
+        {
+            if (!paid)
+            {
+                paid = true;
+                earned = Worth();
+                legacy.Finish(earned, run.State == RunState.Won);
+                KeepLegacy();
+            }
+            Forget();
         }
 
         /// <summary>Shows cards and waits. The game goes on after a choice.</summary>
@@ -116,7 +245,7 @@ namespace Glubina
             choices = cards.Length;
             marked = 0;
             cardsShown = Time.unscaledTime;
-            hud.ShowCards(heading, text, cards, "Клавиши 1–3, мышь или стрелки и Enter\n\n" + below);
+            hud.ShowCards(heading, text, cards, $"Клавиши 1–{cards.Length}, мышь или стрелки и Enter\n\n" + below);
             hud.MarkCard(marked);
         }
 
@@ -135,6 +264,12 @@ namespace Glubina
             if (under >= 0 && mouse.leftButton.wasPressedThisFrame) chosen = under;
             if (keys.enterKey.wasPressedThisFrame) chosen = marked;
             hud.MarkCard(marked);
+            // Shards are spent before a run begins, never during one.
+            if (time == 0f && keys.oKey.wasPressedThisFrame)
+            {
+                OpenShop(0);
+                return;
+            }
             if (chosen < 0) return;
             Action<int> done = pick;
             pick = null;
@@ -157,7 +292,7 @@ namespace Glubina
                 cards[i] = (heading, "\n" + text + (has > 0 ? $"\n\nУже взято: {has}" : ""));
             }
             Pause(true);
-            Offer("Осада отбита", "Выбери усиление до конца забега:", cards, "", chosen => run.Take(perks[chosen]));
+            Offer(siege.Beaten > 0 ? "Осада отбита" : "Наследие", "Выбери усиление до конца забега:", cards, "", chosen => run.Take(perks[chosen]));
         }
 
         /// <summary>The class and the perks taken so far, for the pause screen.</summary>
@@ -211,6 +346,10 @@ namespace Glubina
                     hud.ShowScreen("Пауза", pauseText);
                 }
             }
+            else if (shopping)
+            {
+                Shop(keys);
+            }
             else if (pick != null)
             {
                 ChooseCard(keys);
@@ -220,10 +359,11 @@ namespace Glubina
                 if (run.State == RunState.Playing && !sureAboutNew)
                 {
                     sureAboutNew = true;
-                    hud.ShowScreen("Новая шахта?", $"Эта пропадёт: {Progress()}.\n\nR — да, начать новую    Enter — вернуться");
+                    hud.ShowScreen("Новая шахта?", $"Эта пропадёт: {Progress()}.\nЗа неё получишь {Hud.Shards(Worth())}.\n\nR — да, начать новую    Enter — вернуться");
                     return;
                 }
-                Forget();
+                Finish();
+                if (!legacyKept) KeepLegacy();
                 run = null;
                 Time.timeScale = 1f;
                 SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -307,11 +447,12 @@ namespace Glubina
             warnedDark = dark;
 
             if (run.State == RunState.Playing) return;
-            Forget();
+            Finish();
             bool won = run.State == RunState.Won;
             sounds.Play(won ? "win" : "lose");
             Pause(true);
-            hud.ShowScreen(won ? "Сердце твоё" : siege.Hearth <= 0f ? "Горн погас" : "Шахта забрала тебя", "Итог: " + Progress() + "\n\nR — новая шахта    Q — выйти");
+            hud.ShowScreen(won ? "Сердце твоё" : siege.Hearth <= 0f ? "Горн погас" : "Шахта забрала тебя", "Итог: " + Progress() + $"\n\n<color=#ffcc66>Добыто: {Hud.Shards(earned)}. Всего: {legacy.Shards}</color>" + (legacyKept ? "" : "\nНе удалось сохранить осколки") +
+                "\n\nR — новая шахта и открытия    Q — выйти");
         }
 
         void ReactToSiege()
@@ -354,6 +495,15 @@ namespace Glubina
                     case SiegeEvent.Blast:
                         sounds.Play("blast", at);
                         view.Burst(cell, Block.Heart, 40);
+                        break;
+                    case SiegeEvent.BombHits:
+                        sounds.Play("bomb", at);
+                        view.Burst(cell, Block.Rubble, 14);
+                        break;
+                    case SiegeEvent.ChargeHits:
+                        sounds.Play("charge", at);
+                        view.Burst(cell, Block.Heart, 24);
+                        view.Burst(cell, Block.Rubble, 50);
                         break;
                     case SiegeEvent.KeeperWakes:
                         sounds.Play("keeper_wakes");

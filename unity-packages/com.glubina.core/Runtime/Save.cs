@@ -8,7 +8,7 @@ namespace Glubina.Core
     public sealed class Save
     {
         const uint Magic = 0x42554C47; // "GLUB"
-        const int Version = 4, OldestVersion = 2;
+        const int Version = 5, OldestVersion = 2;
         const int MaxCells = 64 * 1024 * 1024;
 
         public Run Run;
@@ -58,33 +58,16 @@ namespace Glubina.Core
                 to.Write(rest);
             }
 
-            byte[] body = content.ToArray();
-            var file = new MemoryStream();
-            using (var to = new BinaryWriter(file))
-            {
-                to.Write(Magic);
-                to.Write(Version);
-                to.Write(Checksum(body));
-                to.Write(body.Length);
-                to.Write(body);
-            }
-            return file.ToArray();
+            return Sealed.Pack(Magic, Version, content.ToArray());
         }
 
         /// <summary>Throws <see cref="InvalidDataException"/> when the file is damaged or from a newer game.</summary>
         public static Save FromBytes(byte[] file)
         {
+            byte[] content = Sealed.Unpack(Magic, OldestVersion, Version, file, out int version);
             try
             {
-                using var from = new BinaryReader(new MemoryStream(file));
-                if (from.ReadUInt32() != Magic) throw new InvalidDataException("Not a save file.");
-                int version = from.ReadInt32();
-                if (version < OldestVersion || version > Version) throw new InvalidDataException($"Unknown save version {version}.");
-                uint checksum = from.ReadUInt32();
-                int length = from.ReadInt32();
-                byte[] body = from.ReadBytes(Math.Max(0, length));
-                if (body.Length != length || Checksum(body) != checksum) throw new InvalidDataException("The save is damaged.");
-                using var packed = new BinaryReader(new DeflateStream(new MemoryStream(body), CompressionMode.Decompress));
+                using var packed = new BinaryReader(new DeflateStream(new MemoryStream(content), CompressionMode.Decompress));
                 return Read(packed, version);
             }
             catch (EndOfStreamException e)
@@ -140,58 +123,5 @@ namespace Glubina.Core
         }
 
         static Cell ReadCell(BinaryReader from) => new Cell(from.ReadInt32(), from.ReadInt32(), from.ReadInt32());
-
-        static uint Checksum(byte[] bytes)
-        {
-            uint hash = 2166136261;
-            foreach (byte b in bytes) hash = unchecked((hash ^ b) * 16777619);
-            return hash;
-        }
-    }
-
-    /// <summary>One save on disk. The previous one is kept as a spare in case a write is interrupted.</summary>
-    public sealed class SaveSlot
-    {
-        readonly string path;
-        string Spare => path + ".bak";
-        string Fresh => path + ".tmp";
-
-        public SaveSlot(string folder) => path = Path.Combine(folder, "mine.save");
-
-        public void Write(Save save) => Write(save.ToBytes());
-
-        public void Write(byte[] file)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllBytes(Fresh, file);
-            if (File.Exists(path)) File.Replace(Fresh, path, Spare);
-            else File.Move(Fresh, path);
-        }
-
-        /// <summary>The newest readable save, or null. Problems are described, not thrown.</summary>
-        public Save Read(out string problem)
-        {
-            problem = null;
-            foreach (string file in new[] { path, Spare })
-            {
-                if (!File.Exists(file)) continue;
-                try
-                {
-                    return Save.FromBytes(File.ReadAllBytes(file));
-                }
-                catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException)
-                {
-                    problem = $"{file}: {e.Message}";
-                }
-            }
-            return null;
-        }
-
-        public void Delete()
-        {
-            File.Delete(path);
-            File.Delete(Spare);
-            File.Delete(Fresh);
-        }
     }
 }

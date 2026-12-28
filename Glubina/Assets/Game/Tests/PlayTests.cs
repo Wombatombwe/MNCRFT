@@ -181,7 +181,7 @@ namespace Glubina.Tests
             SceneManager.sceneLoaded -= Seed;
             Assert.That(Run, Is.Not.SameAs(second));
             Assert.That(World.Get(cave + new Cell(1, 0, 4)), Is.Not.EqualTo(Block.Torch), "a new mine is untouched");
-            Assert.That(Directory.GetFiles(saves), Is.Empty);
+            Assert.That(Directory.GetFiles(saves).Select(Path.GetFileName), Is.EquivalentTo(new[] { "legacy.save" }));
         }
 
         [UnityTest]
@@ -338,6 +338,108 @@ namespace Glubina.Tests
             yield return Shot(picture + "_special");
         }
 
+        IEnumerator StartRich(int shards)
+        {
+            var legacy = new Legacy();
+            legacy.Finish(shards, false);
+            new LegacySlot(saves).Write(legacy);
+            yield return Reload();
+        }
+
+        [UnityTest]
+        public IEnumerator ShardsOpenTheSapperAndALostRunPays()
+        {
+            yield return Shot("30_heroes");
+            yield return Tap(Key.Digit4);
+            Assert.That(Time.timeScale, Is.Zero, "the sapper is closed, so the shop opens");
+            yield return Tap(Key.Enter);
+            Assert.That(game.Legacy.Level(Unlock.Sapper), Is.Zero);
+            yield return Shot("31_poor");
+
+            yield return StartRich(200);
+            yield return Tap(Key.O);
+            yield return Tap(Key.Enter);
+            Assert.That(game.Legacy.Open(Hero.Sapper), Is.True);
+            for (int i = 0; i < (int)Unlock.Toughness; i++) yield return Tap(Key.DownArrow);
+            yield return Tap(Key.Enter);
+            Assert.That(game.Legacy.Level(Unlock.Toughness), Is.EqualTo(1));
+            Assert.That(game.Legacy.Shards, Is.EqualTo(120));
+            yield return Shot("32_shop");
+            Assert.That(new LegacySlot(saves).Read(out _).Shards, Is.EqualTo(120), "kept on disk at once");
+            yield return Tap(Key.Escape);
+            yield return Tap(Key.Digit4);
+            Assert.That((Run.Hero, Run.HealthLimit, Time.timeScale), Is.EqualTo((Hero.Sapper, 110f, 1f)));
+
+            // A hall of stone deep below, and a charge into its wall.
+            var feet = new Cell(60, 70, 60);
+            for (int x = -6; x <= 6; x++)
+            for (int y = -4; y <= 6; y++)
+            for (int z = -4; z <= 12; z++)
+                World.Set(feet + new Cell(x, y, z), Mathf.Abs(x) < 3 && y >= 0 && y < 4 && z > -3 && z < 6 ? Block.Air : Block.Stone);
+            game.Player.Stand(feet, 0f, 0f);
+            Time.captureDeltaTime = 1f / 60f;
+            yield return null;
+            yield return Tap(Key.Q);
+            Assert.That(game.Siege.Missiles.Count, Is.EqualTo(1));
+            for (int i = 0; i < 6; i++) yield return null;
+            yield return Shot("33_charge");
+            float end = Time.time + 3f;
+            while (game.Siege.Missiles.Count > 0 && Time.time < end) yield return null;
+            Assert.That(Run.Count(Block.Stone), Is.GreaterThan(10));
+            for (int i = 0; i < 40; i++) yield return null;
+            yield return Shot("34_dug");
+
+            Run.Lose();
+            yield return null;
+            yield return null;
+            yield return Shot("35_paid");
+            Legacy after = new LegacySlot(saves).Read(out _);
+            Assert.That(after.Shards, Is.GreaterThan(120));
+            Assert.That(after.Runs, Is.EqualTo(2));
+            Assert.That(new SaveSlot(saves).Read(out _), Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator SecondWeaponsAreChosenAndStrike()
+        {
+            yield return StartRich(1000);
+            foreach (var (key, hero, unlock) in new[] { (Key.Digit1, Hero.Warrior, Unlock.Hammer), (Key.Digit2, Hero.Archer, Unlock.Crossbow), (Key.Digit3, Hero.Mage, Unlock.Wand) })
+            {
+                Legacy legacy = new LegacySlot(saves).Read(out _);
+                legacy.Buy(unlock);
+                legacy.Buy(Unlock.IronWeapon);
+                new LegacySlot(saves).Write(legacy);
+                yield return Reload();
+                yield return Tap(key);
+                Assert.That(Time.timeScale, Is.Zero, "now the weapon");
+                if (hero == Hero.Warrior) yield return Shot("36_weapons");
+                yield return Tap(Key.Digit2);
+                Assert.That((Run.Hero, Run.Second, Run.WeaponTier), Is.EqualTo((hero, true, 1)));
+                game.Siege.Begin();
+                for (int i = 0; i < 900 && game.Siege.Enemies.Count < 1; i++) game.Siege.Tick(1f / 30f, game.Player.Body);
+                Cell stand = World.Hearth + new Cell(4, 0, -8);
+                game.Player.Stand(stand, 0f, 0f);
+                Enemy enemy = game.Siege.Enemies[0];
+                enemy.Body.MoveTo(stand + new Cell(0, 0, hero == Hero.Warrior ? 2 : 6));
+                Time.captureDeltaTime = 1f / 60f;
+                LookAt(enemy);
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left));
+                for (int i = 0; i < (hero == Hero.Warrior ? 4 : 7); i++) yield return null;
+                yield return Shot("37_" + unlock);
+                float end = Time.time + 3f;
+                while (enemy.Health >= enemy.Info.Health && Time.time < end)
+                {
+                    LookAt(enemy);
+                    yield return null;
+                }
+                InputSystem.QueueStateEvent(mouse, new MouseState());
+                Assert.That(enemy.Health, Is.LessThan(enemy.Info.Health));
+                yield return null;
+                Time.captureDeltaTime = 0f;
+            }
+        }
+
         [UnityTest]
         public IEnumerator EveryKindOfEnemyIsDrawn()
         {
@@ -430,6 +532,7 @@ namespace Glubina.Tests
             yield return HoldMouse(MouseButton.Left, () => Run.State == RunState.Won, 6f);
             Assert.That(Run.State, Is.EqualTo(RunState.Won));
             yield return Shot("10_won");
+            Assert.That((game.Legacy.Wins, game.Legacy.Shards), Is.EqualTo((1, Legacy.Worth(0, Generator.Ground(World) - World.Heart.Y, true, true))));
             Run first = Run;
             SceneManager.sceneLoaded += Seed;
             yield return Tap(Key.R);

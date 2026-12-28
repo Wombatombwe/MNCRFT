@@ -3,18 +3,19 @@ using System.Collections.Generic;
 
 namespace Glubina.Core
 {
-    public enum Hero : byte { Warrior, Archer, Mage }
+    public enum Hero : byte { Warrior, Archer, Mage, Sapper }
 
     /// <summary>What the player may pick after a siege. Saved by number: add new ones at the end.</summary>
     public enum Perk : byte
     {
         Vigour, Armour, FirmHearth, Strength, Haste, Focus, Digger, ThriftyLamp,
-        LongBlade, Bloodthirst, TwinArrows, Piercing, WideBlast, Frostbite
+        LongBlade, Bloodthirst, TwinArrows, Piercing, WideBlast, Frostbite,
+        Powder, Quarry
     }
 
     public static class Perks
     {
-        public const int Count = 14;
+        public const int Count = 16;
         public const int Offered = 3;
 
         /// <summary>The class a perk belongs to, or null when anyone may take it.</summary>
@@ -28,12 +29,14 @@ namespace Glubina.Core
                 case Perk.Piercing: return Hero.Archer;
                 case Perk.WideBlast:
                 case Perk.Frostbite: return Hero.Mage;
+                case Perk.Powder:
+                case Perk.Quarry: return Hero.Sapper;
                 default: return null;
             }
         }
 
         /// <summary>How many times a perk can be taken.</summary>
-        public static int Limit(Perk perk) => perk == Perk.Vigour || perk == Perk.Strength ? 99 : perk == Perk.Frostbite ? 1 : 3;
+        public static int Limit(Perk perk) => perk == Perk.Vigour || perk == Perk.Strength ? 99 : perk == Perk.Frostbite ? 1 : perk == Perk.Quarry ? 2 : 3;
 
         /// <summary>
         /// Three different perks. The same run at the same moment always gets the same ones, so loading a

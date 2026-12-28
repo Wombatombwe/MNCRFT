@@ -87,10 +87,12 @@ namespace Glubina
                 flying.Add(missile);
                 if (!missiles.TryGetValue(missile, out GameObject shown))
                 {
-                    bool bolt = missile.Kind == MissileKind.Bolt;
+                    bool bolt = missile.Kind == MissileKind.Bolt || missile.Kind == MissileKind.Spark;
+                    bool bomb = missile.Kind == MissileKind.Bomb || missile.Kind == MissileKind.Charge;
                     shown = new GameObject(missile.Kind.ToString());
                     shown.transform.SetParent(transform, false);
-                    Instantiate(Art.Load<GameObject>(bolt ? "Models/Bolt" : "Models/Arrow"), shown.transform);
+                    Instantiate(Art.Load<GameObject>(bolt ? "Models/Bolt" : bomb ? "Models/BombIron" : "Models/Arrow"), shown.transform);
+                    shown.transform.localScale = Vector3.one * (missile.Kind == MissileKind.Spark ? 0.5f : missile.Kind == MissileKind.Bomb ? 0.8f : missile.Kind == MissileKind.Charge ? 1.5f : 1f);
                     view.Paint(shown, missile.Kind == MissileKind.Arrow ? 0.8f : 0.4f, missile.Kind == MissileKind.FireArrow ? 2.2f : 0.7f, bolt ? 1.6f : 0.4f);
                     missiles[missile] = shown;
                 }

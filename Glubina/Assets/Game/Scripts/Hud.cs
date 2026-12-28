@@ -35,7 +35,11 @@ namespace Glubina
         const float CompassWidth = 560f, CompassAngle = 180f;
         const int MaxEnemyMarks = 24;
         readonly Image[] enemyMarks = new Image[MaxEnemyMarks];
-        const int MaxCards = 3;
+        const int MaxCards = 4;
+        const float CardStep = 490f, CardWidth = 460f;
+        readonly Image[] rows = new Image[Legacy.Count];
+        readonly Text[] rowTitles = new Text[Legacy.Count], rowTexts = new Text[Legacy.Count], rowPrices = new Text[Legacy.Count];
+        GameObject shop;
         readonly Image[] cards = new Image[MaxCards];
         readonly Text[] cardTitles = new Text[MaxCards], cardTexts = new Text[MaxCards];
         Text footer;
@@ -115,11 +119,21 @@ namespace Glubina
             details.lineSpacing = 1.25f;
             for (int i = 0; i < MaxCards; i++)
             {
-                cards[i] = Box(screen.transform, "Card", Half, Half, new Vector2((i - 1) * 490f, -50), new Vector2(460, 300), Back);
+                cards[i] = Box(screen.transform, "Card", Half, Half, new Vector2((i - 1) * CardStep, -50), new Vector2(CardWidth, 300), Back);
                 cardTitles[i] = Label(cards[i].transform, "Title", new Vector2(0.5f, 1), new Vector2(0, -26), new Vector2(420, 50), 36, TextAnchor.UpperCenter);
                 cardTexts[i] = Label(cards[i].transform, "Text", new Vector2(0.5f, 1), new Vector2(0, -92), new Vector2(400, 200), 25, TextAnchor.UpperCenter);
                 cardTexts[i].lineSpacing = 1.15f;
             }
+            shop = Group("Shop");
+            shop.transform.SetParent(screen.transform, false);
+            for (int i = 0; i < Legacy.Count; i++)
+            {
+                rows[i] = Box(shop.transform, "Row", Half, Half, new Vector2(0, 255 - i * 56), new Vector2(1320, 50), Back);
+                rowTitles[i] = Label(rows[i].transform, "Title", new Vector2(0, 0.5f), new Vector2(24, 0), new Vector2(380, 40), 27, TextAnchor.MiddleLeft);
+                rowTexts[i] = Label(rows[i].transform, "Text", new Vector2(0, 0.5f), new Vector2(400, 0), new Vector2(700, 40), 23, TextAnchor.MiddleLeft);
+                rowPrices[i] = Label(rows[i].transform, "Price", new Vector2(1, 0.5f), new Vector2(-24, 0), new Vector2(200, 40), 25, TextAnchor.MiddleRight);
+            }
+            shop.SetActive(false);
             footer = Label(screen.transform, "Footer", Half, new Vector2(0, -350), new Vector2(1500, 220), 25, TextAnchor.MiddleCenter);
             footer.lineSpacing = 1.2f;
         }
@@ -131,6 +145,7 @@ namespace Glubina
             title.rectTransform.anchoredPosition = new Vector2(0, 210);
             details.rectTransform.anchoredPosition = new Vector2(0, -110);
             foreach (Image card in cards) card.gameObject.SetActive(false);
+            shop.SetActive(false);
             footer.text = "";
             Cover(heading, text);
         }
@@ -140,11 +155,18 @@ namespace Glubina
         {
             title.rectTransform.anchoredPosition = new Vector2(0, 360);
             details.rectTransform.anchoredPosition = new Vector2(0, 205);
+            footer.rectTransform.anchoredPosition = new Vector2(0, -375);
+            shop.SetActive(false);
+            // Four cards have to fit where three do.
+            float narrow = choices.Count > 3 ? 0.83f : 1f;
             for (int i = 0; i < MaxCards; i++)
             {
                 cards[i].gameObject.SetActive(i < choices.Count);
                 if (i >= choices.Count) continue;
-                cards[i].rectTransform.anchoredPosition = new Vector2((i - (choices.Count - 1) / 2f) * 490f, -50);
+                cards[i].rectTransform.anchoredPosition = new Vector2((i - (choices.Count - 1) / 2f) * CardStep * narrow, -50);
+                cards[i].rectTransform.sizeDelta = new Vector2(CardWidth * narrow, narrow < 1f ? 330 : 300);
+                cardTitles[i].rectTransform.sizeDelta = new Vector2(CardWidth * narrow - 40, 50);
+                cardTexts[i].rectTransform.sizeDelta = new Vector2(CardWidth * narrow - 40, 200);
                 cardTitles[i].text = $"{i + 1}. {choices[i].title}";
                 cardTexts[i].text = choices[i].text;
             }
@@ -163,6 +185,45 @@ namespace Glubina
             for (int i = 0; i < MaxCards; i++)
                 if (cards[i].gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(cards[i].rectTransform, point)) return i;
             return -1;
+        }
+
+        /// <summary>The list of things to buy with shards.</summary>
+        public void ShowShop(Legacy legacy, int marked, string below)
+        {
+            title.rectTransform.anchoredPosition = new Vector2(0, 430);
+            details.rectTransform.anchoredPosition = new Vector2(0, 325);
+            foreach (Image card in cards) card.gameObject.SetActive(false);
+            footer.rectTransform.anchoredPosition = new Vector2(0, -410);
+            shop.SetActive(true);
+            for (int i = 0; i < Legacy.Count; i++)
+            {
+                var unlock = (Unlock)i;
+                var (heading, text) = Describe(unlock);
+                int? price = legacy.Price(unlock);
+                rows[i].color = i == marked ? new Color(0.62f, 0.4f, 0.13f, 0.95f) : new Color(0.12f, 0.11f, 0.125f, 0.95f);
+                rowTitles[i].text = heading + (Legacy.Limit(unlock) > 1 ? $"  {legacy.Level(unlock)}/{Legacy.Limit(unlock)}" : "");
+                rowTexts[i].text = text;
+                rowPrices[i].text = price is int cost ? Shards(cost) : "Открыто";
+                rowTitles[i].color = rowTexts[i].color = price == null || legacy.CanBuy(unlock) ? Bright : new Color(0.96f, 0.92f, 0.84f, 0.55f);
+                rowPrices[i].color = price == null ? new Color(0.62f, 0.85f, 0.5f) : legacy.CanBuy(unlock) ? new Color(1f, 0.8f, 0.4f) : Dim;
+            }
+            footer.text = below;
+            Cover("Открытия", $"У тебя {Shards(legacy.Shards)}. Купленное действует во всех новых забегах");
+        }
+
+        /// <summary>The row of the shop under a point of the screen, or -1.</summary>
+        public int RowAt(Vector2 point)
+        {
+            for (int i = 0; i < rows.Length; i++)
+                if (rows[i].gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rows[i].rectTransform, point)) return i;
+            return -1;
+        }
+
+        /// <summary>A number of shards in words: 1 осколок, 2 осколка, 5 осколков.</summary>
+        public static string Shards(int count)
+        {
+            int last = count % 10, teen = count % 100;
+            return count + (teen > 10 && teen < 15 ? " осколков" : last == 1 ? " осколок" : last > 1 && last < 5 ? " осколка" : " осколков");
         }
 
         void Cover(string heading, string text)
@@ -190,9 +251,56 @@ namespace Glubina
         public void Scroll(int by) => Select(selected + by);
         public static Recipe? RecipeAt(int index) => index >= 0 && index < Recipes.Length ? Recipes[index].recipe : (Recipe?)null;
 
-        public static string Name(Hero hero) => hero == Hero.Archer ? "Лучник" : hero == Hero.Mage ? "Маг" : "Воин";
-        static string Weapon(Hero hero) => hero == Hero.Archer ? "лук" : hero == Hero.Mage ? "посох" : "меч";
-        public static string SpecialName(Hero hero) => hero == Hero.Archer ? "Огненная стрела" : hero == Hero.Mage ? "Ледяная волна" : "Удар оземь";
+        public static string Name(Hero hero) => hero == Hero.Archer ? "Лучник" : hero == Hero.Mage ? "Маг" : hero == Hero.Sapper ? "Сапёр" : "Воин";
+
+        /// <summary>The weapon with a gap for its material, as it appears in the recipes.</summary>
+        static string Weapon(Hero hero, bool second)
+        {
+            switch (hero)
+            {
+                case Hero.Archer: return second ? "арбалет" : "лук";
+                case Hero.Mage: return second ? "жезл" : "посох";
+                case Hero.Sapper: return "корпус бомб";
+                default: return second ? "молот" : "меч";
+            }
+        }
+
+        /// <summary>The two weapons of a class, for the choice at the start.</summary>
+        public static (string title, string text)[] Weapons(Hero hero)
+        {
+            switch (hero)
+            {
+                case Hero.Archer: return new[] { ("Лук", "\nСтреляет часто, стрела летит по дуге"), Describe(Unlock.Crossbow, "\n") };
+                case Hero.Mage: return new[] { ("Посох", "\nЗаряды бьют всех рядом с целью"), Describe(Unlock.Wand, "\n") };
+                default: return new[] { ("Меч", "\nБыстрые удары по всем впереди"), Describe(Unlock.Hammer, "\n") };
+            }
+        }
+
+        static (string, string) Describe(Unlock unlock, string before)
+        {
+            var (heading, text) = Describe(unlock);
+            return (heading, before + text);
+        }
+
+        public static (string title, string text) Describe(Unlock unlock)
+        {
+            switch (unlock)
+            {
+                case Unlock.Sapper: return ("Сапёр", "Новый герой: кидает бомбы, а большим зарядом прорывает породу");
+                case Unlock.Hammer: return ("Молот", "Для воина: бьёт реже, но больнее и далеко отбрасывает");
+                case Unlock.Crossbow: return ("Арбалет", "Для лучника: редкий мощный выстрел, пробивает врага насквозь");
+                case Unlock.Wand: return ("Жезл", "Для мага: частые искры точно в цель, почти без взрыва");
+                case Unlock.Toughness: return ("Крепкое тело", "+10 к здоровью");
+                case Unlock.Satchel: return ("Полная сумка", "+3 опоры и +4 факела в начале");
+                case Unlock.DeepLamp: return ("Большая лампа", "+30 секунд масла");
+                case Unlock.StoutHearth: return ("Старая кладка", "Горн получает на 10% меньше урона");
+                case Unlock.IronPick: return ("Железная кирка", "Кирка железная с самого начала");
+                case Unlock.IronWeapon: return ("Железное оружие", "Оружие железное с самого начала");
+                default: return ("Наследие", "Одно усиление на выбор в начале забега");
+            }
+        }
+
+        public static string SpecialName(Hero hero) => hero == Hero.Archer ? "Огненная стрела" : hero == Hero.Mage ? "Ледяная волна" : hero == Hero.Sapper ? "Большой заряд" : "Удар оземь";
 
         public static string About(Hero hero)
         {
@@ -200,6 +308,7 @@ namespace Glubina
             {
                 case Hero.Archer: return "Бьёт издалека, быстро бегает.\n\nQ — огненная стрела: взрыв, а на месте падения встаёт факел из запаса";
                 case Hero.Mage: return "Заряды бьют всех рядом с целью, но тратят масло лампы.\n\nQ — ледяная волна: враги вокруг замедляются";
+                case Hero.Sapper: return "Бомбы бьют всех рядом с местом взрыва.\n\nQ — большой заряд: прорывает породу и собирает её. В осаду стены не ломает";
                 default: return "Меч задевает всех впереди. Враги ранят его на четверть слабее.\n\nQ — удар оземь: отбрасывает врагов вокруг";
             }
         }
@@ -221,7 +330,9 @@ namespace Glubina
                 case Perk.TwinArrows: return ("Вторая стрела", "Ещё одна стрела за выстрел, 60% урона");
                 case Perk.Piercing: return ("Насквозь", "Стрела пробивает ещё одного врага");
                 case Perk.WideBlast: return ("Широкий взрыв", "Заряды задевают врагов на 35% дальше");
-                default: return ("Стужа", "Заряды ненадолго замедляют врагов");
+                case Perk.Frostbite: return ("Стужа", "Заряды ненадолго замедляют врагов");
+                case Perk.Powder: return ("Больше пороха", "Взрывы задевают врагов на 25% дальше");
+                default: return ("Горняк", "Большой заряд роет на 1 м шире и бьёт на 30% сильнее");
             }
         }
 
@@ -287,7 +398,7 @@ namespace Glubina
             string horn = siege.CanReturn ? "рог: домой и обратно" : "рог: домой";
             supplies.text = $"Уголь  {run.Count(Block.Coal)}\nЖелезо  {run.Count(Block.Iron)}\nКристаллы  {run.Count(Block.Crystal)}\n<color=#f5ebd699>Tab — сделать\nQ — {slam}\nH — {horn}</color>";
             Fill(health, run.Health / run.HealthLimit);
-            Fill(oil, run.Oil / Run.MaxOil);
+            Fill(oil, run.Oil / run.OilLimit);
             for (int i = 0; i < Slots.Length; i++)
             {
                 int count = run.Count(Slots[i]);
@@ -297,7 +408,7 @@ namespace Glubina
             }
             for (int i = 0; i < Recipes.Length; i++)
             {
-                recipeLines[i].text = $"{i + 1}.  {string.Format(Recipes[i].text, Weapon(run.Hero))}";
+                recipeLines[i].text = $"{i + 1}.  {string.Format(Recipes[i].text, Weapon(run.Hero, run.Second))}";
                 recipeLines[i].color = run.CanCraft(Recipes[i].recipe) ? Bright : Dim;
             }
 

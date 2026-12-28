@@ -150,61 +150,13 @@ namespace Glubina.Core.Tests
             Assert.That(siege.Hearth, Is.LessThan(Siege.MaxHearth));
         }
 
-        // Stands by the fire, turns to the nearest attacker and swings: a plain way to play.
-        static void Fight(Run run, Siege siege, Body body, float limit)
-        {
-            for (float t = 0f; t < limit && siege.Attacked && run.State == RunState.Playing; t += Tick)
-            {
-                Enemy near = siege.Enemies.OrderBy(e => Math.Abs(e.Body.X - body.X) + Math.Abs(e.Body.Z - body.Z)).FirstOrDefault();
-                float goX = 0f, goZ = 0f;
-                if (near != null)
-                {
-                    float x = near.Body.X - body.X, y = near.MiddleY - body.Y - Body.EyeHeight, z = near.Body.Z - body.Z;
-                    float flat = (float)Math.Sqrt(x * x + z * z), length = (float)Math.Sqrt(flat * flat + y * y);
-                    bool shoots = run.Hero != Hero.Warrior;
-                    if (shoots)
-                    {
-                        // Aim a little above, for the fall of the arrow, and a little ahead.
-                        float flight = length / (run.Hero == Hero.Archer ? Siege.ArrowSpeed : Siege.BoltSpeed);
-                        float ax = x + near.FaceX * near.Info.Speed * flight * 0.8f, az = z + near.FaceZ * near.Info.Speed * flight * 0.8f;
-                        float ay = y + (run.Hero == Hero.Archer ? 4.5f * flight * flight : 0f), al = (float)Math.Sqrt(ax * ax + ay * ay + az * az);
-                        if (flat < 24f)
-                        {
-                            siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, ax / al, ay / al, az / al);
-                            if (run.Hero == Hero.Archer || flat < 5f) siege.Special(body, ax / al, ay / al, az / al);
-                        }
-                    }
-                    else
-                    {
-                        siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, x / length, y / length, z / length);
-                    }
-                    if (!shoots && flat < 3f) siege.Special(body, 0f, 0f, 1f);
-                    if (flat >= 16f || shoots)
-                    {
-                        // Too far to chase: go back and guard the fire.
-                        x = run.World.Hearth.X + 0.5f - body.X;
-                        z = run.World.Hearth.Z + 0.5f - body.Z;
-                        flat = (float)Math.Sqrt(x * x + z * z);
-                    }
-                    if (flat > 2.4f)
-                    {
-                        goX = x / flat * 4.3f;
-                        goZ = z / flat * 4.3f;
-                    }
-                }
-                float before = body.X + body.Z;
-                body.Step(goX, goZ, body.Grounded && goX != 0f && Math.Abs(body.X + body.Z - before) < 0.01f, Tick);
-                siege.Tick(Tick, body);
-            }
-        }
-
         [Test]
         public void EveryClassBeatsTheFirstWave([Range(1, 5)] int seed, [Values] Hero hero)
         {
             var (run, siege, body) = Camp(seed);
             run.Become(hero);
             siege.Begin();
-            Fight(run, siege, body, 240f);
+            Defence.Fight(run, siege, body, 240f);
             Assert.That(run.State, Is.EqualTo(RunState.Playing), $"health {run.Health}, hearth {siege.Hearth}");
             Assert.That(siege.Attacked, Is.False, $"left {siege.Left}");
             Assert.That(siege.Beaten, Is.EqualTo(1));
@@ -299,10 +251,10 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
-        public void ArrowsAndBoltsHurtFromAfar([Values(Hero.Archer, Hero.Mage)] Hero hero)
+        public void ShotsHurtFromAfar([Values(Hero.Archer, Hero.Mage)] Hero hero, [Values] bool second)
         {
             var (run, siege, body) = Camp();
-            run.Become(hero);
+            Assert.That(run.Begin(hero, second, Defence.Rich(Unlock.Crossbow, Unlock.Wand)), Is.True);
             var (enemy, dy, dz) = Target(run, siege, body, 6);
             Assert.That(siege.WantsWeapon(body.X, body.Y + Body.EyeHeight, body.Z, 0f, dy, dz, true), Is.True);
             float oil = run.Oil;
@@ -310,7 +262,7 @@ namespace Glubina.Core.Tests
             Assert.That(siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, 0f, dy, dz), Is.False, "still recovering");
             Assert.That(run.Oil, hero == Hero.Mage ? Is.LessThan(oil) : Is.EqualTo(oil));
             Until(siege, body, () => enemy.Health < enemy.Info.Health, 1f);
-            Assert.That(enemy.Health, Is.EqualTo(enemy.Info.Health - Siege.WeaponDamage(0, hero)).Within(0.01f));
+            Assert.That(enemy.Health, Is.EqualTo(enemy.Info.Health - Siege.WeaponDamage(0, hero, second)).Within(0.01f));
             Until(siege, body, () => siege.Missiles.Count == 0, 1f);
             Assert.That(siege.Missiles, Is.Empty);
         }
@@ -368,7 +320,7 @@ namespace Glubina.Core.Tests
             run.Become(hero);
             Assert.That(siege.Owed, Is.Zero);
             siege.Begin();
-            Fight(run, siege, body, 240f);
+            Defence.Fight(run, siege, body, 240f);
             Assert.That(siege.Owed, Is.EqualTo(1));
             List<Perk> offer = Perks.Offer(run);
             Assert.That(offer.Distinct().Count(), Is.EqualTo(3));

@@ -228,5 +228,12 @@ def main(out):
     save("ambience_keeper", drums(0.38, (41.2, 58.3)), 0.5)
 
 
+    # The sapper and the shop between runs.
+    for n in range(1, 3):
+        save(f"bomb_{n}", unit(low(white(0.8), 420)) * hit(0.8, 0.12) + 0.6 * tone(rng.uniform(78, 92), 0.8, 0.13) + 0.3 * grains(0.8, 24, 800, 4000), 0.7)
+    save("charge", mix(2.2, (0, unit(low(white(1.4), 260)) * hit(1.4, 0.26) + 0.8 * tone(48, 1.4, 0.3)), (0.15, 0.7 * collapse())), 0.95)
+    save("unlock", mix(1.6, (0, tone(523, 1.2, 0.25, ((1, 1), (2.7, 0.4)))), (0.1, tone(784, 1.2, 0.3, ((1, 1), (2.7, 0.4)))), (0.2, tone(1047, 1.3, 0.35, ((1, 1), (2.7, 0.3))))), 0.5)
+
+
 if __name__ == "__main__":
     main(Path(sys.argv[1]))
