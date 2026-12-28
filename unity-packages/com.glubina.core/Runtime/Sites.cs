@@ -282,31 +282,10 @@ namespace Glubina.Core
                 if (!Attacked) continue;
                 helper.Rest -= seconds;
                 if (helper.Rest > 0f) continue;
-                float x = helper.Post.X + 0.5f, y = helper.Post.Y + 0.95f, z = helper.Post.Z + 0.5f, least = HelperReach;
-                Enemy target = null;
-                foreach (Enemy enemy in enemies)
-                {
-                    float away = Away(enemy, x, y, z);
-                    if (enemy.Guard || enemy.Health <= 0f || away >= least || !Free(x, y, z, enemy.Body.X, enemy.MiddleY, enemy.Body.Z)) continue;
-                    least = away;
-                    target = enemy;
-                }
-                if (target == null) continue;
-                float flight = least / ArrowSpeed;
-                // Aims ahead of a running target and a little above, for the fall of the arrow.
-                bool still = target.Swing > 0f;
-                float dx = target.Body.X + (still ? 0f : target.FaceX * target.Info.Speed * flight) - x;
-                float dz = target.Body.Z + (still ? 0f : target.FaceZ * target.Info.Speed * flight) - z;
-                float dy = target.MiddleY - y + ArrowGravity / 2f * flight * flight;
-                float length = Math.Max(0.1f, (float)Math.Sqrt(dx * dx + dy * dy + dz * dz));
-                missiles.Add(new Missile
-                {
-                    Kind = MissileKind.Arrow, X = x, Y = y, Z = z, SpeedX = dx / length * ArrowSpeed, SpeedY = dy / length * ArrowSpeed,
-                    SpeedZ = dz / length * ArrowSpeed, Damage = HelperDamage
-                });
-                float flat = Math.Max(0.1f, (float)Math.Sqrt(dx * dx + dz * dz));
-                helper.FaceX = dx / flat;
-                helper.FaceZ = dz / flat;
+                float x = helper.Post.X + 0.5f, y = helper.Post.Y + 0.95f, z = helper.Post.Z + 0.5f;
+                if (!Snipe(x, y, z, 0f, HelperReach, HelperDamage, false, out float faceX, out float faceZ)) continue;
+                helper.FaceX = faceX;
+                helper.FaceZ = faceZ;
                 helper.Rest = HelperEvery;
                 Note(SiegeEvent.HelperShoots, x, y, z);
             }

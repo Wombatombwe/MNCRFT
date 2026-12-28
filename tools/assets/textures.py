@@ -179,6 +179,28 @@ def cracks(stages=6):
     return strip
 
 
+def icon(rows, colours):
+    """A picture for the hotbar: one letter per pixel, nothing here is a block face."""
+    tile = np.full((SIZE, SIZE, 3), 44.0)
+    for y, row in enumerate(rows):
+        for x, mark in enumerate(row):
+            if mark in colours:
+                tile[y, x] = [int(colours[mark][k:k + 2], 16) for k in (0, 2, 4)]
+    return tile
+
+
+ICONS = {
+    21: icon(["", "", "", "..l....l....l...", "..l....l....l...", ".lm...lm...lm...", ".lm...lm...lm...", ".lmd..lmd..lmd..", ".lmd..lmd..lmd..", "llmd.llmd.llmd..",
+              "llmd.llmd.llmd..", "wwwwwwwwwwwwwwww", "wWWwWWWwWWWwWWWw", "bbbbbbbbbbbbbbbb", "", ""], {"l": "eef1f4", "m": "aab0b8", "d": "6d727b", "w": "8a5f37", "W": "6b4828", "b": "3a2a20"}),
+    22: icon(["........oo......", ".......yo.......", ".......r........", "....hhhhhhhh....", "...wwwWwwWwww...", "...wwwWwwWwww...", "..hhhhhhhhhhhh..", "..wwwWooooWwww..",
+              "..wwwWoyyoWwww..", "..wwwWoyyoWwww..", "..wwwWooooWwww..", "..hhhhhhhhhhhh..", "...wwwWwwWwww...", "...wwwWwwWwww...", "....hhhhhhhh....", ""],
+             {"w": "a05a38", "W": "7a4028", "h": "5a5e68", "o": "ff9a2e", "y": "ffe08a", "r": "c9b48a"}),
+    23: icon([".......l........", "......lll.......", ".......r........", "..mm...r...mm...", ".mmsmm.r.mmsmm..", ".m.s.mmrmm.s.m..", "...s...r...s....", "....s..w..s.....", ".....s.w.s......",
+              "......sws.......", ".......w........", "......www.......", "......WwW.......", ".....W.w.W......", "....WW.w.WW.....", "...WWWWWWWWW...."],
+             {"l": "eef1f4", "r": "c08a56", "m": "aab0b8", "s": "e6dfd0", "w": "a3794e", "W": "7a5230"}),
+}
+
+
 def main(out):
     out.mkdir(parents=True, exist_ok=True)
     atlas = np.zeros((SIZE * GRID, SIZE * GRID, 3), np.uint8)
@@ -188,6 +210,10 @@ def main(out):
         # Tile 0 is the bottom-left one, matching texture coordinates in Unity.
         y = (GRID - 1 - row) * SIZE
         atlas[y:y + SIZE, column * SIZE:(column + 1) * SIZE] = tile
+    for n, tile in ICONS.items():
+        row, column = divmod(n, GRID)
+        y = (GRID - 1 - row) * SIZE
+        atlas[y:y + SIZE, column * SIZE:(column + 1) * SIZE] = tile.astype(np.uint8)
     Image.fromarray(atlas).save(out / "blocks.png")
     Image.fromarray(cracks()).save(out / "cracks.png")
 

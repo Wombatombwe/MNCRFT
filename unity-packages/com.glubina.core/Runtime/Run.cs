@@ -5,7 +5,7 @@ using System.IO;
 namespace Glubina.Core
 {
     public enum RunState { Playing, Won, Lost }
-    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon }
+    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret }
 
     /// <summary>One descent: what the player carries, the lamp, health, and how it ends.</summary>
     public sealed class Run
@@ -207,19 +207,25 @@ namespace Glubina.Core
         {
             Block block = World.Get(c);
             if (State != RunState.Playing || !World.Contains(c) || !CanMine(block)) return false;
-            if (block == Block.Heart || block == Block.Vault || block == Block.Support || block == Block.Torch || block == Block.Chest) return false;
+            if (block == Block.Heart || block == Block.Vault || block == Block.Support || block == Block.Torch || block == Block.Chest || Blocks.IsTrap(block)) return false;
             Break(c, block);
             return true;
         }
 
+        /// <summary>Raised before the player takes a block that comes back to the bag.</summary>
+        internal event Action<Cell> Taking;
+
         void Break(Cell c, Block block)
         {
+            Taking?.Invoke(c);
             World.Set(c, Block.Air);
-            // A torch cannot hang in the air.
-            if (World.Get(c.Up) == Block.Torch)
+            // Torches and spikes cannot hang in the air.
+            Block above = World.Get(c.Up);
+            if (above == Block.Torch || above == Block.Spikes)
             {
+                Taking?.Invoke(c.Up);
                 World.Set(c.Up, Block.Air);
-                items[(int)Block.Torch]++;
+                items[(int)above]++;
             }
             if (block == Block.Chest) Loot(c);
             else if (block != Block.Leaves) items[(int)(block == Block.Grass ? Block.Dirt : block)]++;
@@ -250,7 +256,7 @@ namespace Glubina.Core
             if (State != RunState.Playing || block == Block.Air || block == Block.Heart) return false;
             if (!World.Contains(c) || World.Get(c) != Block.Air || Count(block) == 0) return false;
             if (Blocks.IsSolid(block) && (c.Equals(feet) || c.Equals(feet.Up))) return false;
-            if (block == Block.Torch && !World.IsSolid(c.Down)) return false;
+            if ((block == Block.Torch || block == Block.Spikes) && !World.IsSolid(c.Down)) return false;
             if (!TouchesSolid(c)) return false;
             items[(int)block]--;
             World.Set(c, block);
@@ -276,6 +282,9 @@ namespace Glubina.Core
                 case Recipe.CrystalPick: return PickTier == 1 && Has(Block.Crystal, 3) && Has(Block.Timber, 1);
                 case Recipe.IronWeapon: return WeaponTier == 0 && Has(Block.Iron, 4) && Has(Block.Timber, 1);
                 case Recipe.CrystalWeapon: return WeaponTier == 1 && Has(Block.Crystal, 4) && Has(Block.Timber, 1);
+                case Recipe.Spikes: return Has(Block.Iron, 1) && Has(Block.Timber, 1);
+                case Recipe.Kegs: return Has(Block.Coal, 3) && Has(Block.Timber, 1);
+                case Recipe.Turret: return Has(Block.Iron, 4) && Has(Block.Timber, 2);
                 default: return false;
             }
         }
@@ -317,6 +326,21 @@ namespace Glubina.Core
                     items[(int)Block.Crystal] -= 4;
                     items[(int)Block.Timber]--;
                     WeaponTier = 2;
+                    break;
+                case Recipe.Spikes:
+                    items[(int)Block.Iron]--;
+                    items[(int)Block.Timber]--;
+                    items[(int)Block.Spikes] += 3;
+                    break;
+                case Recipe.Kegs:
+                    items[(int)Block.Coal] -= 3;
+                    items[(int)Block.Timber]--;
+                    items[(int)Block.Keg] += 2;
+                    break;
+                case Recipe.Turret:
+                    items[(int)Block.Iron] -= 4;
+                    items[(int)Block.Timber] -= 2;
+                    items[(int)Block.Turret]++;
                     break;
             }
             return true;

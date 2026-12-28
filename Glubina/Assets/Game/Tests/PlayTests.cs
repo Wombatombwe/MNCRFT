@@ -492,6 +492,103 @@ namespace Glubina.Tests
             yield return Shot("69_helpers");
         }
 
+        [UnityTest]
+        public IEnumerator TrapsAreMadeAndWork()
+        {
+            yield return Tap(Key.Enter);
+            Siege siege = game.Siege;
+            Run.Give(Block.Iron, 20);
+            Run.Give(Block.Timber, 20);
+            Run.Give(Block.Coal, 9);
+            yield return Tap(Key.Tab);
+            yield return Shot("70_recipes");
+            for (int i = 0; i < 4; i++) yield return Tap(Key.Digit8);
+            for (int i = 0; i < 2; i++) yield return Tap(Key.Digit9);
+            for (int i = 0; i < 3; i++) yield return Tap(Key.Digit0);
+            yield return Tap(Key.Tab);
+            Assert.That((Run.Count(Block.Spikes), Run.Count(Block.Keg), Run.Count(Block.Turret)), Is.EqualTo((12, 4, 3)));
+
+            // Each kind is set down with its key and the right button.
+            Cell h = World.Hearth;
+            game.Player.Stand(h + new Cell(0, 0, -6), 180f, 40f);
+            yield return null;
+            foreach (var (key, block) in new[] { (Key.Digit9, Block.Spikes), (Key.Digit0, Block.Keg), (Key.Minus, Block.Turret) })
+            {
+                int had = Run.Count(block);
+                game.Player.Look(180f + (int)block * 40f, 40f);
+                yield return Tap(key);
+                yield return HoldMouse(MouseButton.Right, () => Run.Count(block) < had, 1f);
+                Assert.That(Run.Count(block), Is.EqualTo(had - 1), block.ToString());
+            }
+            Assert.That(siege.Traps.Count, Is.EqualTo(3));
+            Assert.That(Shown("Prompt"), Is.EqualTo("Самострел: осталось выстрелов 40"));
+            foreach (Trap trap in siege.Traps.ToArray()) World.Set(trap.Cell, Block.Air);
+
+            for (int x = -4; x <= 4; x++) World.Set(h + new Cell(x, 0, -4), Block.Spikes);
+            World.Set(h + new Cell(-3, 0, -2), Block.Turret);
+            World.Set(h + new Cell(3, 0, -2), Block.Turret);
+            World.Set(h + new Cell(-2, 0, -6), Block.Keg);
+            World.Set(h + new Cell(2, 0, -6), Block.Keg);
+            game.Player.Stand(h + new Cell(0, 0, -9), 0f, 22f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("71_traps");
+
+            foreach (Cell side in Cell.Sideways)
+            for (int i = -5; i <= 5; i++) World.Set(h + new Cell(side.X * 5 + side.Z * i, 0, side.Z * 5 + side.X * i), Block.Spikes);
+            // The turrets of the picture would shoot everyone before the spikes, so they come back later.
+            World.Set(h + new Cell(-3, 0, -2), Block.Air);
+            World.Set(h + new Cell(3, 0, -2), Block.Air);
+            game.Player.Stand(h + new Cell(0, 0, -2), 0f, 10f);
+            siege.Begin();
+            Time.captureDeltaTime = 0.05f;
+            bool pricked = false, blown = false, turretShot = false;
+            bool armed = false, blast = false;
+            Vector3 at = Vector3.zero;
+            float end = Time.time + 120f;
+            while (siege.Attacked && Run.State == RunState.Playing && Time.time < end)
+            {
+                foreach (var (what, x, y, z) in siege.Events)
+                {
+                    blown |= what == SiegeEvent.KegBlows;
+                    turretShot |= what == SiegeEvent.HelperShoots;
+                    if (what != SiegeEvent.Pricks || pricked) continue;
+                    pricked = true;
+                    at = new Vector3(x, y, z);
+                }
+                if (pricked && !armed)
+                {
+                    armed = true;
+                    game.Player.Look(Mathf.Atan2(at.x - game.Player.Body.X, at.z - game.Player.Body.Z) * Mathf.Rad2Deg, 14f);
+                    yield return null;
+                    yield return Shot("72_spikes");
+                    // A keg beside the one on the spikes, and turrets around the Hearth for the rest.
+                    foreach (Cell side in Cell.Sideways)
+                    {
+                        Cell c = new Cell(Mathf.FloorToInt(at.x), h.Y, Mathf.FloorToInt(at.z)) + side;
+                        if (World.Get(c) != Block.Air || !World.IsSolid(c.Down)) continue;
+                        World.Set(c, Block.Keg);
+                        break;
+                    }
+                    for (int i = -3; i <= 3; i += 2)
+                    {
+                        World.Set(h + new Cell(i, 0, 3), Block.Turret);
+                        World.Set(h + new Cell(-3, 0, i), Block.Turret);
+                        World.Set(h + new Cell(3, 0, i), Block.Turret);
+                    }
+                }
+                if (blown && !blast)
+                {
+                    blast = true;
+                    yield return Shot("73_blast");
+                }
+                yield return null;
+            }
+            Assert.That(siege.Beaten, Is.EqualTo(1), "the traps have won without a single blow");
+            Assert.That(pricked, Is.True, "spikes");
+            Assert.That(blown, Is.True, "keg");
+            Assert.That(turretShot, Is.True, "turrets");
+        }
+
         IEnumerator Down(int times)
         {
             for (int i = 0; i < times; i++) yield return Tap(Key.DownArrow);

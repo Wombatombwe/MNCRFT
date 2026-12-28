@@ -241,6 +241,37 @@ def cursed_chest():
                                   (-1.8, -6, 5, 1.8, -5, 10, metal), (-0.8, -6.4, 6.4, 0.8, -6, 8.6, glow)], 0.25)]
 
 
+def spikes():
+    boxes = [(-7.5, -7.5, 0, 7.5, 7.5, 1, "5c4030"), (-7.5, -0.8, 0.6, 7.5, 0.8, 1.5, "3f4148"), (-0.8, -7.5, 0.6, 0.8, 7.5, 1.5, "3f4148")]
+    for x in (-5, 0, 5):
+        for y in (-5, 0, 5):
+            boxes += [(x - 1.1, y - 1.1, 1, x + 1.1, y + 1.1, 3, "6d727b"), (x - 0.75, y - 0.75, 3, x + 0.75, y + 0.75, 5.2, "9aa0a8"), (x - 0.35, y - 0.35, 5.2, x + 0.35, y + 0.35, 7, "e2e6ea")]
+    return [model("Spikes", boxes, 0.15)]
+
+
+def keg():
+    wood, dark, hoop = "8a4a2e", "6a3622", "3f4148"
+    boxes = [(-5, -5, 0, 5, 5, 13, wood), (-6, -3.4, 0.4, 6, 3.4, 12.6, wood), (-3.4, -6, 0.4, 3.4, 6, 12.6, wood),
+             (-5.6, -5.6, 5, 5.6, 5.6, 8, dark), (-2, -6.3, 5, 2, -5.6, 8, "ffb040"), (-2, 5.6, 5, 2, 6.3, 8, "ffb040"),
+             (-1, -1, 13, 1, 1, 13.8, hoop), (-0.3, -0.3, 13.8, 0.3, 0.3, 15.4, "c9b48a"), (-0.6, -0.6, 15.2, 0.6, 0.6, 16, "ffb040")]
+    for z in (2, 10.2):
+        boxes += [(-5.3, -5.3, z, 5.3, 5.3, z + 1.2, hoop), (-6.3, -3.6, z, 6.3, 3.6, z + 1.2, hoop), (-3.6, -6.3, z, 3.6, 6.3, z + 1.2, hoop)]
+    return [model("Keg", boxes, 0.25)]
+
+
+def turret():
+    wood, dark, iron, light = "7a5230", "4a2f1d", "6d727b", "aab0b8"
+    base = [(-7, -7, 0, 7, 7, 1.6, dark), (-1.8, -1.8, 1.6, 1.8, 1.8, 7.4, wood), (-2.6, -2.6, 6.6, 2.6, 2.6, 7.8, iron)]
+    for x, y in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        base.append((x * 4 - 1.6, y * 4 - 1.6, 1.6, x * 4 + 1.6, y * 4 + 1.6, 3.4, wood))
+    head = [(-1.6, -6.5, 8, 1.6, 6, 10.6, wood), (-2.2, 2, 7.8, 2.2, 5, 11.4, iron), (-0.35, -8.6, 10.6, 0.35, 2, 11.3, "a3794e"), (-0.7, -9.8, 10.3, 0.7, -8.4, 11.6, "e2e6ea")]
+    for side in (-1, 1):
+        for a, b, y in ((1, 4, -6), (4, 6.4, -4.8), (6.4, 7.8, -3.2)):
+            head.append((min(side * a, side * b), y - 0.8, 8.6, max(side * a, side * b), y + 0.8, 10.2, light if a > 5 else iron))
+        head.append((min(0, side * 7.4), 1.2, 10.4, max(0, side * 7.4), 1.55, 10.8, "e6dfd0"))
+    return [model("Turret_Base", base, 0.2), model("Turret_Head", head, 0.2)]
+
+
 def swing(obj):
     """Pickaxe strike: wind up, hit, recover. the +X tip goes forward and down. 12 frames at 30 fps, loops while mining."""
     obj.rotation_mode = "XYZ"
@@ -307,7 +338,7 @@ def main(out, picture=None):
               bomb("BombStone", "3a2a20", "4a4640", "7a7468"), bomb("BombIron", "8a5a2a", "3c4048", "aab0b8"), bomb("BombCrystal", "2b3f55", "2a7f96", "d4fbff")]
     for obj in picks + swords + others:
         export([obj], out / f"{obj.name}.fbx", obj in picks + swords)
-    for parts in (crawler(), spitter(), brute(), keeper(), *gnomes(), cursed_chest()):
+    for parts in (crawler(), spitter(), brute(), keeper(), *gnomes(), cursed_chest(), spikes(), keg(), turret()):
         export(parts, out / f"{parts[0].name.split('_')[0]}.fbx", False)
     if picture:
         preview(picks + others, picture)

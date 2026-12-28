@@ -243,5 +243,11 @@ def main(out):
     save("coins", mix(0.9, *[(i * 0.07, tone(rng.uniform(1900, 3100), 0.4, 0.06, ((1, 1), (1.6, 0.6)))) for i in range(6)]), 0.4)
 
 
+    # Traps.
+    for n in range(1, 3):
+        save(f"spikes_{n}", tone(rng.uniform(1500, 1900), 0.3, 0.05, ((1, 1), (2.3, 0.6), (3.9, 0.3))) + 0.7 * unit(band(white(0.3), 600, 3500)) * hit(0.3, 0.02), 0.45)
+    save("fuse", unit(band(white(0.6), 3000, 9000)) * np.minimum(1, t(0.6) / 0.05) * (0.7 + 0.3 * np.sin(2 * np.pi * 23 * t(0.6))), 0.45)
+
+
 if __name__ == "__main__":
     main(Path(sys.argv[1]))

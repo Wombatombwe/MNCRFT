@@ -45,7 +45,7 @@ namespace Glubina.Core
             var glow = new byte[256];
             for (int i = 0; i < Blocks.Count; i++)
             {
-                solid[i] = Blocks.IsSolid((Block)i);
+                solid[i] = Blocks.IsOpaque((Block)i);
                 glow[i] = Blocks.Info((Block)i).Light;
             }
 
@@ -147,7 +147,7 @@ namespace Glubina.Core
             }
 
             // An opened cell pulls light in from whatever still surrounds it.
-            if (!world.IsSolid(c))
+            if (!Opaque(c))
             {
                 if (isSky && c.Y == world.SizeY - 1)
                 {
@@ -173,7 +173,7 @@ namespace Glubina.Core
                 foreach (Cell step in Cell.Neighbours)
                 {
                     Cell n = c + step;
-                    if (!world.Contains(n) || world.IsSolid(n)) continue;
+                    if (!world.Contains(n) || Opaque(n)) continue;
                     int next = isSky && step.Y == -1 && level == Max ? Max : level - 1;
                     int ni = world.Index(n);
                     if (map[ni] >= next) continue;
@@ -183,5 +183,7 @@ namespace Glubina.Core
                 }
             }
         }
+
+        bool Opaque(Cell c) => Blocks.IsOpaque(world.Get(c));
     }
 }

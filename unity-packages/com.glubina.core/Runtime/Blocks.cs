@@ -24,7 +24,10 @@ namespace Glubina.Core
         Chest = 18,
         Vault = 19,
         /// <summary>Holds the place of a trader, a gnome or a cursed chest; drawn as a model.</summary>
-        Site = 20
+        Site = 20,
+        Spikes = 21,
+        Keg = 22,
+        Turret = 23
     }
 
     public readonly struct BlockInfo
@@ -50,7 +53,7 @@ namespace Glubina.Core
 
     public static class Blocks
     {
-        public const int Count = 21;
+        public const int Count = 24;
 
         static readonly BlockInfo[] Infos =
         {
@@ -74,11 +77,17 @@ namespace Glubina.Core
             new BlockInfo(true, 0.15f, 0, -1),       // Leaves
             new BlockInfo(true, 0.6f, 0, -1, 5),     // Chest
             new BlockInfo(true, 2.2f, 2, -1, 8),     // Vault
-            new BlockInfo(true, 0f, -1, -1, 6)       // Site
+            new BlockInfo(true, 0f, -1, -1, 6),      // Site
+            new BlockInfo(false, 0.3f, 0, -1),       // Spikes
+            new BlockInfo(true, 0.5f, 0, -1),        // Keg
+            new BlockInfo(true, 1.2f, 0, -1)         // Turret
         };
 
         public static BlockInfo Info(Block block) => Infos[(int)block];
         public static bool IsSolid(Block block) => Infos[(int)block].Solid;
+        public static bool IsTrap(Block block) => block == Block.Spikes || block == Block.Keg || block == Block.Turret;
+        /// <summary>Fills its cell, so that it hides what is behind it and stops light. Things drawn as models do not.</summary>
+        public static bool IsOpaque(Block block) => IsSolid(block) && block != Block.Site && !IsTrap(block);
     }
 
     public readonly struct Cell : System.IEquatable<Cell>

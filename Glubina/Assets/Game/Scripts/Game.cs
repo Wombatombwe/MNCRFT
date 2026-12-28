@@ -16,7 +16,7 @@ namespace Glubina
     {
         const string Controls =
             "WASD — идти    Пробел — прыжок    Shift — бег\n" +
-            "ЛКМ — копать    ПКМ — поставить    Колесо или 1–8 — выбрать\n" +
+            "ЛКМ — копать    ПКМ — поставить    Колесо или 1–0 — выбрать\n" +
             "Tab — сделать предмет    F — лампа    Esc — пауза    E — поговорить\n" +
             "ЛКМ по врагу — оружие    Q — особый удар    H (держать) — рог: домой и обратно";
 
@@ -365,7 +365,12 @@ namespace Glubina
         string Invitation()
         {
             Site site = playing ? Ahead() : null;
-            if (site == null) return "";
+            if (site == null)
+            {
+                Trap trap = playing && player.Target is Cell c ? siege.TrapAt(c) : null;
+                return trap == null ? "" : trap.Kind == Block.Turret ? $"Самострел: осталось выстрелов {Siege.UsesLeft(trap)}"
+                    : trap.Kind == Block.Spikes ? $"Шипы: осталось уколов {Siege.UsesLeft(trap)}" : "Бочка с порохом";
+            }
             if (site.State == SiteState.Fighting) return "Перебей всех, и он откроется";
             return site.Kind == SiteKind.Trader ? "E — торговать" : site.Kind == SiteKind.Gnome ? "E — вытащить гнома" : "E — проклятый сундук";
         }
@@ -555,7 +560,8 @@ namespace Glubina
         void Choose(Keyboard keys)
         {
             if (keys.tabKey.wasPressedThisFrame) hud.ToggleCraft();
-            for (int i = 0; i < 8; i++)
+            if (keys.minusKey.wasPressedThisFrame && !hud.CraftOpen) hud.Select(10);
+            for (int i = 0; i < 10; i++)
             {
                 KeyControl digit = keys[(Key)((int)Key.Digit1 + i)];
                 if (!digit.wasPressedThisFrame) continue;
@@ -725,6 +731,23 @@ namespace Glubina
                     case SiegeEvent.AmbushFades:
                         hud.Say("Печать закрылась снова", 4f);
                         break;
+                    case SiegeEvent.Pricks:
+                        sounds.Play("spikes", at, 0.7f);
+                        break;
+                    case SiegeEvent.KegHisses:
+                        sounds.Play("fuse", at);
+                        break;
+                    case SiegeEvent.KegBlows:
+                        sounds.Play("charge", at);
+                        view.Burst(cell, Block.Heart, 40);
+                        view.Burst(cell, Block.Rubble, 30);
+                        break;
+                    case SiegeEvent.TurretBreaks:
+                        sounds.Play("break", at);
+                        view.Burst(cell, Block.Timber, 24);
+                        hud.Say("Самострел износился и развалился");
+                        break;
+                    case SiegeEvent.TrapBreaks:
                     case SiegeEvent.WallBreaks:
                         sounds.Play("break", at);
                         view.Burst(cell, Block.Rubble, 18);

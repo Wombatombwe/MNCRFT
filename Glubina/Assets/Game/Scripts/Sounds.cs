@@ -96,6 +96,8 @@ namespace Glubina
                 case Block.Timber:
                 case Block.Support:
                 case Block.Chest:
+                case Block.Keg:
+                case Block.Turret:
                 case Block.Torch: return "wood";
                 case Block.Crystal:
                 case Block.Heart: return "crystal";

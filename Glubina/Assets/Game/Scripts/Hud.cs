@@ -10,7 +10,8 @@ namespace Glubina
     {
         static readonly Block[] Slots =
         {
-            Block.Support, Block.Torch, Block.Dirt, Block.Stone, Block.Rubble, Block.Timber, Block.Slate, Block.Basalt
+            Block.Support, Block.Torch, Block.Dirt, Block.Stone, Block.Rubble, Block.Timber, Block.Slate, Block.Basalt,
+            Block.Spikes, Block.Keg, Block.Turret
         };
 
         static readonly (Recipe recipe, string text)[] Recipes =
@@ -21,7 +22,10 @@ namespace Glubina
             (Recipe.IronPick, "Железная кирка — 3 железа, 1 корень"),
             (Recipe.CrystalPick, "Кристальная кирка — 3 кристалла, 1 корень"),
             (Recipe.IronWeapon, "Железный {0} — 4 железа, 1 корень"),
-            (Recipe.CrystalWeapon, "Кристальный {0} — 4 кристалла, 1 корень")
+            (Recipe.CrystalWeapon, "Кристальный {0} — 4 кристалла, 1 корень"),
+            (Recipe.Spikes, "Шипы, 3 штуки — 1 железо, 1 корень"),
+            (Recipe.Kegs, "2 бочки с порохом — 3 угля, 1 корень"),
+            (Recipe.Turret, "Самострел — 4 железа, 2 корня")
         };
 
         static readonly Color Bright = new Color(0.96f, 0.92f, 0.84f), Dim = new Color(0.96f, 0.92f, 0.84f, 0.4f);
@@ -41,7 +45,7 @@ namespace Glubina
         const float ValueWidth = 260f;
         readonly Image[] rows = new Image[MaxRows];
         readonly Text[] rowTitles = new Text[MaxRows], rowTexts = new Text[MaxRows], rowValues = new Text[MaxRows];
-        Text prompt, nearby;
+        Text prompt, nearby, held;
         Image siteMark;
         GameObject list, lesson;
         Text lessonTitle, lessonText;
@@ -86,6 +90,7 @@ namespace Glubina
             lessonText = Label(lesson.transform, "Text", new Vector2(0, 1), new Vector2(20, -54), new Vector2(520, 130), 23, TextAnchor.UpperLeft);
             lessonText.lineSpacing = 1.1f;
             lesson.SetActive(false);
+            held = Label(root, "Held", new Vector2(0.5f, 0), new Vector2(0, 122), new Vector2(700, 32), 22, TextAnchor.LowerCenter);
             nearby = Label(root, "Nearby", new Vector2(0, 1), new Vector2(40, -108), new Vector2(900, 32), 22, TextAnchor.UpperLeft);
             prompt = Label(root, "Prompt", Half, new Vector2(0, -56), new Vector2(900, 40), 27, TextAnchor.MiddleCenter);
             message = Label(root, "Message", Half, new Vector2(0, -130), new Vector2(1100, 44), 28, TextAnchor.MiddleCenter);
@@ -110,7 +115,7 @@ namespace Glubina
             Texture atlas = Art.Load<Texture2D>("Textures/blocks");
             for (int i = 0; i < Slots.Length; i++)
             {
-                float x = (i - (Slots.Length - 1) / 2f) * 84f;
+                float x = (i - (Slots.Length - 1) / 2f) * 81f;
                 frames[i] = Box(root, "Slot", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(x, 78), new Vector2(76, 76), Back);
                 icons[i] = new GameObject("Icon").AddComponent<RawImage>();
                 icons[i].transform.SetParent(frames[i].transform, false);
@@ -120,7 +125,7 @@ namespace Glubina
                 counts[i] = Label(frames[i].transform, "Count", new Vector2(1, 0), new Vector2(-5, 2), new Vector2(70, 28), 22, TextAnchor.LowerRight);
             }
 
-            craft = Box(root, "Craft", Half, Half, new Vector2(0, 60), new Vector2(760, 422), new Color(0.05f, 0.045f, 0.05f, 0.93f)).gameObject;
+            craft = Box(root, "Craft", Half, Half, new Vector2(0, 60), new Vector2(760, 560), new Color(0.05f, 0.045f, 0.05f, 0.93f)).gameObject;
             Label(craft.transform, "Title", new Vector2(0, 1), new Vector2(30, -22), new Vector2(700, 40), 30, TextAnchor.UpperLeft).text = "Сделать";
             for (int i = 0; i < Recipes.Length; i++)
                 recipeLines[i] = Label(craft.transform, "Recipe", new Vector2(0, 1), new Vector2(30, -80 - i * 46), new Vector2(700, 40), 26, TextAnchor.UpperLeft);
@@ -402,6 +407,24 @@ namespace Glubina
 
         public static string Name(SiteKind kind) => kind == SiteKind.Trader ? "Торговец" : kind == SiteKind.Gnome ? "Заваленный гном" : "Проклятый сундук";
 
+        static string Name(Block block)
+        {
+            switch (block)
+            {
+                case Block.Support: return "Опора";
+                case Block.Torch: return "Факел";
+                case Block.Dirt: return "Земля";
+                case Block.Stone: return "Камень";
+                case Block.Rubble: return "Щебень";
+                case Block.Timber: return "Корень";
+                case Block.Slate: return "Сланец";
+                case Block.Basalt: return "Базальт";
+                case Block.Spikes: return "Шипы: ранят тех, кто наступит";
+                case Block.Keg: return "Бочка с порохом: взорвётся рядом с врагом, отойди подальше";
+                default: return "Самострел: стреляет сам, хватает на 40 выстрелов";
+            }
+        }
+
         public static string Name(Block ore, int count)
         {
             switch (ore)
@@ -518,7 +541,7 @@ namespace Glubina
                 case Lesson.Iron: return ("Найди железо", "Рыжие точки в камне, глубже 20 м. Ещё нужен корень: он темнее земли и похож на дерево.\nПещеры и старые шахты сберегут время.");
                 case Lesson.Pick: return ("Сделай железную кирку", "Tab — открыть список, 4 — железная кирка. Ею можно копать сланец и кристаллы.");
                 case Lesson.Horn: return ("Вернись по рогу", "Держи H три секунды: рог перенесёт к Горну. Там лечишься и пополняешь масло. Ещё раз H у Горна — обратно в шахту.");
-                case Lesson.Wall: return ("Огороди Горн", "На четвёртый день придут враги и пойдут гасить Горн. Поставь вокруг него блоки: 3 — земля, 4 — камень. Стена их задержит.");
+                case Lesson.Wall: return ("Огороди Горн", "На четвёртый день придут враги и пойдут гасить Горн. Поставь вокруг него блоки: 3 — земля, 4 — камень. Стена их задержит.\nЛовушки: Tab, затем 8, 9 или 0. Они работают сами.");
                 case Lesson.Siege: return ("Отбей осаду", "Держись у Горна. Левая кнопка по врагу — оружие, Q — " + SpecialName(hero).ToLowerInvariant() + ". Белые метки вверху показывают, откуда идут враги.\nПока осады нет, копай дальше: из железа делается оружие.");
                 default: return ("Дальше сам", "Кристаллы дадут кирку и оружие получше. Сердце лежит на самом дне, его стережёт Хранитель. За каждый забег получишь осколки: на них открывают новое.");
             }
@@ -545,9 +568,10 @@ namespace Glubina
                 icons[i].color = count > 0 ? Color.white : new Color(1f, 1f, 1f, 0.25f);
                 frames[i].color = i == selected ? new Color(0.93f, 0.66f, 0.26f, 0.9f) : Back;
             }
+            held.text = $"{(selected < 10 ? ((selected + 1) % 10).ToString() : "«-»")} — {Name(Slots[selected])}";
             for (int i = 0; i < Recipes.Length; i++)
             {
-                recipeLines[i].text = $"{i + 1}.  {string.Format(Recipes[i].text, Weapon(run.Hero, run.Second))}";
+                recipeLines[i].text = $"{(i + 1) % 10}.  {string.Format(Recipes[i].text, Weapon(run.Hero, run.Second))}";
                 recipeLines[i].color = run.CanCraft(Recipes[i].recipe) ? Bright : Dim;
             }
 

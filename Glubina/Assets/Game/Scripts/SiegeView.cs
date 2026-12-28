@@ -19,10 +19,17 @@ namespace Glubina
             public Vector3 Last;
             public float Walked, Turn;
             public bool Alive;
+            /// <summary>The part of a turret that turns.</summary>
+            public Transform Head;
+            public Quaternion HeadRest;
+            public float HeadTurn;
         }
 
         readonly Dictionary<Enemy, Figure> figures = new Dictionary<Enemy, Figure>();
         readonly Dictionary<Site, Figure> sites = new Dictionary<Site, Figure>();
+        readonly Dictionary<Trap, Figure> traps = new Dictionary<Trap, Figure>();
+        readonly HashSet<Trap> standing = new HashSet<Trap>();
+        readonly List<Trap> removed = new List<Trap>();
         readonly List<Figure> helpers = new List<Figure>();
         readonly Dictionary<Missile, GameObject> missiles = new Dictionary<Missile, GameObject>();
         readonly List<Missile> landed = new List<Missile>();
@@ -50,7 +57,7 @@ namespace Glubina
             flameSize = flame.localScale;
         }
 
-        const float SiteShown = 40f;
+        const float SiteShown = 40f, TrapShown = 60f;
 
         void DrawSites(Body player)
         {
@@ -86,6 +93,40 @@ namespace Glubina
                 Figure figure = helpers[i];
                 figure.Turn = Mathf.LerpAngle(figure.Turn, Mathf.Atan2(helper.FaceX, helper.FaceZ) * Mathf.Rad2Deg, 1f - Mathf.Exp(-Time.deltaTime * 10f));
                 Stand(figure, new Vector3(helper.Post.X + 0.5f, helper.Post.Y, helper.Post.Z + 0.5f), siege.Attacked ? -90f : -12f, helper.Post, 0.5f);
+            }
+        }
+
+        void DrawTraps(Body player)
+        {
+            standing.Clear();
+            foreach (Trap trap in siege.Traps)
+            {
+                standing.Add(trap);
+                var at = new Vector3(trap.Cell.X + 0.5f, trap.Cell.Y, trap.Cell.Z + 0.5f);
+                if (!traps.TryGetValue(trap, out Figure figure))
+                {
+                    traps[trap] = figure = Make(trap.Kind.ToString());
+                    foreach (Renderer part in figure.Parts)
+                        if (part.name.Contains("_Head")) figure.Head = part.transform;
+                    if (figure.Head) figure.HeadRest = figure.Head.rotation;
+                }
+                bool shown = (at - new Vector3(player.X, player.Y, player.Z)).sqrMagnitude < TrapShown * TrapShown;
+                figure.Root.SetActive(shown);
+                if (!shown) continue;
+                // A lit keg blinks faster than anyone can miss.
+                float glow = trap.Fuse.HasValue ? 1.5f + Mathf.Sin(Time.time * 45f) : 0.4f;
+                Stand(figure, at, 0f, trap.Cell, glow);
+                if (!figure.Head) continue;
+                figure.HeadTurn = Mathf.LerpAngle(figure.HeadTurn, Mathf.Atan2(trap.FaceX, trap.FaceZ) * Mathf.Rad2Deg, 1f - Mathf.Exp(-Time.deltaTime * 14f));
+                figure.Head.rotation = Quaternion.Euler(0f, figure.HeadTurn, 0f) * figure.HeadRest;
+            }
+            removed.Clear();
+            foreach (Trap trap in traps.Keys)
+                if (!standing.Contains(trap)) removed.Add(trap);
+            foreach (Trap trap in removed)
+            {
+                Destroy(traps[trap].Root);
+                traps.Remove(trap);
             }
         }
 
@@ -131,6 +172,7 @@ namespace Glubina
             DrawMissiles();
             DrawSites(player);
             DrawHelpers();
+            DrawTraps(player);
         }
 
         void DrawMissiles()

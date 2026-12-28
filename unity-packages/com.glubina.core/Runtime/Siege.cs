@@ -8,7 +8,8 @@ namespace Glubina.Core
     public enum SiegeEvent { Begins, Ends, EnemyHurt, EnemyDies, EnemyStrikes, Spit, HearthHurt, WallHit, WallBreaks, Recalled, ArrowHits, BoltHits, Blast,
         KeeperWakes, KeeperWarns, KeeperSlams, KeeperRoars, KeeperSleeps, KeeperDies,
         BombHits, ChargeHits,
-        SiteHeard, HelperShoots, AmbushBeaten, AmbushFades }
+        SiteHeard, HelperShoots, AmbushBeaten, AmbushFades,
+        Pricks, TrapBreaks, TurretBreaks, KegHisses, KegBlows }
 
     public readonly struct EnemyInfo
     {
@@ -49,7 +50,7 @@ namespace Glubina.Core
         public float Hurt { get; internal set; }
         /// <summary>Seconds of slowness left from frost.</summary>
         public float Chill { get; internal set; }
-        internal float Rest, PushX, PushZ, Stuck, LastX, LastZ, Idle;
+        internal float Rest, PushX, PushZ, Stuck, LastX, LastZ, Idle, Pricked;
         /// <summary>Belongs to the hall of the Heart: hunts the player and does not count in a siege.</summary>
         public bool Guard { get; internal set; }
         /// <summary>Called by a cursed chest.</summary>
@@ -174,6 +175,7 @@ namespace Glubina.Core
             world = run.World;
             paths = new Paths(world);
             random = new Random(world.Heart.GetHashCode());
+            FindTraps();
         }
 
         public static float WeaponDamage(int tier, Hero hero = Hero.Warrior, bool second = false)
@@ -269,6 +271,7 @@ namespace Glubina.Core
             WatchHeart(player);
             WatchSites(player);
             Help(seconds);
+            WorkTraps(player, seconds);
 
             if (!Attacked)
             {
@@ -484,6 +487,11 @@ namespace Glubina.Core
             if (enemy.Rest > 0f) return true;
             enemy.Rest = enemy.Info.Every;
             enemy.Idle = 0f;
+            if (block == Block.Keg)
+            {
+                Light(trapAt[c], KegFuse);
+                return true;
+            }
             wallDamage.TryGetValue(c, out float done);
             done += enemy.Info.Breaking;
             if (done < 1f + Blocks.Info(block).Hardness * 4f)
@@ -769,6 +777,7 @@ namespace Glubina.Core
             }
             Note(fire ? SiegeEvent.Blast : m.Kind == MissileKind.Bomb ? SiegeEvent.BombHits : m.Kind == MissileKind.Charge ? SiegeEvent.ChargeHits
                 : SiegeEvent.BoltHits, m.X, m.Y, m.Z);
+            LightKegs(m.X, m.Y, m.Z, reach + 0.5f);
             if (m.Kind == MissileKind.Charge) Quarry(CellAt(m.X, m.Y, m.Z));
             if (!fire) return;
             Cell c = CellAt(m.X, m.Y, m.Z);
@@ -878,6 +887,7 @@ namespace Glubina.Core
                 enemy.Body.Write(to);
             }
             WriteSites(to);
+            WriteTraps(to);
         }
 
         internal static Siege Read(BinaryReader from, Run run, int version)
@@ -903,6 +913,7 @@ namespace Glubina.Core
                 siege.enemies.Add(new Enemy(kind, Body.Read(from, run.World, info.HalfWidth, info.Height)) { Health = health });
             }
             if (version >= 6) siege.ReadSites(from);
+            if (version >= 7) siege.ReadTraps(from);
             siege.random = new Random(run.World.Heart.GetHashCode() + siege.Beaten * 31 + siege.coming.Count);
             return siege;
         }
