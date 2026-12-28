@@ -38,6 +38,7 @@ namespace Glubina
         Font font;
         const float CompassWidth = 560f, CompassAngle = 180f;
         const int MaxEnemyMarks = 24;
+        const float FogMarks = 16f;
         readonly Image[] enemyMarks = new Image[MaxEnemyMarks];
         const int MaxCards = 4;
         const float CardStep = 490f, CardWidth = 460f;
@@ -457,6 +458,8 @@ namespace Glubina
             }
         }
 
+        static string Sky(Weather weather) => weather == Weather.Rain ? ", дождь" : weather == Weather.Fog ? ", туман" : "";
+
         public static string Name(Layer layer)
         {
             switch (layer)
@@ -491,7 +494,11 @@ namespace Glubina
             {
                 bool shown = i < siege.Enemies.Count;
                 enemyMarks[i].enabled = shown;
-                if (shown) Point(enemyMarks[i], siege.Enemies[i].Body.X - body.X, siege.Enemies[i].Body.Z - body.Z, yaw);
+                if (!shown) continue;
+                float ex = siege.Enemies[i].Body.X - body.X, ez = siege.Enemies[i].Body.Z - body.Z;
+                // Nobody knows who is in the fog until they come close.
+                if (siege.Attacked && siege.Weather == Weather.Fog && ex * ex + ez * ez > FogMarks * FogMarks) enemyMarks[i].enabled = false;
+                else Point(enemyMarks[i], ex, ez, yaw);
             }
             Site site = siege.Nearby(body);
             siteMark.enabled = nearby.enabled = site != null;
@@ -512,7 +519,8 @@ namespace Glubina
             hearthBar.SetActive(siege.Attacked || siege.Hearth < Siege.MaxHearth);
             Fill(hearth, siege.Hearth / Siege.MaxHearth);
             int left = Mathf.CeilToInt(siege.UntilSiege);
-            day.text = siege.Attacked ? $"Осада {siege.Beaten + 1}: осталось врагов {siege.Left}" : $"День {siege.Day}, осада через {left / 60}:{left % 60:00}" + (siege.Keeper != null ? " (время замерло)" : "");
+            day.text = siege.Attacked ? $"Осада {siege.Beaten + 1}{Sky(siege.Weather)}: осталось врагов {siege.Left}"
+                : $"День {siege.Day}{(siege.Night ? ", ночь" : "")}{Sky(siege.Weather)}. Осада через {left / 60}:{left % 60:00}" + (siege.SiegeWeather == Weather.Rain ? " в дождь" : siege.SiegeWeather == Weather.Fog ? " в туман" : "") + (siege.Keeper != null ? " (время замерло)" : "");
             day.color = siege.Attacked || left < 60 ? new Color(1f, 0.5f, 0.32f) : Bright;
         }
 

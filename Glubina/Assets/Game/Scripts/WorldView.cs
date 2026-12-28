@@ -284,7 +284,7 @@ namespace Glubina
             Graphics.RenderMesh(parameters, shape, 0, Matrix4x4.TRS(at, Quaternion.Euler(Time.time * 300f, Time.time * 200f, 0f), Vector3.one * size));
         }
 
-        public void Draw(Vector3 lampPosition, float lampPower, Layer layer, float sun, float seconds, Cell? target, float progress)
+        public void Draw(Vector3 lampPosition, float lampPower, Layer layer, float sun, SkyView above, float seconds, Cell? target, float progress)
         {
             foreach (Cell chunk in run.Light.DirtyChunks)
                 if (chunks.ContainsKey(chunk)) Build(chunk);
@@ -293,8 +293,8 @@ namespace Glubina
 
             float flicker = 0.94f + 0.06f * Mathf.PerlinNoise(Time.time * 6f, 0f);
             Shader.SetGlobalVector(LampId, new Vector4(lampPosition.x, lampPosition.y, lampPosition.z, lampPower * flicker));
-            fog = Color.Lerp(fog, Air(layer, lampPosition, sun), 1f - Mathf.Exp(-seconds * 1.2f));
-            Shader.SetGlobalFloat(SunId, sun);
+            fog = Color.Lerp(fog, Air(layer, lampPosition, sun, above), 1f - Mathf.Exp(-seconds * 1.2f));
+            Shader.SetGlobalFloat(SunId, sun * (1f - 0.3f * above.Rain - 0.2f * above.Mist));
             Shader.SetGlobalVector(FogId, new Vector4(fog.r, fog.g, fog.b, fog.a));
             Camera.main.backgroundColor = new Color(fog.r, fog.g, fog.b).gamma;
 
@@ -310,7 +310,7 @@ namespace Glubina
         }
 
         // Linear colour and density: open sky, then ever thicker air.
-        Color Air(Layer layer, Vector3 at, float sun)
+        Color Air(Layer layer, Vector3 at, float sun, SkyView above)
         {
             switch (layer)
             {
@@ -320,7 +320,10 @@ namespace Glubina
                     Color day = Color.Lerp(new Color(0.010f, 0.018f, 0.045f, 0.018f), new Color(0.36f, 0.55f, 0.75f, 0.0105f), sun);
                     // The haze hides where the land ends, wherever that is.
                     day.a *= UsualSight / Settings.Now.Sight;
-                    return Color.Lerp(Air(Layer.Roots, at, sun), day, Mathf.Clamp01(sky / 9f));
+                    float light = Mathf.Lerp(0.03f, 1f, (sun - 0.16f) / 0.84f);
+                    day = Color.Lerp(day, new Color(0.17f * light, 0.21f * light, 0.26f * light + 0.006f, 0.019f), above.Rain);
+                    day = Color.Lerp(day, new Color(0.40f * light + 0.004f, 0.45f * light + 0.006f, 0.49f * light + 0.01f, 0.065f), above.Mist);
+                    return Color.Lerp(Air(Layer.Roots, at, sun, above), day, Mathf.Clamp01(sky / 9f));
                 case Layer.Roots: return new Color(0.012f, 0.010f, 0.008f, 0.035f);
                 case Layer.Stone: return new Color(0.008f, 0.010f, 0.014f, 0.04f);
                 case Layer.Crystal: return new Color(0.006f, 0.018f, 0.028f, 0.045f);

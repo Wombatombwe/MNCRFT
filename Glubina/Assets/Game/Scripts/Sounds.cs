@@ -13,6 +13,7 @@ namespace Glubina
         readonly AudioSource[] voices = new AudioSource[Voices];
         readonly AudioSource[] ambience = new AudioSource[2];
         readonly float[] fades = new float[2];
+        AudioSource rain;
         int nextVoice, activeAmbience;
         string scene;
 
@@ -33,6 +34,21 @@ namespace Glubina
                 ambience[i].loop = true;
                 ambience[i].volume = 0f;
             }
+        }
+
+        /// <summary>The noise of rain, 0 to 1.</summary>
+        public void Pour(float strength)
+        {
+            if (!rain)
+            {
+                rain = gameObject.AddComponent<AudioSource>();
+                rain.clip = Art.Load<AudioClip>("Sounds/rain_loop");
+                rain.loop = true;
+                rain.volume = 0f;
+            }
+            rain.volume = Mathf.MoveTowards(rain.volume, strength * 0.55f * Settings.Now.ambience / 100f, Time.unscaledDeltaTime * 0.4f);
+            if (rain.volume > 0f && !rain.isPlaying) rain.Play();
+            else if (rain.volume <= 0f && rain.isPlaying) rain.Stop();
         }
 
         /// <summary>Plays "name" or one of "name_1", "name_2"... At a place, or flat when none is given.</summary>

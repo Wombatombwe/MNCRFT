@@ -39,6 +39,9 @@ namespace Glubina
         readonly HashSet<EnemyKind> met = new HashSet<EnemyKind>();
         const float MeetingReach = 18f;
         float nextMeeting;
+        int toldDay = 1;
+        bool toldNight;
+        SkyView skyView;
         bool sureAboutNew;
         float creakIn, deepest, time, saveIn = SaveEvery;
         SaveSlot slot;
@@ -107,6 +110,8 @@ namespace Glubina
             Teach();
             siegeView = new GameObject("Siege").AddComponent<SiegeView>();
             siegeView.Show(run, siege, view);
+            skyView = new GameObject("Sky").AddComponent<SkyView>();
+            skyView.Show(run, siege);
             Body body = save != null ? save.Body : new Body(run.World, Generator.SpawnCell(run.World));
             player.Begin(run, siege, view, sounds, hud, eye, body, save?.Yaw ?? 0f, save?.Pitch ?? 0f);
             deepest = save?.Deepest ?? player.Feet.Y;
@@ -298,18 +303,36 @@ namespace Glubina
             Forget();
         }
 
+        /// <summary>Says what the sky brings, when the player is there to see it.</summary>
+        void LookUp()
+        {
+            if (skyView.Open < 1f || siege.Attacked) return;
+            if (toldDay != siege.Day)
+            {
+                toldDay = siege.Day;
+                if (siege.Weather == Weather.Rain) hud.Say("Дождь: факелы под открытым небом гаснут", 4f);
+                else if (siege.Weather == Weather.Fog) hud.Say("Туман: далеко не видно", 4f);
+            }
+            if (siege.Day > 1 && siege.Night && !toldNight)
+            {
+                toldNight = true;
+                hud.Say("Ночью наверху бродят теневики. Держись у факела, у Горна или под землёй", 5f);
+            }
+        }
+
         /// <summary>Explains a new kind of enemy when it first comes near, one at a time.</summary>
         void MeetEnemies()
         {
             if (Time.time < nextMeeting) return;
             foreach (Enemy enemy in siege.Enemies)
             {
-                if ((enemy.Kind != EnemyKind.Flyer && enemy.Kind != EnemyKind.Blaster) || met.Contains(enemy.Kind)) continue;
+                if ((enemy.Kind != EnemyKind.Flyer && enemy.Kind != EnemyKind.Blaster && enemy.Kind != EnemyKind.Shade) || met.Contains(enemy.Kind)) continue;
                 var away = new Vector3(enemy.Body.X - player.Body.X, enemy.Body.Y - player.Body.Y, enemy.Body.Z - player.Body.Z);
                 if (away.sqrMagnitude > MeetingReach * MeetingReach) continue;
                 met.Add(enemy.Kind);
                 nextMeeting = Time.time + 5f;
                 hud.Say(enemy.Kind == EnemyKind.Flyer ? "Летун! Ему не страшны стены и шипы. Бей, когда он пикирует"
+                    : enemy.Kind == EnemyKind.Shade ? "Теневик! На свету он сгорит, а за убитого в темноте дают уголь"
                     : "Подрывник! Убей его подальше от стен: его бочка взорвёт и врагов", 4.5f);
                 return;
             }
@@ -577,7 +600,9 @@ namespace Glubina
             siegeView.Draw(playing ? seconds : 0f, player.Body);
             hud.Prompt(Invitation());
             float power = run.LampOn ? Mathf.Clamp01(0.35f + run.Oil / 40f) : 0f;
-            view.Draw(player.LampPosition, power, layer, siege.Sun, Time.unscaledDeltaTime, player.Target, run.MiningProgress);
+            skyView.Draw(player.LampPosition, playing ? seconds : 0f);
+            sounds.Pour(skyView.Rain * Mathf.Max(skyView.Open, layer == Layer.Surface ? 0.35f : 0f));
+            view.Draw(player.LampPosition, power, layer, siege.Sun, skyView, Time.unscaledDeltaTime, player.Target, run.MiningProgress);
             hud.ShowLesson(lessons, run.Hero);
             hud.Refresh(run, siege, player.Body, player.Yaw, seconds);
         }
@@ -602,6 +627,7 @@ namespace Glubina
             deepest = Mathf.Min(deepest, player.Feet.Y);
             ReactToSiege();
             MeetEnemies();
+            LookUp();
 
             creakIn -= seconds;
             if (run.CaveIn.CrackingCount > 0 && creakIn <= 0f)
@@ -663,7 +689,7 @@ namespace Glubina
                 {
                     case SiegeEvent.Begins:
                         sounds.Play("siege_begins");
-                        hud.Say(player.Feet.Y < Generator.Ground(run.World) - 6 ? "Осада началась! Держи H, чтобы вернуться к Горну" : "Осада началась! Защити Горн", 5f);
+                        hud.Say(player.Feet.Y < Generator.Ground(run.World) - 6 ? "Осада началась! Держи H, чтобы вернуться к Горну" : "Осада началась! " + (siege.Weather == Weather.Fog ? "В тумане врагов видно лишь вблизи" : siege.Weather == Weather.Rain ? "Дождь гасит факелы и мочит фитили" : "Защити Горн"), 5f);
                         break;
                     case SiegeEvent.Ends:
                         sounds.Play("siege_ends");
@@ -770,6 +796,16 @@ namespace Glubina
                         sounds.Play("charge", at);
                         view.Burst(cell, Block.Heart, 40);
                         view.Burst(cell, Block.Rubble, 30);
+                        break;
+                    case SiegeEvent.TorchDrowns:
+                        sounds.Play("douse", at, 0.6f);
+                        break;
+                    case SiegeEvent.ShadeRises:
+                        sounds.Play("shade", at);
+                        break;
+                    case SiegeEvent.ShadeDies:
+                        sounds.Play("shade_dies", at);
+                        view.Burst(cell, Block.Coal, 18);
                         break;
                     case SiegeEvent.KegHisses:
                         sounds.Play("fuse", at);

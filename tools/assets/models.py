@@ -218,6 +218,21 @@ def blaster():
     return parts
 
 
+def shade():
+    """Night itself: a hood, long arms, tatters for legs."""
+    dark, mid, eye = "17131f", "2a2338", "f2c4ff"
+    parts = [model("Shade_Body", [(-3, -2, 7, 3, 2, 18, dark), (-3.6, -2.6, 15, 3.6, 2.6, 19, mid), (-2.8, -3, 18.6, 2.8, 2.6, 24, dark),
+                                  (-3.2, -1.6, 22.6, 3.2, 3.2, 25, mid), (-1.4, 1, 25, 1.4, 4.4, 26.4, mid),
+                                  (-2, -3.4, 20.6, -0.7, -2.9, 21.6, eye), (0.7, -3.4, 20.6, 2, -2.9, 21.6, eye),
+                                  (-3.8, -1, 4, -2, 1.4, 9, mid), (2, -1.4, 3.4, 3.8, 1, 9, mid), (-1, 0.8, 3, 1, 2.6, 9, mid)], 0.2)]
+    for side, name in ((-1, "A"), (1, "B")):
+        x = side * 1.6
+        parts.append(model(f"Shade_Leg{name}", [(x - 1, -1, 0, x + 1, 1, 7.4, dark)], 0.15, (x, 0, 7.4)))
+        x = side * 4.4
+        parts.append(model(f"Shade_Arm{'BA'[side > 0]}", [(x - 0.8, -0.8, 5, x + 0.8, 0.8, 18, dark), (x - 1.1, -1.8, 2.6, x - 0.4, 0.2, 5.4, mid), (x + 0.4, -1.8, 2.6, x + 1.1, 0.2, 5.4, mid)], 0.15, (x, 0, 17.4)))
+    return parts
+
+
 def keeper():
     rock, dark, light, fire, core = "6b6478", "453f52", "8d8598", "ff7a2e", "ffd08a"
     body = [(-11, -7, 20, 11, 7, 40, rock), (-13, -8, 33, 13, 8, 43, light), (-8, -6, 17, 8, 6, 21, dark), (-6, -10, 40, 6, 2, 50, rock),
@@ -371,7 +386,7 @@ def main(out, picture=None):
               bomb("BombStone", "3a2a20", "4a4640", "7a7468"), bomb("BombIron", "8a5a2a", "3c4048", "aab0b8"), bomb("BombCrystal", "2b3f55", "2a7f96", "d4fbff")]
     for obj in picks + swords + others:
         export([obj], out / f"{obj.name}.fbx", obj in picks + swords)
-    for parts in (crawler(), spitter(), brute(), keeper(), flyer(), blaster(), *gnomes(), cursed_chest(), spikes(), keg(), turret()):
+    for parts in (crawler(), spitter(), brute(), keeper(), flyer(), blaster(), shade(), *gnomes(), cursed_chest(), spikes(), keg(), turret()):
         export(parts, out / f"{parts[0].name.split('_')[0]}.fbx", False)
     if picture:
         preview(picks + others, picture)

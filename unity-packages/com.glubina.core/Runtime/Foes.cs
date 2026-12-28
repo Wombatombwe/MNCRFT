@@ -17,7 +17,8 @@ namespace Glubina.Core
             Body body = enemy.Body;
             enemy.Idle += seconds;
             float px = player.X - body.X, py = player.Y + 1f - body.Y, pz = player.Z - body.Z;
-            bool atPlayer = enemy.Guard || (px * px + py * py + pz * pz < Notice * Notice && Clear(enemy, player.X, player.Y + 1f, player.Z));
+            float notice = Weather == Weather.Fog && Outside(body.Feet) ? FogNotice : Notice;
+            bool atPlayer = enemy.Guard || (px * px + py * py + pz * pz < notice * notice && Clear(enemy, player.X, player.Y + 1f, player.Z));
             // Just above the bowl of the Hearth, not inside it.
             float tx = atPlayer ? player.X : world.Hearth.X + 0.5f, ty = atPlayer ? player.Y + 1f : world.Hearth.Y + 1.2f, tz = atPlayer ? player.Z : world.Hearth.Z + 0.5f;
             float x = tx - body.X, y = ty - body.Y, z = tz - body.Z;

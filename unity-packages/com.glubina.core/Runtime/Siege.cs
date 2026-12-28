@@ -4,13 +4,14 @@ using System.IO;
 
 namespace Glubina.Core
 {
-    public enum EnemyKind : byte { Crawler, Spitter, Brute, Keeper, Flyer, Blaster }
+    public enum EnemyKind : byte { Crawler, Spitter, Brute, Keeper, Flyer, Blaster, Shade }
     public enum SiegeEvent { Begins, Ends, EnemyHurt, EnemyDies, EnemyStrikes, Spit, HearthHurt, WallHit, WallBreaks, Recalled, ArrowHits, BoltHits, Blast,
         KeeperWakes, KeeperWarns, KeeperSlams, KeeperRoars, KeeperSleeps, KeeperDies,
         BombHits, ChargeHits,
         SiteHeard, HelperShoots, AmbushBeaten, AmbushFades,
         Pricks, TrapBreaks, TurretBreaks, KegHisses, KegBlows,
-        FlyerDives, BlasterFizzes, BlasterBlows }
+        FlyerDives, BlasterFizzes, BlasterBlows,
+        TorchDrowns, ShadeRises, ShadeDies }
 
     public readonly struct EnemyInfo
     {
@@ -35,7 +36,8 @@ namespace Glubina.Core
             new EnemyInfo(95f, 18f, 1.8f, 1.9f, 1.6f, 4f, 0.42f, 1.9f),  // Brute
             new EnemyInfo(2800f, 0f, 2.7f, 0f, 1f, 0f, 0.85f, 3.3f),    // Keeper, see Keeper.cs for his blows
             new EnemyInfo(14f, 5f, 4.2f, 1.3f, 1.5f, 0.6f, 0.32f, 0.6f), // Flyer, see Foes.cs
-            new EnemyInfo(20f, 0f, 3.7f, 1.5f, 1f, 0f, 0.3f, 1.2f)      // Blaster
+            new EnemyInfo(20f, 0f, 3.7f, 1.5f, 1f, 0f, 0.3f, 1.2f),     // Blaster
+            new EnemyInfo(20f, 6f, 3.6f, 1.5f, 1.1f, 0.5f, 0.3f, 1.5f)   // Shade, see Weather.cs
         };
 
         public static EnemyInfo Of(EnemyKind kind) => All[(int)kind];
@@ -61,6 +63,8 @@ namespace Glubina.Core
         /// <summary>Seconds until a blaster goes off, or null.</summary>
         public float? Fuse { get; internal set; }
         internal bool Blown;
+        /// <summary>A shade in the light: it is dying away.</summary>
+        public bool Burnt { get; internal set; }
         /// <summary>Which way a flyer circles, 1 or -1.</summary>
         internal float Turns = 1f;
         /// <summary>Called by a cursed chest.</summary>
@@ -173,7 +177,7 @@ namespace Glubina.Core
             {
                 if (Attacked) return 0.16f;
                 float hour = Clock / DayLength % 1f;
-                float dusk = Math.Max(0f, Math.Min(1f, (hour - 0.72f) / 0.13f));
+                float dusk = Math.Max(0f, Math.Min(1f, (hour - 0.6f) / 0.1f));
                 float dawn = Math.Max(0f, Math.Min(1f, (1f - hour) / 0.06f));
                 return 1f - 0.84f * Math.Min(dusk, UntilSiege < DayLength ? 1f : dawn);
             }
@@ -186,6 +190,7 @@ namespace Glubina.Core
             paths = new Paths(world);
             random = new Random(world.Heart.GetHashCode());
             FindTraps();
+            WatchTorches();
         }
 
         public static float WeaponDamage(int tier, Hero hero = Hero.Warrior, bool second = false)
@@ -286,6 +291,7 @@ namespace Glubina.Core
             WatchSites(player);
             Help(seconds);
             WorkTraps(player, seconds);
+            PassWeather(player, seconds);
 
             if (!Attacked)
             {
@@ -317,7 +323,10 @@ namespace Glubina.Core
                 if (enemies[i].Health > 0f) continue;
                 Enemy dead = enemies[i];
                 if (dead.Kind == EnemyKind.Blaster && !dead.Blown) BlowUp(dead, player, false);
-                Note(SiegeEvent.EnemyDies, dead.Body.X, dead.MiddleY, dead.Body.Z);
+                bool shade = dead.Kind == EnemyKind.Shade;
+                // Its ember is worth something, but only to whoever earned it.
+                if (shade && !dead.Burnt) run.Give(Block.Coal, 1);
+                Note(shade ? SiegeEvent.ShadeDies : SiegeEvent.EnemyDies, dead.Body.X, dead.MiddleY, dead.Body.Z);
                 enemies.RemoveAt(i);
             }
             CheckAmbush();
@@ -367,7 +376,7 @@ namespace Glubina.Core
             if (enemy.Fuse != null)
             {
                 // Frost also slows the fuse.
-                enemy.Fuse -= seconds * pace;
+                enemy.Fuse -= seconds * pace * (Weather == Weather.Rain && Outside(body.Feet) ? WetFuse : 1f);
                 if (enemy.Fuse <= 0f) BlowUp(enemy, player, true);
                 else body.Step(enemy.PushX, enemy.PushZ, false, seconds);
                 return;
@@ -377,13 +386,15 @@ namespace Glubina.Core
             float toPlayer = (float)Math.Sqrt(px * px + pz * pz);
             float hx = world.Hearth.X + 0.5f - body.X, hz = world.Hearth.Z + 0.5f - body.Z;
             float toHearth = (float)Math.Sqrt(hx * hx + hz * hz);
-            bool sees = toPlayer < Math.Max(Notice, info.Reach) && Math.Abs(py) < 6f && Clear(enemy, player.X, player.Y + 1f, player.Z);
+            bool fog = Weather == Weather.Fog && Outside(body.Feet);
+            float notice = fog ? FogNotice : Notice, reach = fog && info.Reach > 5f ? info.Reach * FogReach : info.Reach;
+            bool sees = toPlayer < Math.Max(notice, reach) && Math.Abs(py) < 6f && Clear(enemy, player.X, player.Y + 1f, player.Z);
 
             float goX = 0f, goZ = 0f;
             bool jump = false;
             enemy.Idle += seconds;
             bool hunting = true;
-            if (sees && toPlayer < info.Reach && (info.Reach > 5f || Math.Abs(py) < 1.8f))
+            if (sees && toPlayer < reach && (info.Reach > 5f || Math.Abs(py) < 1.8f))
             {
                 Face(enemy, px, pz);
                 if (enemy.Kind == EnemyKind.Blaster) LightFuse(enemy);
@@ -410,7 +421,7 @@ namespace Glubina.Core
                     else HurtHearth(info.Damage);
                 }
             }
-            else if (enemy.Guard || (sees && Math.Abs(py) < 1.5f && toPlayer < Notice))
+            else if (enemy.Guard || (sees && Math.Abs(py) < 1.5f && toPlayer < notice))
             {
                 Face(enemy, px, pz);
                 goX = px / Math.Max(0.1f, toPlayer);
@@ -546,6 +557,12 @@ namespace Glubina.Core
 
         /// <summary>For tests: someone at a place of choice.</summary>
         internal void Put(Enemy enemy) => enemies.Add(enemy);
+        /// <summary>For tests: goes to a moment, in seconds from the start of the run.</summary>
+        internal void Skip(float clock, int beaten = 0)
+        {
+            Clock = clock;
+            Beaten = Math.Max(beaten, (int)(clock / DayLength) / DaysPerWave);
+        }
         internal void MendHearth() => Hearth = MaxHearth;
 
         void HurtHearth(float damage)

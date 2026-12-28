@@ -989,6 +989,92 @@ namespace Glubina.Tests
         }
 
         [UnityTest]
+        public IEnumerator WeatherAndNightCome()
+        {
+            yield return Tap(Key.Enter);
+            Cell field = Generator.TopCell(World, World.Hearth.X + 20, World.Hearth.Z - 6);
+            int DayOf(Weather weather) => Enumerable.Range(2, 200).First(day => day % Siege.DaysPerWave != 0 && game.Siege.WeatherOn(day) == weather);
+            void GoTo(int day, float part) => game.Siege.Skip((day - 1 + part) * Siege.DayLength);
+            Time.captureDeltaTime = 1f / 30f;
+            var sky = UnityEngine.Object.FindAnyObjectByType<SkyView>();
+
+            GoTo(DayOf(Weather.Clear), 0.15f);
+            game.Player.Stand(field, 90f, -28f);
+            yield return Settle(6f);
+            Assert.That((sky.Rain, sky.Mist, sky.Open, sky.Drops), Is.EqualTo((0f, 0f, 1f, 0)));
+            yield return Shot("60_sun");
+
+            Cell torch = Generator.TopCell(World, field.X, field.Z + 4);
+            World.Set(torch, Block.Torch);
+            GoTo(DayOf(Weather.Rain), 0.15f);
+            game.Player.Stand(field, 0f, 4f);
+            yield return Settle(6f);
+            Assert.That(sky.Rain, Is.EqualTo(1f));
+            Assert.That(sky.Drops, Is.GreaterThan(100));
+            Assert.That(World.Get(torch), Is.EqualTo(Block.Air), "the rain has put it out");
+            yield return Shot("61_rain");
+
+            // Under a roof nothing falls on the head.
+            World.Set(field.Up.Up.Up, Block.Stone);
+            GoTo(DayOf(Weather.Fog), 0.15f);
+            yield return Settle(6f);
+            Assert.That((sky.Rain, sky.Mist), Is.EqualTo((0f, 1f)));
+            yield return Shot("62_fog");
+            World.Set(field.Up.Up.Up, Block.Air);
+
+            int night = Enumerable.Range(2, 200).First(day => day % Siege.DaysPerWave != 3 && day % Siege.DaysPerWave != 0 && game.Siege.WeatherOn(day) == Weather.Clear);
+            GoTo(night, 0.8f);
+            game.Player.Stand(field, 0f, -52f);
+            yield return Settle(6f);
+            Assert.That(game.Siege.Night, Is.True);
+            yield return Shot("63_moon");
+            GoTo(night, 0.8f);
+            float end = Time.time + 25f;
+            while (Time.time < end && game.Siege.Enemies.Count == 0)
+            {
+                Run.Rest(100f, 100f);
+                yield return Settle(0f);
+            }
+            Enemy shade = game.Siege.Enemies.First(e => e.Kind == EnemyKind.Shade);
+            Cell near = Generator.TopCell(World, field.X, field.Z + 4);
+            shade.Body.MoveTo(near);
+            game.Player.Stand(field, 0f, 6f);
+            yield return null;
+            yield return null;
+            yield return Shot("64_shade");
+
+            // By a torch it burns.
+            World.Set(Generator.TopCell(World, field.X + 1, field.Z), Block.Torch);
+            end = Time.time + 12f;
+            while (Time.time < end && shade.Health > 0f)
+            {
+                Run.Rest(100f, 100f);
+                yield return Settle(0f);
+            }
+            Assert.That((shade.Health <= 0f, shade.Burnt), Is.EqualTo((true, true)));
+
+            int wave = Enumerable.Range(1, 100).First(n => game.Siege.WeatherOn(n * Siege.DaysPerWave) == Weather.Fog);
+            game.Siege.Skip(0f, wave - 1);
+            game.Siege.Begin();
+            game.Player.Stand(World.Hearth + new Cell(0, 0, -3), 0f, 0f);
+            yield return Settle(6f);
+            Assert.That(sky.Mist, Is.EqualTo(1f));
+            yield return Shot("65_siege_in_fog");
+        }
+
+        /// <summary>Lets time pass, taking the first of whatever cards are offered: they stop the clock.</summary>
+        IEnumerator Settle(float seconds)
+        {
+            float end = Time.time + seconds;
+            for (int i = 0; i < 3000 && (Time.time < end || Time.timeScale == 0f || seconds == 0f); i++)
+            {
+                if (Time.timeScale == 0f) yield return Tap(Key.Digit1);
+                else yield return null;
+                if (seconds == 0f && Time.timeScale > 0f) break;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator HeartWinsAndTheGameRestarts()
         {
             yield return Tap(Key.Enter);

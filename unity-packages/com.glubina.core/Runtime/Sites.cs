@@ -283,7 +283,7 @@ namespace Glubina.Core
                 helper.Rest -= seconds;
                 if (helper.Rest > 0f) continue;
                 float x = helper.Post.X + 0.5f, y = helper.Post.Y + 0.95f, z = helper.Post.Z + 0.5f;
-                if (!Snipe(x, y, z, 0f, HelperReach, HelperDamage, false, out float faceX, out float faceZ)) continue;
+                if (!Snipe(x, y, z, 0f, HelperReach * Clarity, HelperDamage, false, out float faceX, out float faceZ)) continue;
                 helper.FaceX = faceX;
                 helper.FaceZ = faceZ;
                 helper.Rest = HelperEvery;

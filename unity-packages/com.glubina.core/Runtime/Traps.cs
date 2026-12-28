@@ -109,7 +109,7 @@ namespace Glubina.Core
             if (trap.Rest > 0f || enemies.Count == 0) return;
             // Looking for a target takes time, so a turret without one does not do it on every tick.
             trap.Rest = 0.2f;
-            if (!Snipe(trap.Cell.X + 0.5f, trap.Cell.Y + 0.6f, trap.Cell.Z + 0.5f, 0.95f, TurretReach, TurretDamage, true, out float faceX, out float faceZ)) return;
+            if (!Snipe(trap.Cell.X + 0.5f, trap.Cell.Y + 0.6f, trap.Cell.Z + 0.5f, 0.95f, TurretReach * (Outside(trap.Cell.Up) ? Clarity : 1f), TurretDamage, true, out float faceX, out float faceZ)) return;
             trap.FaceX = faceX;
             trap.FaceZ = faceZ;
             trap.Rest = TurretEvery;

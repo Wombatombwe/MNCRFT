@@ -245,5 +245,12 @@ def main(out):
     save("blaster", unit(band(white(1.1), 2500, 8500)) * np.minimum(1, t(1.1) / 0.05) * (0.6 + 0.4 * t(1.1) / 1.1) + 0.3 * chirp(500, 1500, 1.1), 0.6)
 
 
+    # Weather and night.
+    save("rain_loop", loop(0.6 * unit(band(white(9), 700, 7000)) + 0.35 * unit(low(white(9), 380)) + 0.5 * mix(9, *[(rng.uniform(0, 8.8), rng.uniform(0.1, 0.5) * tone(rng.uniform(900, 2600), 0.08, 0.012)) for _ in range(260)]), 1.0), 0.4)
+    save("douse", unit(band(white(0.9), 2000, 8000)) * hit(0.9, 0.22), 0.4)
+    save("shade", mix(2.0, (0, 0.6 * growl(118, 1.7, 1.3)), (0, 0.5 * unit(band(white(2.0), 500, 1600)) * np.sin(np.pi * t(2.0) / 2.0) ** 2)), 0.55)
+    save("shade_dies", mix(1.5, (0, unit(band(white(1.4), 900, 4500)) * hit(1.4, 0.35)), (0, 0.6 * chirp(520, 130, 1.0))), 0.5)
+
+
 if __name__ == "__main__":
     main(Path(sys.argv[1]))
