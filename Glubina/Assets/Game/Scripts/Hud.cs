@@ -37,11 +37,12 @@ namespace Glubina
         readonly Image[] enemyMarks = new Image[MaxEnemyMarks];
         const int MaxCards = 4;
         const float CardStep = 490f, CardWidth = 460f;
-        const int MaxRows = 11;
+        const int MaxRows = 12;
         const float ValueWidth = 260f;
         readonly Image[] rows = new Image[MaxRows];
         readonly Text[] rowTitles = new Text[MaxRows], rowTexts = new Text[MaxRows], rowValues = new Text[MaxRows];
-        GameObject list;
+        GameObject list, lesson;
+        Text lessonTitle, lessonText;
         readonly Image[] cards = new Image[MaxCards];
         readonly Text[] cardTitles = new Text[MaxCards], cardTexts = new Text[MaxCards];
         Text footer;
@@ -76,6 +77,13 @@ namespace Glubina
 
             place = Label(root, "Place", new Vector2(0, 1), new Vector2(40, -32), new Vector2(700, 46), 34, TextAnchor.UpperLeft);
             goal = Label(root, "Goal", new Vector2(0, 1), new Vector2(40, -78), new Vector2(900, 36), 24, TextAnchor.UpperLeft);
+            Image lessonBack = Box(root, "Lesson", new Vector2(0, 1), new Vector2(0, 1), new Vector2(40, -140), new Vector2(560, 190), Back);
+            lessonBack.rectTransform.pivot = new Vector2(0, 1);
+            lesson = lessonBack.gameObject;
+            lessonTitle = Label(lesson.transform, "Title", new Vector2(0, 1), new Vector2(20, -14), new Vector2(520, 34), 26, TextAnchor.UpperLeft);
+            lessonText = Label(lesson.transform, "Text", new Vector2(0, 1), new Vector2(20, -54), new Vector2(520, 130), 23, TextAnchor.UpperLeft);
+            lessonText.lineSpacing = 1.1f;
+            lesson.SetActive(false);
             message = Label(root, "Message", Half, new Vector2(0, -130), new Vector2(1100, 44), 28, TextAnchor.MiddleCenter);
             supplies = Label(root, "Supplies", new Vector2(1, 1), new Vector2(-40, -32), new Vector2(420, 240), 24, TextAnchor.UpperRight);
             Transform compass = Box(root, "Compass", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -50), new Vector2(CompassWidth + 20, 8), Back).transform;
@@ -130,7 +138,7 @@ namespace Glubina
             list.transform.SetParent(screen.transform, false);
             for (int i = 0; i < MaxRows; i++)
             {
-                rows[i] = Box(list.transform, "Row", Half, Half, new Vector2(0, 255 - i * 56), new Vector2(1320, 50), Back);
+                rows[i] = Box(list.transform, "Row", Half, Half, new Vector2(0, 258 - i * 52), new Vector2(1320, 47), Back);
                 rowTitles[i] = Label(rows[i].transform, "Title", new Vector2(0, 0.5f), new Vector2(24, 0), new Vector2(380, 40), 27, TextAnchor.MiddleLeft);
                 rowTexts[i] = Label(rows[i].transform, "Text", new Vector2(0, 0.5f), new Vector2(400, 0), new Vector2(700, 40), 23, TextAnchor.MiddleLeft);
                 rowValues[i] = Label(rows[i].transform, "Value", new Vector2(1, 0.5f), new Vector2(-24, 0), new Vector2(ValueWidth, 40), 25, TextAnchor.MiddleRight);
@@ -428,6 +436,40 @@ namespace Glubina
             int left = Mathf.CeilToInt(siege.UntilSiege);
             day.text = siege.Attacked ? $"Осада {siege.Beaten + 1}: осталось врагов {siege.Left}" : $"День {siege.Day}, осада через {left / 60}:{left % 60:00}" + (siege.Keeper != null ? " (время замерло)" : "");
             day.color = siege.Attacked || left < 60 ? new Color(1f, 0.5f, 0.32f) : Bright;
+        }
+
+        /// <summary>The hint for a new player in the corner, or nothing.</summary>
+        public void ShowLesson(Lessons lessons, Hero hero)
+        {
+            Lesson? now = lessons?.Now;
+            lesson.SetActive(now.HasValue);
+            if (!now.HasValue) return;
+            var (heading, text) = Describe(now.Value, hero);
+            var (done, goal) = lessons.Progress(now.Value);
+            bool praised = lessons.Praised;
+            lessonTitle.text = praised ? heading + " — готово" : heading + (goal > 0 ? $"  {done}/{goal}" : "");
+            lessonTitle.color = praised ? new Color(0.62f, 0.85f, 0.5f) : new Color(1f, 0.8f, 0.4f);
+            lessonText.text = text;
+            lessonText.color = praised ? Dim : Bright;
+            lesson.GetComponent<Image>().rectTransform.sizeDelta = new Vector2(560, 72 + lessonText.preferredHeight);
+        }
+
+        public static (string title, string text) Describe(Lesson lesson, Hero hero)
+        {
+            switch (lesson)
+            {
+                case Lesson.Walk: return ("Осмотрись", "Мышь — смотреть, WASD — идти, Пробел — прыжок, Shift — бег.\nПодсказки можно выключить: Esc, затем N.");
+                case Lesson.Dig: return ("Копай", "Наведи прицел на землю и держи левую кнопку мыши. Всё выкопанное попадает в сумку.");
+                case Lesson.Torch: return ("Поставь факел", "Нажми 2 и щёлкни правой кнопкой по земле. Факелы светят всегда, а масло в лампе кончается. Ещё факелы: Tab, затем 2 — нужны корень и уголь.");
+                case Lesson.Descend: return ("Спускайся", "Копай вниз ступеньками, а не колодцем: по ним легко вернуться, и не упадёшь в пещеру.");
+                case Lesson.Support: return ("Укрепи потолок", "Широкий потолок без опоры трескается и падает. Нажми 1 и поставь опору под потолок правой кнопкой. Увидел красные трещины — отойди.");
+                case Lesson.Iron: return ("Найди железо", "Рыжие точки в камне, глубже 20 м. Ещё нужен корень: он темнее земли и похож на дерево.\nПещеры и старые шахты сберегут время.");
+                case Lesson.Pick: return ("Сделай железную кирку", "Tab — открыть список, 4 — железная кирка. Ею можно копать сланец и кристаллы.");
+                case Lesson.Horn: return ("Вернись по рогу", "Держи H три секунды: рог перенесёт к Горну. Там лечишься и пополняешь масло. Ещё раз H у Горна — обратно в шахту.");
+                case Lesson.Wall: return ("Огороди Горн", "На четвёртый день придут враги и пойдут гасить Горн. Поставь вокруг него блоки: 3 — земля, 4 — камень. Стена их задержит.");
+                case Lesson.Siege: return ("Отбей осаду", "Держись у Горна. Левая кнопка по врагу — оружие, Q — " + SpecialName(hero).ToLowerInvariant() + ". Белые метки вверху показывают, откуда идут враги.\nПока осады нет, копай дальше: из железа делается оружие.");
+                default: return ("Дальше сам", "Кристаллы дадут кирку и оружие получше. Сердце лежит на самом дне, его стережёт Хранитель. За каждый забег получишь осколки: на них открывают новое.");
+            }
         }
 
         public void Refresh(Run run, Siege siege, Body body, float yaw, float seconds)

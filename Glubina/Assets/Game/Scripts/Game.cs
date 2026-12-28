@@ -46,6 +46,7 @@ namespace Glubina
         string pauseText, shownHeading, shownText;
         Camera eye;
         SettingsScreen settings;
+        Lessons lessons;
         Action<int> pick;
         int marked, choices;
         float cardsShown, perkIn;
@@ -95,6 +96,7 @@ namespace Glubina
             view.Show(run);
             settings = new SettingsScreen(hud);
             Settings.Now.Apply(eye);
+            Teach();
             siegeView = new GameObject("Siege").AddComponent<SiegeView>();
             siegeView.Show(run, siege, view);
             Body body = save != null ? save.Body : new Body(run.World, Generator.SpawnCell(run.World));
@@ -188,6 +190,21 @@ namespace Glubina
             hud.ShowScreen(heading, text);
         }
 
+        void Teach()
+        {
+            lessons?.Close();
+            lessons = Settings.Now.lesson < Lessons.Count ? new Lessons(run, siege, Settings.Now.lesson) : null;
+        }
+
+        void Learn(float seconds)
+        {
+            if (lessons == null) return;
+            if (lessons.Tick(seconds, player.Body)) sounds.Play("unlock", null, 0.4f);
+            if (lessons.Learned == Settings.Now.lesson) return;
+            Settings.Now.lesson = lessons.Learned;
+            Settings.Now.Keep(Folder);
+        }
+
         void OpenSettings()
         {
             setting = true;
@@ -205,6 +222,7 @@ namespace Glubina
             }
             if (!settings.Use(keys, Mouse.current)) return;
             Settings.Now.Apply(eye);
+            if (Settings.Now.lesson != (lessons?.Learned ?? Lessons.Count)) Teach();
             view.Adjust();
             settings.Show(Settings.Now.Keep(Folder) ? "" : "Не удалось сохранить настройки");
             sounds.Play("place");
@@ -374,6 +392,7 @@ namespace Glubina
                 siege.Tick(seconds, player.Body);
                 if (run.Health < before - 5f) sounds.Play("hurt");
                 React(seconds);
+                Learn(seconds);
                 OfferPerk(seconds);
                 saveIn -= seconds;
                 if (saveIn <= 0f && run.State == RunState.Playing) StoreAside();
@@ -430,6 +449,7 @@ namespace Glubina
             siegeView.Draw(playing ? seconds : 0f);
             float power = run.LampOn ? Mathf.Clamp01(0.35f + run.Oil / 40f) : 0f;
             view.Draw(player.LampPosition, power, layer, siege.Sun, Time.unscaledDeltaTime, player.Target, run.MiningProgress);
+            hud.ShowLesson(lessons, run.Hero);
             hud.Refresh(run, siege, player.Body, player.Yaw, seconds);
         }
 

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Glubina.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -27,6 +28,8 @@ namespace Glubina
         /// <summary>0 off, 1 two samples, 2 four samples.</summary>
         public int smoothing = 1;
         public bool sync = true;
+        /// <summary>How many lessons the player has learned. All of them: no hints.</summary>
+        public int lesson;
 
         /// <summary>How far the land above is seen, in metres.</summary>
         public float Sight => SightOver[distance];
@@ -50,7 +53,8 @@ namespace Glubina
             Now.Limit();
         }
 
-        public static void Reset() => Now = new Settings();
+        /// <summary>Back to the usual, but what was learned stays learned.</summary>
+        public static void Reset() => Now = new Settings { lesson = Now.lesson };
 
         public bool Keep(string folder)
         {
@@ -77,6 +81,7 @@ namespace Glubina
             scale = Mathf.Clamp(scale, 50, 100);
             view = Mathf.Clamp(view, 60, 100);
             distance = Mathf.Clamp(distance, 0, SightOver.Length - 1);
+            lesson = Mathf.Clamp(lesson, 0, Lessons.Count);
             smoothing = Mathf.Clamp(smoothing, 0, 2);
         }
 

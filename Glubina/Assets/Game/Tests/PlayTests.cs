@@ -156,6 +156,7 @@ namespace Glubina.Tests
             game.Player.Stand(cave + new Cell(1, 0, 1), 0f, 15f);
             yield return Tap(Key.Digit2);
             yield return new WaitForSeconds(0.5f);
+            Settings.Now.Keep(saves);
             yield return Tap(Key.Escape);
             yield return Shot("11_pause");
             float oil = Run.Oil;
@@ -182,7 +183,7 @@ namespace Glubina.Tests
             SceneManager.sceneLoaded -= Seed;
             Assert.That(Run, Is.Not.SameAs(second));
             Assert.That(World.Get(cave + new Cell(1, 0, 4)), Is.Not.EqualTo(Block.Torch), "a new mine is untouched");
-            Assert.That(Directory.GetFiles(saves).Select(Path.GetFileName), Is.EquivalentTo(new[] { "legacy.save" }));
+            Assert.That(Directory.GetFiles(saves).Select(Path.GetFileName), Is.EquivalentTo(new[] { "legacy.save", "settings.json" }));
         }
 
         [UnityTest]
@@ -337,6 +338,54 @@ namespace Glubina.Tests
             Assert.That(game.Siege.SpecialRest, Is.GreaterThan(0f));
             for (int i = 0; i < 12; i++) yield return null;
             yield return Shot(picture + "_special");
+        }
+
+        [UnityTest]
+        public IEnumerator ANewPlayerIsTaught()
+        {
+            Text title = null;
+            string Title() => (title ? title : title = GameObject.Find("Lesson").transform.Find("Title").GetComponent<Text>()).text;
+            yield return Tap(Key.Enter);
+            yield return null;
+            Assert.That(Title(), Is.EqualTo("Осмотрись"));
+            yield return Shot("50_walk");
+            // Away from the Hearth, which stands in the way.
+            InputSystem.QueueStateEvent(keys, new KeyboardState(Key.S));
+            float end = Time.time + 6f;
+            while (Title() == "Осмотрись" && Time.time < end) yield return null;
+            Assert.That(Title(), Is.EqualTo("Осмотрись — готово"));
+            InputSystem.QueueStateEvent(keys, new KeyboardState());
+            end = Time.time + 10f;
+            while (Title() == "Осмотрись — готово" && Time.time < end) yield return null;
+            Assert.That(Title(), Is.EqualTo("Копай  0/3"));
+            game.Player.Stand(game.Player.Feet, 0f, 60f);
+            yield return HoldMouse(MouseButton.Left, () => Title() == "Копай  1/3", 5f);
+            Assert.That(Title(), Is.EqualTo("Копай  1/3"));
+            yield return Shot("51_dig");
+
+            // What was learned stays after a restart, and each hint fits its box.
+            for (int i = 2; i < Lessons.Count; i++)
+            {
+                Settings.Now.lesson = i;
+                Settings.Now.Keep(saves);
+                yield return Reload();
+                title = null;
+                yield return Tap(Key.Enter);
+                yield return null;
+                Assert.That(Title(), Does.StartWith(Hud.Describe((Lesson)i, Hero.Warrior).title));
+                yield return Shot("52_" + (Lesson)i);
+            }
+            yield return Tap(Key.Escape);
+            yield return Tap(Key.N);
+            yield return Tap(Key.UpArrow);
+            yield return Shot("53_switch");
+            yield return Tap(Key.RightArrow);
+            yield return Tap(Key.Escape);
+            yield return Tap(Key.Enter);
+            yield return null;
+            Assert.That(GameObject.Find("Lesson"), Is.Null, "switched off");
+            yield return Reload();
+            Assert.That(Settings.Now.lesson, Is.EqualTo(Lessons.Count));
         }
 
         IEnumerator Down(int times)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Glubina.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
@@ -34,7 +35,9 @@ namespace Glubina
                 ("Чёткость", "Меньше — быстрее на слабой видеокарте", () => Now.scale + "%", by => Now.scale = Step(Now.scale, by, 10, 50, 100)),
                 ("Сглаживание", "Ровные края блоков", () => Now.smoothing == 0 ? "Нет" : Now.smoothing == 1 ? "2×" : "4×", by => Now.smoothing = Step(Now.smoothing, by, 1, 0, 2)),
                 ("Синхронизация", "Кадры в такт монитору, без разрывов картинки", () => Now.sync ? "Да" : "Нет", by => Now.sync = !Now.sync),
-                ("Экран", "", () => Screen.fullScreen ? "Весь" : "Окно", by => SwitchScreen())
+                ("Экран", "", () => Screen.fullScreen ? "Весь" : "Окно", by => SwitchScreen()),
+                ("Подсказки", "Обучение в начале. Включить заново — с первой подсказки", () => Now.lesson < Lessons.Count ? "Да" : "Нет",
+                    by => Now.lesson = Now.lesson < Lessons.Count ? Lessons.Count : 0)
             };
         }
 
