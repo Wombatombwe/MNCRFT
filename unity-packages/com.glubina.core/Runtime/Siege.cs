@@ -7,7 +7,8 @@ namespace Glubina.Core
     public enum EnemyKind : byte { Crawler, Spitter, Brute, Keeper }
     public enum SiegeEvent { Begins, Ends, EnemyHurt, EnemyDies, EnemyStrikes, Spit, HearthHurt, WallHit, WallBreaks, Recalled, ArrowHits, BoltHits, Blast,
         KeeperWakes, KeeperWarns, KeeperSlams, KeeperRoars, KeeperSleeps, KeeperDies,
-        BombHits, ChargeHits }
+        BombHits, ChargeHits,
+        SiteHeard, HelperShoots, AmbushBeaten, AmbushFades }
 
     public readonly struct EnemyInfo
     {
@@ -51,6 +52,8 @@ namespace Glubina.Core
         internal float Rest, PushX, PushZ, Stuck, LastX, LastZ, Idle;
         /// <summary>Belongs to the hall of the Heart: hunts the player and does not count in a siege.</summary>
         public bool Guard { get; internal set; }
+        /// <summary>Called by a cursed chest.</summary>
+        public bool Ambush { get; internal set; }
         internal int Nearest = int.MaxValue;
         /// <summary>The step being made. It is kept until there is ground right below.</summary>
         internal Cell? Goal;
@@ -131,7 +134,7 @@ namespace Glubina.Core
         public IReadOnlyList<Shot> Shots => shots;
         public IReadOnlyList<Missile> Missiles => missiles;
         /// <summary>Perks earned but not picked yet.</summary>
-        public int Owed => Beaten + run.Has(Unlock.Gift) - run.PerksTaken;
+        public int Owed => Beaten + run.Has(Unlock.Gift) + run.Bonus - run.PerksTaken;
         public int Left
         {
             get
@@ -264,6 +267,8 @@ namespace Glubina.Core
             specialRest = Math.Max(0f, specialRest - seconds);
             Soar(player, seconds);
             WatchHeart(player);
+            WatchSites(player);
+            Help(seconds);
 
             if (!Attacked)
             {
@@ -297,6 +302,7 @@ namespace Glubina.Core
                 Note(SiegeEvent.EnemyDies, dead.Body.X, dead.MiddleY, dead.Body.Z);
                 enemies.RemoveAt(i);
             }
+            CheckAmbush();
             if (Hearth <= 0f) run.Lose();
             else if (Attacked && Left == 0) Finish();
         }
@@ -474,7 +480,7 @@ namespace Glubina.Core
         bool Break(Enemy enemy, Cell c)
         {
             Block block = world.Get(c);
-            if (!Blocks.IsSolid(block) || block == Block.Bedrock || block == Block.Hearth) return false;
+            if (!Blocks.IsSolid(block) || block == Block.Bedrock || block == Block.Hearth || block == Block.Site) return false;
             if (enemy.Rest > 0f) return true;
             enemy.Rest = enemy.Info.Every;
             enemy.Idle = 0f;
@@ -594,7 +600,7 @@ namespace Glubina.Core
         /// </summary>
         public bool WantsWeapon(float x, float y, float z, float dx, float dy, float dz, bool blockAhead)
         {
-            if (run.Hero != Hero.Warrior && (Attacked || Keeper != null) && !blockAhead) return true;
+            if (run.Hero != Hero.Warrior && (Attacked || Keeper != null || fighting != null) && !blockAhead) return true;
             foreach (Enemy enemy in enemies)
                 if (run.Hero == Hero.Warrior ? InFront(enemy, x, y, z, dx, dy, dz, Blade, 0.62f) : InFront(enemy, x, y, z, dx, dy, dz, ShootAway, 0.985f)
                     || InFront(enemy, x, y, z, dx, dy, dz, 2.5f, 0.6f)) return true;
@@ -871,9 +877,10 @@ namespace Glubina.Core
                 to.Write(enemy.Health);
                 enemy.Body.Write(to);
             }
+            WriteSites(to);
         }
 
-        internal static Siege Read(BinaryReader from, Run run)
+        internal static Siege Read(BinaryReader from, Run run, int version)
         {
             var siege = new Siege(run)
             {
@@ -895,6 +902,7 @@ namespace Glubina.Core
                 EnemyInfo info = EnemyInfo.Of(kind);
                 siege.enemies.Add(new Enemy(kind, Body.Read(from, run.World, info.HalfWidth, info.Height)) { Health = health });
             }
+            if (version >= 6) siege.ReadSites(from);
             siege.random = new Random(run.World.Heart.GetHashCode() + siege.Beaten * 31 + siege.coming.Count);
             return siege;
         }

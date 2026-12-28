@@ -388,6 +388,110 @@ namespace Glubina.Tests
             Assert.That(Settings.Now.lesson, Is.EqualTo(Lessons.Count));
         }
 
+        IEnumerator StandBefore(Site site)
+        {
+            game.Player.Stand(site.Cell + new Cell(0, 0, -2), 0f, 24f);
+            yield return new WaitForSeconds(1.5f);
+        }
+
+        // The shown button of a card, by its place.
+        static string Card(int i) => UnityEngine.Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Where(t => t.transform.parent.name == "Card" && t.name == "Title")
+            .OrderBy(t => t.transform.position.x).ElementAt(i).text;
+
+        static string Shown(string label) => GameObject.Find(label) is GameObject found ? found.GetComponent<Text>().text : "";
+
+        [UnityTest]
+        public IEnumerator TraderGnomeAndCursedChest()
+        {
+            yield return Tap(Key.Enter);
+            Siege siege = game.Siege;
+            Site trader = World.AllSites.First(s => s.Kind == SiteKind.Trader), gnome = World.AllSites.First(s => s.Kind == SiteKind.Gnome),
+                chest = World.AllSites.First(s => s.Kind == SiteKind.Chest);
+
+            yield return StandBefore(trader);
+            Assert.That(Shown("Prompt"), Is.EqualTo("E — торговать"));
+            Assert.That(Shown("Nearby"), Is.EqualTo("Торговец: 2 м, на этой глубине"));
+            yield return Shot("60_trader");
+            var (what, count) = siege.Price(trader, Deal.Secret);
+            Run.Give(what, count);
+            yield return Tap(Key.E);
+            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(Card(0), Is.EqualTo("1. Тайна мастера"));
+            yield return Shot("61_deals");
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Tap(Key.Digit1);
+            Assert.That(Run.Count(what), Is.Zero);
+            Assert.That(Card(0), Is.Not.EqualTo("1. Тайна мастера"), "sold");
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Tap(Key.Digit1);
+            yield return Shot("62_cannot_pay");
+            Assert.That(siege.Deals(trader).Count, Is.EqualTo(2));
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Tap(Key.Escape);
+            Assert.That(Time.timeScale, Is.EqualTo(1f));
+            float end = Time.realtimeSinceStartup + 15f;
+            while (Time.timeScale > 0f && Time.realtimeSinceStartup < end) yield return null;
+            yield return Shot("63_secret");
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Tap(Key.Digit1);
+            Assert.That(Run.PerksTaken, Is.EqualTo(1));
+
+            // Dig in from the side, as a player would.
+            for (int z = -4; z <= -1; z++)
+            for (int y = 0; y < 2; y++) World.Set(gnome.Cell + new Cell(0, y, z), Block.Air);
+            World.Set(gnome.Cell + new Cell(0, -1, -2), Block.Stone);
+            game.Player.Stand(gnome.Cell + new Cell(0, 0, -2), 0f, 24f);
+            yield return new WaitForSeconds(0.8f);
+            Assert.That(Shown("Prompt"), Is.EqualTo("E — вытащить гнома"));
+            yield return Shot("64_gnome");
+            yield return Tap(Key.E);
+            Assert.That(siege.Helpers.Count, Is.EqualTo(1));
+            Run.Rest(100f, 100f);
+
+            game.Player.Stand(chest.Cell + new Cell(0, 0, -3), 0f, 18f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("65_chest");
+            yield return Tap(Key.E);
+            Assert.That(Card(1), Is.EqualTo("2. Отдать кровь"));
+            yield return Shot("66_choice");
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Tap(Key.Digit1);
+            Assert.That(siege.Ambush, Is.SameAs(chest));
+            Assert.That(Shown("Message"), Is.EqualTo("Печать сломана: они идут!"));
+            Assert.That(siege.Enemies.Count, Is.GreaterThan(3));
+            yield return new WaitForSeconds(0.5f);
+            yield return Shot("67_ambush");
+            end = Time.time + 40f;
+            while (siege.Ambush != null && Run.State == RunState.Playing && Time.time < end)
+            {
+                Enemy near = siege.Enemies.OrderBy(e => Mathf.Abs(e.Body.X - game.Player.Body.X) + Mathf.Abs(e.Body.Z - game.Player.Body.Z)).FirstOrDefault();
+                if (near != null)
+                {
+                    var to = new Vector3(near.Body.X - game.Player.Body.X, near.MiddleY - game.Player.Body.Y - Body.EyeHeight, near.Body.Z - game.Player.Body.Z);
+                    game.Player.Look(Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, -Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg);
+                }
+                InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left));
+                Run.Rest(5f, 0f);
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(mouse, new MouseState());
+            yield return null;
+            Assert.That(chest.State, Is.EqualTo(SiteState.Done));
+            Assert.That(Run.Found, Is.EqualTo(siege.Loot(chest).shards));
+
+            // The gnome waits by the fire and shoots when they come.
+            foreach (Site other in World.AllSites.Where(s => s.Kind == SiteKind.Gnome).ToArray()) siege.Rescue(other);
+            game.Player.Stand(World.Hearth + new Cell(1, 0, -6), -8f, 12f);
+            yield return new WaitForSeconds(3f);
+            yield return Shot("68_camp");
+            siege.Begin();
+            Time.captureDeltaTime = 0.05f;
+            end = Time.time + 60f;
+            while (siege.Missiles.Count == 0 && Time.time < end) yield return null;
+            Assert.That(siege.Missiles, Is.Not.Empty, "a gnome has shot");
+            yield return Shot("69_helpers");
+        }
+
         IEnumerator Down(int times)
         {
             for (int i = 0; i < times; i++) yield return Tap(Key.DownArrow);

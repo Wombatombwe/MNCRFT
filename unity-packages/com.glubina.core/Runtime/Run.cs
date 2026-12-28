@@ -39,6 +39,13 @@ namespace Glubina.Core
         public int PerksTaken { get; private set; }
         /// <summary>The Heart cannot be taken while its Keeper lives.</summary>
         public bool HeartFree { get; private set; }
+        /// <summary>Perks bought or found, on top of those for sieges.</summary>
+        internal int Bonus { get; private set; }
+        /// <summary>Shards found in the mine. They are paid when the run ends.</summary>
+        public int Found { get; private set; }
+        internal void GiveBonus() => Bonus++;
+        internal void Find(int shards) => Found += shards;
+        internal void Give(Block item, int count) => items[(int)item] += count;
         internal void FreeHeart() => HeartFree = true;
         readonly int[] perks = new int[Perks.Count];
         readonly int[] unlocks = new int[Legacy.Count];
@@ -125,6 +132,8 @@ namespace Glubina.Core
             to.Write(Second);
             to.Write(unlocks.Length);
             foreach (int level in unlocks) to.Write(level);
+            to.Write(Bonus);
+            to.Write(Found);
         }
 
         internal static Run Read(BinaryReader from, World world, int version)
@@ -152,6 +161,9 @@ namespace Glubina.Core
             if (version < 5) return run;
             run.Second = from.ReadBoolean();
             Legacy.ReadLevels(from, run.unlocks);
+            if (version < 6) return run;
+            run.Bonus = from.ReadInt32();
+            run.Found = from.ReadInt32();
             return run;
         }
 

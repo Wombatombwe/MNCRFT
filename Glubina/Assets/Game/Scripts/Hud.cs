@@ -41,6 +41,8 @@ namespace Glubina
         const float ValueWidth = 260f;
         readonly Image[] rows = new Image[MaxRows];
         readonly Text[] rowTitles = new Text[MaxRows], rowTexts = new Text[MaxRows], rowValues = new Text[MaxRows];
+        Text prompt, nearby;
+        Image siteMark;
         GameObject list, lesson;
         Text lessonTitle, lessonText;
         readonly Image[] cards = new Image[MaxCards];
@@ -84,10 +86,13 @@ namespace Glubina
             lessonText = Label(lesson.transform, "Text", new Vector2(0, 1), new Vector2(20, -54), new Vector2(520, 130), 23, TextAnchor.UpperLeft);
             lessonText.lineSpacing = 1.1f;
             lesson.SetActive(false);
+            nearby = Label(root, "Nearby", new Vector2(0, 1), new Vector2(40, -108), new Vector2(900, 32), 22, TextAnchor.UpperLeft);
+            prompt = Label(root, "Prompt", Half, new Vector2(0, -56), new Vector2(900, 40), 27, TextAnchor.MiddleCenter);
             message = Label(root, "Message", Half, new Vector2(0, -130), new Vector2(1100, 44), 28, TextAnchor.MiddleCenter);
             supplies = Label(root, "Supplies", new Vector2(1, 1), new Vector2(-40, -32), new Vector2(420, 240), 24, TextAnchor.UpperRight);
             Transform compass = Box(root, "Compass", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -50), new Vector2(CompassWidth + 20, 8), Back).transform;
             for (int i = 0; i < MaxEnemyMarks; i++) enemyMarks[i] = Mark(compass, new Vector2(7, 14), new Color(0.95f, 0.9f, 0.85f));
+            siteMark = Mark(compass, new Vector2(10, 20), Color.white);
             heartMark = Mark(compass, new Vector2(10, 26), new Color(0.88f, 0.2f, 0.24f));
             hearthMark = Mark(compass, new Vector2(10, 26), new Color(0.98f, 0.66f, 0.22f));
             day = Label(root, "Day", new Vector2(0.5f, 1), new Vector2(0, -72), new Vector2(900, 40), 28, TextAnchor.UpperCenter);
@@ -389,6 +394,43 @@ namespace Glubina
             }
         }
 
+        /// <summary>What E does with the thing in front of the player, or nothing.</summary>
+        public void Prompt(string text) => prompt.text = text;
+
+        static Color Colour(SiteKind kind) =>
+            kind == SiteKind.Trader ? new Color(0.55f, 0.9f, 0.5f) : kind == SiteKind.Gnome ? new Color(0.5f, 0.8f, 1f) : new Color(0.8f, 0.5f, 1f);
+
+        public static string Name(SiteKind kind) => kind == SiteKind.Trader ? "Торговец" : kind == SiteKind.Gnome ? "Заваленный гном" : "Проклятый сундук";
+
+        public static string Name(Block ore, int count)
+        {
+            switch (ore)
+            {
+                case Block.Iron: return $"{count} железа";
+                case Block.Crystal: return $"{count} {Plural(count, "кристалл", "кристалла", "кристаллов")}";
+                case Block.Coal: return $"{count} угля";
+                default: return $"{count} {Plural(count, "корень", "корня", "корней")}";
+            }
+        }
+
+        static string Plural(int count, string one, string few, string many)
+        {
+            int last = count % 10, two = count % 100;
+            return two >= 11 && two <= 14 ? many : last == 1 ? one : last >= 2 && last <= 4 ? few : many;
+        }
+
+        public static (string title, string text) Describe(Deal deal)
+        {
+            switch (deal)
+            {
+                case Deal.Secret: return ("Тайна мастера", "Ещё одно усиление до конца забега");
+                case Deal.Healing: return ("Горячая похлёбка", "Полное здоровье");
+                case Deal.Supplies: return ("Припасы", "8 факелов, 6 опор и полная лампа масла");
+                case Deal.Iron: return ("Железо", "4 железа");
+                default: return ("Кристаллы", "3 кристалла");
+            }
+        }
+
         public static string Name(Layer layer)
         {
             switch (layer)
@@ -424,6 +466,16 @@ namespace Glubina
                 bool shown = i < siege.Enemies.Count;
                 enemyMarks[i].enabled = shown;
                 if (shown) Point(enemyMarks[i], siege.Enemies[i].Body.X - body.X, siege.Enemies[i].Body.Z - body.Z, yaw);
+            }
+            Site site = siege.Nearby(body);
+            siteMark.enabled = nearby.enabled = site != null;
+            if (site != null)
+            {
+                float x = site.Cell.X + 0.5f - body.X, z = site.Cell.Z + 0.5f - body.Z;
+                Point(siteMark, x, z, yaw);
+                siteMark.color = nearby.color = Colour(site.Kind);
+                int up = site.Cell.Y - body.Feet.Y;
+                nearby.text = $"{Name(site.Kind)}: {Mathf.Sqrt(x * x + z * z):0} м" + (up > 1 ? $", на {up} м выше" : up < -1 ? $", на {-up} м ниже" : ", на этой глубине");
             }
             keeperBar.SetActive(siege.Keeper != null);
             if (siege.Keeper != null)

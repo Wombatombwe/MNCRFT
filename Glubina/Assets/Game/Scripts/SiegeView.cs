@@ -22,6 +22,8 @@ namespace Glubina
         }
 
         readonly Dictionary<Enemy, Figure> figures = new Dictionary<Enemy, Figure>();
+        readonly Dictionary<Site, Figure> sites = new Dictionary<Site, Figure>();
+        readonly List<Figure> helpers = new List<Figure>();
         readonly Dictionary<Missile, GameObject> missiles = new Dictionary<Missile, GameObject>();
         readonly List<Missile> landed = new List<Missile>();
         readonly HashSet<Missile> flying = new HashSet<Missile>();
@@ -48,7 +50,57 @@ namespace Glubina
             flameSize = flame.localScale;
         }
 
-        public void Draw(float seconds)
+        const float SiteShown = 40f;
+
+        void DrawSites(Body player)
+        {
+            foreach (Site site in run.World.AllSites)
+            {
+                var at = new Vector3(site.Cell.X + 0.5f, site.Cell.Y, site.Cell.Z + 0.5f);
+                Vector3 to = new Vector3(player.X, player.Y, player.Z) - at;
+                bool shown = site.State != SiteState.Done && to.sqrMagnitude < SiteShown * SiteShown;
+                if (!sites.TryGetValue(site, out Figure figure))
+                {
+                    if (!shown) continue;
+                    sites[site] = figure = Make(site.Kind == SiteKind.Chest ? "CursedChest" : site.Kind.ToString());
+                    figure.Turn = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+                    // He crouches: there is no more than one block of room.
+                    if (site.Kind == SiteKind.Gnome) figure.Root.transform.localScale = Vector3.one * 0.76f;
+                }
+                figure.Root.SetActive(shown);
+                if (!shown) continue;
+                // People follow the player with their eyes, a chest stays as it is.
+                if (site.Kind != SiteKind.Chest) figure.Turn = Mathf.LerpAngle(figure.Turn, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 1f - Mathf.Exp(-Time.deltaTime * 6f));
+                float wave = site.Kind == SiteKind.Gnome ? -130f + 25f * Mathf.Sin(Time.time * 9f) : site.Kind == SiteKind.Trader ? -28f + 5f * Mathf.Sin(Time.time * 1.7f) : 0f;
+                float glow = site.Kind != SiteKind.Chest ? 0.5f : (site.State == SiteState.Fighting ? 1.6f : 1f) + 0.4f * Mathf.Sin(Time.time * (site.State == SiteState.Fighting ? 9f : 2.5f));
+                Stand(figure, at, wave, site.Cell, glow);
+            }
+        }
+
+        void DrawHelpers()
+        {
+            for (int i = 0; i < siege.Helpers.Count; i++)
+            {
+                if (helpers.Count <= i) helpers.Add(Make("GnomeArcher"));
+                Helper helper = siege.Helpers[i];
+                Figure figure = helpers[i];
+                figure.Turn = Mathf.LerpAngle(figure.Turn, Mathf.Atan2(helper.FaceX, helper.FaceZ) * Mathf.Rad2Deg, 1f - Mathf.Exp(-Time.deltaTime * 10f));
+                Stand(figure, new Vector3(helper.Post.X + 0.5f, helper.Post.Y, helper.Post.Z + 0.5f), siege.Attacked ? -90f : -12f, helper.Post, 0.5f);
+            }
+        }
+
+        /// <summary>Someone on the spot, with the right arm turned by an angle.</summary>
+        void Stand(Figure figure, Vector3 at, float arm, Cell cell, float glow)
+        {
+            Quaternion turn = Quaternion.Euler(0f, figure.Turn, 0f);
+            figure.Root.transform.SetPositionAndRotation(at, turn);
+            foreach (var (part, rest, side, isArm) in figure.Limbs)
+                if (isArm && side < 0f) part.rotation = turn * Quaternion.Euler(arm, 0f, 0f) * rest;
+            properties.SetVector(LocalId, new Vector4(run.Light.Sky(cell) / 15f, run.Light.Lamp(cell) / 15f, glow, 0f));
+            foreach (Renderer part in figure.Parts) part.SetPropertyBlock(properties);
+        }
+
+        public void Draw(float seconds, Body player)
         {
             float life = Mathf.Lerp(0.35f, 1f, siege.Hearth / Siege.MaxHearth);
             float dance = 1f + 0.16f * (Mathf.PerlinNoise(Time.time * 5f, 3f) - 0.5f);
@@ -77,6 +129,8 @@ namespace Glubina
                 else view.DrawGlob(at, 0.22f);
             }
             DrawMissiles();
+            DrawSites(player);
+            DrawHelpers();
         }
 
         void DrawMissiles()
@@ -111,10 +165,18 @@ namespace Glubina
 
         Figure Make(Enemy enemy)
         {
-            var root = new GameObject(enemy.Kind.ToString());
+            Figure figure = Make(enemy.Kind.ToString());
+            figure.Last = Place(enemy);
+            figure.Turn = Mathf.Atan2(enemy.FaceX, enemy.FaceZ) * Mathf.Rad2Deg;
+            return figure;
+        }
+
+        Figure Make(string model)
+        {
+            var root = new GameObject(model);
             root.transform.SetParent(transform, false);
-            Instantiate(Art.Load<GameObject>("Models/" + enemy.Kind), root.transform);
-            var figure = new Figure { Root = root, Parts = root.GetComponentsInChildren<Renderer>(), Last = Place(enemy) };
+            Instantiate(Art.Load<GameObject>("Models/" + model), root.transform);
+            var figure = new Figure { Root = root, Parts = root.GetComponentsInChildren<Renderer>() };
             foreach (Renderer part in figure.Parts)
             {
                 part.sharedMaterial = view.ColourMaterial;
@@ -122,7 +184,6 @@ namespace Glubina
                 bool leg = part.name.Contains("_Leg"), arm = part.name.Contains("_Arm");
                 if (leg || arm) figure.Limbs.Add((part.transform, part.transform.rotation, part.name.Contains("LegA") || part.name.Contains("ArmA") ? 1f : -1f, arm));
             }
-            figure.Turn = Mathf.Atan2(enemy.FaceX, enemy.FaceZ) * Mathf.Rad2Deg;
             return figure;
         }
 

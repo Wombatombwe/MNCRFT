@@ -205,6 +205,42 @@ def keeper():
     return parts
 
 
+def gnome(name, coat, coat_dark, hat, beard, extra, right=(), left=()):
+    """Extra boxes belong to the body, right and left to the arms."""
+    skin = "d9a07a"
+    parts = [model(f"{name}_Body", [(-3.4, -2.4, 4, 3.4, 2.4, 11, coat), (-3.7, -2.7, 5.4, 3.7, 2.7, 6.6, "3a2a20"), (-0.8, -3, 5.2, 0.8, -2.6, 6.8, "e0b04a"),
+                                    (-2.8, -2.8, 11, 2.8, 2.4, 15.4, skin), (-0.8, -3.8, 12.4, 0.8, -2.8, 13.8, "c98560"),
+                                    (-2, -3, 13.6, -1, -2.7, 14.5, "1c1c22"), (1, -3, 13.6, 2, -2.7, 14.5, "1c1c22"),
+                                    (-2.6, -3.5, 8, 2.6, -2.5, 12.4, beard), (-1.6, -3.7, 6.6, 1.6, -2.5, 8, beard),
+                                    (-3.4, -3.3, 15.2, 3.4, 3, 16.6, coat_dark), (-2.6, -2.4, 16.6, 2.6, 2.4, 18.8, hat), (-1.6, -1.2, 18.8, 1.6, 2, 20.6, hat), *extra], 0.25)]
+    for side, letter, held in ((-1, "A", right), (1, "B", left)):
+        x = side * 1.7
+        parts.append(model(f"{name}_Leg{letter}", [(x - 1.4, -1.8, 0, x + 1.4, 1.6, 4.4, "3a2a20")], 0.2, (x, 0, 4)))
+        x = side * 4.4
+        parts.append(model(f"{name}_Arm{'BA'[side > 0]}", [(x - 1, -1.2, 5.6, x + 1, 1.2, 10.8, coat_dark), (x - 1, -1.2, 4.2, x + 1, 1.2, 5.6, skin), *held], 0.2, (x, 0, 10.2)))
+    return parts
+
+
+def gnomes():
+    trader = gnome("Trader", "5a3f6e", "43305a", "c98a2e", "d8d0c4",
+                   [(-4.6, 2.4, 4.6, 4.6, 7.4, 13.6, "7a5230"), (-5, 2.6, 9, 5, 7.8, 10.4, "4a2f1d"), (-4, 3, 13.6, 4, 7, 16, "8a6a44"),
+                    (-6.4, 4, 13.8, -5.4, 5, 19, "4a2f1d"), (4.6, 4, 6, 6.2, 6, 8.4, "4fc4d8"), (-6, 3.6, 5.6, -4.6, 6, 8, "aab0b8")],
+                   [(-5.6, -4.6, 1.4, -3.2, -2.2, 4.2, "ffd27a"), (-5.8, -4.8, 4.2, -3, -2, 4.8, "4b4030"), (-5.8, -4.8, 0.8, -3, -2, 1.4, "4b4030")])
+    buried = gnome("Gnome", "8a4a34", "6b3828", "a83a2e", "c07a3a", [])
+    # The crossbow lies along the arm, which the game raises to aim.
+    archer = gnome("GnomeArcher", "3f6b45", "2f5236", "3f7a4a", "c07a3a", [(-2, 2.4, 6, 2, 4.4, 12, "6b4828"), (-1, 3, 12, -0.4, 3.6, 14, "e8e2d4"), (0.4, 3, 12, 1, 3.6, 14, "e8e2d4")],
+                   [(-4.9, -2, -2.4, -3.9, -1, 5, "8a5f37"), (-8, -2.2, -1.6, -0.8, -1.2, -0.6, "9aa0a8"), (-4.6, -2.4, -4, -4.2, -2, 0, "d8dde4")])
+    return trader, buried, archer
+
+
+def cursed_chest():
+    wood, dark, metal, glow = "3a2436", "24162a", "6b5a78", "b44aff"
+    return [model("CursedChest", [(-7, -5, 0, 7, 5, 7, wood), (-7.3, -5.3, 0, 7.3, 5.3, 1.2, dark), (-7.3, -5.3, 7, 7.3, 5.3, 8, glow),
+                                  (-7, -5, 8, 7, 5, 11, wood), (-6.4, -4, 11, 6.4, 4, 12.4, dark),
+                                  *[(x - 0.8, -5.5, 0, x + 0.8, 5.5, 7, metal) for x in (-5, 5)], *[(x - 0.8, -5.5, 8, x + 0.8, 5.5, 12.6, metal) for x in (-5, 5)],
+                                  (-1.8, -6, 5, 1.8, -5, 10, metal), (-0.8, -6.4, 6.4, 0.8, -6, 8.6, glow)], 0.25)]
+
+
 def swing(obj):
     """Pickaxe strike: wind up, hit, recover. the +X tip goes forward and down. 12 frames at 30 fps, loops while mining."""
     obj.rotation_mode = "XYZ"
@@ -271,7 +307,7 @@ def main(out, picture=None):
               bomb("BombStone", "3a2a20", "4a4640", "7a7468"), bomb("BombIron", "8a5a2a", "3c4048", "aab0b8"), bomb("BombCrystal", "2b3f55", "2a7f96", "d4fbff")]
     for obj in picks + swords + others:
         export([obj], out / f"{obj.name}.fbx", obj in picks + swords)
-    for parts in (crawler(), spitter(), brute(), keeper()):
+    for parts in (crawler(), spitter(), brute(), keeper(), *gnomes(), cursed_chest()):
         export(parts, out / f"{parts[0].name.split('_')[0]}.fbx", False)
     if picture:
         preview(picks + others, picture)

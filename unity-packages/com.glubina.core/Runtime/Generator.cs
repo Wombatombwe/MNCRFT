@@ -6,7 +6,7 @@ namespace Glubina.Core
     public enum Layer { Surface, Roots, Stone, Crystal, Ember }
 
     /// <summary>Builds the same land for the same seed on every machine.</summary>
-    public static class Generator
+    public static partial class Generator
     {
         public const int SkyRows = 32;
         /// <summary>Free space around the Heart, and from its floor to the top of the dome.</summary>
@@ -43,6 +43,7 @@ namespace Glubina.Core
             Hall(world);
             world.Hearth = new Cell(width / 2, Ground(world), width / 2);
             world.Set(world.Hearth, Block.Hearth);
+            Sites(world, seed);
             return world;
         }
 

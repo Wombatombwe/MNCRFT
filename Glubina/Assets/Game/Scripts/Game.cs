@@ -17,7 +17,7 @@ namespace Glubina
         const string Controls =
             "WASD — идти    Пробел — прыжок    Shift — бег\n" +
             "ЛКМ — копать    ПКМ — поставить    Колесо или 1–8 — выбрать\n" +
-            "Tab — сделать предмет    F — лампа    Esc — пауза\n" +
+            "Tab — сделать предмет    F — лампа    Esc — пауза    E — поговорить\n" +
             "ЛКМ по врагу — оружие    Q — особый удар    H (держать) — рог: домой и обратно";
 
         const float SaveEvery = 30f;
@@ -47,6 +47,8 @@ namespace Glubina
         Camera eye;
         SettingsScreen settings;
         Lessons lessons;
+        string perkTitle;
+        bool canLeave;
         Action<int> pick;
         int marked, choices;
         float cardsShown, perkIn;
@@ -275,7 +277,7 @@ namespace Glubina
             ShowShop(legacy.Price(unlock) is int price ? $"Не хватает: {Hud.Shards(price - legacy.Shards)}" : "Это уже открыто");
         }
 
-        int Worth() => Legacy.Worth(siege.Beaten, Generator.Ground(run.World) - deepest, run.HeartFree, run.State == RunState.Won);
+        int Worth() => Legacy.Worth(siege.Beaten, Generator.Ground(run.World) - deepest, run.HeartFree, run.State == RunState.Won) + run.Found;
 
         /// <summary>Pays for the run and only then removes its save, so a crash in between cannot lose the shards.</summary>
         void Finish()
@@ -291,9 +293,11 @@ namespace Glubina
         }
 
         /// <summary>Shows cards and waits. The game goes on after a choice.</summary>
-        void Offer(string heading, string text, (string, string)[] cards, string below, Action<int> chosen)
+        void Offer(string heading, string text, (string, string)[] cards, string below, Action<int> chosen, bool leave = false)
         {
             pick = chosen;
+            // The last card is the way out, and so is Esc.
+            canLeave = leave;
             choices = cards.Length;
             marked = 0;
             cardsShown = Time.unscaledTime;
@@ -315,6 +319,7 @@ namespace Glubina
             if (under >= 0 && mouse.delta.ReadValue() != Vector2.zero) marked = under;
             if (under >= 0 && mouse.leftButton.wasPressedThisFrame) chosen = under;
             if (keys.enterKey.wasPressedThisFrame) chosen = marked;
+            if (canLeave && keys.escapeKey.wasPressedThisFrame) chosen = choices - 1;
             hud.MarkCard(marked);
             // Shards are spent before a run begins, never during one.
             if (time == 0f && keys.oKey.wasPressedThisFrame)
@@ -349,7 +354,99 @@ namespace Glubina
                 cards[i] = (heading, "\n" + text + (has > 0 ? $"\n\nУже взято: {has}" : ""));
             }
             Pause(true);
-            Offer(siege.Beaten > 0 ? "Осада отбита" : "Наследие", "Выбери усиление до конца забега:", cards, "", chosen => run.Take(perks[chosen]));
+            string occasion = perkTitle ?? (siege.Beaten > 0 ? "Осада отбита" : "Наследие");
+            perkTitle = null;
+            Offer(occasion, "Выбери усиление до конца забега:", cards, "", chosen => run.Take(perks[chosen]));
+        }
+
+        /// <summary>The site the player is looking at from close by, or null.</summary>
+        Site Ahead() => player.Target is Cell c && run.World.Get(c) == Block.Site ? siege.SiteAt(c) : null;
+
+        string Invitation()
+        {
+            Site site = playing ? Ahead() : null;
+            if (site == null) return "";
+            if (site.State == SiteState.Fighting) return "Перебей всех, и он откроется";
+            return site.Kind == SiteKind.Trader ? "E — торговать" : site.Kind == SiteKind.Gnome ? "E — вытащить гнома" : "E — проклятый сундук";
+        }
+
+        void Meet(Site site)
+        {
+            if (site == null || site.State != SiteState.Waiting) return;
+            if (site.Kind == SiteKind.Trader) Trade(site, "");
+            else if (site.Kind == SiteKind.Chest) OfferChest(site);
+            else if (siege.Rescue(site))
+            {
+                sounds.Play("unlock");
+                view.Burst(site.Cell, Block.Rubble, 24);
+                hud.Say("Гном спасён и ушёл к Горну. В осаду он будет стрелять вместе с тобой", 6f);
+            }
+        }
+
+        void Trade(Site site, string note)
+        {
+            List<Deal> deals = siege.Deals(site);
+            var cards = new (string, string)[deals.Count + 1];
+            for (int i = 0; i < deals.Count; i++)
+            {
+                var (heading, text) = Hud.Describe(deals[i]);
+                var (what, count) = siege.Price(site, deals[i]);
+                bool can = siege.CanBuy(site, deals[i]);
+                string price = $"Цена: {Hud.Name(what, count)}\nУ тебя: {run.Count(what)}";
+                cards[i] = (heading, "\n" + text + "\n\n" + (can ? price : $"<color=#ffb49a>{price}</color>"));
+            }
+            cards[deals.Count] = ("Уйти", "\nТорговец подождёт здесь");
+            Pause(true);
+            Offer("Торговец", note != "" ? note : "Каждый товар у него один. Что возьмёшь?", cards, "Esc — уйти", chosen =>
+            {
+                if (chosen >= deals.Count) return;
+                Deal deal = deals[chosen];
+                if (!siege.CanBuy(site, deal))
+                {
+                    sounds.Play("deny");
+                    Trade(site, deal == Deal.Healing && run.Health >= run.HealthLimit ? "Ты и так здоров" : "На это не хватает");
+                    return;
+                }
+                siege.Buy(site, deal);
+                sounds.Play("coins");
+                if (deal == Deal.Secret) perkTitle = "Тайна мастера";
+                if (site.State == SiteState.Done)
+                {
+                    view.Burst(site.Cell, Block.Rubble, 24);
+                    hud.Say("Торговец всё распродал и ушёл", 4f);
+                }
+                else Trade(site, "По рукам! Что-нибудь ещё?");
+            }, true);
+        }
+
+        void OfferChest(Site site)
+        {
+            var (iron, crystals, coal, shards) = siege.Loot(site);
+            string ores = Hud.Name(Block.Iron, iron) + (crystals > 0 ? ", " + Hud.Name(Block.Crystal, crystals) : "") + ", " + Hud.Name(Block.Coal, coal);
+            int guests = Siege.Guests(Generator.LayerAt(run.World, site.Cell.Y)).Count;
+            string blood = $"\nБез боя: {ores}\n\nЦена: {Siege.BloodPrice:0} здоровья";
+            Pause(true);
+            Offer("Проклятый сундук", "Он шепчет и просит плату.", new[]
+            {
+                ("Сломать печать", $"\n{ores} и {Hud.Shards(shards)}\n\nНо сбегутся враги: {guests}"),
+                ("Отдать кровь", siege.CanBleed ? blood : $"<color=#ffb49a>{blood}\nСейчас это убьёт</color>"),
+                ("Уйти", "\nСундук останется здесь")
+            }, "Esc — уйти", chosen =>
+            {
+                if (chosen == 0 && siege.Challenge(site, player.Body))
+                {
+                    sounds.Play("ambush");
+                    view.Burst(site.Cell, Block.Crystal, 30);
+                    hud.Say("Печать сломана: они идут!", 4f);
+                }
+                else if (chosen == 1 && siege.Bleed(site))
+                {
+                    sounds.Play("hurt");
+                    view.Burst(site.Cell, Block.Heart, 30);
+                    hud.Say("Сундук открыт: " + ores, 4f);
+                }
+                else if (chosen == 1) sounds.Play("deny");
+            }, true);
         }
 
         /// <summary>The class and the perks taken so far, for the pause screen.</summary>
@@ -392,6 +489,7 @@ namespace Glubina
                 siege.Tick(seconds, player.Body);
                 if (run.Health < before - 5f) sounds.Play("hurt");
                 React(seconds);
+                if (keys.eKey.wasPressedThisFrame && run.State == RunState.Playing) Meet(Ahead());
                 Learn(seconds);
                 OfferPerk(seconds);
                 saveIn -= seconds;
@@ -446,7 +544,8 @@ namespace Glubina
 
             Layer layer = Generator.LayerAt(run.World, player.Feet.Y);
             sounds.Follow(layer, siege.Attacked && layer == Layer.Surface, siege.Keeper != null);
-            siegeView.Draw(playing ? seconds : 0f);
+            siegeView.Draw(playing ? seconds : 0f, player.Body);
+            hud.Prompt(Invitation());
             float power = run.LampOn ? Mathf.Clamp01(0.35f + run.Oil / 40f) : 0f;
             view.Draw(player.LampPosition, power, layer, siege.Sun, Time.unscaledDeltaTime, player.Target, run.MiningProgress);
             hud.ShowLesson(lessons, run.Hero);
@@ -607,6 +706,24 @@ namespace Glubina
                     case SiegeEvent.WallHit:
                         sounds.Play("dig_stone", at, 0.7f);
                         view.Burst(cell, run.World.Get(cell), 5);
+                        break;
+                    case SiegeEvent.SiteHeard:
+                        Site site = siege.SiteAt(cell);
+                        if (site == null) break;
+                        sounds.Play("site_" + site.Kind.ToString().ToLowerInvariant());
+                        hud.Say(site.Kind == SiteKind.Trader ? "Где-то рядом звенит колокольчик: торговец. Иди по зелёной метке"
+                            : site.Kind == SiteKind.Gnome ? "Слышен стук: кого-то завалило. Иди по голубой метке" : "Слышен шёпот: проклятый сундук. Иди по лиловой метке", 6f);
+                        break;
+                    case SiegeEvent.HelperShoots:
+                        sounds.Play("bow", at, 0.5f);
+                        break;
+                    case SiegeEvent.AmbushBeaten:
+                        sounds.Play("unlock");
+                        view.Burst(cell, Block.Crystal, 40);
+                        hud.Say("Сундук открыт: руда и осколки твои", 5f);
+                        break;
+                    case SiegeEvent.AmbushFades:
+                        hud.Say("Печать закрылась снова", 4f);
                         break;
                     case SiegeEvent.WallBreaks:
                         sounds.Play("break", at);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Glubina.Core
 {
@@ -15,6 +16,10 @@ namespace Glubina.Core
         public Cell Hearth { get; internal set; }
         /// <summary>What the player came for, at the bottom.</summary>
         public Cell Heart { get; internal set; }
+
+        /// <summary>Places in the mine where something happens.</summary>
+        internal readonly List<Site> Sites = new List<Site>();
+        public IReadOnlyList<Site> AllSites => Sites;
 
         /// <summary>Raised after a block changes: cell, old block, new block.</summary>
         public event Action<Cell, Block, Block> Changed;

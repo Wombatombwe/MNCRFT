@@ -8,7 +8,7 @@ namespace Glubina.Core
     public sealed class Save
     {
         const uint Magic = 0x42554C47; // "GLUB"
-        const int Version = 5, OldestVersion = 2;
+        const int Version = 6, OldestVersion = 2;
         const int MaxCells = 64 * 1024 * 1024;
 
         public Run Run;
@@ -99,7 +99,7 @@ namespace Glubina.Core
             {
                 Run = run,
                 Body = Freed(Body.Read(from, world), world),
-                Siege = Siege.Read(from, run),
+                Siege = Siege.Read(from, run, version),
                 Yaw = from.ReadSingle(),
                 Pitch = from.ReadSingle(),
                 Time = from.ReadSingle(),

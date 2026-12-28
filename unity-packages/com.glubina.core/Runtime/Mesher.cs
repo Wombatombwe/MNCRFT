@@ -52,7 +52,7 @@ namespace Glubina.Core
             new Cell(0, 0, 1), new Cell(0, 1, 0), new Cell(0, 1, 0)
         };
 
-        /// <summary>Builds visible faces of one chunk. Torches are drawn as models, not here.</summary>
+        /// <summary>Builds visible faces of one chunk. Torches and sites are drawn as models, not here.</summary>
         public static void Build(World world, LightMap light, Cell chunk, MeshData mesh)
         {
             mesh.Clear();
@@ -64,11 +64,11 @@ namespace Glubina.Core
                 var local = new Cell(x, y, z);
                 var c = new Cell(chunk.X * size + x, chunk.Y * size + y, chunk.Z * size + z);
                 Block block = world.Get(c);
-                if (!world.Contains(c) || !Blocks.IsSolid(block)) continue;
+                if (!world.Contains(c) || !Blocks.IsSolid(block) || block == Block.Site) continue;
                 for (int side = 0; side < 6; side++)
                 {
                     Cell front = c + Cell.Neighbours[side];
-                    if (!world.IsSolid(front)) AddFace(world, light, mesh, local, front, side, block == Block.Vault && Rune(world, c, side) ? RuneTile : Tile(block, side));
+                    if (!world.IsSolid(front) || world.Get(front) == Block.Site) AddFace(world, light, mesh, local, front, side, block == Block.Vault && Rune(world, c, side) ? RuneTile : Tile(block, side));
                 }
             }
         }

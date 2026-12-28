@@ -22,7 +22,9 @@ namespace Glubina.Core
         Hearth = 16,
         Leaves = 17,
         Chest = 18,
-        Vault = 19
+        Vault = 19,
+        /// <summary>Holds the place of a trader, a gnome or a cursed chest; drawn as a model.</summary>
+        Site = 20
     }
 
     public readonly struct BlockInfo
@@ -48,7 +50,7 @@ namespace Glubina.Core
 
     public static class Blocks
     {
-        public const int Count = 20;
+        public const int Count = 21;
 
         static readonly BlockInfo[] Infos =
         {
@@ -71,7 +73,8 @@ namespace Glubina.Core
             new BlockInfo(true, 0f, -1, -1, 14),     // Hearth
             new BlockInfo(true, 0.15f, 0, -1),       // Leaves
             new BlockInfo(true, 0.6f, 0, -1, 5),     // Chest
-            new BlockInfo(true, 2.2f, 2, -1, 8)      // Vault
+            new BlockInfo(true, 2.2f, 2, -1, 8),     // Vault
+            new BlockInfo(true, 0f, -1, -1, 6)       // Site
         };
 
         public static BlockInfo Info(Block block) => Infos[(int)block];
