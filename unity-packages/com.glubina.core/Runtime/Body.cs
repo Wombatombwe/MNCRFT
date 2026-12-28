@@ -97,6 +97,23 @@ namespace Glubina.Core
             }
         }
 
+        /// <summary>Flies by a velocity in blocks per second, without weight. Slides along what is in the way.</summary>
+        internal void Float(float velocityX, float velocityY, float velocityZ, float seconds)
+        {
+            Unbury();
+            Grounded = false;
+            FallSpeed = 0f;
+            float dx = velocityX * seconds, dy = velocityY * seconds, dz = velocityZ * seconds;
+            int steps = Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Abs(dy), Math.Max(Math.Abs(dx), Math.Abs(dz))) / 0.4f));
+            for (int i = 0; i < steps; i++)
+            {
+                if (!Hits(X + dx / steps, Y, Z)) X += dx / steps;
+                if (!Hits(X, Y, Z + dz / steps)) Z += dz / steps;
+                if (!Hits(X, Y + dy / steps, Z)) Y += dy / steps;
+            }
+            highest = Y;
+        }
+
         void Land(float to)
         {
             Y = (float)Math.Floor(to) + 1f;

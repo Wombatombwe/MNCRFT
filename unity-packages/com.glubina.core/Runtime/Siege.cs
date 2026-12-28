@@ -4,12 +4,13 @@ using System.IO;
 
 namespace Glubina.Core
 {
-    public enum EnemyKind : byte { Crawler, Spitter, Brute, Keeper }
+    public enum EnemyKind : byte { Crawler, Spitter, Brute, Keeper, Flyer, Blaster }
     public enum SiegeEvent { Begins, Ends, EnemyHurt, EnemyDies, EnemyStrikes, Spit, HearthHurt, WallHit, WallBreaks, Recalled, ArrowHits, BoltHits, Blast,
         KeeperWakes, KeeperWarns, KeeperSlams, KeeperRoars, KeeperSleeps, KeeperDies,
         BombHits, ChargeHits,
         SiteHeard, HelperShoots, AmbushBeaten, AmbushFades,
-        Pricks, TrapBreaks, TurretBreaks, KegHisses, KegBlows }
+        Pricks, TrapBreaks, TurretBreaks, KegHisses, KegBlows,
+        FlyerDives, BlasterFizzes, BlasterBlows }
 
     public readonly struct EnemyInfo
     {
@@ -32,7 +33,9 @@ namespace Glubina.Core
             new EnemyInfo(22f, 6f, 3.3f, 1.5f, 0.9f, 1f, 0.3f, 0.9f),    // Crawler
             new EnemyInfo(30f, 8f, 2.4f, 11f, 2.4f, 0.8f, 0.3f, 1.5f),   // Spitter
             new EnemyInfo(95f, 18f, 1.8f, 1.9f, 1.6f, 4f, 0.42f, 1.9f),  // Brute
-            new EnemyInfo(2800f, 0f, 2.7f, 0f, 1f, 0f, 0.85f, 3.3f)     // Keeper, see Keeper.cs for his blows
+            new EnemyInfo(2800f, 0f, 2.7f, 0f, 1f, 0f, 0.85f, 3.3f),    // Keeper, see Keeper.cs for his blows
+            new EnemyInfo(14f, 5f, 4.2f, 1.3f, 1.5f, 0.6f, 0.32f, 0.6f), // Flyer, see Foes.cs
+            new EnemyInfo(20f, 0f, 3.7f, 1.5f, 1f, 0f, 0.3f, 1.2f)      // Blaster
         };
 
         public static EnemyInfo Of(EnemyKind kind) => All[(int)kind];
@@ -53,6 +56,13 @@ namespace Glubina.Core
         internal float Rest, PushX, PushZ, Stuck, LastX, LastZ, Idle, Pricked;
         /// <summary>Belongs to the hall of the Heart: hunts the player and does not count in a siege.</summary>
         public bool Guard { get; internal set; }
+        /// <summary>A flyer on its way down to strike.</summary>
+        public bool Diving { get; internal set; }
+        /// <summary>Seconds until a blaster goes off, or null.</summary>
+        public float? Fuse { get; internal set; }
+        internal bool Blown;
+        /// <summary>Which way a flyer circles, 1 or -1.</summary>
+        internal float Turns = 1f;
         /// <summary>Called by a cursed chest.</summary>
         public bool Ambush { get; internal set; }
         internal int Nearest = int.MaxValue;
@@ -224,9 +234,13 @@ namespace Glubina.Core
         public static List<EnemyKind> Wave(int number)
         {
             var wave = new List<EnemyKind>();
-            for (int i = 0; i < 4 + number * 3; i++) wave.Add(EnemyKind.Crawler);
+            // The newcomers take the places of crawlers, so a siege gets more varied and not just longer.
+            int flyers = number > 1 ? number : 0, blasters = Math.Max(0, number - 2);
+            for (int i = 0; i < 4 + number * 3 - flyers - 2 * blasters; i++) wave.Add(EnemyKind.Crawler);
             for (int i = 0; i < (number - 1) * 2; i++) wave.Add(EnemyKind.Spitter);
             for (int i = 0; i < number / 2 + (number > 2 ? 1 : 0); i++) wave.Add(EnemyKind.Brute);
+            for (int i = 0; i < flyers; i++) wave.Add(EnemyKind.Flyer);
+            for (int i = 0; i < blasters; i++) wave.Add(EnemyKind.Blaster);
             return wave;
         }
 
@@ -302,6 +316,7 @@ namespace Glubina.Core
             {
                 if (enemies[i].Health > 0f) continue;
                 Enemy dead = enemies[i];
+                if (dead.Kind == EnemyKind.Blaster && !dead.Blown) BlowUp(dead, player, false);
                 Note(SiegeEvent.EnemyDies, dead.Body.X, dead.MiddleY, dead.Body.Z);
                 enemies.RemoveAt(i);
             }
@@ -328,7 +343,9 @@ namespace Glubina.Core
             double away = Math.Min(SpawnAway, world.SizeX / 2 - 4);
             int x = world.Hearth.X + (int)(Math.Cos(angle) * away), z = world.Hearth.Z + (int)(Math.Sin(angle) * away);
             EnemyInfo info = EnemyInfo.Of(kind);
-            enemies.Add(new Enemy(kind, new Body(world, Generator.TopCell(world, x, z), info.HalfWidth, info.Height)));
+            Cell at = Generator.TopCell(world, x, z);
+            if (kind == EnemyKind.Flyer) at += new Cell(0, 5, 0);
+            enemies.Add(new Enemy(kind, new Body(world, at, info.HalfWidth, info.Height)) { Turns = kind == EnemyKind.Flyer && random.Next(2) == 0 ? -1f : 1f });
         }
 
         void MoveOne(Enemy enemy, Body player, float seconds)
@@ -342,6 +359,19 @@ namespace Glubina.Core
             float fade = (float)Math.Exp(-seconds * 5f);
             enemy.PushX *= fade;
             enemy.PushZ *= fade;
+            if (enemy.Kind == EnemyKind.Flyer)
+            {
+                Swoop(enemy, player, pace, seconds);
+                return;
+            }
+            if (enemy.Fuse != null)
+            {
+                // Frost also slows the fuse.
+                enemy.Fuse -= seconds * pace;
+                if (enemy.Fuse <= 0f) BlowUp(enemy, player, true);
+                else body.Step(enemy.PushX, enemy.PushZ, false, seconds);
+                return;
+            }
 
             float px = player.X - body.X, pz = player.Z - body.Z, py = player.Y - body.Y;
             float toPlayer = (float)Math.Sqrt(px * px + pz * pz);
@@ -356,7 +386,8 @@ namespace Glubina.Core
             if (sees && toPlayer < info.Reach && (info.Reach > 5f || Math.Abs(py) < 1.8f))
             {
                 Face(enemy, px, pz);
-                if (enemy.Rest <= 0f)
+                if (enemy.Kind == EnemyKind.Blaster) LightFuse(enemy);
+                else if (enemy.Rest <= 0f)
                 {
                     enemy.Rest = info.Every;
                     if (info.Reach > 5f) Spit(enemy, player.X, player.Y + 1.1f, player.Z);
@@ -371,7 +402,8 @@ namespace Glubina.Core
                 && (info.Reach < 5f || Clear(enemy, world.Hearth.X + 0.5f, world.Hearth.Y + 0.5f, world.Hearth.Z + 0.5f)))
             {
                 Face(enemy, hx, hz);
-                if (enemy.Rest <= 0f)
+                if (enemy.Kind == EnemyKind.Blaster) LightFuse(enemy);
+                else if (enemy.Rest <= 0f)
                 {
                     enemy.Rest = info.Every;
                     if (info.Reach > 5f) Spit(enemy, world.Hearth.X + 0.5f, world.Hearth.Y + 0.6f, world.Hearth.Z + 0.5f);
@@ -432,7 +464,8 @@ namespace Glubina.Core
                 Face(enemy, hx, hz);
                 goX = hx / Math.Max(0.01f, toHearth);
                 goZ = hz / Math.Max(0.01f, toHearth);
-                jump = Blocked(enemy);
+                // One block is jumped over, more than that has to be broken.
+                jump = Blocked(enemy) && !Break(enemy, Ahead(enemy).Up);
                 return;
             }
             float x = next.X + 0.5f - body.X, z = next.Z + 0.5f - body.Z;
@@ -484,6 +517,11 @@ namespace Glubina.Core
         {
             Block block = world.Get(c);
             if (!Blocks.IsSolid(block) || block == Block.Bedrock || block == Block.Hearth || block == Block.Site) return false;
+            if (enemy.Kind == EnemyKind.Blaster)
+            {
+                LightFuse(enemy);
+                return true;
+            }
             if (enemy.Rest > 0f) return true;
             enemy.Rest = enemy.Info.Every;
             enemy.Idle = 0f;
@@ -506,6 +544,8 @@ namespace Glubina.Core
             return true;
         }
 
+        /// <summary>For tests: someone at a place of choice.</summary>
+        internal void Put(Enemy enemy) => enemies.Add(enemy);
         internal void MendHearth() => Hearth = MaxHearth;
 
         void HurtHearth(float damage)
@@ -539,6 +579,8 @@ namespace Glubina.Core
             for (int j = i + 1; j < enemies.Count; j++)
             {
                 Enemy a = enemies[i], b = enemies[j];
+                // Two flyers diving into one hole would keep each other out of it.
+                if (a.Diving || b.Diving) continue;
                 float x = b.Body.X - a.Body.X, z = b.Body.Z - a.Body.Z;
                 float room = a.Body.HalfWidth + b.Body.HalfWidth + 0.1f, apart = x * x + z * z;
                 if (apart > room * room || Math.Abs(a.Body.Y - b.Body.Y) > 1.5f) continue;
@@ -818,6 +860,7 @@ namespace Glubina.Core
             if (keeper && Act == KeeperAct.Rise) return;
             enemy.Health -= keeper && Act == KeeperAct.Stunned ? damage * StunnedWeakness : damage;
             enemy.Hurt = keeper ? 0.08f : 0.18f;
+            enemy.Diving = false;
             enemy.Rest = Math.Max(enemy.Rest, 0.35f);
             float x = enemy.Body.X - fromX, z = enemy.Body.Z - fromZ;
             float length = Math.Max(0.1f, (float)Math.Sqrt(x * x + z * z));
@@ -921,7 +964,7 @@ namespace Glubina.Core
         static EnemyKind Kind(BinaryReader from)
         {
             byte kind = from.ReadByte();
-            if (kind > (byte)EnemyKind.Brute) throw new InvalidDataException($"Unknown enemy {kind}.");
+            if (kind > (byte)EnemyKind.Blaster || kind == (byte)EnemyKind.Keeper) throw new InvalidDataException($"Unknown enemy {kind}.");
             return (EnemyKind)kind;
         }
     }

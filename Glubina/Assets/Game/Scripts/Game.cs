@@ -35,6 +35,10 @@ namespace Glubina
         Player player;
         Hud hud;
         bool playing, warnedOil, warnedDark;
+        /// <summary>New kinds of enemies already explained since the game was started.</summary>
+        readonly HashSet<EnemyKind> met = new HashSet<EnemyKind>();
+        const float MeetingReach = 18f;
+        float nextMeeting;
         bool sureAboutNew;
         float creakIn, deepest, time, saveIn = SaveEvery;
         SaveSlot slot;
@@ -292,6 +296,23 @@ namespace Glubina
                 KeepLegacy();
             }
             Forget();
+        }
+
+        /// <summary>Explains a new kind of enemy when it first comes near, one at a time.</summary>
+        void MeetEnemies()
+        {
+            if (Time.time < nextMeeting) return;
+            foreach (Enemy enemy in siege.Enemies)
+            {
+                if ((enemy.Kind != EnemyKind.Flyer && enemy.Kind != EnemyKind.Blaster) || met.Contains(enemy.Kind)) continue;
+                var away = new Vector3(enemy.Body.X - player.Body.X, enemy.Body.Y - player.Body.Y, enemy.Body.Z - player.Body.Z);
+                if (away.sqrMagnitude > MeetingReach * MeetingReach) continue;
+                met.Add(enemy.Kind);
+                nextMeeting = Time.time + 5f;
+                hud.Say(enemy.Kind == EnemyKind.Flyer ? "Летун! Ему не страшны стены и шипы. Бей, когда он пикирует"
+                    : "Подрывник! Убей его подальше от стен: его бочка взорвёт и врагов", 4.5f);
+                return;
+            }
         }
 
         /// <summary>Shows cards and waits. The game goes on after a choice.</summary>
@@ -579,6 +600,7 @@ namespace Glubina
         {
             deepest = Mathf.Min(deepest, player.Feet.Y);
             ReactToSiege();
+            MeetEnemies();
 
             creakIn -= seconds;
             if (run.CaveIn.CrackingCount > 0 && creakIn <= 0f)
@@ -736,6 +758,17 @@ namespace Glubina
                         break;
                     case SiegeEvent.Pricks:
                         sounds.Play("spikes", at, 0.7f);
+                        break;
+                    case SiegeEvent.FlyerDives:
+                        sounds.Play("flyer", at);
+                        break;
+                    case SiegeEvent.BlasterFizzes:
+                        sounds.Play("blaster", at);
+                        break;
+                    case SiegeEvent.BlasterBlows:
+                        sounds.Play("charge", at);
+                        view.Burst(cell, Block.Heart, 40);
+                        view.Burst(cell, Block.Rubble, 30);
                         break;
                     case SiegeEvent.KegHisses:
                         sounds.Play("fuse", at);

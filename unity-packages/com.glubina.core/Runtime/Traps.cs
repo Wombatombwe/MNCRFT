@@ -87,7 +87,7 @@ namespace Glubina.Core
             {
                 enemy.Pricked -= seconds;
                 Cell feet = enemy.Body.Feet;
-                if (enemy.Pricked > 0f || enemy.Health <= 0f || enemy.Body.Y - feet.Y > 0.6f || world.Get(feet) != Block.Spikes) continue;
+                if (enemy.Pricked > 0f || enemy.Kind == EnemyKind.Flyer || enemy.Health <= 0f || enemy.Body.Y - feet.Y > 0.6f || world.Get(feet) != Block.Spikes) continue;
                 enemy.Pricked = SpikeEvery;
                 Hurt(enemy, SpikeDamage, enemy.Body.X, enemy.Body.Z, 0f);
                 Note(SiegeEvent.Pricks, feet);

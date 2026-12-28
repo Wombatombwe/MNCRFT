@@ -238,5 +238,12 @@ def main(out):
     save("fuse", unit(band(white(0.6), 3000, 9000)) * np.minimum(1, t(0.6) / 0.05) * (0.7 + 0.3 * np.sin(2 * np.pi * 23 * t(0.6))), 0.45)
 
 
+    # Flyers and blasters. Lower than a real bat, so it is heard over a fight without hurting the ears.
+    for n in range(1, 3):
+        v = rng.uniform(0.92, 1.08)
+        save(f"flyer_{n}", chirp(1500 * v, 620 * v, 0.5) * (0.65 + 0.35 * np.sin(2 * np.pi * 34 * t(0.5))) + 0.35 * unit(band(white(0.5), 300, 1400)) * hit(0.5, 0.12), 0.5)
+    save("blaster", unit(band(white(1.1), 2500, 8500)) * np.minimum(1, t(1.1) / 0.05) * (0.6 + 0.4 * t(1.1) / 1.1) + 0.3 * chirp(500, 1500, 1.1), 0.6)
+
+
 if __name__ == "__main__":
     main(Path(sys.argv[1]))

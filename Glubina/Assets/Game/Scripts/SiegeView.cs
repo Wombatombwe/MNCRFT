@@ -17,7 +17,9 @@ namespace Glubina
             public readonly List<(Transform part, Quaternion rest, float side, bool arm)> Limbs =
                 new List<(Transform, Quaternion, float, bool)>();
             public Vector3 Last;
-            public float Walked, Turn;
+            public float Walked, Turn, Phase;
+            /// <summary>The flame on a blaster's keg.</summary>
+            public GameObject Spark;
             public bool Alive;
             /// <summary>The part of a turret that turns.</summary>
             public Transform Head;
@@ -209,6 +211,9 @@ namespace Glubina
         {
             Figure figure = Make(enemy.Kind.ToString());
             figure.Last = Place(enemy);
+            figure.Phase = figures.Count * 1.7f;
+            foreach (Renderer part in figure.Parts)
+                if (part.name.Contains("_Fuse")) figure.Spark = part.gameObject;
             figure.Turn = Mathf.Atan2(enemy.FaceX, enemy.FaceZ) * Mathf.Rad2Deg;
             return figure;
         }
@@ -261,17 +266,28 @@ namespace Glubina
             figure.Turn = Mathf.LerpAngle(figure.Turn, Mathf.Atan2(enemy.FaceX, enemy.FaceZ) * Mathf.Rad2Deg, 1f - Mathf.Exp(-seconds * 12f));
             float blow = Mathf.Clamp01(enemy.Swing * 3f - 2f);
             Quaternion turn = Quaternion.Euler(0f, figure.Turn, 0f);
-            figure.Root.transform.SetPositionAndRotation(at + turn * Vector3.forward * (blow * 0.18f) + Vector3.down * sunk, turn * Quaternion.Euler(blow * 14f + lean, 0f, 0f));
+            figure.Root.transform.SetPositionAndRotation(at + turn * Vector3.forward * (blow * 0.18f) + Vector3.down * sunk, turn * Quaternion.Euler(blow * 14f + lean + (enemy.Diving ? 28f : 0f), 0f, 0f));
 
             float step = Mathf.Sin(figure.Walked * 9f / enemy.Body.Height) * 32f;
             foreach (var (part, rest, side, arm) in figure.Limbs)
             {
+                if (enemy.Kind == EnemyKind.Flyer)
+                {
+                    // Wings beat about the length of the body; on a dive they are held up and back.
+                    float beat = enemy.Diving ? 48f : 8f + 38f * Mathf.Sin(Time.time * (enemy.Chill > 0f ? 9f : 19f) + figure.Phase);
+                    part.rotation = figure.Root.transform.rotation * Quaternion.Euler(0f, 0f, beat * side) * rest;
+                    continue;
+                }
                 float angle = arm ? step * side * 0.6f - blow * 80f + (side > 0f ? armA : armB) : step * side - lean;
                 part.rotation = figure.Root.transform.rotation * Quaternion.Euler(angle, 0f, 0f) * rest;
             }
 
             Cell middle = new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(enemy.MiddleY), Mathf.FloorToInt(at.z));
-            float flash = enemy.Hurt > 0f ? (keeper ? 0.35f : 1f) : 0f;
+            if (figure.Spark) figure.Spark.SetActive(enemy.Fuse.HasValue);
+            // A lit blaster blinks and swells, so nobody misses it.
+            float blink = enemy.Fuse.HasValue ? 0.5f + 0.5f * Mathf.Sin(Time.time * 40f) : 0f;
+            if (enemy.Kind == EnemyKind.Blaster) figure.Root.transform.localScale = Vector3.one * (enemy.Fuse.HasValue ? 1f + 0.16f * (1f - enemy.Fuse.Value / Siege.BlasterFuse) : 1f);
+            float flash = blink * 0.8f + (enemy.Hurt > 0f ? (keeper ? 0.35f : 1f) : 0f);
             properties.SetVector(LocalId, new Vector4(run.Light.Sky(middle) / 15f, run.Light.Lamp(middle) / 15f + flash, 1.4f + flash, enemy.Chill > 0f ? 0.75f : 0f));
             foreach (Renderer part in figure.Parts) part.SetPropertyBlock(properties);
         }

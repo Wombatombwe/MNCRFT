@@ -99,6 +99,9 @@ namespace Glubina.Core.Tests
             int pricks = 0;
             for (float t = 0f; t < 20f && chest.State == SiteState.Fighting && run.State == RunState.Playing; t += Tick)
             {
+                // Spikes are no use against flyers.
+                foreach (Enemy enemy in siege.Enemies)
+                    if (enemy.Kind == EnemyKind.Flyer) enemy.Health = 0f;
                 siege.Tick(Tick, body);
                 run.Rest(100f, 0f);
                 pricks += Count(SiegeEvent.Pricks);

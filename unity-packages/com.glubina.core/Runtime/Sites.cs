@@ -310,7 +310,8 @@ namespace Glubina.Core
         {
             int deep = Math.Max(0, (int)layer - (int)Layer.Roots);
             var guests = new List<EnemyKind>();
-            for (int i = 0; i < 4 + 2 * deep; i++) guests.Add(EnemyKind.Crawler);
+            for (int i = 0; i < 4 + deep; i++) guests.Add(EnemyKind.Crawler);
+            for (int i = 0; i < deep; i++) guests.Add(EnemyKind.Flyer);
             for (int i = 0; i < deep; i++) guests.Add(EnemyKind.Spitter);
             for (int i = 1; i < deep; i++) guests.Add(EnemyKind.Brute);
             return guests;

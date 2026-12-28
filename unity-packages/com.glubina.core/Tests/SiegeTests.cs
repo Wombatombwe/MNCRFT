@@ -60,7 +60,7 @@ namespace Glubina.Core.Tests
         public void WavesGrow()
         {
             for (int i = 1; i < 10; i++) Assert.That(Siege.Wave(i + 1).Count, Is.GreaterThan(Siege.Wave(i).Count));
-            Assert.That(Siege.Wave(3).Distinct().Count(), Is.EqualTo(3));
+            Assert.That(Siege.Wave(3).Distinct().Count(), Is.EqualTo(5));
         }
 
         [Test]

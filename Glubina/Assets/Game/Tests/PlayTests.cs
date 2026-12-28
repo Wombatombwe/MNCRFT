@@ -882,13 +882,13 @@ namespace Glubina.Tests
             yield return Tap(Key.Enter);
             var watch = System.Diagnostics.Stopwatch.StartNew();
             double worst = 0;
+            var kinds = new[] { EnemyKind.Crawler, EnemyKind.Spitter, EnemyKind.Brute, EnemyKind.Blaster, EnemyKind.Flyer };
             // Skip ahead to the third wave, which has all kinds. Nothing is drawn meanwhile.
             for (int wave = 0; wave < 3; wave++)
             {
                 game.Siege.Begin();
                 Body me = game.Player.Body;
-                bool All() => game.Siege.Enemies.Any(e => e.Kind == EnemyKind.Crawler) && game.Siege.Enemies.Any(e => e.Kind == EnemyKind.Spitter)
-                    && game.Siege.Enemies.Any(e => e.Kind == EnemyKind.Brute);
+                bool All() => kinds.All(kind => game.Siege.Enemies.Any(e => e.Kind == kind));
                 for (int i = 0; i < 6000 && game.Siege.Attacked && !(wave == 2 && All()); i++)
                 {
                     watch.Restart();
@@ -905,12 +905,79 @@ namespace Glubina.Tests
             TestContext.WriteLine($"Worst siege tick: {worst:0.0} ms");
             Assert.That(Run.State, Is.EqualTo(RunState.Playing), $"wave {game.Siege.Beaten}, hearth {game.Siege.Hearth}");
             Cell stand = World.Hearth + new Cell(0, 0, -8);
-            int place = -1;
-            foreach (EnemyKind kind in new[] { EnemyKind.Crawler, EnemyKind.Spitter, EnemyKind.Brute })
-                game.Siege.Enemies.First(e => e.Kind == kind).Body.MoveTo(stand + new Cell(place++ * 2, 0, 4));
+            int place = -2;
+            foreach (EnemyKind kind in kinds)
+                game.Siege.Enemies.First(e => e.Kind == kind).Body.MoveTo(stand + new Cell(place++ * 2, kind == EnemyKind.Flyer ? 1 : 0, 4));
             game.Player.Stand(stand, 0f, 8f);
             yield return null;
             yield return Shot("18_kinds");
+        }
+
+        [UnityTest]
+        public IEnumerator FlyersDiveAndBlastersOpenWalls()
+        {
+            yield return Tap(Key.Enter);
+            Cell h = World.Hearth;
+            // Third siege: skip the first two. Nothing is drawn meanwhile.
+            Body me = game.Player.Body;
+            for (int wave = 0; wave < 2; wave++)
+            {
+                game.Siege.Begin();
+                for (int i = 0; i < 9000 && game.Siege.Attacked; i++)
+                {
+                    game.Siege.Tick(1f / 30f, me);
+                    Run.Rest(100f, 0f);
+                    if (game.Siege.Enemies.Count == 0) continue;
+                    Enemy enemy = game.Siege.Enemies[0];
+                    game.Siege.Strike(enemy.Body.X, enemy.MiddleY + 1f, enemy.Body.Z, 0f, -1f, 0f);
+                }
+            }
+            Assert.That(game.Siege.Beaten, Is.EqualTo(2));
+            for (int y = 0; y < 2; y++)
+            for (int z = -4; z <= 4; z++)
+            for (int x = -4; x <= 4; x++)
+                if (Math.Max(Math.Abs(x), Math.Abs(z)) == 4) World.Set(h + new Cell(x, y, z), Block.Stone);
+            int Walls() => Enumerable.Range(0, 162).Count(i => World.Get(h + new Cell(i % 9 - 4, i / 81, i / 9 % 9 - 4)) == Block.Stone);
+            game.Siege.Begin();
+            bool Has(EnemyKind kind) => game.Siege.Enemies.Any(e => e.Kind == kind);
+            for (int i = 0; i < 6000 && !(Has(EnemyKind.Flyer) && Has(EnemyKind.Blaster)); i++) game.Siege.Tick(1f / 30f, me);
+            Enemy blaster = game.Siege.Enemies.First(e => e.Kind == EnemyKind.Blaster), flyer = game.Siege.Enemies.First(e => e.Kind == EnemyKind.Flyer);
+            foreach (Enemy other in game.Siege.Enemies.Where(e => e != blaster && e != flyer)) other.Body.MoveTo(new Cell(4, World.SizeY - 2, 4));
+            int walls = Walls();
+            game.Player.Stand(h + new Cell(0, 0, -2), 0f, 4f);
+            blaster.Body.MoveTo(h + new Cell(0, 0, 14));
+            flyer.Body.MoveTo(h + new Cell(2, 4, 3));
+            Time.captureDeltaTime = 1f / 30f;
+            bool dived = false, lit = false;
+            float end = Time.time + 30f;
+            while (Time.time < end && !(dived && blaster.Health <= 0f))
+            {
+                Run.Rest(100f, 0f);
+                yield return null;
+                if (flyer.Diving && !dived)
+                {
+                    dived = true;
+                    me = game.Player.Body;
+                    game.Player.Stand(game.Player.Feet, Mathf.Atan2(flyer.Body.X - me.X, flyer.Body.Z - me.Z) * Mathf.Rad2Deg,
+                        -Mathf.Atan2(flyer.MiddleY - me.Y - Body.EyeHeight, Vector2.Distance(new Vector2(flyer.Body.X, flyer.Body.Z), new Vector2(me.X, me.Z))) * Mathf.Rad2Deg);
+                    yield return null;
+                    yield return Shot("35_flyer");
+                }
+                if (blaster.Fuse < 0.6f && !lit)
+                {
+                    lit = true;
+                    float bx = blaster.Body.X, bz = blaster.Body.Z;
+                    game.Player.Stand(new Cell(Mathf.FloorToInt(bx) + 2, h.Y, Mathf.FloorToInt(bz) + 2), 0f, 0f);
+                    me = game.Player.Body;
+                    game.Player.Stand(game.Player.Feet, Mathf.Atan2(bx - me.X, bz - me.Z) * Mathf.Rad2Deg, 18f);
+                    yield return null;
+                    yield return Shot("36_blaster");
+                }
+            }
+            Assert.That((dived, lit), Is.EqualTo((true, true)));
+            Assert.That(Walls(), Is.LessThan(walls - 3));
+            yield return null;
+            yield return Shot("37_breach");
         }
 
         [UnityTest]
