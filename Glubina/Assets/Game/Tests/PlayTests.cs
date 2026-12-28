@@ -706,6 +706,8 @@ namespace Glubina.Tests
             yield return ClickValue(13, false);
             Assert.That(Settings.Now.Level, Is.EqualTo(Difficulty.Hard));
             yield return Shot("44_difficulty");
+            // Back to the row marked before.
+            for (int i = 0; i < 5; i++) yield return Tap(Key.UpArrow);
             yield return Tap(Key.Escape);
             yield return Shot("45_heroes_hard");
             Assert.That(Time.timeScale, Is.Zero, "back at the choice of the class");
