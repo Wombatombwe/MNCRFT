@@ -170,19 +170,17 @@ namespace Glubina.Core.Tests
             siege = Reloaded().Siege;
             Assert.That(siege.Helpers.Count, Is.EqualTo(1));
 
-            // The player hides in a hole and does nothing: every hurt comes from the gnome.
+            // The player stands by the fire and does nothing: every hurt comes from the gnomes.
             Save saved = Reloaded();
             (run, siege, world) = (saved.Run, saved.Siege, saved.Run.World);
             siege.Rescue(world.AllSites.Last(s => s.Kind == SiteKind.Gnome && s.State != SiteState.Done));
             Assert.That(siege.Helpers.Count, Is.EqualTo(2));
-            var hole = new Cell(20, 40, 20);
-            world.Set(hole, Block.Air);
-            world.Set(hole.Up, Block.Air);
-            body = new Body(world, hole);
+            body = new Body(world, Generator.SpawnCell(world));
             siege.Begin();
             int shots = 0, hurts = 0, dead = 0;
             for (float t = 0f; t < 70f && siege.Attacked; t += Tick)
             {
+                run.Rest(999f, 0f);
                 siege.Tick(Tick, body);
                 shots += siege.Events.Count(e => e.what == SiegeEvent.HelperShoots);
                 hurts += siege.Events.Count(e => e.what == SiegeEvent.EnemyHurt);

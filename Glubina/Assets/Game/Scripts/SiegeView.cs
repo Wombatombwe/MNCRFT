@@ -83,8 +83,6 @@ namespace Glubina
             view = newView;
             properties = new MaterialPropertyBlock();
             GameObject fire = Instantiate(Art.Load<GameObject>("Models/Flame"), transform);
-            Cell h = run.World.Hearth;
-            fire.transform.position = new Vector3(h.X + 0.5f, h.Y + 0.95f, h.Z + 0.5f);
             view.Paint(fire, 0f, 1f, 1.6f);
             flame = fire.transform;
             flame.localScale *= 0.75f;
@@ -111,9 +109,10 @@ namespace Glubina
                 figure.Root.SetActive(shown);
                 if (!shown) continue;
                 // People follow the player with their eyes, a chest stays as it is.
-                if (site.Kind != SiteKind.Chest) figure.Turn = Mathf.LerpAngle(figure.Turn, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 1f - Mathf.Exp(-Time.deltaTime * 6f));
+                bool thing = site.Kind == SiteKind.Chest || site.Kind == SiteKind.Pack;
+                if (!thing) figure.Turn = Mathf.LerpAngle(figure.Turn, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 1f - Mathf.Exp(-Time.deltaTime * 6f));
                 float glow = site.Kind != SiteKind.Chest ? 0.5f : (site.State == SiteState.Fighting ? 1.6f : 1f) + 0.4f * Mathf.Sin(Time.time * (site.State == SiteState.Fighting ? 9f : 2.5f));
-                if (site.Kind == SiteKind.Chest) Stand(figure, at, site.Cell, glow);
+                if (thing) Stand(figure, at, site.Cell, glow);
                 else Live(figure, at, site.Kind == SiteKind.Trader ? Mood.Trade : Mood.Call, site.Cell, glow, seconds, player, 0f);
             }
         }
@@ -235,10 +234,12 @@ namespace Glubina
 
         public void Draw(float seconds, Body player)
         {
-            float life = Mathf.Lerp(0.35f, 1f, siege.Hearth / Siege.MaxHearth);
+            Cell h = run.World.Hearth;
+            flame.position = new Vector3(h.X + 0.5f, h.Y + 0.95f, h.Z + 0.5f);
+            flame.gameObject.SetActive(run.World.HasHearth);
             float dance = 1f + 0.16f * (Mathf.PerlinNoise(Time.time * 5f, 3f) - 0.5f);
             // The model stands on its own Z axis, as exported.
-            flame.localScale = new Vector3(flameSize.x * life, flameSize.y * life, flameSize.z * life * dance);
+            flame.localScale = new Vector3(flameSize.x, flameSize.y, flameSize.z * dance);
 
             foreach (Figure figure in figures.Values) figure.Alive = false;
             foreach (Enemy enemy in siege.Enemies)

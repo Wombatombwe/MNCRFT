@@ -22,11 +22,9 @@ namespace Glubina.Core.Tests
             run = new Run(world);
             siege = new Siege(run);
             hearth = world.Hearth;
-            // The player waits in a closed hole far below.
-            var hole = new Cell(12, 40, 12);
-            world.Set(hole, Block.Air);
-            world.Set(hole.Up, Block.Air);
-            body = new Body(world, hole);
+            // The player stands in the middle of the camp, where the fire was, and does nothing.
+            world.Set(hearth, Block.Air);
+            body = new Body(world, hearth);
         }
 
         int Count(SiegeEvent what) => siege.Events.Count(e => e.what == what);
@@ -85,14 +83,14 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
-        public void AFlyerCrossesWallsAndSpikesAndDivesAtTheHearth()
+        public void AFlyerCrossesWallsAndSpikesAndDivesAtThePlayer()
         {
             Ring(4, 3, Block.Stone);
             Ring(3, 1, Block.Spikes);
             int walls = Solid(4, 3);
             Enemy flyer = Put(EnemyKind.Flyer, hearth + new Cell(25, 6, 5));
-            var seen = Pass(30f, () => siege.Hearth < Siege.MaxHearth - 14f);
-            Assert.That(seen[SiegeEvent.HearthHurt], Is.EqualTo(3));
+            var seen = Pass(30f, () => run.Health < run.HealthLimit - 11f);
+            Assert.That(seen[SiegeEvent.EnemyStrikes], Is.EqualTo(3));
             Assert.That(seen[SiegeEvent.FlyerDives], Is.GreaterThanOrEqualTo(3), "a dive before every blow");
             Assert.That(seen[SiegeEvent.Pricks], Is.Zero);
             Assert.That(Solid(4, 3), Is.EqualTo(walls));
@@ -107,10 +105,10 @@ namespace Glubina.Core.Tests
             for (int x = -1; x <= 1; x++) world.Set(hearth + new Cell(x, 2, z), Block.Stone);
             Put(EnemyKind.Flyer, hearth + new Cell(8, 5, 5));
             Pass(8f);
-            Assert.That(siege.Hearth, Is.EqualTo(Siege.MaxHearth));
-            var seen = Pass(90f, () => siege.Hearth < Siege.MaxHearth);
+            Assert.That(run.Health, Is.EqualTo(run.HealthLimit));
+            var seen = Pass(90f, () => run.Health < run.HealthLimit);
             Assert.That(seen[SiegeEvent.WallBreaks], Is.GreaterThan(0));
-            Assert.That(siege.Hearth, Is.LessThan(Siege.MaxHearth), "nothing holds for ever");
+            Assert.That(run.Health, Is.LessThan(run.HealthLimit), "nothing holds for ever");
         }
 
         [Test]
@@ -162,15 +160,15 @@ namespace Glubina.Core.Tests
             int i = 0;
             for (int z = -9; z <= 9; z++)
             for (int x = -9; x <= 9; x++) Assert.That(world.Get(hearth + new Cell(x, -1, z)), Is.EqualTo(ground[i++]));
-            Assert.That(siege.Hearth, Is.EqualTo(Siege.MaxHearth), "the wall has taken it");
+            Assert.That(run.Health, Is.EqualTo(run.HealthLimit), "the wall has taken it");
         }
 
         [Test]
-        public void WithoutAWallABlasterReachesTheHearth()
+        public void WithoutAWallABlasterReachesThePlayer()
         {
             Put(EnemyKind.Blaster, Generator.TopCell(world, hearth.X + 10, hearth.Z));
             Pass(60f, () => siege.Enemies.Count == 0);
-            Assert.That(siege.Hearth, Is.EqualTo(Siege.MaxHearth - Siege.BlasterToHearth).Within(0.01f));
+            Assert.That(run.Health, Is.EqualTo(run.HealthLimit - Siege.BlasterDamage * run.Exposed).Within(0.01f));
         }
 
         [Test]
@@ -197,9 +195,6 @@ namespace Glubina.Core.Tests
         {
             run.Difficulty = difficulty;
             Put(EnemyKind.Flyer, hearth + new Cell(6, 4, 0));
-            Pass(15f, () => siege.Hearth < Siege.MaxHearth);
-            Assert.That(siege.Hearth, Is.EqualTo(Siege.MaxHearth - bite).Within(0.01f));
-            body = new Body(world, Generator.SpawnCell(world));
             Pass(15f, () => run.Health < run.HealthLimit);
             Assert.That(run.HealthLimit - run.Health, Is.EqualTo(bite * 0.75f).Within(0.3f));
         }
@@ -238,7 +233,7 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
-        public void EverySiegeComesToAnEndEvenUnderARoof([Values(1, 2, 3)] int seed)
+        public void EveryHordeComesToAnEndEvenUnderARoof([Values(1, 2, 3)] int seed)
         {
             world = Generator.Create(seed, 96);
             run = new Run(world);
@@ -255,7 +250,6 @@ namespace Glubina.Core.Tests
                 for (; t < 400f && siege.Attacked; t += Tick)
                 {
                     run.Rest(999f, 999f);
-                    siege.MendHearth();
                     foreach (Enemy enemy in siege.Enemies)
                         // Everyone near the fire gets hurt, but flyers only under the roof.
                         if (Math.Abs(enemy.Body.X - hearth.X) + Math.Abs(enemy.Body.Z - hearth.Z) < (enemy.Kind == EnemyKind.Flyer ? 4f : 14f)

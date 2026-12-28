@@ -5,7 +5,7 @@ using System.IO;
 namespace Glubina.Core
 {
     public enum EnemyKind : byte { Crawler, Spitter, Brute, Keeper, Flyer, Blaster, Shade }
-    public enum SiegeEvent { Begins, Ends, EnemyHurt, EnemyDies, EnemyStrikes, Spit, HearthHurt, WallHit, WallBreaks, Recalled, ArrowHits, BoltHits, Blast,
+    public enum SiegeEvent { Begins, Ends, Fades, Prowlers, EnemyHurt, EnemyDies, EnemyStrikes, Spit, WallHit, WallBreaks, Recalled, ArrowHits, BoltHits, Blast,
         KeeperWakes, KeeperWarns, KeeperSlams, KeeperRoars, KeeperSleeps, KeeperDies,
         BombHits, ChargeHits,
         SiteHeard, HelperShoots, AmbushBeaten, AmbushFades,
@@ -69,6 +69,9 @@ namespace Glubina.Core
         internal float Turns = 1f;
         /// <summary>Called by a cursed chest.</summary>
         public bool Ambush { get; internal set; }
+        /// <summary>Came to a noise: not a part of a horde, and gives up when left behind.</summary>
+        public bool Prowls { get; internal set; }
+        internal bool Gone;
         internal int Nearest = int.MaxValue;
         /// <summary>The step being made. It is kept until there is ground right below.</summary>
         internal Cell? Goal;
@@ -107,12 +110,11 @@ namespace Glubina.Core
         internal readonly HashSet<Enemy> Struck = new HashSet<Enemy>();
     }
 
-    /// <summary>The camp's side of the run: days, waves, attackers, the Hearth and the player's blows.</summary>
+    /// <summary>The hostile side of the land: days, hordes that hunt the player wherever that is, and the player's blows.</summary>
     public sealed partial class Siege
     {
         public const float DayLength = 240f;
         public const int DaysPerWave = 4;
-        public const float MaxHearth = 400f;
         public const float SwordReach = 3.1f, SwordEvery = 0.45f;
         public const float SlamReach = 4.5f, SlamDamage = 14f;
         public const float BowEvery = 0.7f, ArrowSpeed = 34f, FireReach = 3.2f;
@@ -125,7 +127,7 @@ namespace Glubina.Core
         public const float SpecialEvery = 9f;
         const float ArrowGravity = 9f, ShootAway = 45f;
         public const float RecallTime = 3f;
-        const float SpawnAway = 38f, WarmReach = 4f, Notice = 8f, ShotGravity = 9f, Patience = 15f;
+        const float SpawnAway = 34f, WarmReach = 4f, Notice = 8f, ShotGravity = 9f, Patience = 15f;
 
         readonly Run run;
         readonly World world;
@@ -142,9 +144,8 @@ namespace Glubina.Core
 
         public float Clock { get; private set; }
         public bool Attacked { get; private set; }
-        /// <summary>Waves beaten so far.</summary>
+        /// <summary>Hordes beaten so far. Each one makes the next stronger.</summary>
         public int Beaten { get; private set; }
-        public float Hearth { get; private set; } = MaxHearth;
         public IReadOnlyList<Enemy> Enemies => enemies;
         public IReadOnlyList<Shot> Shots => shots;
         public IReadOnlyList<Missile> Missiles => missiles;
@@ -156,19 +157,19 @@ namespace Glubina.Core
             {
                 int left = coming.Count;
                 foreach (Enemy enemy in enemies)
-                    if (!enemy.Guard) left++;
+                    if (!enemy.Guard && !enemy.Prowls) left++;
                 return left;
             }
         }
         public int Day => 1 + (int)(Clock / DayLength);
-        public float UntilSiege => (Beaten * DaysPerWave + DaysPerWave - 1) * DayLength - Clock;
+        public float UntilSiege => (Passed * DaysPerWave + DaysPerWave - 1) * DayLength - Clock;
         /// <summary>What happened during the last tick or blow, with the place. Cleared by the next tick.</summary>
         public IReadOnlyList<(SiegeEvent what, float x, float y, float z)> Events => events;
         /// <summary>Seconds until the special blow is ready.</summary>
         public float SpecialRest => specialRest;
         /// <summary>0..1 while the horn is being blown.</summary>
         public float Recalling => recall / RecallTime;
-        public bool CanReturn => marker.HasValue && !Attacked;
+        public bool CanReturn => marker.HasValue && !Attacked && world.HasHearth;
 
         /// <summary>1 at noon, low at night and during a siege.</summary>
         public float Sun
@@ -191,6 +192,8 @@ namespace Glubina.Core
             random = new Random(world.Heart.GetHashCode());
             FindTraps();
             WatchTorches();
+            WatchLand();
+            prey = Generator.SpawnCell(world);
         }
 
         public static float WeaponDamage(int tier, Hero hero = Hero.Warrior, bool second = false)
@@ -253,7 +256,7 @@ namespace Glubina.Core
         public void Begin()
         {
             if (Attacked) return;
-            Clock = (Beaten * DaysPerWave + DaysPerWave - 1) * DayLength;
+            Clock = (Passed * DaysPerWave + DaysPerWave - 1) * DayLength;
             Attacked = true;
             recall = 0f;
             coming.AddRange(Wave(Beaten + 1));
@@ -263,18 +266,23 @@ namespace Glubina.Core
                 (coming[i], coming[j]) = (coming[j], coming[i]);
             }
             nextSpawn = 6f;
-            Note(SiegeEvent.Begins, world.Hearth);
+            Note(SiegeEvent.Begins, prey);
         }
 
         void Finish()
         {
-            Attacked = false;
             Beaten++;
-            Clock = Beaten * DaysPerWave * DayLength;
-            Hearth = Math.Min(MaxHearth, Hearth + MaxHearth * 0.4f);
+            Depart(true);
+        }
+
+        void Depart(bool beaten)
+        {
+            Attacked = false;
+            Passed++;
+            Clock = Passed * DaysPerWave * DayLength;
             wallDamage.Clear();
             shots.Clear();
-            Note(SiegeEvent.Ends, world.Hearth);
+            Note(beaten ? SiegeEvent.Ends : SiegeEvent.Fades, prey);
         }
 
         void Note(SiegeEvent what, Cell c) => Note(what, c.X + 0.5f, c.Y + 0.5f, c.Z + 0.5f);
@@ -287,6 +295,7 @@ namespace Glubina.Core
             weaponRest = Math.Max(0f, weaponRest - seconds);
             specialRest = Math.Max(0f, specialRest - seconds);
             Soar(player, seconds);
+            LiveOn(player, seconds);
             WatchHeart(player);
             WatchSites(player);
             Help(seconds);
@@ -297,16 +306,15 @@ namespace Glubina.Core
             {
                 if (Keeper == null) Clock += seconds;
                 if (UntilSiege <= 0f) Begin();
-                else if (UntilSiege < 30f) paths.Work(1500);
-                if (Near(player, WarmReach)) run.Rest(4f * seconds, 25f * seconds);
+                if (run.ByFire) run.Rest(4f * seconds, 25f * seconds);
                 if (enemies.Count == 0) return;
             }
             else
             {
-                paths.Work(1200);
                 nextSpawn -= seconds;
-                if (coming.Count > 0 && nextSpawn <= 0f) Spawn();
+                if (coming.Count > 0 && nextSpawn <= 0f) Spawn(player);
             }
+            if (enemies.Exists(e => !e.Guard)) paths.Work(prey, 1500);
             foreach (Enemy enemy in enemies)
             {
                 enemy.Chill = Math.Max(0f, enemy.Chill - seconds);
@@ -320,6 +328,11 @@ namespace Glubina.Core
             if (Keeper != null && Keeper.Health <= 0f) KeeperDies();
             for (int i = enemies.Count - 1; i >= 0; i--)
             {
+                if (enemies[i].Gone)
+                {
+                    enemies.RemoveAt(i);
+                    continue;
+                }
                 if (enemies[i].Health > 0f) continue;
                 Enemy dead = enemies[i];
                 if (dead.Kind == EnemyKind.Blaster && !dead.Blown) BlowUp(dead, player, false);
@@ -330,32 +343,27 @@ namespace Glubina.Core
                 enemies.RemoveAt(i);
             }
             CheckAmbush();
-            if (Hearth <= 0f) run.Lose();
-            else if (Attacked && Left == 0) Finish();
+            if (Attacked && Left == 0) Finish();
         }
 
         bool Near(Body body, float reach)
         {
+            if (!world.HasHearth) return false;
             float x = body.X - world.Hearth.X - 0.5f, y = body.Y - world.Hearth.Y, z = body.Z - world.Hearth.Z - 0.5f;
             return x * x + y * y + z * z < reach * reach;
         }
 
-        void Spawn()
+        void Spawn(Body player)
         {
             EnemyKind kind = coming[coming.Count - 1];
             coming.RemoveAt(coming.Count - 1);
             nextSpawn = Math.Max(0.6f, 3f - Beaten * 0.3f) * (0.6f + 0.8f * (float)random.NextDouble());
-            // Each wave comes from a few sides, so walls and traps can be aimed.
+            // Each horde comes from a few sides, so walls and traps can be aimed.
             int sides = Math.Min(4, 1 + Beaten);
-            double angle = world.Heart.GetHashCode() % 628 / 100.0 + Beaten * 2.1 + random.Next(sides) * Math.PI * 2 / sides
-                + (random.NextDouble() - 0.5) * 0.7;
-            double away = Math.Min(SpawnAway, world.SizeX / 2 - 4);
-            int x = world.Hearth.X + (int)(Math.Cos(angle) * away), z = world.Hearth.Z + (int)(Math.Sin(angle) * away);
-            EnemyInfo info = EnemyInfo.Of(kind);
-            Cell at = Generator.TopCell(world, x, z);
-            if (kind == EnemyKind.Flyer) at += new Cell(0, 5, 0);
-            enemies.Add(new Enemy(kind, new Body(world, at, info.HalfWidth, info.Height)) { Turns = kind == EnemyKind.Flyer && random.Next(2) == 0 ? -1f : 1f });
+            Arrive(kind, player, world.Heart.GetHashCode() % 628 / 100.0 + Passed * 2.1 + random.Next(sides) * Math.PI * 2 / sides + (random.NextDouble() - 0.5) * 0.7);
         }
+
+        const float Wedged = 0.8f;
 
         void MoveOne(Enemy enemy, Body player, float seconds)
         {
@@ -384,8 +392,12 @@ namespace Glubina.Core
 
             float px = player.X - body.X, pz = player.Z - body.Z, py = player.Y - body.Y;
             float toPlayer = (float)Math.Sqrt(px * px + pz * pz);
-            float hx = world.Hearth.X + 0.5f - body.X, hz = world.Hearth.Z + 0.5f - body.Z;
-            float toHearth = (float)Math.Sqrt(hx * hx + hz * hz);
+            // Whoever has been left behind catches up by a way of its own.
+            if (!enemy.Guard && px * px + pz * pz + py * py > SeekReach * SeekReach)
+            {
+                Rejoin(enemy, player);
+                return;
+            }
             bool fog = Weather == Weather.Fog && Outside(body.Feet);
             float notice = fog ? FogNotice : Notice, reach = fog && info.Reach > 5f ? info.Reach * FogReach : info.Reach;
             bool sees = toPlayer < Math.Max(notice, reach) && Math.Abs(py) < 6f && Clear(enemy, player.X, player.Y + 1f, player.Z);
@@ -409,19 +421,7 @@ namespace Glubina.Core
                     }
                 }
             }
-            else if (toHearth < Math.Min(info.Reach, 7f) + 0.4f && Math.Abs(world.Hearth.Y - body.Y) < 3f
-                && (info.Reach < 5f || Clear(enemy, world.Hearth.X + 0.5f, world.Hearth.Y + 0.5f, world.Hearth.Z + 0.5f)))
-            {
-                Face(enemy, hx, hz);
-                if (enemy.Kind == EnemyKind.Blaster) LightFuse(enemy);
-                else if (enemy.Rest <= 0f)
-                {
-                    enemy.Rest = info.Every;
-                    if (info.Reach > 5f) Spit(enemy, world.Hearth.X + 0.5f, world.Hearth.Y + 0.6f, world.Hearth.Z + 0.5f);
-                    else HurtHearth(info.Damage);
-                }
-            }
-            else if (enemy.Guard || (sees && Math.Abs(py) < 1.5f && toPlayer < notice))
+            else if (enemy.Guard || (sees && enemy.Stuck < Wedged && Math.Abs(py) < 1.5f && toPlayer < notice))
             {
                 Face(enemy, px, pz);
                 goX = px / Math.Max(0.1f, toPlayer);
@@ -431,11 +431,11 @@ namespace Glubina.Core
             else
             {
                 hunting = false;
-                Walk(enemy, hx, hz, toHearth, seconds, out goX, out goZ, out jump);
+                Walk(enemy, player, px, pz, toPlayer, out goX, out goZ, out jump);
             }
 
             if (hunting) enemy.Idle = 0f;
-            else if (enemy.Idle > Patience) MoveAlong(enemy);
+            else if (enemy.Idle > Patience) MoveAlong(enemy, player);
 
             // Nobody stands still for long: anything solid ahead gets broken.
             bool wants = goX != 0f || goZ != 0f;
@@ -451,7 +451,7 @@ namespace Glubina.Core
             body.Step(goX * info.Speed * pace + enemy.PushX, goZ * info.Speed * pace + enemy.PushZ, jump, seconds);
         }
 
-        void Walk(Enemy enemy, float hx, float hz, float toHearth, float seconds, out float goX, out float goZ, out bool jump)
+        void Walk(Enemy enemy, Body player, float hx, float hz, float away, out float goX, out float goZ, out bool jump)
         {
             Body body = enemy.Body;
             Cell feet = body.Feet;
@@ -470,11 +470,19 @@ namespace Glubina.Core
                 return;
             }
             enemy.Goal = null;
+            // Right below the player there is nothing left but to bring down what they stand on.
+            if (Math.Abs(hx) < 1.7f && Math.Abs(hz) < 1.7f && player.Y - body.Y > 1.2f)
+            {
+                Face(enemy, hx, hz);
+                // From the bottom up; what is out of reach is shaken loose.
+                for (int y = feet.Y; y < prey.Y && y < feet.Y + 16; y++)
+                    if (Break(enemy, new Cell(prey.X, y, prey.Z))) return;
+            }
             if (!paths.Next(feet, out Cell next))
             {
                 Face(enemy, hx, hz);
-                goX = hx / Math.Max(0.01f, toHearth);
-                goZ = hz / Math.Max(0.01f, toHearth);
+                goX = hx / Math.Max(0.01f, away);
+                goZ = hz / Math.Max(0.01f, away);
                 // One block is jumped over, more than that has to be broken.
                 jump = Blocked(enemy) && !Break(enemy, Ahead(enemy).Up);
                 return;
@@ -496,8 +504,8 @@ namespace Glubina.Core
             goZ = z / length;
         }
 
-        // A siege ends only when everyone is dead, so nobody may stay lost somewhere.
-        void MoveAlong(Enemy enemy)
+        // A horde leaves only when everyone is dead, so nobody may stay lost somewhere.
+        void MoveAlong(Enemy enemy, Body player)
         {
             enemy.Idle = Patience - 1f;
             enemy.Goal = null;
@@ -508,9 +516,7 @@ namespace Glubina.Core
                 if (!world.IsSolid(next) && !world.IsSolid(next.Up)) enemy.Body.MoveTo(next);
                 return;
             }
-            Cell h = world.Hearth;
-            int x = h.X + (from.X - h.X) / 2, z = h.Z + (from.Z - h.Z) / 2;
-            enemy.Body.MoveTo(Generator.TopCell(world, x, z));
+            Rejoin(enemy, player);
         }
 
         Cell Ahead(Enemy enemy)
@@ -527,7 +533,7 @@ namespace Glubina.Core
         bool Break(Enemy enemy, Cell c)
         {
             Block block = world.Get(c);
-            if (!Blocks.IsSolid(block) || block == Block.Bedrock || block == Block.Hearth || block == Block.Site) return false;
+            if (!Blocks.IsSolid(block) || block == Block.Bedrock || block == Block.Hearth || block == Block.Site || block == Block.Heart || block == Block.Vault) return false;
             if (enemy.Kind == EnemyKind.Blaster)
             {
                 LightFuse(enemy);
@@ -542,7 +548,8 @@ namespace Glubina.Core
                 return true;
             }
             wallDamage.TryGetValue(c, out float done);
-            done += enemy.Info.Breaking;
+            // Below they are at home and dig faster.
+            done += enemy.Info.Breaking * (c.Y < Generator.Ground(world) - 6 ? 2f : 1f);
             if (done < 1f + Blocks.Info(block).Hardness * 4f)
             {
                 wallDamage[c] = done;
@@ -561,16 +568,8 @@ namespace Glubina.Core
         internal void Skip(float clock, int beaten = 0)
         {
             Clock = clock;
-            Beaten = Math.Max(beaten, (int)(clock / DayLength) / DaysPerWave);
+            Passed = Beaten = Math.Max(beaten, (int)(clock / DayLength) / DaysPerWave);
         }
-        internal void MendHearth() => Hearth = MaxHearth;
-
-        void HurtHearth(float damage)
-        {
-            Hearth = Math.Max(0f, Hearth - damage * run.Harshness * run.Less(Perk.FirmHearth, 0.2f) * (1f - 0.1f * run.Has(Unlock.StoutHearth)));
-            Note(SiegeEvent.HearthHurt, world.Hearth);
-        }
-
         static void Face(Enemy enemy, float x, float z)
         {
             float length = (float)Math.Sqrt(x * x + z * z);
@@ -586,8 +585,8 @@ namespace Glubina.Core
         {
             float dx = tx - x, dy = ty - y, dz = tz - z;
             float length = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
-            if (!Sight.Find(world, x, y, z, dx, dy, dz, length, out Cell hit, out _)) return true;
-            return !world.IsSolid(hit) || hit.Equals(new Cell((int)Math.Floor(tx), (int)Math.Floor(ty), (int)Math.Floor(tz)));
+            if (!Sight.Find(world, x, y, z, dx, dy, dz, length, out Cell hit, out _, true)) return true;
+            return hit.Equals(new Cell((int)Math.Floor(tx), (int)Math.Floor(ty), (int)Math.Floor(tz)));
         }
 
         void Separate()
@@ -598,6 +597,8 @@ namespace Glubina.Core
                 Enemy a = enemies[i], b = enemies[j];
                 // Two flyers diving into one hole would keep each other out of it.
                 if (a.Diving || b.Diving) continue;
+                // Nor may two who are wedged side by side in a narrow tunnel.
+                if (a.Stuck > Wedged || b.Stuck > Wedged) continue;
                 float x = b.Body.X - a.Body.X, z = b.Body.Z - a.Body.Z;
                 float room = a.Body.HalfWidth + b.Body.HalfWidth + 0.1f, apart = x * x + z * z;
                 if (apart > room * room || Math.Abs(a.Body.Y - b.Body.Y) > 1.5f) continue;
@@ -651,8 +652,7 @@ namespace Glubina.Core
                     }
                     else if (world.IsSolid(cell))
                     {
-                        if (world.Get(cell) == Block.Hearth) HurtHearth(shot.Damage);
-                        else Note(SiegeEvent.WallHit, shot.X, shot.Y, shot.Z);
+                        Note(SiegeEvent.WallHit, shot.X, shot.Y, shot.Z);
                         gone = true;
                     }
                 }
@@ -837,6 +837,7 @@ namespace Glubina.Core
             Note(fire ? SiegeEvent.Blast : m.Kind == MissileKind.Bomb ? SiegeEvent.BombHits : m.Kind == MissileKind.Charge ? SiegeEvent.ChargeHits
                 : SiegeEvent.BoltHits, m.X, m.Y, m.Z);
             LightKegs(m.X, m.Y, m.Z, reach + 0.5f);
+            if (powder || fire) MakeNoise(m.Kind == MissileKind.Charge ? 0.06f : 0.02f);
             if (m.Kind == MissileKind.Charge) Quarry(CellAt(m.X, m.Y, m.Z));
             if (!fire) return;
             Cell c = CellAt(m.X, m.Y, m.Z);
@@ -867,7 +868,7 @@ namespace Glubina.Core
             {
                 Cell c = middle + new Cell(x, y, z);
                 float hx = c.X - world.Hearth.X, hy = c.Y - world.Hearth.Y, hz = c.Z - world.Hearth.Z;
-                if (x * x + y * y + z * z <= reach * reach && hx * hx + hy * hy + hz * hz > SafeCamp * SafeCamp) run.Blast(c);
+                if (x * x + y * y + z * z <= reach * reach && (!world.HasHearth || hx * hx + hy * hy + hz * hz > SafeCamp * SafeCamp)) run.Blast(c);
             }
         }
 
@@ -898,7 +899,7 @@ namespace Glubina.Core
             bool home = Near(player, WarmReach + 2f);
             bool hurt = run.Health < hurtBefore;
             hurtBefore = run.Health;
-            if (!blowing || hurt || run.State != RunState.Playing || (home && !CanReturn))
+            if (!blowing || hurt || !world.HasHearth || run.State != RunState.Playing || (home && !CanReturn))
             {
                 recall = 0f;
                 return false;
@@ -928,7 +929,7 @@ namespace Glubina.Core
             to.Write(Clock);
             to.Write(Attacked);
             to.Write(Beaten);
-            to.Write(Hearth);
+            to.Write(Passed);
             to.Write(nextSpawn);
             to.Write(specialRest);
             to.Write(marker.HasValue);
@@ -938,30 +939,32 @@ namespace Glubina.Core
             to.Write(m.Z);
             to.Write(coming.Count);
             foreach (EnemyKind kind in coming) to.Write((byte)kind);
-            // The Keeper and his guards are left out: after loading he sleeps again.
+            // The Keeper, his guards and those who came to a noise are left out.
             to.Write(Left - coming.Count);
             foreach (Enemy enemy in enemies)
             {
-                if (enemy.Guard) continue;
+                if (enemy.Guard || enemy.Prowls) continue;
                 to.Write((byte)enemy.Kind);
                 to.Write(enemy.Health);
                 enemy.Body.Write(to);
             }
             WriteSites(to);
             WriteTraps(to);
+            to.Write(Noise);
         }
 
         internal static Siege Read(BinaryReader from, Run run, int version)
         {
-            var siege = new Siege(run)
+            var siege = new Siege(run) { Clock = from.ReadSingle(), Attacked = from.ReadBoolean(), Beaten = from.ReadInt32() };
+            // Before version 8 the health of the Hearth stood here, and every siege that had come was beaten.
+            if (version >= 8) siege.Passed = from.ReadInt32();
+            else
             {
-                Clock = from.ReadSingle(),
-                Attacked = from.ReadBoolean(),
-                Beaten = from.ReadInt32(),
-                Hearth = from.ReadSingle(),
-                nextSpawn = from.ReadSingle(),
-                specialRest = from.ReadSingle()
-            };
+                from.ReadSingle();
+                siege.Passed = siege.Beaten;
+            }
+            siege.nextSpawn = from.ReadSingle();
+            siege.specialRest = from.ReadSingle();
             bool marked = from.ReadBoolean();
             var m = new Cell(from.ReadInt32(), from.ReadInt32(), from.ReadInt32());
             if (marked) siege.marker = m;
@@ -975,6 +978,7 @@ namespace Glubina.Core
             }
             if (version >= 6) siege.ReadSites(from);
             if (version >= 7) siege.ReadTraps(from);
+            if (version >= 8) siege.Noise = from.ReadSingle();
             siege.random = new Random(run.World.Heart.GetHashCode() + siege.Beaten * 31 + siege.coming.Count);
             return siege;
         }

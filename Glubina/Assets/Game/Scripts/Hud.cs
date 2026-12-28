@@ -11,7 +11,7 @@ namespace Glubina
         static readonly Block[] Slots =
         {
             Block.Support, Block.Torch, Block.Dirt, Block.Stone, Block.Rubble, Block.Timber, Block.Slate, Block.Basalt,
-            Block.Spikes, Block.Keg, Block.Turret
+            Block.Spikes, Block.Keg, Block.Turret, Block.Planks, Block.Mushroom, Block.Bush, Block.Hearth
         };
 
         static readonly (Recipe recipe, string text)[] Recipes =
@@ -25,7 +25,9 @@ namespace Glubina
             (Recipe.CrystalWeapon, "Кристальный {0} — 4 кристалла, 1 корень"),
             (Recipe.Spikes, "Шипы, 3 штуки — 1 железо, 1 корень"),
             (Recipe.Kegs, "2 бочки с порохом — 3 угля, 1 корень"),
-            (Recipe.Turret, "Самострел — 4 железа, 2 корня")
+            (Recipe.Turret, "Самострел — 4 железа, 2 корня"),
+            (Recipe.Planks, "4 доски — 1 корень"),
+            (Recipe.Stew, "Похлёбка — 2 гриба, 2 ягоды, только у Горна")
         };
 
         static readonly Color Bright = new Color(0.96f, 0.92f, 0.84f), Dim = new Color(0.96f, 0.92f, 0.84f, 0.4f);
@@ -53,8 +55,8 @@ namespace Glubina
         readonly Image[] cards = new Image[MaxCards];
         readonly Text[] cardTitles = new Text[MaxCards], cardTexts = new Text[MaxCards];
         Text footer;
-        Image health, oil, hurt, hearth, hearthMark, heartMark;
-        GameObject hearthBar, keeperBar;
+        Image health, food, oil, hurt, noise, hearthMark, heartMark;
+        GameObject noiseBar, keeperBar;
         Image keeper;
         Text keeperName;
         Text day, place, goal, message, supplies, title, details;
@@ -91,42 +93,44 @@ namespace Glubina
             lessonText = Label(lesson.transform, "Text", new Vector2(0, 1), new Vector2(20, -54), new Vector2(520, 130), 23, TextAnchor.UpperLeft);
             lessonText.lineSpacing = 1.1f;
             lesson.SetActive(false);
-            held = Label(root, "Held", new Vector2(0.5f, 0), new Vector2(0, 122), new Vector2(700, 32), 22, TextAnchor.LowerCenter);
+            held = Label(root, "Held", new Vector2(0.5f, 0), new Vector2(0, 108), new Vector2(900, 32), 22, TextAnchor.LowerCenter);
             nearby = Label(root, "Nearby", new Vector2(0, 1), new Vector2(40, -108), new Vector2(900, 32), 22, TextAnchor.UpperLeft);
             prompt = Label(root, "Prompt", Half, new Vector2(0, -56), new Vector2(900, 40), 27, TextAnchor.MiddleCenter);
             message = Label(root, "Message", Half, new Vector2(0, -130), new Vector2(1100, 44), 28, TextAnchor.MiddleCenter);
-            supplies = Label(root, "Supplies", new Vector2(1, 1), new Vector2(-40, -32), new Vector2(420, 240), 24, TextAnchor.UpperRight);
+            supplies = Label(root, "Supplies", new Vector2(1, 1), new Vector2(-40, -32), new Vector2(420, 330), 24, TextAnchor.UpperRight);
             Transform compass = Box(root, "Compass", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -50), new Vector2(CompassWidth + 20, 8), Back).transform;
             for (int i = 0; i < MaxEnemyMarks; i++) enemyMarks[i] = Mark(compass, new Vector2(7, 14), new Color(0.95f, 0.9f, 0.85f));
             siteMark = Mark(compass, new Vector2(10, 20), Color.white);
             heartMark = Mark(compass, new Vector2(10, 26), new Color(0.88f, 0.2f, 0.24f));
             hearthMark = Mark(compass, new Vector2(10, 26), new Color(0.98f, 0.66f, 0.22f));
             day = Label(root, "Day", new Vector2(0.5f, 1), new Vector2(0, -72), new Vector2(900, 40), 28, TextAnchor.UpperCenter);
-            Image hearthBack = Box(root, "Hearth", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -124), new Vector2(420, 14), Back);
-            hearthBar = hearthBack.gameObject;
-            hearth = Box(hearthBack.transform, "Fill", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.98f, 0.55f, 0.18f));
+            Image noiseBack = Box(root, "Noise", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -124), new Vector2(260, 10), Back);
+            noiseBar = noiseBack.gameObject;
+            noise = Box(noiseBack.transform, "Fill", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Bright);
+            Label(noiseBack.transform, "Name", new Vector2(0, 0.5f), new Vector2(-72, 0), new Vector2(64, 30), 20, TextAnchor.MiddleRight).text = "Шум";
             Image keeperBack = Box(root, "Keeper", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 190), new Vector2(900, 20), Back);
             keeperBar = keeperBack.gameObject;
             keeper = Box(keeperBack.transform, "Fill", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.86f, 0.3f, 0.12f));
             keeperName = Label(keeperBack.transform, "Name", new Vector2(0.5f, 1), new Vector2(0, 40), new Vector2(900, 36), 27, TextAnchor.MiddleCenter);
             keeperBar.SetActive(false);
-            health = Bar(root, "Здоровье", 92, new Color(0.78f, 0.25f, 0.2f));
+            health = Bar(root, "Здоровье", 122, new Color(0.78f, 0.25f, 0.2f));
+            food = Bar(root, "Еда", 84, new Color(0.55f, 0.72f, 0.3f));
             oil = Bar(root, "Масло", 46, new Color(0.93f, 0.66f, 0.26f));
 
             Texture atlas = Art.Load<Texture2D>("Textures/icons");
             for (int i = 0; i < Slots.Length; i++)
             {
-                float x = (i - (Slots.Length - 1) / 2f) * 81f;
-                frames[i] = Box(root, "Slot", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(x, 78), new Vector2(76, 76), Back);
+                float x = (i - (Slots.Length - 1) / 2f) * 66f;
+                frames[i] = Box(root, "Slot", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(x, 72), new Vector2(62, 62), Back);
                 icons[i] = new GameObject("Icon").AddComponent<RawImage>();
                 icons[i].transform.SetParent(frames[i].transform, false);
                 icons[i].texture = atlas;
                 icons[i].uvRect = WorldView.TileArea((int)Slots[i]);
-                icons[i].rectTransform.sizeDelta = new Vector2(64, 64);
-                counts[i] = Label(frames[i].transform, "Count", new Vector2(1, 0), new Vector2(-5, 2), new Vector2(70, 28), 22, TextAnchor.LowerRight);
+                icons[i].rectTransform.sizeDelta = new Vector2(54, 54);
+                counts[i] = Label(frames[i].transform, "Count", new Vector2(1, 0), new Vector2(-4, 1), new Vector2(58, 26), 20, TextAnchor.LowerRight);
             }
 
-            craft = Box(root, "Craft", Half, Half, new Vector2(0, 60), new Vector2(760, 560), new Color(0.05f, 0.045f, 0.05f, 0.93f)).gameObject;
+            craft = Box(root, "Craft", Half, Half, new Vector2(0, 60), new Vector2(760, 650), new Color(0.05f, 0.045f, 0.05f, 0.93f)).gameObject;
             Label(craft.transform, "Title", new Vector2(0, 1), new Vector2(30, -22), new Vector2(700, 40), 30, TextAnchor.UpperLeft).text = "Сделать";
             for (int i = 0; i < Recipes.Length; i++)
                 recipeLines[i] = Label(craft.transform, "Recipe", new Vector2(0, 1), new Vector2(30, -80 - i * 46), new Vector2(700, 40), 26, TextAnchor.UpperLeft);
@@ -255,7 +259,7 @@ namespace Glubina
                     ValueColour = price == null ? new Color(0.62f, 0.85f, 0.5f) : legacy.CanBuy(unlock) ? new Color(1f, 0.8f, 0.4f) : Dim
                 };
             }
-            ShowList("Открытия", $"У тебя {Shards(legacy.Shards)}. Купленное действует во всех новых забегах", shown, marked, below);
+            ShowList("Открытия", $"У тебя {Shards(legacy.Shards)}. Купленное действует во всех новых мирах", shown, marked, below);
         }
 
         public void ShowSettings(IReadOnlyList<(string title, string text, string value)> options, int marked, string below)
@@ -312,6 +316,8 @@ namespace Glubina
             messageLeft = seconds;
         }
 
+        static string KeyOf(int place) => place < 10 ? ((place + 1) % 10).ToString() : place == 10 ? "-" : "=";
+
         public void ToggleCraft() => craft.SetActive(!craft.activeSelf);
         public void Select(int slot) => selected = (slot % Slots.Length + Slots.Length) % Slots.Length;
         public void Scroll(int by) => Select(selected + by);
@@ -360,10 +366,10 @@ namespace Glubina
                 case Unlock.Toughness: return ("Крепкое тело", "+10 к здоровью");
                 case Unlock.Satchel: return ("Полная сумка", "+3 опоры и +4 факела в начале");
                 case Unlock.DeepLamp: return ("Большая лампа", "+30 секунд масла");
-                case Unlock.StoutHearth: return ("Старая кладка", "Горн получает на 10% меньше урона");
+                case Unlock.Pantry: return ("Запас еды", "+2 похлёбки в начале");
                 case Unlock.IronPick: return ("Железная кирка", "Кирка железная с самого начала");
                 case Unlock.IronWeapon: return ("Железное оружие", "Оружие железное с самого начала");
-                default: return ("Наследие", "Одно усиление на выбор в начале забега");
+                default: return ("Наследие", "Одно усиление на выбор в начале мира");
             }
         }
 
@@ -375,7 +381,7 @@ namespace Glubina
             {
                 case Hero.Archer: return "Бьёт издалека, быстро бегает.\n\nQ — огненная стрела: взрыв, а на месте падения встаёт факел из запаса";
                 case Hero.Mage: return "Заряды бьют всех рядом с целью, но тратят масло лампы.\n\nQ — ледяная волна: враги вокруг замедляются";
-                case Hero.Sapper: return "Бомбы бьют всех рядом с местом взрыва.\n\nQ — большой заряд: прорывает породу и собирает её. В осаду стены не ломает";
+                case Hero.Sapper: return "Бомбы бьют всех рядом с местом взрыва.\n\nQ — большой заряд: прорывает породу и собирает её. Когда идёт орда, стены не ломает";
                 default: return "Меч задевает всех впереди. Враги ранят его на четверть слабее.\n\nQ — удар оземь: отбрасывает врагов вокруг";
             }
         }
@@ -386,7 +392,7 @@ namespace Glubina
             {
                 case Perk.Vigour: return ("Закалка", "+25 к здоровью");
                 case Perk.Armour: return ("Броня", "Враги ранят на 15% слабее");
-                case Perk.FirmHearth: return ("Крепкий Горн", "Горн получает на 20% меньше урона");
+                case Perk.Stomach: return ("Выносливость", "Голодаешь на 25% медленнее");
                 case Perk.Strength: return ("Сила", "+20% к урону оружия и особого удара");
                 case Perk.Haste: return ("Сноровка", "Оружие бьёт на 16% чаще");
                 case Perk.Focus: return ("Сосредоточенность", "Особый удар готов на 20% быстрее");
@@ -407,9 +413,9 @@ namespace Glubina
         public void Prompt(string text) => prompt.text = text;
 
         static Color Colour(SiteKind kind) =>
-            kind == SiteKind.Trader ? new Color(0.55f, 0.9f, 0.5f) : kind == SiteKind.Gnome ? new Color(0.5f, 0.8f, 1f) : new Color(0.8f, 0.5f, 1f);
+            kind == SiteKind.Trader ? new Color(0.55f, 0.9f, 0.5f) : kind == SiteKind.Gnome ? new Color(0.5f, 0.8f, 1f) : kind == SiteKind.Pack ? Color.white : new Color(0.8f, 0.5f, 1f);
 
-        public static string Name(SiteKind kind) => kind == SiteKind.Trader ? "Торговец" : kind == SiteKind.Gnome ? "Заваленный гном" : "Проклятый сундук";
+        public static string Name(SiteKind kind) => kind == SiteKind.Trader ? "Торговец" : kind == SiteKind.Gnome ? "Заваленный гном" : kind == SiteKind.Pack ? "Твои вещи" : "Проклятый сундук";
 
         static string Name(Block block)
         {
@@ -425,6 +431,10 @@ namespace Glubina
                 case Block.Basalt: return "Базальт";
                 case Block.Spikes: return "Шипы: ранят тех, кто наступит";
                 case Block.Keg: return "Бочка с порохом: взорвётся рядом с врагом, отойди подальше";
+                case Block.Planks: return "Доски";
+                case Block.Mushroom: return "Гриб: посади на землю в темноте, и разрастётся";
+                case Block.Bush: return "Куст: посади на землю, со временем даст ягоды";
+                case Block.Hearth: return "Горн: поставь там, где будет дом";
                 default: return "Самострел: стреляет сам, хватает на 40 выстрелов";
             }
         }
@@ -450,7 +460,7 @@ namespace Glubina
         {
             switch (deal)
             {
-                case Deal.Secret: return ("Тайна мастера", "Ещё одно усиление до конца забега");
+                case Deal.Secret: return ("Тайна мастера", "Ещё одно усиление навсегда");
                 case Deal.Healing: return ("Горячая похлёбка", "Полное здоровье");
                 case Deal.Supplies: return ("Припасы", "8 факелов, 6 опор и полная лампа масла");
                 case Deal.Iron: return ("Железо", "4 железа");
@@ -490,6 +500,7 @@ namespace Glubina
 
         void ShowSiege(Siege siege, World world, Body body, float yaw)
         {
+            hearthMark.enabled = world.HasHearth;
             Point(hearthMark, world.Hearth.X + 0.5f - body.X, world.Hearth.Z + 0.5f - body.Z, yaw);
             Point(heartMark, world.Heart.X + 0.5f - body.X, world.Heart.Z + 0.5f - body.Z, yaw);
             for (int i = 0; i < MaxEnemyMarks; i++)
@@ -503,6 +514,9 @@ namespace Glubina
                 else Point(enemyMarks[i], ex, ez, yaw);
             }
             Site site = siege.Nearby(body);
+            // Whoever has died looks for the bag first.
+            foreach (Site lost in world.AllSites)
+                if (lost.Kind == SiteKind.Pack) site = lost;
             siteMark.enabled = nearby.enabled = site != null;
             if (site != null)
             {
@@ -518,11 +532,12 @@ namespace Glubina
                 Fill(keeper, siege.Keeper.Health / siege.Keeper.Info.Health);
                 keeperName.text = siege.Act == KeeperAct.Stunned ? "Хранитель Сердца оглушён: бей!" : "Хранитель Сердца";
             }
-            hearthBar.SetActive(siege.Attacked || siege.Hearth < Siege.MaxHearth);
-            Fill(hearth, siege.Hearth / Siege.MaxHearth);
+            noiseBar.SetActive(!siege.Attacked && siege.Noise > 0.25f);
+            Fill(noise, siege.Noise);
+            noise.color = siege.Noise > Siege.NoiseLoud ? new Color(1f, 0.42f, 0.25f) : new Color(0.85f, 0.8f, 0.7f);
             int left = Mathf.CeilToInt(siege.UntilSiege);
-            day.text = siege.Attacked ? $"Осада {siege.Beaten + 1}{Sky(siege.Weather)}: осталось врагов {siege.Left}"
-                : $"День {siege.Day}{(siege.Night ? ", ночь" : "")}{Sky(siege.Weather)}. Осада через {left / 60}:{left % 60:00}" + (siege.SiegeWeather == Weather.Rain ? " в дождь" : siege.SiegeWeather == Weather.Fog ? " в туман" : "") + (siege.Keeper != null ? " (время замерло)" : "");
+            day.text = siege.Attacked ? $"Орда {siege.Beaten + 1}{Sky(siege.Weather)}: осталось врагов {siege.Left}"
+                : $"День {siege.Day}{(siege.Night ? ", ночь" : "")}{Sky(siege.Weather)}. Орда через {left / 60}:{left % 60:00}" + (siege.SiegeWeather == Weather.Rain ? " в дождь" : siege.SiegeWeather == Weather.Fog ? " в туман" : "") + (siege.Keeper != null ? " (время замерло)" : "");
             day.color = siege.Attacked || left < 60 ? new Color(1f, 0.5f, 0.32f) : Bright;
         }
 
@@ -548,15 +563,16 @@ namespace Glubina
             {
                 case Lesson.Walk: return ("Осмотрись", "Мышь — смотреть, WASD — идти, Пробел — прыжок, Shift — бег.\nПодсказки можно выключить: Esc, затем N.");
                 case Lesson.Dig: return ("Копай", "Наведи прицел на землю и держи левую кнопку мыши. Всё выкопанное попадает в сумку.");
+                case Lesson.Food: return ("Найди еду", "На лугу растут кусты с красными ягодами. Держи левую кнопку, чтобы собрать, и нажми G, когда проголодаешься. Куст потом даст новые.\nСытый герой понемногу лечится сам.");
                 case Lesson.Torch: return ("Поставь факел", "Нажми 2 и щёлкни правой кнопкой по земле. Факелы светят всегда, а масло в лампе кончается. Ещё факелы: Tab, затем 2 — нужны корень и уголь.");
                 case Lesson.Descend: return ("Спускайся", "Копай вниз ступеньками, а не колодцем: по ним легко вернуться, и не упадёшь в пещеру.");
                 case Lesson.Support: return ("Укрепи потолок", "Широкий потолок без опоры трескается и падает. Нажми 1 и поставь опору под потолок правой кнопкой. Увидел красные трещины — отойди.");
                 case Lesson.Iron: return ("Найди железо", "Рыжие точки в камне, глубже 20 м. Ещё нужен корень: он темнее земли и похож на дерево.\nПещеры и старые шахты сберегут время.");
                 case Lesson.Pick: return ("Сделай железную кирку", "Tab — открыть список, 4 — железная кирка. Ею можно копать сланец и кристаллы.");
                 case Lesson.Horn: return ("Вернись по рогу", "Держи H три секунды: рог перенесёт к Горну. Там лечишься и пополняешь масло. Ещё раз H у Горна — обратно в шахту.");
-                case Lesson.Wall: return ("Огороди Горн", "На четвёртый день придут враги и пойдут гасить Горн. Поставь вокруг него блоки: 3 — земля, 4 — камень. Стена их задержит.\nЛовушки: Tab, затем 8, 9 или 0. Они работают сами.");
-                case Lesson.Siege: return ("Отбей осаду", "Держись у Горна. Левая кнопка по врагу — оружие, Q — " + SpecialName(hero).ToLowerInvariant() + ". Белые метки вверху показывают, откуда идут враги.\nПока осады нет, копай дальше: из железа делается оружие.");
-                default: return ("Дальше сам", "Кристаллы дадут кирку и оружие получше. Сердце лежит на самом дне, его стережёт Хранитель. За каждый забег получишь осколки: на них открывают новое.");
+                case Lesson.Wall: return ("Построй укрытие", "На четвёртый день за тобой придёт орда, где бы ты ни был. Поставь у Горна стены: 3 — земля, 4 — камень, есть и доски. Стена врагов задержит.\nЛовушки: Tab, затем 8, 9 или 0. Они работают сами.");
+                case Lesson.Siege: return ("Отбейся от орды", "Они идут за тобой, а не к дому. Выбери место и держись. Левая кнопка по врагу — оружие, Q — " + SpecialName(hero).ToLowerInvariant() + ". Белые метки вверху показывают, откуда идут враги.\nПока орды нет, копай дальше: из железа делается оружие.");
+                default: return ("Дальше сам", "Кристаллы дадут кирку и оружие получше. Сердце лежит на самом дне, его стережёт Хранитель. Горн можно выкопать и поставить в новом месте. За орды и глубину дают осколки: на них открывают новое.");
             }
         }
 
@@ -568,11 +584,12 @@ namespace Glubina
             place.text = $"{Name(Generator.LayerAt(run.World, feet.Y))}   {Mathf.Max(0, ground - feet.Y)} м";
             int left = Mathf.Max(0, feet.Y - run.World.Heart.Y);
             float dx = run.World.Heart.X + 0.5f - body.X, dz = run.World.Heart.Z + 0.5f - body.Z;
-            goal.text = run.HeartFree ? "Хранитель повержен: забери Сердце" : $"Сердце: {left} м вниз и {Mathf.Sqrt(dx * dx + dz * dz):0} м по красной метке";
+            goal.text = run.HasHeart ? "Сердце у тебя" : run.HeartFree ? "Хранитель повержен: забери Сердце" : $"Сердце: {left} м вниз и {Mathf.Sqrt(dx * dx + dz * dz):0} м по красной метке";
             string slam = SpecialName(run.Hero).ToLowerInvariant() + (siege.SpecialRest > 0f ? $" ({Mathf.CeilToInt(siege.SpecialRest)} с)" : "");
             string horn = siege.CanReturn ? "рог: домой и обратно" : "рог: домой";
-            supplies.text = $"Уголь  {run.Count(Block.Coal)}\nЖелезо  {run.Count(Block.Iron)}\nКристаллы  {run.Count(Block.Crystal)}\n<color=#f5ebd699>Tab — сделать\nQ — {slam}\nH — {horn}</color>";
+            supplies.text = $"Уголь  {run.Count(Block.Coal)}\nЖелезо  {run.Count(Block.Iron)}\nКристаллы  {run.Count(Block.Crystal)}\nЯгоды  {run.Count(Block.Berries)}\nПохлёбка  {run.Count(Block.Stew)}\n<color=#f5ebd699>G — поесть\nTab — сделать\nQ — {slam}\nH — {horn}</color>";
             Fill(health, run.Health / run.HealthLimit);
+            Fill(food, run.Food / Run.MaxFood);
             Fill(oil, run.Oil / run.OilLimit);
             for (int i = 0; i < Slots.Length; i++)
             {
@@ -581,10 +598,10 @@ namespace Glubina
                 icons[i].color = count > 0 ? Color.white : new Color(1f, 1f, 1f, 0.4f);
                 frames[i].color = i == selected ? new Color(0.93f, 0.66f, 0.26f, 0.9f) : new Color(0.05f, 0.045f, 0.05f, 0.85f);
             }
-            held.text = $"{(selected < 10 ? ((selected + 1) % 10).ToString() : "«-»")} — {Name(Slots[selected])}";
+            held.text = $"{(selected < 12 ? "«" + KeyOf(selected) + "» — " : "")}{Name(Slots[selected])}";
             for (int i = 0; i < Recipes.Length; i++)
             {
-                recipeLines[i].text = $"{(i + 1) % 10}.  {string.Format(Recipes[i].text, Weapon(run.Hero, run.Second))}";
+                recipeLines[i].text = $"{KeyOf(i)}.  {string.Format(Recipes[i].text, Weapon(run.Hero, run.Second))}";
                 recipeLines[i].color = run.CanCraft(Recipes[i].recipe) ? Bright : Dim;
             }
 
@@ -594,7 +611,7 @@ namespace Glubina
             hurt.color = new Color(0.6f, 0.05f, 0.03f, hurtShown * 0.45f);
 
             messageLeft -= seconds;
-            message.color = new Color(Bright.r, Bright.g, Bright.b, Mathf.Clamp01(messageLeft * 2f));
+            message.color = new Color(Bright.r, Bright.g, Bright.b, CraftOpen ? 0f : Mathf.Clamp01(messageLeft * 2f));
         }
 
         static void Fill(Image bar, float part) => bar.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(part), 1f);
@@ -612,7 +629,7 @@ namespace Glubina
 
         Image Bar(Transform root, string label, float y, Color colour)
         {
-            Image back = Box(root, label, Vector2.zero, Vector2.zero, new Vector2(170, y), new Vector2(300, 22), Back);
+            Image back = Box(root, label, Vector2.zero, Vector2.zero, new Vector2(170, y), new Vector2(260, 22), Back);
             back.rectTransform.pivot = new Vector2(0, 0.5f);
             Text text = Label(root, label, Vector2.zero, new Vector2(40, y - 16), new Vector2(130, 32), 22, TextAnchor.MiddleLeft);
             text.text = label;

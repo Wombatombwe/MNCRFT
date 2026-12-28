@@ -181,7 +181,7 @@ namespace Glubina.Core.Tests
             Assert.That(run.Begin(hero, hero != Hero.Sapper, Defence.Rich(Unlock.Sapper, Unlock.Hammer, Unlock.Crossbow, Unlock.Wand)), Is.True);
             siege.Begin();
             Defence.Fight(run, siege, body, 240f);
-            Assert.That(run.State, Is.EqualTo(RunState.Playing), $"health {run.Health}, hearth {siege.Hearth}");
+            Assert.That(run.State, Is.EqualTo(RunState.Playing), $"health {run.Health}");
             Assert.That(siege.Beaten, Is.EqualTo(1), $"left {siege.Left}");
         }
     }

@@ -161,9 +161,9 @@ namespace Glubina.Core
 
     public static class Sight
     {
-        /// <summary>Finds the first block along a ray, and the empty cell in front of it.</summary>
+        /// <summary>Finds the first block along a ray, or the first solid one, and the empty cell in front of it.</summary>
         public static bool Find(World world, float x, float y, float z, float dx, float dy, float dz,
-            float reach, out Cell hit, out Cell before)
+            float reach, out Cell hit, out Cell before, bool solid = false)
         {
             hit = before = new Cell((int)Math.Floor(x), (int)Math.Floor(y), (int)Math.Floor(z));
             float length = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
@@ -175,7 +175,7 @@ namespace Glubina.Core
             float tx = First(x, dx), ty = First(y, dy), tz = First(z, dz), t = 0f;
             while (t <= reach)
             {
-                if (world.Contains(hit) && world.Get(hit) != Block.Air) return true;
+                if (world.Contains(hit) && (solid ? world.IsSolid(hit) : world.Get(hit) != Block.Air)) return true;
                 before = hit;
                 if (tx <= ty && tx <= tz)
                 {

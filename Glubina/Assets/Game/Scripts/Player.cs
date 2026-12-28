@@ -69,6 +69,14 @@ namespace Glubina
             Place();
         }
 
+        /// <summary>After being moved by the rules.</summary>
+        public void Stop()
+        {
+            velocity = Vector2.zero;
+            smoothY = body.Y;
+            Place();
+        }
+
         internal void Look(float newYaw, float newPitch)
         {
             yaw = newYaw;
@@ -145,6 +153,7 @@ namespace Glubina
             if (!Fight(mouse)) Dig(mouse, seconds);
             if (keys.qKey.wasPressedThisFrame) Special();
             Blow(keys.hKey.isPressed, seconds);
+            if (keys.gKey.wasPressedThisFrame) Eat();
             if (keys.fKey.wasPressedThisFrame)
             {
                 run.ToggleLamp();
@@ -205,6 +214,14 @@ namespace Glubina
             }
         }
 
+        void Eat()
+        {
+            Block? meal = run.Eat();
+            sounds.Play(meal.HasValue ? "place" : "deny", null, 0.7f);
+            if (meal.HasValue) hud.Say(meal == Block.Stew ? "Горячая похлёбка: сытно, и раны затягиваются" : meal == Block.Berries ? "Ягоды" : "Сырой гриб. Из грибов и ягод у Горна выйдет похлёбка");
+            else hud.Say(run.Count(Block.Berries) + run.Count(Block.Mushroom) + run.Count(Block.Stew) > 0 ? "Ты сыт" : "Нечего есть: ягоды растут на лугах, грибы в пещерах", 3f);
+        }
+
         void Blow(bool blowing, float seconds)
         {
             float before = siege.Recalling;
@@ -243,13 +260,15 @@ namespace Glubina
                     digSoundIn = 0.4f;
                     sounds.Play(can ? "dig_" + Sounds.Material(block) : "deny", WorldView.Centre(hit), 0.8f);
                     if (can) view.Burst(before, block, 4);
-                    else hud.Say(block == Block.Heart && !run.HeartFree ? "Сердце не отдать, пока жив Хранитель" : block == Block.Site ? "Нажми E" : block == Block.Hearth ? "Это Горн: его надо защищать" : block == Block.Bedrock ? "Это не пробить" : "Нужна кирка получше");
+                    else hud.Say(block == Block.Heart && !run.HeartFree ? "Сердце не отдать, пока жив Хранитель" : block == Block.Site ? "Нажми E" : block == Block.Bedrock ? "Это не пробить" : "Нужна кирка получше");
                 }
                 if (run.Mine(hit, seconds))
                 {
                     sounds.Play("break", WorldView.Centre(hit));
                     view.Burst(hit, block, 18);
                     if (block == Block.Chest) hud.Say("В сундуке припасы: руда, факелы и опоры");
+                    else if (block == Block.Hearth) hud.Say("Горн в сумке. Поставь его там, где будет дом", 5f);
+                    else if (block == Block.BerryBush) hud.Say($"Ягоды: {run.Count(Block.Berries)}. G — поесть", 3f);
                 }
             }
             else
@@ -260,7 +279,11 @@ namespace Glubina
 
             if (mouse.rightButton.wasPressedThisFrame && found)
             {
-                if (run.Place(before, hud.Selected, body.Feet)) sounds.Play("place", WorldView.Centre(before));
+                if (run.Place(before, hud.Selected, body.Feet))
+                {
+                    sounds.Play("place", WorldView.Centre(before));
+                    if (hud.Selected == Block.Hearth) hud.Say("Теперь твой дом здесь: сюда вернёт рог, здесь очнёшься после смерти", 6f);
+                }
                 else sounds.Play("deny", null, 0.5f);
             }
         }

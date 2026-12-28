@@ -26,6 +26,13 @@ namespace Glubina.Core.Tests
             return new Body(world, c);
         }
 
+        /// <summary>A player who does nothing, in the middle of the camp where the fire was.</summary>
+        static Body Idle(World world)
+        {
+            world.Set(world.Hearth, Block.Air);
+            return new Body(world, world.Hearth);
+        }
+
         static float Until(Siege siege, Body body, Func<bool> done, float limit)
         {
             float time = 0f;
@@ -64,12 +71,13 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
-        public void AnUndefendedHearthFalls([Range(1, 6)] int seed)
+        public void WhoeverOnlyStandsThereFalls([Range(1, 6)] int seed)
         {
             var (run, siege, _) = Camp(seed);
+            Body body = Idle(run.World);
             siege.Begin();
-            Until(siege, Away(run.World), () => run.State != RunState.Playing, 400f);
-            Assert.That(run.State, Is.EqualTo(RunState.Lost), $"hearth {siege.Hearth}, left {siege.Left}");
+            Until(siege, body, () => run.State != RunState.Playing, 400f);
+            Assert.That(run.State, Is.EqualTo(RunState.Lost), $"health {run.Health}, left {siege.Left}");
         }
 
         [Test]
@@ -78,9 +86,16 @@ namespace Glubina.Core.Tests
             float First(bool walls)
             {
                 var (run, siege, _) = Camp(2);
-                if (walls) Ring(run.World, 4, 3, Block.Stone);
+                Body body = Idle(run.World);
+                // With a roof, or spittle would come over the wall.
+                if (walls)
+                {
+                    Ring(run.World, 3, 3, Block.Stone);
+                    for (int x = -3; x <= 3; x++)
+                    for (int z = -3; z <= 3; z++) run.World.Set(run.World.Hearth + new Cell(x, 3, z), Block.Stone);
+                }
                 siege.Begin();
-                return Until(siege, Away(run.World), () => siege.Hearth < Siege.MaxHearth, 400f);
+                return Until(siege, body, () => run.Health < run.HealthLimit, 400f);
             }
             float open = First(false), closed = First(true);
             Assert.That(open, Is.LessThan(60f));
@@ -92,19 +107,19 @@ namespace Glubina.Core.Tests
         public void AttackersUseTheGate()
         {
             var (run, siege, _) = Camp(2);
+            Body body = Idle(run.World);
             Ring(run.World, 5, 3, Block.Stone);
             Cell gate = run.World.Hearth + new Cell(5, 0, 0);
             run.World.Set(gate, Block.Air);
             run.World.Set(gate.Up, Block.Air);
             int walls = 0;
             siege.Begin();
-            Body away = Away(run.World);
-            for (float t = 0f; t < 45f && siege.Hearth > 300f; t += Tick)
+            for (float t = 0f; t < 45f && run.Health > 60f; t += Tick)
             {
-                siege.Tick(Tick, away);
+                siege.Tick(Tick, body);
                 walls += siege.Events.Count(e => e.what == SiegeEvent.WallBreaks);
             }
-            Assert.That(siege.Hearth, Is.LessThan(Siege.MaxHearth));
+            Assert.That(run.Health, Is.LessThan(run.HealthLimit));
             Assert.That(walls, Is.Zero);
         }
 
@@ -122,14 +137,15 @@ namespace Glubina.Core.Tests
                     if (i % 2 == 0) world.Set(c + new Cell(0, y, 0), Block.Stone);
                     else world.Set(c + new Cell(0, -1 - y, 0), Block.Air);
             }
-            var siege = new Siege(new Run(world));
-            Body away = Away(world);
+            var run = new Run(world);
+            var siege = new Siege(run);
+            Body body = Idle(world);
             siege.Begin();
             var arrived = new HashSet<Enemy>();
             for (float t = 0f; t < 110f; t += Tick)
             {
-                siege.MendHearth();
-                siege.Tick(Tick, away);
+                run.Rest(999f, 0f);
+                siege.Tick(Tick, body);
                 foreach (Enemy e in siege.Enemies)
                     if (Math.Abs(e.Body.X - world.Hearth.X) < 8f && Math.Abs(e.Body.Z - world.Hearth.Z) < 8f) arrived.Add(e);
             }
@@ -141,13 +157,19 @@ namespace Glubina.Core.Tests
         public void AMoatDoesNotStopThem()
         {
             var (run, siege, _) = Camp(3);
+            Body body = Idle(run.World);
             for (int depth = 1; depth <= 7; depth++)
             for (int x = -7; x <= 7; x++)
             for (int z = -7; z <= 7; z++)
                 if (Math.Max(Math.Abs(x), Math.Abs(z)) >= 6) run.World.Set(run.World.Hearth + new Cell(x, -depth, z), Block.Air);
             siege.Begin();
-            Until(siege, Away(run.World), () => siege.Hearth < Siege.MaxHearth, 300f);
-            Assert.That(siege.Hearth, Is.LessThan(Siege.MaxHearth));
+            bool bitten = false;
+            Until(siege, body, () =>
+            {
+                run.Rest(999f, 0f);
+                return bitten |= siege.Events.Any(e => e.what == SiegeEvent.EnemyStrikes);
+            }, 300f);
+            Assert.That(bitten, Is.True);
         }
 
         [Test]
@@ -157,7 +179,7 @@ namespace Glubina.Core.Tests
             run.Become(hero);
             siege.Begin();
             Defence.Fight(run, siege, body, 240f);
-            Assert.That(run.State, Is.EqualTo(RunState.Playing), $"health {run.Health}, hearth {siege.Hearth}");
+            Assert.That(run.State, Is.EqualTo(RunState.Playing), $"health {run.Health}");
             Assert.That(siege.Attacked, Is.False, $"left {siege.Left}");
             Assert.That(siege.Beaten, Is.EqualTo(1));
             Assert.That(siege.Day, Is.EqualTo(5));
@@ -306,8 +328,7 @@ namespace Glubina.Core.Tests
                 if (frozen) Assert.That(siege.Special(body, 0f, 0f, 1f), Is.True);
                 Assert.That(enemy.Chill > 0f, Is.EqualTo(frozen));
                 float from = enemy.Body.Z;
-                Body away = Away(run.World);
-                for (int i = 0; i < 40; i++) siege.Tick(Tick, away);
+                for (int i = 0; i < 20; i++) siege.Tick(Tick, body);
                 return Math.Abs(enemy.Body.X - body.X) + Math.Abs(enemy.Body.Z - from);
             }
             Assert.That(Walked(true), Is.LessThan(Walked(false)));

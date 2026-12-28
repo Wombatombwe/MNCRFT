@@ -125,6 +125,34 @@ def cursed_chest():
                                   (-1.8, -6, 5, 1.8, -5, 10, metal), (-0.8, -6.4, 6.4, 0.8, -6, 8.6, glow)], 0.25)]
 
 
+def bush(name, berries):
+    dark, mid, light = "2f5424", "42702f", "5c8f40"
+    boxes = [(-0.8, -0.8, 0, 0.8, 0.8, 4, "5c4030"), (-5.5, -5, 2, 5, 5.5, 8, dark), (-6.5, -2.5, 3.4, -2, 3, 9.4, mid), (1.5, -4.5, 3, 6.6, 1.5, 9.8, mid),
+             (-3.6, -6.2, 3.2, 2.2, -2, 8.8, light), (-3, 1.5, 3.6, 3.6, 6.4, 10.2, mid), (-3.4, -3.2, 7, 3, 2.8, 12, light)]
+    if berries:
+        for x, y, z in ((-2.2, -6.9, 5.6), (0.8, -6.9, 7.2), (-7.1, 0.4, 6.4), (6.2, -1.6, 7.6), (6.2, -3.6, 5), (0.6, 5.9, 7.8), (-1.6, 5.9, 5.4), (-1.8, -3.9, 10), (1.6, 0.6, 11.6), (-7.1, -1.8, 8)):
+            boxes.append((x, y, z, x + 1.5, y + 1.5, z + 1.5, "d8324a"))
+    return [model(name, boxes, 0.2)]
+
+
+def mushroom():
+    boxes = []
+    for x, y, h, r in ((-2.4, 1, 6.4, 3.4), (3, -1.8, 4, 2.5), (1.6, 4, 2.4, 1.7)):
+        s = r * 0.32
+        boxes += [(x - s, y - s, 0, x + s, y + s, h, "d8cfc0"), (x - r, y - r, h, x + r, y + r, h + r * 0.45, "3a8fa0"),
+                  (x - r * 0.68, y - r * 0.68, h + r * 0.45, x + r * 0.68, y + r * 0.68, h + r * 0.85, "4fb8c4"),
+                  (x - r * 0.8, y - r - 0.12, h + 0.2, x - r * 0.3, y - r, h + 0.9, "b8fff4", "glow"), (x + r * 0.2, y - r * 0.5, h + r * 0.85, x + r * 0.55, y - r * 0.1, h + r * 0.95, "b8fff4", "glow"),
+                  (x - r * 0.4, y + r * 0.1, h + r * 0.85, x - r * 0.05, y + r * 0.45, h + r * 0.95, "b8fff4", "glow")]
+    return [model("Mushroom", boxes, 0.12)]
+
+
+def bag():
+    cloth, dark, strap = "8a6a45", "6a4f33", "4a2f1d"
+    return [model("Pack", [(-5, -3.6, 0, 5, 3.6, 8.6, cloth), (-5.3, -4, 6, 5.3, 4, 9.8, dark), (-3.6, -4.9, 1.2, 3.6, -3.6, 5, dark), (-0.8, -5.2, 4, 0.8, -3.9, 7, "c9983a"),
+                           (-6.4, -2.2, 1, -5, 2.2, 5.4, dark), (5, -2.2, 1, 6.4, 2.2, 5.4, dark), (-6, -1.8, 9.8, 6, 1.8, 12.8, "4f6d8a"),
+                           (-3.6, -2, 9.7, -2.6, 2, 13, strap), (2.6, -2, 9.7, 3.6, 2, 13, strap)], 0.25)]
+
+
 def spikes():
     boxes = [(-7.5, -7.5, 0, 7.5, 7.5, 1, "5c4030"), (-7.5, -0.8, 0.6, 7.5, 0.8, 1.5, "3f4148"), (-0.8, -7.5, 0.6, 0.8, 7.5, 1.5, "3f4148")]
     for x in (-5, 0, 5):
@@ -198,7 +226,7 @@ def main(root):
               crossbow("CrossbowCrystal", "2a5f7f", "4fc4d8", "d4fbff"),
               wand("WandStone", "6b4828", "ffc23c", "fff0b0"), wand("WandIron", "9aa0a8", "ffd84a", "fff6c8"), wand("WandCrystal", "2a7f96", "8af0ff", "ffffff"),
               bomb("BombStone", "3a2a20", "4a4640", "7a7468"), bomb("BombIron", "8a5a2a", "3c4048", "aab0b8"), bomb("BombCrystal", "2b3f55", "2a7f96", "d4fbff")]
-    groups = [*(make() for make in creatures.ENEMIES), *creatures.gnomes(), cursed_chest(), spikes(), keg(), turret()]
+    groups = [*(make() for make in creatures.ENEMIES), *creatures.gnomes(), cursed_chest(), spikes(), keg(), turret(), bush("Bush", False), bush("BerryBush", True), mushroom(), bag()]
     pack(root / "Textures/skins.png")
     for obj in picks + swords + others:
         export([obj], out / f"{obj.name}.fbx", obj in picks + swords)

@@ -4,11 +4,11 @@ using System.IO.Compression;
 
 namespace Glubina.Core
 {
-    /// <summary>Everything needed to continue a descent.</summary>
+    /// <summary>Everything needed to continue a life.</summary>
     public sealed class Save
     {
         const uint Magic = 0x42554C47; // "GLUB"
-        const int Version = 7, OldestVersion = 2;
+        const int Version = 8, OldestVersion = 2;
         const int MaxCells = 64 * 1024 * 1024;
 
         public Run Run;
@@ -94,6 +94,8 @@ namespace Glubina.Core
                 if (block >= Blocks.Count) throw new InvalidDataException($"Unknown block {block}.");
             // The hall of the Keeper came with version 4.
             if (version < 4) Generator.Hall(world);
+            // Something to eat came with version 8.
+            if (version < 8) Generator.Grow(world, world.Heart.GetHashCode());
             Run run = Run.Read(from, world, version);
             return new Save
             {

@@ -8,7 +8,7 @@ namespace Glubina.Core
     /// <summary>What the player may pick after a siege. Saved by number: add new ones at the end.</summary>
     public enum Perk : byte
     {
-        Vigour, Armour, FirmHearth, Strength, Haste, Focus, Digger, ThriftyLamp,
+        Vigour, Armour, Stomach, Strength, Haste, Focus, Digger, ThriftyLamp,
         LongBlade, Bloodthirst, TwinArrows, Piercing, WideBlast, Frostbite,
         Powder, Quarry
     }

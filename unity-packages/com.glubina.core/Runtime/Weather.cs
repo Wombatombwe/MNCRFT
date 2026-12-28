@@ -31,7 +31,7 @@ namespace Glubina.Core
 
         public Weather Weather => WeatherOn(Day);
         /// <summary>What the next siege will bring, or the present one.</summary>
-        public Weather SiegeWeather => WeatherOn((Beaten + 1) * DaysPerWave);
+        public Weather SiegeWeather => WeatherOn((Passed + 1) * DaysPerWave);
         /// <summary>Dark outside, but no siege.</summary>
         public bool Night => !Attacked && Sun < 0.4f;
         /// <summary>How far turrets and gnomes see, as a part of the usual.</summary>
@@ -82,7 +82,7 @@ namespace Glubina.Core
             }
             if (!Night || Day == 1 || Keeper != null || fighting != null) return;
             float x = player.X - world.Hearth.X - 0.5f, z = player.Z - world.Hearth.Z - 0.5f;
-            if (x * x + z * z < ShadeFear * ShadeFear || !Outside(player.Feet)) return;
+            if ((world.HasHearth && x * x + z * z < ShadeFear * ShadeFear) || !Outside(player.Feet)) return;
             nextShade -= seconds;
             if (nextShade > 0f) return;
             nextShade = ShadeEvery;

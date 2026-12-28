@@ -22,13 +22,11 @@ namespace Glubina.Core.Tests
             body = new Body(world, Generator.SpawnCell(world));
         }
 
-        // The player waits deep in a closed hole, so everything that happens above is done by traps.
+        // The player only stands in the middle of the camp, where the fire was, so everything is done by traps.
         void Hide()
         {
-            var hole = new Cell(12, 40, 12);
-            world.Set(hole, Block.Air);
-            world.Set(hole.Up, Block.Air);
-            body.MoveTo(hole);
+            world.Set(world.Hearth, Block.Air);
+            body.MoveTo(world.Hearth);
         }
 
         int Count(SiegeEvent what) => siege.Events.Count(e => e.what == what);
@@ -71,6 +69,7 @@ namespace Glubina.Core.Tests
             siege.Begin();
             for (float t = 0f; t < 80f && siege.Attacked; t += Tick)
             {
+                run.Rest(999f, 0f);
                 siege.Tick(Tick, body);
                 pricks += Count(SiegeEvent.Pricks);
                 dead += Count(SiegeEvent.EnemyDies);
@@ -142,7 +141,7 @@ namespace Glubina.Core.Tests
         {
             Hide();
             Cell h = world.Hearth;
-            foreach (Cell side in Cell.Sideways) world.Set(h + new Cell(side.X * 2, 0, side.Z * 2), Block.Keg);
+            foreach (Cell side in Cell.Sideways) world.Set(h + new Cell(side.X * 5, 0, side.Z * 5), Block.Keg);
             siege.Begin();
             int blows = 0, dead = 0;
             for (float t = 0f; t < 40f && siege.Attacked; t += Tick)
@@ -153,7 +152,7 @@ namespace Glubina.Core.Tests
             }
             Assert.That(blows, Is.GreaterThan(0));
             Assert.That(dead, Is.GreaterThan(0));
-            Assert.That(run.Health, Is.EqualTo(run.HealthLimit));
+            run.Rest(999f, 0f);
 
             Cell keg = body.Feet + new Cell(1, 0, 0);
             world.Set(keg, Block.Keg);
@@ -179,7 +178,7 @@ namespace Glubina.Core.Tests
                 shots += Count(SiegeEvent.HelperShoots);
                 hurts += Count(SiegeEvent.EnemyHurt);
             }
-            TestContext.Progress.WriteLine($"{turrets} turrets: {shots} shots, {hurts} hits, Hearth {siege.Hearth:0}, left {siege.Traps.Count}");
+            TestContext.Progress.WriteLine($"{turrets} turrets: {shots} shots, {hurts} hits, health {run.Health:0}, left {siege.Traps.Count}");
             Assert.That(siege.Beaten, Is.EqualTo(turrets > 0 ? 1 : 0));
             if (turrets > 0) Assert.That(hurts, Is.GreaterThan(shots * 0.6f));
         }

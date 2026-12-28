@@ -42,12 +42,12 @@ namespace Glubina.Core
             if (run.State != RunState.Playing) return Tune.None;
             if (siege.Keeper != null) return Tune.Keeper;
             Layer layer = Generator.LayerAt(run.World, player.Feet.Y);
-            if (siege.Ambush != null || (siege.Attacked && layer == Layer.Surface)) return Tune.Siege;
+            if (siege.Ambush != null || siege.Attacked) return Tune.Siege;
             return Tune.Surface + (int)layer;
         }
 
         /// <summary>How hard the fight is just now, 0 to 1.</summary>
-        public static float HeatOf(Siege siege, Body player, Cell hearth)
+        public static float HeatOf(Siege siege, Body player)
         {
             if (siege.Keeper != null) return siege.Stage == 1 ? 0f : siege.Stage == 2 ? 0.6f : 1f;
             const float reach = 10f;
@@ -55,12 +55,9 @@ namespace Glubina.Core
             foreach (Enemy enemy in siege.Enemies)
             {
                 float x = enemy.Body.X - player.X, y = enemy.Body.Y - player.Y, z = enemy.Body.Z - player.Z;
-                float hx = enemy.Body.X - hearth.X - 0.5f, hz = enemy.Body.Z - hearth.Z - 0.5f;
-                if (x * x + y * y + z * z < reach * reach || (!enemy.Guard && hx * hx + hz * hz < reach * reach)) near++;
+                if (x * x + y * y + z * z < reach * reach) near++;
             }
-            float heat = near * 0.25f;
-            if (siege.Attacked) heat += 1f - siege.Hearth / Siege.MaxHearth;
-            return Math.Min(1f, heat);
+            return Math.Min(1f, near * 0.25f);
         }
 
         /// <param name="ended">The music has come to its end.</param>

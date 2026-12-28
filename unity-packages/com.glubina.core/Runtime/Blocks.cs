@@ -27,7 +27,15 @@ namespace Glubina.Core
         Site = 20,
         Spikes = 21,
         Keg = 22,
-        Turret = 23
+        Turret = 23,
+        /// <summary>A bush without berries; they come again.</summary>
+        Bush = 24,
+        BerryBush = 25,
+        Mushroom = 26,
+        /// <summary>Carried, but not a thing to place. So is <see cref="Stew"/>.</summary>
+        Berries = 27,
+        Stew = 28,
+        Planks = 29
     }
 
     public readonly struct BlockInfo
@@ -53,7 +61,7 @@ namespace Glubina.Core
 
     public static class Blocks
     {
-        public const int Count = 24;
+        public const int Count = 30;
 
         static readonly BlockInfo[] Infos =
         {
@@ -73,19 +81,30 @@ namespace Glubina.Core
             new BlockInfo(true, 0f, -1, -1),         // Bedrock
             new BlockInfo(true, 0.4f, 0, -1),        // Support
             new BlockInfo(false, 0.1f, 0, -1, 14),   // Torch
-            new BlockInfo(true, 0f, -1, -1, 14),     // Hearth
+            new BlockInfo(true, 1.2f, 0, -1, 14),   // Hearth
             new BlockInfo(true, 0.15f, 0, -1),       // Leaves
             new BlockInfo(true, 0.6f, 0, -1, 5),     // Chest
             new BlockInfo(true, 2.2f, 2, -1, 8),     // Vault
             new BlockInfo(true, 0f, -1, -1, 6),      // Site
             new BlockInfo(false, 0.3f, 0, -1),       // Spikes
             new BlockInfo(true, 0.5f, 0, -1),        // Keg
-            new BlockInfo(true, 1.2f, 0, -1)         // Turret
+            new BlockInfo(true, 1.2f, 0, -1),        // Turret
+            new BlockInfo(false, 0.3f, 0, -1),       // Bush
+            new BlockInfo(false, 0.3f, 0, -1),       // BerryBush
+            new BlockInfo(false, 0.1f, 0, -1, 5),    // Mushroom
+            new BlockInfo(false, 0f, -1, -1),        // Berries
+            new BlockInfo(false, 0f, -1, -1),        // Stew
+            new BlockInfo(true, 0.9f, 0, 5)          // Planks
         };
 
         public static BlockInfo Info(Block block) => Infos[(int)block];
         public static bool IsSolid(Block block) => Infos[(int)block].Solid;
         public static bool IsTrap(Block block) => block == Block.Spikes || block == Block.Keg || block == Block.Turret;
+        public static bool IsPlant(Block block) => block == Block.Bush || block == Block.BerryBush || block == Block.Mushroom;
+        /// <summary>Stands on the block below and comes off with it.</summary>
+        public static bool NeedsFloor(Block block) => block == Block.Torch || block == Block.Spikes || IsPlant(block);
+        /// <summary>Only for the bag.</summary>
+        public static bool IsItem(Block block) => block == Block.Berries || block == Block.Stew;
         /// <summary>Fills its cell, so that it hides what is behind it and stops light. Things drawn as models do not.</summary>
         public static bool IsOpaque(Block block) => IsSolid(block) && block != Block.Site && !IsTrap(block);
     }

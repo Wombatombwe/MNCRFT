@@ -35,6 +35,10 @@ namespace Glubina
         int nextWanted;
         readonly Dictionary<Cell, GameObject> holders = new Dictionary<Cell, GameObject>();
         readonly Dictionary<Cell, GameObject> torches = new Dictionary<Cell, GameObject>();
+        const float BushSeen = 60f, MushroomSeen = 34f;
+        readonly HashSet<Cell> grown = new HashSet<Cell>();
+        readonly Dictionary<Cell, GameObject> greens = new Dictionary<Cell, GameObject>();
+        float nextGreens;
         readonly Dictionary<Cell, MeshRenderer> plants = new Dictionary<Cell, MeshRenderer>();
         readonly List<(float away, Vector3 at)> near = new List<(float, Vector3)>();
         readonly Vector4[] fires = new Vector4[Fires];
@@ -91,7 +95,9 @@ namespace Glubina
             for (int i = 0; i < run.World.CellCount; i++)
             {
                 Cell c = run.World.CellAt(i);
-                if (run.World.Get(c) == Block.Torch) AddTorch(c);
+                Block block = run.World.Get(c);
+                if (block == Block.Torch) AddTorch(c);
+                else if (Blocks.IsPlant(block)) grown.Add(c);
             }
             run.World.Changed += OnChanged;
         }
@@ -101,7 +107,7 @@ namespace Glubina
         {
             sortedFrom = null;
             Beauty now = Settings.Now.Beauty;
-            blocks.SetFloat(DepthId, 0f);
+            blocks.SetFloat(DepthId, now == Beauty.High ? 0.045f : 0f);
             Shader.SetGlobalVector(PlantsId, new Vector4(PlantsSeen, 1f, 0f, 0f));
             bool plain = now == Beauty.Low;
             if (plain) Shader.EnableKeyword("GLUBINA_PLAIN");
@@ -289,7 +295,7 @@ namespace Glubina
         }
 
         /// <summary>One picture for one block; the others spread over two by two.</summary>
-        static bool Crafted(int tile) => tile == (int)Block.Support || tile == (int)Block.Hearth || tile == (int)Block.Chest || tile == (int)Block.Vault
+        static bool Crafted(int tile) => tile == (int)Block.Support || tile == (int)Block.Hearth || tile == (int)Block.Chest || tile == (int)Block.Vault || tile == (int)Block.Planks
             || tile == (int)Block.Heart || tile == Mesher.RuneTile || tile == EndOfTimber;
 
         /// <summary>Where a tile sits in the atlas, pulled in slightly so neighbours never bleed.</summary>
@@ -303,12 +309,48 @@ namespace Glubina
         void OnChanged(Cell c, Block old, Block now)
         {
             DropShells();
+            if (Blocks.IsPlant(old))
+            {
+                grown.Remove(c);
+                if (greens.TryGetValue(c, out GameObject green)) Destroy(green);
+                greens.Remove(c);
+                nextGreens = 0f;
+            }
+            if (Blocks.IsPlant(now)) grown.Add(c);
             if (old == Block.Torch && torches.TryGetValue(c, out GameObject gone))
             {
                 Destroy(gone);
                 torches.Remove(c);
             }
             if (now == Block.Torch) AddTorch(c);
+        }
+
+        /// <summary>Shows the bushes and mushrooms around, with the light that falls on them.</summary>
+        void Tend(Vector3 from)
+        {
+            if (Time.unscaledTime < nextGreens) return;
+            nextGreens = Time.unscaledTime + 0.4f;
+            foreach (Cell c in grown)
+            {
+                Block block = run.World.Get(c);
+                float seen = block == Block.Mushroom ? MushroomSeen : BushSeen;
+                bool shown = (Centre(c) - from).sqrMagnitude < seen * seen;
+                if (!greens.TryGetValue(c, out GameObject green))
+                {
+                    if (!shown) continue;
+                    greens[c] = green = Instantiate(Art.Load<GameObject>("Models/" + block), transform);
+                    float turn = (c.GetHashCode() & 3) * 90f, size = 0.85f + ((c.GetHashCode() >> 3) & 7) * 0.03f;
+                    green.transform.SetPositionAndRotation(new Vector3(c.X + 0.5f, c.Y, c.Z + 0.5f), Quaternion.Euler(0f, turn, 0f) * green.transform.rotation);
+                    green.transform.localScale *= size;
+                }
+                else if (!shown)
+                {
+                    Destroy(green);
+                    greens.Remove(c);
+                    continue;
+                }
+                Paint(green, run.Light.Sky(c) / 15f, run.Light.Lamp(c) / 15f, block == Block.Mushroom ? 1.1f : 0f);
+            }
         }
 
         void AddTorch(Cell c)
@@ -386,6 +428,7 @@ namespace Glubina
                 if (chunks.ContainsKey(chunk)) Build(chunk);
             run.Light.DirtyChunks.Clear();
             Stream(lampPosition);
+            Tend(lampPosition);
 
             float flicker = 0.94f + 0.06f * Mathf.PerlinNoise(Time.time * 6f, 0f);
             Shader.SetGlobalVector(LampId, new Vector4(lampPosition.x, lampPosition.y, lampPosition.z, lampPower * flicker));
@@ -413,7 +456,7 @@ namespace Glubina
                 nextFires = Time.unscaledTime + 0.2f;
                 near.Clear();
                 Cell h = run.World.Hearth;
-                Add(new Vector3(h.X + 0.5f, h.Y + 1.25f, h.Z + 0.5f));
+                if (run.World.HasHearth) Add(new Vector3(h.X + 0.5f, h.Y + 1.25f, h.Z + 0.5f));
                 foreach (Cell c in torches.Keys) Add(new Vector3(c.X + 0.5f, c.Y + 0.7f, c.Z + 0.5f));
                 near.Sort((a, b) => a.away.CompareTo(b.away));
                 for (int i = 0; i < Fires; i++) fires[i] = i < near.Count ? new Vector4(near[i].at.x, near[i].at.y, near[i].at.z, 1f) : Vector4.zero;
@@ -537,6 +580,8 @@ namespace Glubina
                 sum.a = 1f;
                 result[tile] = sum;
             }
+            result[(int)Block.Bush] = result[(int)Block.BerryBush] = result[(int)Block.Leaves];
+            result[(int)Block.Mushroom] = new Color32(80, 184, 196, 255);
             return result;
         }
 

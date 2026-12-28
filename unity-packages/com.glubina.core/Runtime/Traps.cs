@@ -175,6 +175,7 @@ namespace Glubina.Core
 
             world.Set(keg.Cell, Block.Air);
             Note(SiegeEvent.KegBlows, keg.Cell);
+            MakeNoise(0.1f);
             foreach (Enemy enemy in enemies)
             {
                 float away = Away(enemy, x, y - 0.5f, z);

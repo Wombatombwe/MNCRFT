@@ -44,11 +44,16 @@ namespace Glubina.Core
             world.Hearth = new Cell(width / 2, Ground(world), width / 2);
             world.Set(world.Hearth, Block.Hearth);
             Sites(world, seed);
+            Grow(world, seed);
             return world;
         }
 
-        /// <summary>The air cell next to the fire where the player's feet start.</summary>
-        public static Cell SpawnCell(World world) => TopCell(world, world.Hearth.X, world.Hearth.Z - 3);
+        /// <summary>The air cell next to the fire where the player's feet start. The fire may have been moved into a house or a mine.</summary>
+        public static Cell SpawnCell(World world)
+        {
+            Cell wish = world.Hearth + new Cell(0, 0, -3), top = TopCell(world, wish.X, wish.Z);
+            return Math.Abs(top.Y - wish.Y) <= 2 && world.Contains(wish) ? top : Beside(world, world.Hearth, wish, 4) ?? TopCell(world, world.Hearth.X, world.Hearth.Z);
+        }
 
         /// <summary>First air cell above everything in a column.</summary>
         public static Cell TopCell(World world, int x, int z)

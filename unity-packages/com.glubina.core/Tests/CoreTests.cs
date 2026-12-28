@@ -505,7 +505,7 @@ namespace Glubina.Core.Tests
 
             Assert.That(after.Siege.Attacked, Is.True);
             Assert.That(after.Siege.Left, Is.EqualTo(before.Siege.Left));
-            Assert.That(after.Siege.Hearth, Is.EqualTo(before.Siege.Hearth));
+            Assert.That((after.Siege.Passed, after.Siege.Noise, after.Run.Food, after.Run.Paid), Is.EqualTo((before.Siege.Passed, before.Siege.Noise, before.Run.Food, before.Run.Paid)));
             Assert.That(after.Siege.Enemies.Select(e => (e.Kind, e.Health, e.Body.X, e.Body.Z)),
                 Is.EqualTo(before.Siege.Enemies.Select(e => (e.Kind, e.Health, e.Body.X, e.Body.Z))));
 

@@ -1,0 +1,369 @@
+using System;
+using System.Collections.Generic;
+
+namespace Glubina.Core
+{
+    public static partial class Generator
+    {
+        /// <summary>Whether a plant can live on a block.</summary>
+        internal static bool IsSoil(Block block) => block == Block.Grass || block == Block.Dirt || block == Block.Timber || block == Block.Gravel || block == Block.Rubble;
+
+        /// <summary>Berry bushes in the meadows and glowing mushrooms in the caves.</summary>
+        internal static void Grow(World world, int seed)
+        {
+            var random = new Random(unchecked(seed * 6101 + 5));
+            int width = world.SizeX, ground = Ground(world);
+            for (int i = width * width / 420; i > 0; i--)
+            {
+                int x = random.Next(4, width - 4), z = random.Next(4, width - 4);
+                for (int k = random.Next(1, 4); k > 0; k--)
+                {
+                    Cell c = TopCell(world, x + random.Next(-2, 3), z + random.Next(-2, 3));
+                    if (FromCamp(world, c.X, c.Z) > 7f && world.Get(c) == Block.Air && world.Get(c.Down) == Block.Grass) world.Set(c, Block.BerryBush);
+                }
+            }
+            for (int i = width * width / 32; i > 0; i--)
+            {
+                var c = new Cell(random.Next(3, width - 3), random.Next(8, ground - 9), random.Next(3, width - 3));
+                if (world.Get(c) != Block.Air || Between(c, world.Heart) < HallRadius + 5) continue;
+                while (!world.IsSolid(c.Down)) c = c.Down;
+                for (int k = random.Next(1, 4); k > 0; k--)
+                {
+                    Cell at = c + new Cell(random.Next(-1, 2), 0, random.Next(-1, 2));
+                    Block under = world.Get(at.Down);
+                    if (world.Get(at) == Block.Air && (IsSoil(under) || under == Block.Stone || under == Block.Slate || under == Block.Basalt)) world.Set(at, Block.Mushroom);
+                }
+            }
+        }
+
+        /// <summary>A free place to stand near a cell, on the same floor of a house or a mine, or null.</summary>
+        internal static Cell? Beside(World world, Cell middle, Cell wish, int reach)
+        {
+            Cell? best = null;
+            float least = float.MaxValue;
+            for (int y = -reach; y <= reach; y++)
+            for (int z = -reach; z <= reach; z++)
+            for (int x = -reach; x <= reach; x++)
+            {
+                Cell c = middle + new Cell(x, y, z);
+                if ((x == 0 && z == 0) || !world.Contains(c) || !world.IsSolid(c.Down) || world.IsSolid(c) || world.IsSolid(c.Up)) continue;
+                float away = Between(c, wish) + 2f * Math.Abs(y);
+                if (away >= least) continue;
+                least = away;
+                best = c;
+            }
+            return best;
+        }
+    }
+
+    public sealed partial class Run
+    {
+        public const float MaxFood = 100f, Hungry = 20f, WellFed = 60f, FoodLasts = 900f, StarvedTo = 15f;
+        const float StarveDamage = 1f, Mending = 0.8f, MendAfter = 6f;
+
+        /// <summary>0..<see cref="MaxFood"/>. Well fed, wounds close by themselves; with nothing left health runs down.</summary>
+        public float Food { get; private set; } = MaxFood;
+        float unhurt;
+
+        /// <summary>Set by the siege: the fire is near enough to cook on.</summary>
+        public bool ByFire { get; internal set; }
+        /// <summary>Where the things of the dead player lie, or null.</summary>
+        public Cell? Pack { get; private set; }
+        readonly int[] packed = new int[Blocks.Count];
+
+        /// <summary>The Heart has been taken: the great aim is reached, and life goes on.</summary>
+        public bool HasHeart => items[(int)Block.Heart] > 0;
+
+        /// <summary>How much food and health a thing gives, or nothing when it cannot be eaten.</summary>
+        public static (float food, float health) Meal(Block item)
+        {
+            switch (item)
+            {
+                case Block.Berries: return (9f, 0f);
+                case Block.Mushroom: return (7f, 0f);
+                case Block.Stew: return (55f, 30f);
+                default: return (0f, 0f);
+            }
+        }
+
+        public bool Eat(Block item)
+        {
+            var (food, health) = Meal(item);
+            if (State != RunState.Playing || food <= 0f || Count(item) == 0 || (Food >= MaxFood - 1f && Health >= HealthLimit)) return false;
+            items[(int)item]--;
+            Food = Math.Min(MaxFood, Food + food);
+            Health = Math.Min(HealthLimit, Health + health);
+            return true;
+        }
+
+        /// <summary>Eats what suits the moment: a stew when wounded or starving, berries otherwise. Returns what was eaten.</summary>
+        public Block? Eat()
+        {
+            bool much = Food < 45f || Health < HealthLimit * 0.5f;
+            foreach (Block item in much ? new[] { Block.Stew, Block.Berries, Block.Mushroom } : new[] { Block.Berries, Block.Mushroom, Block.Stew })
+                if (Eat(item)) return item;
+            return null;
+        }
+
+        /// <summary>Shards already paid out for this world.</summary>
+        public int Paid { get; set; }
+
+        /// <summary>Picks a ripe bush clean. It bears again after a while.</summary>
+        public bool Pick(Cell c)
+        {
+            if (State != RunState.Playing || World.Get(c) != Block.BerryBush) return false;
+            World.Set(c, Block.Bush);
+            items[(int)Block.Berries] += 2 + (c.GetHashCode() & 1);
+            return true;
+        }
+
+        void Live(float seconds)
+        {
+            unhurt += seconds;
+            Food = Math.Max(0f, Food - seconds * MaxFood / FoodLasts * Less(Perk.Stomach, 0.25f));
+            if (Food <= 0f) Health = Health > StarvedTo ? Math.Max(StarvedTo, Health - StarveDamage * seconds) : Health;
+            else if (Food > WellFed && unhurt > MendAfter) Health = Math.Min(HealthLimit, Health + Mending * seconds);
+        }
+
+        /// <summary>Goes on after the Heart has been taken.</summary>
+        public void GoOn()
+        {
+            if (State == RunState.Won) State = RunState.Playing;
+        }
+
+        /// <summary>Leaves everything carried in a pack at a cell; what lay in an older pack moves there too. Tools, the Heart and the Hearth stay.</summary>
+        internal void Drop(Cell at)
+        {
+            Pack = at;
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (i == (int)Block.Heart || i == (int)Block.Hearth) continue;
+                packed[i] += items[i];
+                items[i] = 0;
+            }
+        }
+
+        internal void PickUp()
+        {
+            Pack = null;
+            for (int i = 0; i < items.Length; i++)
+            {
+                items[i] += packed[i];
+                packed[i] = 0;
+            }
+        }
+
+        internal void Wake()
+        {
+            State = RunState.Playing;
+            Health = HealthLimit * 0.7f;
+            Food = Math.Max(Food, 50f);
+            Oil = Math.Max(Oil, OilLimit * 0.5f);
+            LampOn = true;
+            InDark = 0f;
+            StopMining();
+        }
+    }
+
+    /// <summary>
+    /// Living in the land: noise that calls up those who live below, plants that grow again, death and waking up at home.
+    /// </summary>
+    public sealed partial class Siege
+    {
+        public const float SeekReach = 48f, NoiseLoud = 0.7f;
+        const float NoiseFades = 1f / 500f, PlantsEvery = 4f, BushTime = 260f, SporeTime = 240f, SporeReach = 40f, Calm = 25f;
+        const int Colony = 6;
+
+        readonly List<Cell> bushes = new List<Cell>(), mushrooms = new List<Cell>();
+        float plantsIn = PlantsEvery;
+        Cell prey;
+
+        /// <summary>0..1. Digging and blasts make noise; when it is full, someone comes to see.</summary>
+        public float Noise { get; private set; }
+        /// <summary>Hordes that have come and gone, beaten or not.</summary>
+        public int Passed { get; private set; }
+
+        void MakeNoise(float amount) => Noise = Math.Min(1f, Noise + amount);
+
+        void WatchLand()
+        {
+            for (int i = 0; i < world.Raw.Length; i++) Plant(world.CellAt(i), (Block)world.Raw[i]);
+            world.Changed += (c, old, now) =>
+            {
+                if (old == Block.Bush) bushes.Remove(c);
+                if (old == Block.Mushroom) mushrooms.Remove(c);
+                Plant(c, now);
+            };
+            run.Broken += (c, block, blast) => MakeNoise(Blocks.Info(block).Hardness * (blast ? 0.003f : 0.006f));
+        }
+
+        void Plant(Cell c, Block block)
+        {
+            if (block == Block.Bush) bushes.Add(c);
+            else if (block == Block.Mushroom) mushrooms.Add(c);
+        }
+
+        void LiveOn(Body player, float seconds)
+        {
+            if (player.Grounded || world.IsSolid(player.Feet.Down)) prey = player.Feet;
+            run.ByFire = Near(player, WarmReach);
+            if (Noise >= 1f && !Attacked && Keeper == null && fighting == null && UntilSiege > Calm) Prowl(player);
+            Noise = Math.Max(0f, Noise - seconds * NoiseFades);
+
+            plantsIn -= seconds;
+            if (plantsIn > 0f) return;
+            plantsIn = PlantsEvery;
+            for (int i = bushes.Count - 1; i >= 0; i--)
+                if (random.NextDouble() < PlantsEvery / BushTime) world.Set(bushes[i], Block.BerryBush);
+            for (int i = mushrooms.Count - 1; i >= 0; i--)
+            {
+                Cell c = mushrooms[i];
+                if (random.NextDouble() < PlantsEvery / SporeTime && Generator.Between(c, player.Feet) < SporeReach) Spore(c);
+            }
+        }
+
+        // A colony grows on soil in the dark, until it is crowded.
+        void Spore(Cell from)
+        {
+            Cell to = from + new Cell(random.Next(-2, 3), random.Next(-1, 2), random.Next(-2, 3));
+            if (world.Get(to) != Block.Air || !Generator.IsSoil(world.Get(to.Down)) || run.Light.Sky(to) > 3 || run.Light.Lamp(to) > MushroomDark) return;
+            int near = 0;
+            foreach (Cell c in mushrooms)
+                if (Generator.Between(c, to) < 3.5f) near++;
+            if (near < Colony) world.Set(to, Block.Mushroom);
+        }
+
+        public const int MushroomDark = 8;
+
+        /// <summary>Who comes to a noise.</summary>
+        public static List<EnemyKind> Prowlers(int day, Layer layer)
+        {
+            var who = new List<EnemyKind>();
+            for (int i = Math.Min(5, 2 + day / 4); i > 0; i--) who.Add(EnemyKind.Crawler);
+            if (layer >= Layer.Crystal) who.Add(EnemyKind.Spitter);
+            if (layer >= Layer.Ember) who.Add(EnemyKind.Brute);
+            return who;
+        }
+
+        void Prowl(Body player)
+        {
+            Noise = 0.2f;
+            foreach (EnemyKind kind in Prowlers(Day, Generator.LayerAt(world, player.Feet.Y)))
+            {
+                Enemy enemy = Arrive(kind, player, random.NextDouble() * Math.PI * 2);
+                enemy.Prowls = true;
+            }
+            Note(SiegeEvent.Prowlers, player.Feet);
+        }
+
+        /// <summary>Whether the player is out in the open or just below the ground.</summary>
+        bool Above(Body player) => Generator.TopCell(world, Inside(player.Feet.X), Inside(player.Feet.Z)).Y - player.Y < 7f;
+
+        int Inside(int at) => Math.Max(2, Math.Min(world.SizeX - 3, at));
+
+        /// <summary>
+        /// Where someone who hunts the player starts from: over the land when the player is there, from a cave nearby
+        /// when the player is below, and when there is none, right out of the rock.
+        /// </summary>
+        Cell Lair(Body player, double angle, bool flies)
+        {
+            Cell at = player.Feet;
+            if (Above(player))
+            {
+                double away = Math.Min(SpawnAway, world.SizeX / 2 - 14);
+                int x = Inside(at.X + (int)(Math.Cos(angle) * away)), z = Inside(at.Z + (int)(Math.Sin(angle) * away));
+                // At the edge of the world they come from the other side.
+                if (Math.Abs(x - at.X) + Math.Abs(z - at.Z) < away * 0.7)
+                {
+                    x = Inside(at.X - (int)(Math.Cos(angle) * away));
+                    z = Inside(at.Z - (int)(Math.Sin(angle) * away));
+                }
+                Cell top = Generator.TopCell(world, x, z);
+                return flies ? top + new Cell(0, 5, 0) : top;
+            }
+            for (int attempt = 0; attempt < 60; attempt++)
+            {
+                double turn = random.NextDouble() * Math.PI * 2, away = 11 + random.NextDouble() * 13;
+                Cell c = at + new Cell((int)(Math.Cos(turn) * away), random.Next(-6, 7), (int)(Math.Sin(turn) * away));
+                if (!world.Contains(c) || world.IsSolid(c) || world.IsSolid(c.Up) || !world.IsSolid(c.Down) || Generator.Between(c, world.Heart) < Generator.HallRadius + 2 || paths.Far(c) == int.MaxValue) continue;
+                if (!Free(c.X + 0.5f, c.Y + 0.8f, c.Z + 0.5f, player.X, player.Y + 1.5f, player.Z)) return c;
+            }
+            for (int attempt = 0; attempt < 12; attempt++, angle += 0.7)
+            {
+                Cell c = at + new Cell((int)(Math.Cos(angle) * 8), 0, (int)(Math.Sin(angle) * 8));
+                if (!Burrow(c) || !Burrow(c.Up) || !world.IsSolid(c.Down)) continue;
+                world.Set(c, Block.Air);
+                world.Set(c.Up, Block.Air);
+                Note(SiegeEvent.WallBreaks, c);
+                return c;
+            }
+            return Generator.TopCell(world, Inside(at.X), Inside(at.Z));
+        }
+
+        bool Burrow(Cell c)
+        {
+            Block block = world.Get(c);
+            return world.Contains(c) && block != Block.Bedrock && block != Block.Vault && block != Block.Heart && block != Block.Hearth && block != Block.Site && block != Block.Chest && !Blocks.IsTrap(block);
+        }
+
+        Enemy Arrive(EnemyKind kind, Body player, double angle)
+        {
+            EnemyInfo info = EnemyInfo.Of(kind);
+            var enemy = new Enemy(kind, new Body(world, Lair(player, angle, kind == EnemyKind.Flyer), info.HalfWidth, info.Height))
+            {
+                Turns = kind == EnemyKind.Flyer && random.Next(2) == 0 ? -1f : 1f
+            };
+            enemies.Add(enemy);
+            return enemy;
+        }
+
+        /// <summary>Brings a hunter who was left behind closer again. Prowlers give up instead.</summary>
+        void Rejoin(Enemy enemy, Body player)
+        {
+            enemy.Idle = 0f;
+            enemy.Goal = null;
+            enemy.Nearest = int.MaxValue;
+            if (enemy.Prowls) enemy.Gone = true;
+            else enemy.Body.MoveTo(Lair(player, random.NextDouble() * Math.PI * 2, enemy.Kind == EnemyKind.Flyer));
+        }
+
+        /// <summary>
+        /// Wakes the dead player at home. What was carried lies in a pack at the place of death, and a horde that has
+        /// won goes away without a reward.
+        /// </summary>
+        public void Revive(Body player)
+        {
+            if (run.State != RunState.Lost) return;
+            Cell at = player.Feet;
+            foreach (Site old in world.Sites.FindAll(s => s.Kind == SiteKind.Pack))
+            {
+                world.Set(old.Cell, Block.Air);
+                world.Sites.Remove(old);
+            }
+            while (at.Y > 1 && world.Contains(at) && !world.IsSolid(at.Down)) at = at.Down;
+            if (!world.Contains(at) || world.Get(at) != Block.Air) at = Generator.Beside(world, player.Feet, player.Feet, 4) ?? Generator.TopCell(world, Inside(at.X), Inside(at.Z));
+            run.Drop(at);
+            world.Set(at, Block.Site);
+            world.Sites.Add(new Site(SiteKind.Pack, at));
+            enemies.RemoveAll(e => !e.Guard || e.Kind == EnemyKind.Shade);
+            shots.Clear();
+            Noise = 0f;
+            if (Attacked)
+            {
+                coming.Clear();
+                Depart(false);
+            }
+            run.Wake();
+            player.MoveTo(Generator.SpawnCell(world));
+            prey = player.Feet;
+        }
+
+        public bool TakePack(Site site)
+        {
+            if (run.State != RunState.Playing || site.Kind != SiteKind.Pack || !world.Sites.Remove(site)) return false;
+            world.Set(site.Cell, Block.Air);
+            run.PickUp();
+            return true;
+        }
+    }
+}

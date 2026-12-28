@@ -11,10 +11,10 @@ from PIL import Image
 
 SIZE, GRID = 128, 8
 TILE = 256
-BLOCKS = [2, 3, 5, 6, 9, 11, 14]
-MODELS = {15: "Torch", 21: "Spikes", 22: "Keg", 23: "Turret"}
+BLOCKS = [2, 3, 5, 6, 9, 11, 14, 16, 29]
+MODELS = {15: "Torch", 21: "Spikes", 22: "Keg", 23: "Turret", 24: "Bush", 26: "Mushroom"}
 # The halves of a natural tile are whole blocks.
-CRAFTED, TOPS = {14}, {6: 61}
+CRAFTED, TOPS = {14, 16, 29}, {6: 61}
 
 
 def scene():
@@ -61,7 +61,7 @@ def material(s, tile, atlas):
     m = bpy.data.materials.new(f"Tile {tile}")
     m.use_nodes = True
     node = m.node_tree.nodes.new("ShaderNodeTexImage")
-    node.image, node.interpolation = picture, "Closest"
+    node.image, node.interpolation = picture, "Linear"
     shader = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
     shader.inputs["Roughness"].default_value = 0.8
     m.node_tree.links.new(node.outputs["Color"], shader.inputs["Base Color"])

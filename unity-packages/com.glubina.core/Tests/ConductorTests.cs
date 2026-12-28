@@ -119,16 +119,16 @@ namespace Glubina.Core.Tests
             Assert.That(heard.Count, Is.EqualTo(5));
 
             siege.Begin();
-            Assert.That(Wanted(), Is.EqualTo(Tune.Ember), "the siege is far above");
+            Assert.That(Wanted(), Is.EqualTo(Tune.Siege), "it comes down here as well");
             body.MoveTo(spawn);
             Assert.That(Wanted(), Is.EqualTo(Tune.Siege));
-            Assert.That(Conductor.HeatOf(siege, body, world.Hearth), Is.Zero);
+            Assert.That(Conductor.HeatOf(siege, body), Is.Zero);
             float hottest = 0f;
             for (float t = 0f; t < 60f && siege.Attacked && run.State == RunState.Playing; t += Tick)
             {
                 siege.Tick(Tick, body);
                 run.Rest(100f, 0f);
-                hottest = System.Math.Max(hottest, Conductor.HeatOf(siege, body, world.Hearth));
+                hottest = System.Math.Max(hottest, Conductor.HeatOf(siege, body));
             }
             Assert.That(hottest, Is.EqualTo(1f));
             if (run.State != RunState.Playing) Assert.That(Wanted(), Is.EqualTo(Tune.None));
@@ -151,9 +151,9 @@ namespace Glubina.Core.Tests
             siege.Tick(Tick, body);
             Assert.That(siege.Keeper, Is.Not.Null);
             Assert.That(Conductor.Wanted(run, siege, body, true), Is.EqualTo(Tune.Keeper));
-            Assert.That(Conductor.HeatOf(siege, body, world.Hearth), Is.Zero);
+            Assert.That(Conductor.HeatOf(siege, body), Is.Zero);
             siege.Keeper.Health = siege.Keeper.Info.Health * 0.2f;
-            Assert.That(Conductor.HeatOf(siege, body, world.Hearth), Is.EqualTo(1f));
+            Assert.That(Conductor.HeatOf(siege, body), Is.EqualTo(1f));
         }
     }
 }

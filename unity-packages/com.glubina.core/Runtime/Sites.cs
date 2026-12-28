@@ -5,7 +5,7 @@ using System.IO;
 namespace Glubina.Core
 {
     // Both are saved: append only.
-    public enum SiteKind : byte { Trader, Gnome, Chest }
+    public enum SiteKind : byte { Trader, Gnome, Chest, Pack }
     public enum SiteState : byte { Waiting, Fighting, Done }
 
     /// <summary>What a trader may offer. Each one sells a thing once.</summary>
@@ -159,7 +159,7 @@ namespace Glubina.Core
             foreach (Site site in world.Sites)
             {
                 float away = Generator.Between(site.Cell, player.Feet);
-                if (site.State == SiteState.Done || away >= least) continue;
+                if (site.State == SiteState.Done || site.Kind == SiteKind.Pack || away >= least) continue;
                 least = away;
                 nearest = site;
             }
@@ -269,7 +269,13 @@ namespace Glubina.Core
             Cell side = Posts[helpers.Count], post = world.Hearth + side;
             float length = (float)Math.Sqrt(side.X * side.X + side.Z * side.Z);
             // They look outwards, with their backs to the fire.
-            helpers.Add(new Helper { Post = Generator.TopCell(world, post.X, post.Z), FaceX = side.X / length, FaceZ = side.Z / length, Rest = 0.4f * helpers.Count });
+            helpers.Add(new Helper { Post = Post(post), FaceX = side.X / length, FaceZ = side.Z / length, Rest = 0.4f * helpers.Count });
+        }
+
+        Cell Post(Cell wish)
+        {
+            Cell top = Generator.TopCell(world, Inside(wish.X), Inside(wish.Z));
+            return Math.Abs(top.Y - wish.Y) <= 6 ? top : Generator.Beside(world, world.Hearth, wish, 3) ?? top;
         }
 
         void Help(float seconds)
@@ -279,8 +285,8 @@ namespace Glubina.Core
                 Helper helper = helpers[i];
                 Cell post = world.Hearth + Posts[i];
                 // He climbs on whatever is built or dug there.
-                helper.Post = Generator.TopCell(world, post.X, post.Z);
-                if (!Attacked) continue;
+                helper.Post = Post(post);
+                if (!Attacked || !world.HasHearth) continue;
                 helper.Rest -= seconds;
                 if (helper.Rest > 0f) continue;
                 float x = helper.Post.X + 0.5f, y = helper.Post.Y + 0.95f, z = helper.Post.Z + 0.5f;
@@ -398,7 +404,7 @@ namespace Glubina.Core
             {
                 byte kind = from.ReadByte();
                 var cell = new Cell(from.ReadInt32(), from.ReadInt32(), from.ReadInt32());
-                if (kind > (byte)SiteKind.Chest || !world.Contains(cell)) throw new InvalidDataException("Bad site.");
+                if (kind > (byte)SiteKind.Pack || !world.Contains(cell)) throw new InvalidDataException("Bad site.");
                 world.Sites.Add(new Site((SiteKind)kind, cell)
                 {
                     State = from.ReadBoolean() ? SiteState.Done : SiteState.Waiting, Heard = from.ReadBoolean(), Sold = from.ReadInt32()

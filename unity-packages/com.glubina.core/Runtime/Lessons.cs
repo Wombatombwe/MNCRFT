@@ -2,24 +2,24 @@ using System;
 
 namespace Glubina.Core
 {
-    /// <summary>What a new player is taught, in this order. The number of lessons learned is kept between runs.</summary>
-    public enum Lesson : byte { Walk, Dig, Torch, Descend, Support, Iron, Pick, Horn, Wall, Siege, Farewell }
+    /// <summary>What a new player is taught, in this order. The number of lessons learned is kept between worlds.</summary>
+    public enum Lesson : byte { Walk, Dig, Food, Torch, Descend, Support, Iron, Pick, Horn, Wall, Siege, Farewell }
 
     /// <summary>
     /// Watches a run and moves on when the player has really done what a lesson asks. Whatever was done
-    /// before its turn counts too, and a siege interrupts everything else.
+    /// before its turn counts too, and a horde interrupts everything else.
     /// </summary>
     public sealed class Lessons
     {
-        public const int Count = 11;
-        public const int WalkMetres = 5, DigBlocks = 3, Depth = 8, IronNeeded = 3, WallBlocks = 8;
+        public const int Count = 12;
+        public const int WalkMetres = 5, DigBlocks = 3, Depth = 8, IronNeeded = 3, WallBlocks = 8, BerriesNeeded = 2;
         const float DoneTime = 1.6f, FarewellTime = 14f, Arm = 6f;
         const int WallAway = 8;
 
         readonly Run run;
         readonly Siege siege;
         readonly World world;
-        int learned, dug, wall;
+        int learned, dug, wall, berries;
         float walked, praise, farewell;
         float? lastX, lastZ;
         bool torch, support, horn;
@@ -50,6 +50,7 @@ namespace Glubina.Core
             switch (lesson)
             {
                 case Lesson.Dig: return (Math.Min(dug, DigBlocks), DigBlocks);
+                case Lesson.Food: return (Math.Min(Math.Max(berries, run.Count(Block.Berries)), BerriesNeeded), BerriesNeeded);
                 case Lesson.Descend: return (Math.Max(0, Math.Min(Depth, player == null ? 0 : Generator.Ground(world) - player.Feet.Y)), Depth);
                 case Lesson.Iron: return (Math.Min(run.Count(Block.Iron), IronNeeded), IronNeeded);
                 case Lesson.Wall: return (Math.Min(wall, WallBlocks), WallBlocks);
@@ -63,6 +64,7 @@ namespace Glubina.Core
             float x = c.X + 0.5f - player.X, y = c.Y - player.Y, z = c.Z + 0.5f - player.Z;
             // What falls or breaks elsewhere is not the player's work.
             if (x * x + y * y + z * z > Arm * Arm) return;
+            if (old == Block.BerryBush) berries += BerriesNeeded;
             if (now == Block.Air && old != Block.Torch) dug++;
             if (old != Block.Air) return;
             torch |= now == Block.Torch;

@@ -108,9 +108,13 @@ namespace Glubina
                 case Block.Grass:
                 case Block.Dirt:
                 case Block.Leaves:
+                case Block.Bush:
+                case Block.BerryBush:
+                case Block.Mushroom:
                 case Block.Gravel: return "soft";
                 case Block.Timber:
                 case Block.Support:
+                case Block.Planks:
                 case Block.Chest:
                 case Block.Keg:
                 case Block.Turret:

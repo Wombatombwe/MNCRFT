@@ -5,12 +5,12 @@ using System.IO;
 namespace Glubina.Core
 {
     public enum RunState { Playing, Won, Lost }
-    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret }
+    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret, Planks, Stew }
 
     public enum Difficulty { Easy, Usual, Hard }
 
-    /// <summary>One descent: what the player carries, the lamp, health, and how it ends.</summary>
-    public sealed class Run
+    /// <summary>One life in one world: what the player carries, the lamp, health and food.</summary>
+    public sealed partial class Run
     {
         public const float MaxHealth = 100f;
         public const float MaxOil = 180f;
@@ -60,7 +60,7 @@ namespace Glubina.Core
         public float Exposed => (Hero == Hero.Warrior ? 0.75f : 1f) * Less(Perk.Armour, 0.15f) * Harshness;
         /// <summary>The player's own setting. It may change at any moment and is not saved with the run.</summary>
         public Difficulty Difficulty { get; set; } = Difficulty.Usual;
-        /// <summary>How hard enemies hit the player and the Hearth.</summary>
+        /// <summary>How hard enemies hit the player.</summary>
         internal float Harshness => Difficulty == Difficulty.Easy ? 0.5f : Difficulty == Difficulty.Hard ? 1.5f : 1f;
         /// <summary>How much more it takes to bring an enemy down.</summary>
         internal float Sturdiness => Difficulty == Difficulty.Easy ? 0.6f : Difficulty == Difficulty.Hard ? 1.4f : 1f;
@@ -96,6 +96,7 @@ namespace Glubina.Core
             WeaponTier = Has(Unlock.IronWeapon);
             items[(int)Block.Support] += 3 * Has(Unlock.Satchel);
             items[(int)Block.Torch] += 4 * Has(Unlock.Satchel);
+            items[(int)Block.Stew] += 2 * Has(Unlock.Pantry);
             return true;
         }
 
@@ -142,6 +143,11 @@ namespace Glubina.Core
             foreach (int level in unlocks) to.Write(level);
             to.Write(Bonus);
             to.Write(Found);
+            to.Write(Food);
+            to.Write(Paid);
+            to.Write(Pack.HasValue);
+            to.Write(World.Index(Pack ?? default));
+            foreach (int count in packed) to.Write(count);
         }
 
         internal static Run Read(BinaryReader from, World world, int version)
@@ -172,6 +178,14 @@ namespace Glubina.Core
             if (version < 6) return run;
             run.Bonus = from.ReadInt32();
             run.Found = from.ReadInt32();
+            if (version < 8) return run;
+            run.Food = from.ReadSingle();
+            run.Paid = from.ReadInt32();
+            bool pack = from.ReadBoolean();
+            int at = from.ReadInt32();
+            if (at < 0 || at >= world.CellCount) throw new InvalidDataException("Bad pack.");
+            if (pack) run.Pack = world.CellAt(at);
+            for (int i = 0; i < known; i++) run.packed[i] = from.ReadInt32();
             return run;
         }
 
@@ -207,16 +221,21 @@ namespace Glubina.Core
 
             StopMining();
             Break(c, block);
+            Broken?.Invoke(c, block, false);
             return true;
         }
+
+        /// <summary>Raised when the player has broken a block, by hand or with a blast.</summary>
+        internal event Action<Cell, Block, bool> Broken;
 
         /// <summary>Breaks a block with an explosion. Only rock and earth the pickaxe could take, never what holds or lights a mine.</summary>
         internal bool Blast(Cell c)
         {
             Block block = World.Get(c);
             if (State != RunState.Playing || !World.Contains(c) || !CanMine(block)) return false;
-            if (block == Block.Heart || block == Block.Vault || block == Block.Support || block == Block.Torch || block == Block.Chest || Blocks.IsTrap(block)) return false;
+            if (block == Block.Heart || block == Block.Hearth || block == Block.Vault || block == Block.Support || block == Block.Torch || block == Block.Chest || Blocks.IsTrap(block)) return false;
             Break(c, block);
+            Broken?.Invoke(c, block, true);
             return true;
         }
 
@@ -225,12 +244,15 @@ namespace Glubina.Core
 
         void Break(Cell c, Block block)
         {
+            // The first pull takes only the berries.
+            if (Pick(c)) return;
             Taking?.Invoke(c);
             World.Set(c, Block.Air);
-            // Torches and spikes cannot hang in the air.
+            // Nothing that needs a floor can hang in the air.
             Block above = World.Get(c.Up);
-            if (above == Block.Torch || above == Block.Spikes)
+            if (Blocks.NeedsFloor(above))
             {
+                if (Pick(c.Up)) above = Block.Bush;
                 Taking?.Invoke(c.Up);
                 World.Set(c.Up, Block.Air);
                 items[(int)above]++;
@@ -261,12 +283,14 @@ namespace Glubina.Core
         /// <summary>Places a carried block. The player's own two cells are never filled.</summary>
         public bool Place(Cell c, Block block, Cell feet)
         {
-            if (State != RunState.Playing || block == Block.Air || block == Block.Heart) return false;
+            if (State != RunState.Playing || block == Block.Air || block == Block.Heart || Blocks.IsItem(block)) return false;
             if (!World.Contains(c) || World.Get(c) != Block.Air || Count(block) == 0) return false;
             if (Blocks.IsSolid(block) && (c.Equals(feet) || c.Equals(feet.Up))) return false;
-            if ((block == Block.Torch || block == Block.Spikes) && !World.IsSolid(c.Down)) return false;
+            if (Blocks.NeedsFloor(block) && !World.IsSolid(c.Down)) return false;
+            if (Blocks.IsPlant(block) && !Generator.IsSoil(World.Get(c.Down))) return false;
             if (!TouchesSolid(c)) return false;
             items[(int)block]--;
+            if (block == Block.Hearth) World.Hearth = c;
             World.Set(c, block);
             return true;
         }
@@ -293,6 +317,8 @@ namespace Glubina.Core
                 case Recipe.Spikes: return Has(Block.Iron, 1) && Has(Block.Timber, 1);
                 case Recipe.Kegs: return Has(Block.Coal, 3) && Has(Block.Timber, 1);
                 case Recipe.Turret: return Has(Block.Iron, 4) && Has(Block.Timber, 2);
+                case Recipe.Planks: return Has(Block.Timber, 1);
+                case Recipe.Stew: return ByFire && Has(Block.Mushroom, 2) && Has(Block.Berries, 2);
                 default: return false;
             }
         }
@@ -350,6 +376,15 @@ namespace Glubina.Core
                     items[(int)Block.Timber] -= 2;
                     items[(int)Block.Turret]++;
                     break;
+                case Recipe.Planks:
+                    items[(int)Block.Timber]--;
+                    items[(int)Block.Planks] += 4;
+                    break;
+                case Recipe.Stew:
+                    items[(int)Block.Mushroom] -= 2;
+                    items[(int)Block.Berries] -= 2;
+                    items[(int)Block.Stew]++;
+                    break;
             }
             return true;
         }
@@ -373,6 +408,7 @@ namespace Glubina.Core
         {
             if (State != RunState.Playing || amount <= 0f) return;
             Health = Math.Max(0f, Health - amount);
+            unhurt = 0f;
             if (Health <= 0f) State = RunState.Lost;
         }
 
@@ -381,6 +417,7 @@ namespace Glubina.Core
             falls.Clear();
             if (State != RunState.Playing) return;
 
+            Live(seconds);
             CaveIn.Tick(seconds, falls);
             foreach (Fall fall in falls)
             {

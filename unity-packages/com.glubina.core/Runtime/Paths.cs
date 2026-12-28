@@ -4,19 +4,23 @@ using System.Collections.Generic;
 namespace Glubina.Core
 {
     /// <summary>
-    /// Shortest ways to the Hearth from everywhere around the camp. Going through a wall is allowed
+    /// Shortest ways to the hunted player from everywhere around. Going through a wall is allowed
     /// but costly, so attackers walk through a gap when there is one and break in when there is not.
-    /// The map is rebuilt a little at a time after the land changes.
+    /// The map is rebuilt a little at a time after the land changes or the player
+    /// has moved on; until then the old one leads to where the player was.
     /// </summary>
     public sealed class Paths
     {
-        public const int Radius = 46;
-        const int Below = 14, Above = 22;
+        public const int Radius = 44;
+        const int Below = 20, Above = 20, Moved = 2;
+        /// <summary>Dearer ways are not looked for.</summary>
+        const int Dearest = 2600;
         const int StepCost = 10, MaxDrop = 5, Never = int.MaxValue, Buckets = 1024;
 
         readonly World world;
-        readonly Cell corner;
-        readonly int sizeX, sizeY, sizeZ;
+        const int SizeX = 2 * Radius + 1, SizeY = Below + Above + 1;
+        /// <summary>The map in use and the one being built lie around different places.</summary>
+        Cell corner, buildingCorner, target;
         int[] ready, building;
         readonly List<int>[] buckets = new List<int>[Buckets];
         int current, waiting;
@@ -25,37 +29,31 @@ namespace Glubina.Core
         public Paths(World world)
         {
             this.world = world;
-            Cell h = world.Hearth;
-            int x0 = Math.Max(0, h.X - Radius), z0 = Math.Max(0, h.Z - Radius), y0 = Math.Max(1, h.Y - Below);
-            corner = new Cell(x0, y0, z0);
-            sizeX = Math.Min(world.SizeX, h.X + Radius + 1) - x0;
-            sizeZ = Math.Min(world.SizeZ, h.Z + Radius + 1) - z0;
-            sizeY = Math.Min(world.SizeY - 2, h.Y + Above) - y0;
-            ready = new int[sizeX * sizeY * sizeZ];
+            ready = new int[SizeX * SizeY * SizeX];
             building = new int[ready.Length];
             for (int i = 0; i < ready.Length; i++) ready[i] = Never;
             for (int i = 0; i < Buckets; i++) buckets[i] = new List<int>();
             world.Changed += (c, old, now) =>
             {
-                if (Blocks.IsSolid(old) != Blocks.IsSolid(now) && IndexOf(c) >= 0) stale = true;
+                if (Blocks.IsSolid(old) != Blocks.IsSolid(now) && IndexOf(c, buildingCorner) >= 0) stale = true;
             };
         }
 
-        int IndexOf(Cell c)
+        static int IndexOf(Cell c, Cell corner)
         {
             int x = c.X - corner.X, y = c.Y - corner.Y, z = c.Z - corner.Z;
-            if ((uint)x >= (uint)sizeX || (uint)y >= (uint)sizeY || (uint)z >= (uint)sizeZ) return -1;
-            return x + sizeX * (y + sizeY * z);
+            if ((uint)x >= SizeX || (uint)y >= SizeY || (uint)z >= SizeX) return -1;
+            return x + SizeX * (y + SizeY * z);
         }
 
-        Cell CellOf(int i) => corner + new Cell(i % sizeX, i / sizeX % sizeY, i / (sizeX * sizeY));
+        Cell CellOf(int i) => buildingCorner + new Cell(i % SizeX, i / SizeX % SizeY, i / (SizeX * SizeY));
 
         /// <summary>Cost of the solid block in a cell, 0 when free, <see cref="Never"/> when it cannot be broken.</summary>
         int Wall(Cell c)
         {
             Block block = world.Get(c);
             if (!Blocks.IsSolid(block)) return 0;
-            if (block == Block.Hearth || block == Block.Bedrock) return Never;
+            if (block == Block.Hearth || block == Block.Bedrock || block == Block.Vault || block == Block.Heart || block == Block.Site) return Never;
             return 40 + (int)(Blocks.Info(block).Hardness * 60f);
         }
 
@@ -71,12 +69,13 @@ namespace Glubina.Core
             return StepCost + a + b + c + (rise > 0 ? 4 : 0);
         }
 
-        /// <summary>Continues the rebuild, looking at no more than <paramref name="cells"/> cells.</summary>
-        public void Work(int cells)
+        /// <summary>Keeps the map up to date, looking at no more than <paramref name="cells"/> cells.</summary>
+        public void Work(Cell prey, int cells)
         {
             if (!working)
             {
-                if (!stale) return;
+                if (!stale && Generator.Between(prey, target) <= Moved) return;
+                target = prey;
                 Begin();
             }
             while (waiting > 0 && cells > 0)
@@ -97,16 +96,17 @@ namespace Glubina.Core
                     for (int rise = -1; rise <= MaxDrop; rise++)
                     {
                         Cell from = to + side + new Cell(0, rise, 0);
-                        int fi = IndexOf(from);
+                        int fi = IndexOf(from, buildingCorner);
                         if (fi < 0 || !world.IsSolid(from.Down)) continue;
                         int cost = Cost(from, to);
-                        if (cost == Never || building[fi] <= current + cost) continue;
+                        if (cost == Never || current + cost > Dearest || building[fi] <= current + cost) continue;
                         Offer(fi, current + cost);
                     }
             }
             if (waiting > 0) return;
             working = false;
             (ready, building) = (building, ready);
+            corner = buildingCorner;
         }
 
         void Begin()
@@ -115,25 +115,36 @@ namespace Glubina.Core
             working = true;
             current = waiting = 0;
             for (int i = 0; i < building.Length; i++) building[i] = Never;
+            buildingCorner = target + new Cell(-Radius, -Below, -Radius);
+            if (world.IsSolid(target.Down)) Offer(IndexOf(target, buildingCorner), 0);
             foreach (Cell side in Cell.Sideways)
                 for (int rise = -1; rise <= 1; rise++)
                 {
-                    Cell c = world.Hearth + side + new Cell(0, rise, 0);
-                    if (IndexOf(c) >= 0 && world.IsSolid(c.Down)) Offer(IndexOf(c), 0);
+                    Cell c = target + side + new Cell(0, rise, 0);
+                    if (world.IsSolid(c.Down) && Wall(c) == 0 && Wall(c.Up) == 0) Offer(IndexOf(c, buildingCorner), 0);
                 }
+            // On top of a pillar: the way leads to its foot.
+            foreach (Cell side in Cell.Sideways)
+            {
+                Cell c = target + side;
+                if (Wall(c) != 0) continue;
+                while (c.Y > target.Y - Below + 1 && !world.IsSolid(c.Down)) c = c.Down;
+                if (c.Y < target.Y - 1 && world.IsSolid(c.Down)) Offer(IndexOf(c, buildingCorner), 30);
+            }
         }
 
         void Offer(int i, int cost)
         {
+            if (building[i] <= cost) return;
             building[i] = cost;
             buckets[cost % Buckets].Add(i);
             waiting++;
         }
 
-        /// <summary>Cost of the way from here to the Hearth, or <see cref="int.MaxValue"/> when unknown.</summary>
+        /// <summary>Cost of the way from here to the player, or <see cref="int.MaxValue"/> when unknown.</summary>
         public int Far(Cell from)
         {
-            int i = IndexOf(from);
+            int i = IndexOf(from, corner);
             return i < 0 ? Never : ready[i];
         }
 
@@ -146,7 +157,7 @@ namespace Glubina.Core
                 for (int rise = 1; rise >= -MaxDrop; rise--)
                 {
                     Cell to = from + side + new Cell(0, rise, 0);
-                    int i = IndexOf(to);
+                    int i = IndexOf(to, corner);
                     if (i < 0 || ready[i] == Never) continue;
                     int cost = Cost(from, to);
                     if (cost == Never || ready[i] + cost >= best) continue;

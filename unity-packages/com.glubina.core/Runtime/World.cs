@@ -12,8 +12,9 @@ namespace Glubina.Core
         /// <summary>One <see cref="Block"/> value per cell, in <see cref="Index"/> order.</summary>
         internal readonly byte[] Raw;
 
-        /// <summary>The fire in the camp that has to survive.</summary>
+        /// <summary>The fire that makes a home. It can be taken along; then this is where it stood last.</summary>
         public Cell Hearth { get; internal set; }
+        public bool HasHearth => Get(Hearth) == Block.Hearth;
         /// <summary>What the player came for, at the bottom.</summary>
         public Cell Heart { get; internal set; }
 

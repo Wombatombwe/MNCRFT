@@ -11,14 +11,14 @@ using Random = UnityEngine.Random;
 
 namespace Glubina
 {
-    /// <summary>Owns one run: builds it, advances it, and shows the title, pause and end screens.</summary>
+    /// <summary>Owns one world: builds it, advances it, and shows the title, pause and end screens.</summary>
     public sealed class Game : MonoBehaviour
     {
         const string Controls =
             "WASD — идти    Пробел — прыжок    Shift — бег\n" +
             "ЛКМ — копать    ПКМ — поставить    Колесо или 1–0 — выбрать\n" +
             "Tab — сделать предмет    F — лампа    Esc — пауза    E — поговорить\n" +
-            "ЛКМ по врагу — оружие    Q — особый удар    H (держать) — рог: домой и обратно";
+            "ЛКМ по врагу — оружие    Q — особый удар    H (держать) — рог: домой и обратно    G — поесть";
 
         const float SaveEvery = 30f;
 
@@ -34,7 +34,7 @@ namespace Glubina
         Sounds sounds;
         Player player;
         Hud hud;
-        bool playing, warnedOil, warnedDark;
+        bool playing, warnedOil, warnedDark, warnedFood, warnedLoud;
         /// <summary>New kinds of enemies already explained since the game was started.</summary>
         readonly HashSet<EnemyKind> met = new HashSet<EnemyKind>();
         const float MeetingReach = 18f;
@@ -48,8 +48,8 @@ namespace Glubina
         SaveSlot slot;
         LegacySlot legacySlot;
         Legacy legacy;
-        bool shopping, setting, legacyKept = true, paid;
-        int row, earned;
+        bool shopping, setting, legacyKept = true;
+        int row;
         string trouble = "";
         string pauseText, shownHeading, shownText;
         Camera eye;
@@ -119,9 +119,9 @@ namespace Glubina
             deepest = save?.Deepest ?? player.Feet.Y;
             time = save?.Time ?? 0f;
             if (save != null) hud.Select(save.Slot);
-            string choice = $"Enter — продолжить ({Progress()})    R — новая шахта    N — настройки";
-            pauseText = "Три дня копай, на четвёртый защищай Горн от осады. Погаснет Горн — конец.\n" +
-                "Победа — достать Сердце со дна шахты, его стережёт Хранитель. У Горна лечишься и пополняешь масло.\n\n" + Controls + "\n\n" + choice;
+            string choice = $"Enter — продолжить ({Progress()})    R — новый мир    N — настройки";
+            pauseText = "Выживай: ищи еду, копай, строй дом. Каждый четвёртый день тебя находит орда.\n" +
+                "Горн — твой дом: лечит, наполняет лампу, возвращает после смерти. Его можно забрать с собой и поставить где угодно.\n\n" + Controls + "\n\n" + choice;
             Pause(true);
             if (save != null)
             {
@@ -176,7 +176,7 @@ namespace Glubina
                 heroes[i] = legacy.Open(hero) ? (Hud.Name(hero), Hud.About(hero))
                     : (Hud.Name(hero), $"Закрыт: {Hud.Shards(legacy.Price(Unlock.Sapper) ?? 0)}\n\n" + Hud.Describe(Unlock.Sapper).text);
             }
-            Offer("Глубина", trouble + "Три дня копай, на четвёртый защищай Горн от осады. Погаснет Горн — конец.\nПобеда — достать Сердце со дна шахты, его стережёт Хранитель. Выбери героя:",
+            Offer("Глубина", trouble + "Выживай: ищи еду, копай, строй дом. Каждый четвёртый день тебя находит орда.\nНа самом дне лежит Сердце, его стережёт Хранитель. Выбери героя:",
                 heroes, $"<color=#ffcc66>O — открытия: у тебя {Hud.Shards(legacy.Shards)}</color>    N — настройки, сложность: {Hud.Name(Settings.Now.Level).ToLowerInvariant()}\n\n" + Controls, chosen =>
                 {
                     var hero = (Hero)chosen;
@@ -291,18 +291,27 @@ namespace Glubina
             ShowShop(legacy.Price(unlock) is int price ? $"Не хватает: {Hud.Shards(price - legacy.Shards)}" : "Это уже открыто");
         }
 
-        int Worth() => Legacy.Worth(siege.Beaten, Generator.Ground(run.World) - deepest, run.HeartFree, run.State == RunState.Won) + run.Found;
+        /// <summary>Shards earned in this world and not paid yet.</summary>
+        int Worth() => Mathf.Max(0, Legacy.Worth(siege.Beaten, Generator.Ground(run.World) - deepest, run.HeartFree, run.HasHeart) + run.Found - run.Paid);
 
-        /// <summary>Pays for the run and only then removes its save, so a crash in between cannot lose the shards.</summary>
+        /// <summary>Pays for what has been done. The world is saved right after, so nothing is paid twice.</summary>
+        int Pay()
+        {
+            int shards = Worth();
+            if (shards == 0) return 0;
+            run.Paid += shards;
+            legacy.Earn(shards);
+            if (KeepLegacy()) Store();
+            return shards;
+        }
+
+        /// <summary>Leaves this world for good: pays for it and only then removes its save.</summary>
         void Finish()
         {
-            if (!paid)
-            {
-                paid = true;
-                earned = Worth();
-                legacy.Finish(earned, run.State == RunState.Won);
-                KeepLegacy();
-            }
+            int shards = Worth();
+            run.Paid += shards;
+            legacy.Finish(shards, run.HasHeart);
+            KeepLegacy();
             Forget();
         }
 
@@ -403,9 +412,9 @@ namespace Glubina
                 cards[i] = (heading, "\n" + text + (has > 0 ? $"\n\nУже взято: {has}" : ""));
             }
             Pause(true);
-            string occasion = perkTitle ?? (siege.Beaten > 0 ? "Осада отбита" : "Наследие");
+            string occasion = perkTitle ?? (siege.Beaten > 0 ? "Орда разбита" : "Наследие");
             perkTitle = null;
-            Offer(occasion, "Выбери усиление до конца забега:", cards, "", chosen => run.Take(perks[chosen]));
+            Offer(occasion, "Выбери усиление, оно останется с тобой:", cards, "", chosen => run.Take(perks[chosen]));
         }
 
         /// <summary>The site the player is looking at from close by, or null.</summary>
@@ -420,6 +429,7 @@ namespace Glubina
                 return trap == null ? "" : trap.Kind == Block.Turret ? $"Самострел: осталось выстрелов {Siege.UsesLeft(trap)}"
                     : trap.Kind == Block.Spikes ? $"Шипы: осталось уколов {Siege.UsesLeft(trap)}" : "Бочка с порохом";
             }
+            if (site.Kind == SiteKind.Pack) return "E — забрать свои вещи";
             if (site.State == SiteState.Fighting) return "Перебей всех, и он откроется";
             return site.Kind == SiteKind.Trader ? "E — торговать" : site.Kind == SiteKind.Gnome ? "E — вытащить гнома" : "E — проклятый сундук";
         }
@@ -428,12 +438,18 @@ namespace Glubina
         {
             if (site == null || site.State != SiteState.Waiting) return;
             if (site.Kind == SiteKind.Trader) Trade(site, "");
+            else if (site.Kind == SiteKind.Pack)
+            {
+                if (!siege.TakePack(site)) return;
+                sounds.Play("unlock");
+                hud.Say("Всё своё снова при тебе", 3f);
+            }
             else if (site.Kind == SiteKind.Chest) OfferChest(site);
             else if (siege.Rescue(site))
             {
                 sounds.Play("unlock");
                 view.Burst(site.Cell, Block.Rubble, 24);
-                hud.Say("Гном спасён и ушёл к Горну. В осаду он будет стрелять вместе с тобой", 6f);
+                hud.Say("Гном спасён и ушёл к Горну. Когда придёт орда, он будет стрелять от Горна", 6f);
             }
         }
 
@@ -553,7 +569,7 @@ namespace Glubina
                 {
                     Pause(true);
                     pauseText = Build() + "\n\n" + Controls + "\n\n" + (Store() ? "Игра сохранена" : "Не удалось сохранить игру") +
-                        "\nEnter — продолжить    R — новая шахта    N — настройки    Q — выйти";
+                        "\nEnter — продолжить    R — новый мир    N — настройки    Q — выйти";
                     ShowScreen("Пауза", pauseText);
                 }
             }
@@ -578,7 +594,7 @@ namespace Glubina
                 if (run.State == RunState.Playing && !sureAboutNew)
                 {
                     sureAboutNew = true;
-                    ShowScreen("Новая шахта?", $"Эта пропадёт: {Progress()}.\nЗа неё получишь {Hud.Shards(Worth())}.\n\nR — да, начать новую    Enter — вернуться");
+                    ShowScreen("Новый мир?", $"Этот пропадёт: {Progress()}.\nЗа него получишь {Hud.Shards(Worth())}.\n\nR — да, начать новый    Enter — вернуться");
                     return;
                 }
                 Finish();
@@ -599,7 +615,7 @@ namespace Glubina
 
             Layer layer = Generator.LayerAt(run.World, player.Feet.Y);
             sounds.Follow(layer);
-            Music.Follow(Conductor.Wanted(run, siege, player.Body, time > 0f), Conductor.HeatOf(siege, player.Body, run.World.Hearth), !playing && time > 0f);
+            Music.Follow(Conductor.Wanted(run, siege, player.Body, time > 0f), Conductor.HeatOf(siege, player.Body), !playing && time > 0f);
             siegeView.Draw(playing ? seconds : 0f, player.Body);
             hud.Prompt(Invitation());
             float power = run.LampOn ? Mathf.Clamp01(0.35f + run.Oil / 40f) : 0f;
@@ -613,10 +629,9 @@ namespace Glubina
         void Choose(Keyboard keys)
         {
             if (keys.tabKey.wasPressedThisFrame) hud.ToggleCraft();
-            if (keys.minusKey.wasPressedThisFrame && !hud.CraftOpen) hud.Select(10);
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < 12; i++)
             {
-                KeyControl digit = keys[(Key)((int)Key.Digit1 + i)];
+                KeyControl digit = i == 10 ? keys.minusKey : i == 11 ? keys.equalsKey : keys[(Key)((int)Key.Digit1 + i)];
                 if (!digit.wasPressedThisFrame) continue;
                 if (!hud.CraftOpen) hud.Select(i);
                 else if (Hud.RecipeAt(i) is Recipe recipe) sounds.Play(run.Craft(recipe) ? "craft" : "deny");
@@ -673,13 +688,35 @@ namespace Glubina
             if (dark && !warnedDark) hud.Say("Слишком темно. Зажги лампу или поставь факел");
             warnedDark = dark;
 
+            bool hungry = run.Food < Run.Hungry;
+            if (hungry && !warnedFood) hud.Say(run.Food > 0f ? "Ты голоден. G — поесть: ягоды растут на лугах, грибы в пещерах" : "Ты умираешь от голода", 4f);
+            warnedFood = hungry;
+            bool loud = siege.Noise > Siege.NoiseLoud;
+            if (loud && !warnedLoud && !siege.Attacked) hud.Say("Слишком шумно: внизу прислушиваются. Копай потише или жди гостей", 4f);
+            warnedLoud = siege.Noise > 0.45f && (loud || warnedLoud);
+
             if (run.State == RunState.Playing) return;
-            Finish();
             bool won = run.State == RunState.Won;
             sounds.Play(won ? "win" : "lose");
+            string heading = won ? "Сердце твоё" : "Ты погиб", text;
+            if (won)
+            {
+                run.GoOn();
+                text = "Ты прошёл мир до самого дна. Он остаётся твоим: живи дальше, орды не кончатся.";
+            }
+            else
+            {
+                bool lost = siege.Attacked;
+                siege.Revive(player.Body);
+                player.Stop();
+                text = "Ты очнёшься дома. Вещи остались там, где ты упал: белая метка вверху покажет дорогу.\nКирка и оружие при тебе." + (lost ? " Орда разошлась, но вернётся." : "");
+            }
+            int earned = Pay();
+            Store();
             Pause(true);
-            ShowScreen(won ? "Сердце твоё" : siege.Hearth <= 0f ? "Горн погас" : "Шахта забрала тебя", "Итог: " + Progress() + $"\n\n<color=#ffcc66>Добыто: {Hud.Shards(earned)}. Всего: {legacy.Shards}</color>" + (legacyKept ? "" : "\nНе удалось сохранить осколки") +
-                "\n\nR — новая шахта и открытия    N — настройки и сложность    Q — выйти");
+            pauseText = text + "\n\nИтог: " + Progress() + (earned > 0 ? $"\n\n<color=#ffcc66>Добыто: {Hud.Shards(earned)}. Всего: {legacy.Shards}</color>" : "") + (legacyKept ? "" : "\nНе удалось сохранить осколки") +
+                "\n\nEnter — жить дальше    R — новый мир    N — настройки    Q — выйти";
+            ShowScreen(heading, pauseText);
         }
 
         void ReactToSiege()
@@ -692,11 +729,18 @@ namespace Glubina
                 {
                     case SiegeEvent.Begins:
                         sounds.Play("siege_begins");
-                        hud.Say(player.Feet.Y < Generator.Ground(run.World) - 6 ? "Осада началась! Держи H, чтобы вернуться к Горну" : "Осада началась! " + (siege.Weather == Weather.Fog ? "В тумане врагов видно лишь вблизи" : siege.Weather == Weather.Rain ? "Дождь гасит факелы и мочит фитили" : "Защити Горн"), 5f);
+                        hud.Say(player.Feet.Y < Generator.Ground(run.World) - 6 ? "Орда идёт за тобой! Они прокопают ход и сюда" : "Орда идёт за тобой! " + (siege.Weather == Weather.Fog ? "В тумане врагов видно лишь вблизи" : siege.Weather == Weather.Rain ? "Дождь гасит факелы и мочит фитили" : "Встань за стены и ловушки"), 5f);
                         break;
                     case SiegeEvent.Ends:
+                    {
                         sounds.Play("siege_ends");
-                        hud.Say("Осада отбита! До следующей три дня", 5f);
+                        int shards = Pay();
+                        hud.Say("Орда разбита! До следующей три дня" + (shards > 0 ? $". Добыто: {Hud.Shards(shards)}" : ""), 5f);
+                        break;
+                    }
+                    case SiegeEvent.Prowlers:
+                        sounds.Play("ambush");
+                        hud.Say("На твой шум кто-то пришёл!", 4f);
                         break;
                     case SiegeEvent.EnemyHurt:
                         sounds.Play("enemy_hurt", at);
@@ -759,10 +803,6 @@ namespace Glubina
                         sounds.Play("keeper_dies");
                         for (int i = 0; i < 4; i++) view.Burst(cell + new Cell(0, i - 1, 0), Block.Heart, 60);
                         hud.Say("Хранитель повержен. Сердце твоё: добудь его киркой", 6f);
-                        break;
-                    case SiegeEvent.HearthHurt:
-                        sounds.Play("hearth_hurt", at, 0.8f);
-                        view.Burst(cell.Up, Block.Hearth, 8);
                         break;
                     case SiegeEvent.WallHit:
                         sounds.Play("dig_stone", at, 0.7f);
@@ -832,14 +872,14 @@ namespace Glubina
             }
 
             float left = siege.Attacked ? float.MaxValue : siege.UntilSiege;
-            if (left <= 60f && lastWarning > 60f && lastWarning < float.MaxValue) hud.Say("До осады минута. Держи H, чтобы вернуться к Горну", 5f);
+            if (left <= 60f && lastWarning > 60f && lastWarning < float.MaxValue) hud.Say("До орды минута. Выбери, где её встретить: H — домой", 5f);
             lastWarning = left;
         }
 
         string Progress()
         {
             int ground = Generator.Ground(run.World);
-            return $"осад отбито {siege.Beaten}, глубина {Mathf.Max(0f, ground - deepest):0} м, время {(int)time / 60}:{(int)time % 60:00}";
+            return $"день {siege.Day}, орд разбито {siege.Beaten}, глубина {Mathf.Max(0f, ground - deepest):0} м, время {(int)time / 60}:{(int)time % 60:00}";
         }
 
         Save Current() => new Save
@@ -891,7 +931,7 @@ namespace Glubina
             }
         }
 
-        // Covers Alt+F4 and closing the window. A run that has not begun is not worth keeping.
+        // Covers Alt+F4 and closing the window. A world that has not begun is not worth keeping.
         void OnApplicationQuit()
         {
             if (run != null && run.State == RunState.Playing && time > 0f) Store();

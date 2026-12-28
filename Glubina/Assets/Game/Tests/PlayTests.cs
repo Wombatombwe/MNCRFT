@@ -287,7 +287,7 @@ namespace Glubina.Tests
             InputSystem.QueueStateEvent(mouse, new MouseState());
             yield return null;
             Assert.That(shown, Is.True);
-            Assert.That(game.Siege.Beaten, Is.EqualTo(1), $"left {game.Siege.Left}, health {Run.Health}, hearth {game.Siege.Hearth}");
+            Assert.That(game.Siege.Beaten, Is.EqualTo(1), $"left {game.Siege.Left}, health {Run.Health}");
             yield return Shot("17_beaten");
 
             end = Time.time + 6f;
@@ -386,6 +386,84 @@ namespace Glubina.Tests
             Assert.That(GameObject.Find("Lesson"), Is.Null, "switched off");
             yield return Reload();
             Assert.That(Settings.Now.lesson, Is.EqualTo(Lessons.Count));
+        }
+
+        [UnityTest]
+        public IEnumerator LivingOffTheLandAndBelowIt()
+        {
+            Settings.Now.lesson = Lessons.Count;
+            Settings.Now.Keep(saves);
+            yield return Reload();
+            yield return Tap(Key.Enter);
+            Cell bush = Enumerable.Range(0, World.CellCount).Select(World.CellAt).First(c => World.Get(c) == Block.BerryBush && World.Get(c + new Cell(0, 0, -2)) == Block.Air
+                && World.Get(c + new Cell(0, 0, -1)) == Block.Air && World.IsSolid(c + new Cell(0, -1, -2)) && World.IsSolid(c + new Cell(0, -1, -1)));
+            game.Player.Stand(bush + new Cell(0, 0, -2), 0f, 32f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("80_bush");
+            yield return HoldMouse(MouseButton.Left, () => World.Get(bush) == Block.Bush, 4f);
+            int berries = Run.Count(Block.Berries);
+            Assert.That(berries, Is.InRange(2, 3));
+            for (int i = 0; i < 40; i++) Run.Tick(5f, game.Player.Feet);
+            yield return Tap(Key.G);
+            Assert.That(Run.Count(Block.Berries), Is.EqualTo(berries - 1));
+
+            // The fire is dug out and set up anew in a cave with mushrooms.
+            var room = new Cell(60, Generator.Ground(World) - 30, 60);
+            for (int y = -1; y <= 4; y++)
+            for (int z = -1; z <= 9; z++)
+            for (int x = -1; x <= 7; x++)
+                World.Set(room + new Cell(x, y, z), y < 0 ? Block.Dirt : y == 4 ? Block.Support : x < 0 || z < 0 || x == 7 || z == 9 ? Block.Stone : Block.Air);
+            foreach (Cell c in new[] { new Cell(1, 0, 6), new Cell(2, 0, 7), new Cell(5, 0, 7), new Cell(0, 0, 4) }) World.Set(room + c, Block.Mushroom);
+            for (int x = 0; x < 7; x++) World.Set(room + new Cell(x, 0, 8), Block.Planks);
+            game.Player.Stand(World.Hearth + new Cell(0, 0, -2), 0f, 40f);
+            yield return null;
+            yield return HoldMouse(MouseButton.Left, () => !World.HasHearth, 6f);
+            Assert.That((World.HasHearth, Run.Count(Block.Hearth)), Is.EqualTo((false, 1)));
+            game.Player.Stand(room + new Cell(3, 0, 2), 0f, 42f);
+            UnityEngine.Object.FindFirstObjectByType<Hud>().Select(14);
+            yield return HoldMouse(MouseButton.Right, () => World.HasHearth, 2f);
+            Assert.That(World.HasHearth, Is.True);
+            Run.Give(Block.Mushroom, 2);
+            Run.Give(Block.Berries, 2);
+            yield return new WaitForSeconds(1f);
+            yield return Tap(Key.Tab);
+            yield return Shot("81_recipes");
+            yield return Tap(Key.Equals);
+            Assert.That(Run.Count(Block.Stew), Is.EqualTo(1));
+            yield return Tap(Key.Tab);
+            game.Player.Stand(room + new Cell(3, 0, 1), 0f, 8f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("82_home");
+
+            // The horde finds the way down here.
+            Time.captureDeltaTime = 0.05f;
+            game.Siege.Begin();
+            float end = Time.time + 90f;
+            bool Close(Enemy e) => Mathf.Abs(e.Body.X - room.X - 3.5f) < 3.5f && Mathf.Abs(e.Body.Z - room.Z - 4.5f) < 4.5f && Mathf.Abs(e.Body.Y - room.Y) < 2f;
+            while (Time.time < end && !game.Siege.Enemies.Any(Close))
+            {
+                Run.Rest(100f, 100f);
+                yield return null;
+            }
+            Enemy guest = game.Siege.Enemies.First(Close);
+            LookAt(guest);
+            yield return null;
+            yield return Shot("83_dug_in");
+
+            Run.Damage(9999f);
+            yield return null;
+            yield return null;
+            Assert.That((game.Siege.Attacked, Run.State, Time.timeScale), Is.EqualTo((false, RunState.Playing, 0f)));
+            yield return Shot("84_died");
+            Time.captureDeltaTime = 0f;
+            yield return Tap(Key.Enter);
+            Site pack = World.AllSites.First(s => s.Kind == SiteKind.Pack);
+            game.Player.Stand(pack.Cell + new Cell(0, 0, 2), 180f, 24f);
+            yield return new WaitForSeconds(1f);
+            Assert.That(Shown("Prompt"), Is.EqualTo("E — забрать свои вещи"));
+            yield return Shot("85_pack");
+            yield return Tap(Key.E);
+            Assert.That((Run.Count(Block.Stew), Run.Pack.HasValue), Is.EqualTo((1, false)));
         }
 
         IEnumerator StandBefore(Site site)
@@ -793,7 +871,7 @@ namespace Glubina.Tests
         }
 
         [UnityTest]
-        public IEnumerator ShardsOpenTheSapperAndALostRunPays()
+        public IEnumerator ShardsOpenTheSapperAndDeathPays()
         {
             yield return Shot("30_heroes");
             yield return Tap(Key.Digit4);
@@ -841,8 +919,11 @@ namespace Glubina.Tests
             yield return Shot("35_paid");
             Legacy after = new LegacySlot(saves).Read(out _);
             Assert.That(after.Shards, Is.GreaterThan(120));
-            Assert.That(after.Runs, Is.EqualTo(2));
-            Assert.That(new SaveSlot(saves).Read(out _), Is.Null);
+            Assert.That(after.Runs, Is.EqualTo(1), "the world goes on");
+            Assert.That(new SaveSlot(saves).Read(out _).Run.Pack.HasValue, Is.True, "death cannot be undone by quitting");
+            Assert.That(game.Player.Feet, Is.EqualTo(Generator.SpawnCell(World)));
+            yield return Tap(Key.Enter);
+            Assert.That((Run.State, Time.timeScale), Is.EqualTo((RunState.Playing, 1f)));
         }
 
         [UnityTest]
@@ -977,7 +1058,7 @@ namespace Glubina.Tests
                 }
             }
             TestContext.WriteLine($"Worst siege tick: {worst:0.0} ms");
-            Assert.That(Run.State, Is.EqualTo(RunState.Playing), $"wave {game.Siege.Beaten}, hearth {game.Siege.Hearth}");
+            Assert.That(Run.State, Is.EqualTo(RunState.Playing), $"wave {game.Siege.Beaten}");
             Cell stand = World.Hearth + new Cell(0, 0, -8);
             int place = -2;
             foreach (EnemyKind kind in kinds)
@@ -1057,9 +1138,15 @@ namespace Glubina.Tests
             int Walls() => Enumerable.Range(0, 162).Count(i => World.Get(h + new Cell(i % 9 - 4, i / 81, i / 9 % 9 - 4)) == Block.Stone);
             game.Siege.Begin();
             bool Has(EnemyKind kind) => game.Siege.Enemies.Any(e => e.Kind == kind);
-            for (int i = 0; i < 6000 && !(Has(EnemyKind.Flyer) && Has(EnemyKind.Blaster)); i++) game.Siege.Tick(1f / 30f, me);
+            for (int i = 0; i < 6000 && !(Has(EnemyKind.Flyer) && Has(EnemyKind.Blaster)); i++)
+            {
+                Run.Rest(100f, 0f);
+                // Whoever comes first waits far away for the other.
+                foreach (Enemy early in game.Siege.Enemies) early.Body.MoveTo(Generator.TopCell(World, h.X, h.Z + 30));
+                game.Siege.Tick(1f / 30f, me);
+            }
             Enemy blaster = game.Siege.Enemies.First(e => e.Kind == EnemyKind.Blaster), flyer = game.Siege.Enemies.First(e => e.Kind == EnemyKind.Flyer);
-            foreach (Enemy other in game.Siege.Enemies.Where(e => e != blaster && e != flyer)) other.Body.MoveTo(new Cell(4, World.SizeY - 2, 4));
+            foreach (Enemy other in game.Siege.Enemies.Where(e => e != blaster && e != flyer)) other.Health = 0f;
             int walls = Walls();
             game.Player.Stand(h + new Cell(0, 0, -2), 0f, 4f);
             blaster.Body.MoveTo(h + new Cell(0, 0, 14));
@@ -1184,7 +1271,7 @@ namespace Glubina.Tests
         }
 
         [UnityTest]
-        public IEnumerator HeartWinsAndTheGameRestarts()
+        public IEnumerator TheHeartIsTakenAndLifeGoesOn()
         {
             yield return Tap(Key.Enter);
             Cell heart = World.Heart;
@@ -1235,16 +1322,22 @@ namespace Glubina.Tests
             for (int i = 0; i < 4; i++) Run.Mine(new Cell(i, 90, 1), 100f);
             Assert.That(Run.Craft(Recipe.CrystalPick), Is.True);
 
-            yield return HoldMouse(MouseButton.Left, () => Run.State == RunState.Won, 6f);
-            Assert.That(Run.State, Is.EqualTo(RunState.Won));
+            yield return HoldMouse(MouseButton.Left, () => Run.HasHeart, 6f);
+            Assert.That((Run.HasHeart, Run.State, Time.timeScale), Is.EqualTo((true, RunState.Playing, 0f)));
             yield return Shot("10_won");
-            Assert.That((game.Legacy.Wins, game.Legacy.Shards), Is.EqualTo((1, Legacy.Worth(0, Generator.Ground(World) - World.Heart.Y, true, true))));
+            Assert.That((game.Legacy.Wins, game.Legacy.Shards), Is.EqualTo((0, Legacy.Worth(0, Generator.Ground(World) - World.Heart.Y, true, true))));
+            int shards = game.Legacy.Shards;
+            yield return Tap(Key.Enter);
+            Assert.That(Time.timeScale, Is.EqualTo(1f), "life goes on");
+            yield return Tap(Key.Escape);
             Run first = Run;
+            yield return Tap(Key.R);
             SceneManager.sceneLoaded += Seed;
             yield return Tap(Key.R);
             yield return null;
             SceneManager.sceneLoaded -= Seed;
             Assert.That(game.Run, Is.Not.SameAs(first));
+            Assert.That((game.Legacy.Wins, game.Legacy.Shards), Is.EqualTo((1, shards)), "nothing is paid twice");
             Assert.That(game.Run.State, Is.EqualTo(RunState.Playing));
         }
     }

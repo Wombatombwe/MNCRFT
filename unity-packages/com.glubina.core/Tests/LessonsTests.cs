@@ -62,6 +62,9 @@ namespace Glubina.Core.Tests
             Expect(Lesson.Dig);
             Cell ground = body.Feet.Down;
             for (int i = 1; i <= Lessons.DigBlocks; i++) Assert.That(run.Mine(ground + new Cell(i, 0, 0), 100f), Is.True);
+            Expect(Lesson.Food);
+            world.Set(ground + new Cell(-1, 1, 0), Block.BerryBush);
+            Assert.That(run.Mine(ground + new Cell(-1, 1, 0), 100f), Is.True);
             Expect(Lesson.Torch);
             Assert.That(run.Place(ground + new Cell(1, 0, 0), Block.Torch, body.Feet), Is.True);
             Expect(Lesson.Descend);

@@ -6,7 +6,7 @@ namespace Glubina.Core
     /// <summary>What shards buy between runs. Saved by number: add new ones at the end.</summary>
     public enum Unlock : byte
     {
-        Sapper, Hammer, Crossbow, Wand, Toughness, Satchel, DeepLamp, StoutHearth, IronPick, IronWeapon, Gift
+        Sapper, Hammer, Crossbow, Wand, Toughness, Satchel, DeepLamp, Pantry, IronPick, IronWeapon, Gift
     }
 
     /// <summary>What stays with the player from run to run: shards and what they have bought.</summary>
@@ -59,7 +59,7 @@ namespace Glubina.Core
         public bool HasSecond(Hero hero) => Second(hero) is Unlock weapon && Level(weapon) > 0;
 
         /// <summary>
-        /// Shards a run is worth when it ends, however it ends: each siege more than the one before,
+        /// Shards everything done in a world is worth: each horde more than the one before,
         /// one for every ten metres down, and a lot for the Keeper and the Heart.
         /// </summary>
         public static int Worth(int beaten, float depth, bool keeperBeaten, bool won)
@@ -69,7 +69,10 @@ namespace Glubina.Core
             return shards;
         }
 
-        /// <summary>Counts a finished run and keeps its shards.</summary>
+        /// <summary>Keeps shards earned in a world that goes on.</summary>
+        public void Earn(int shards) => Shards += shards;
+
+        /// <summary>Counts a world that is left and keeps its last shards.</summary>
         public void Finish(int shards, bool won)
         {
             Shards += shards;
