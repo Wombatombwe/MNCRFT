@@ -37,6 +37,9 @@ namespace Glubina
         public int difficulty = (int)Difficulty.Usual;
         /// <summary>A value of <see cref="Glubina.Beauty"/>, or -1 until the player chooses: then it depends on the graphics card.</summary>
         public int graphic = -1;
+        /// <summary>0 sculpted, 1 as they were before: flat painted pictures.</summary>
+        public int blocks;
+        public bool Sculpted => blocks == 0;
         public Beauty Beauty => graphic < 0 ? Fitting : (Beauty)graphic;
 
         static Beauty Fitting
@@ -108,6 +111,7 @@ namespace Glubina
             lesson = Mathf.Clamp(lesson, 0, Lessons.Count);
             difficulty = Mathf.Clamp(difficulty, 0, (int)Difficulty.Hard);
             smoothing = Mathf.Clamp(smoothing, 0, 2);
+            blocks = Mathf.Clamp(blocks, 0, 1);
             graphic = Mathf.Clamp(graphic, -1, (int)Beauty.High);
         }
 

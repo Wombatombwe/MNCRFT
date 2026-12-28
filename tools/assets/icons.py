@@ -10,7 +10,6 @@ from mathutils import Vector
 from PIL import Image
 
 SIZE, GRID = 128, 8
-TILE = 256
 BLOCKS = [2, 3, 5, 6, 9, 11, 14, 16, 29]
 MODELS = {15: "Torch", 21: "Spikes", 22: "Keg", 23: "Turret", 24: "Bush", 26: "Mushroom", 31: "Pump",
           32: "Door", 36: "Hatch", 38: "Lever", 40: "Plate", 42: "CordCoil", 43: "Rail", 44: "Cart"}
@@ -54,9 +53,10 @@ def aim(s, points, turn):
 
 def material(s, tile, atlas):
     row, column = divmod(tile, GRID)
-    side = TILE if tile in CRAFTED else TILE // 2
-    top = (GRID - 1 - row) * TILE
-    part = atlas[top:top + side, column * TILE:column * TILE + side, :3]
+    whole = atlas.shape[1] // GRID
+    side = whole if tile in CRAFTED else whole // 2
+    top = (GRID - 1 - row) * whole
+    part = atlas[top:top + side, column * whole:column * whole + side, :3]
     picture = bpy.data.images.new(f"Tile {tile}", side, side)
     picture.pixels[:] = (np.dstack([part, np.full((side, side), 255)])[::-1] / 255).ravel()
     m = bpy.data.materials.new(f"Tile {tile}")
@@ -104,9 +104,10 @@ def painted(path, skins):
 
 def main(root):
     shot = Path(tempfile.mkdtemp()) / "icon.png"
-    atlas = np.asarray(Image.open(root / "Textures/blocks.png"))
-    sheet = Image.new("RGBA", (SIZE * GRID, SIZE * GRID))
-    for number in BLOCKS + list(MODELS):
+    # The sculpted blocks have a sheet of their own; the models are the same on both.
+    old, new = (Image.new("RGBA", (SIZE * GRID, SIZE * GRID)) for _ in range(2))
+    atlases = [np.asarray(Image.open(root / f"Textures/{name}.png")) for name in ("blocks", "sculpt")]
+    for number, atlas, sheets in [(n, a, [s]) for a, s in zip(atlases, (old, new)) for n in BLOCKS] + [(n, None, [old, new]) for n in MODELS]:
         s = scene()
         objects = painted(root / f"Models/{MODELS[number]}.fbx", root / "Textures/skins.png") if number in MODELS else block(s, number, atlas)
         bpy.context.view_layer.update()
@@ -114,8 +115,10 @@ def main(root):
         s.render.filepath = str(shot)
         bpy.ops.render.render(write_still=True)
         row, column = divmod(number, GRID)
-        sheet.paste(Image.open(str(shot)), (column * SIZE, (GRID - 1 - row) * SIZE))
-    sheet.save(root / "Textures/icons.png", optimize=True)
+        for sheet in sheets:
+            sheet.paste(Image.open(str(shot)), (column * SIZE, (GRID - 1 - row) * SIZE))
+    old.save(root / "Textures/icons.png", optimize=True)
+    new.save(root / "Textures/sculpt_icons.png", optimize=True)
 
 
 if __name__ == "__main__":

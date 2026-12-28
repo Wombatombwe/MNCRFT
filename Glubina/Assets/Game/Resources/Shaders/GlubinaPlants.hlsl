@@ -48,7 +48,8 @@ PlantOut PlantVertex(PlantIn v)
     o.positionCS = TransformWorldToHClip(o.positionWS);
     o.normalWS = v.normalOS;
     o.uv = v.uv;
-    o.shade = half4(v.shade.xy, v.uv.y, v.shade.z);
+    // Below zero: it hangs from its root, which is in the light.
+    o.shade = half4(v.shade.xy, v.shade.z < 0.0 ? 1.0 : v.uv.y, max(v.shade.z, 0.0));
     o.colour = SRGBToLinear(v.colour.rgb);
     if (v.shade.w > 0.5) o.colour *= GlubinaGreen(TransformObjectToWorld(v.positionOS.xyz));
     return o;

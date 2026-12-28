@@ -11,7 +11,10 @@ namespace Glubina
     /// </summary>
     static class Plants
     {
-        const int Pictures = 16, Fern = 3, Flower = 4, Sprig = 7, DryBush = 8, Reeds = 9, CaveFern = 10, Sprouts = 11, Shards = 12, EmberFlower = 13, PaleSprig = 14, NeedleSprig = 15;
+        const int Pictures = 16, Fern = 3, Flower = 4, Sprig = 7, DryBush = 8, Reeds = 9, CaveFern = 10, Sprouts = 11, Shards = 12, EmberFlower = 13, PaleSprig = 14, NeedleSprig = 15,
+            // The second row, of the sculpted look.
+            Fringe = 16, Vine = 17, Daisies = 18, FlowerVine = 19, DeadRoots = 20;
+        static bool sculpted;
         static readonly Color32 White = new Color32(255, 255, 255, 255);
 
         static readonly List<Vector3> Roots = new List<Vector3>(), Normals = new List<Vector3>();
@@ -41,6 +44,7 @@ namespace Glubina
             Reaches.Clear();
             Corners.Clear();
             if (run.World.IsEmpty(chunk)) return false;
+            sculpted = Settings.Now.Sculpted;
             const int size = World.ChunkSize;
             for (int y = 0; y < size; y++)
             for (int z = 0; z < size; z++)
@@ -52,6 +56,7 @@ namespace Glubina
                 luck = (uint)(c.X * 73856093 ^ c.Y * 19349663 ^ c.Z * 83492791) | 1u;
                 Next();
                 Next();
+                if (sculpted) Hang(run, c, block, new Vector3(x + 0.5f, y + 0.5f, z + 0.5f));
                 if (Blocks.IsLeaves(block)) Crown(run, c, block, new Vector3(x + 0.5f, y + 0.5f, z + 0.5f));
                 else if (run.World.Get(c.Up) == Block.Air) Ground(run, c, block, new Vector3(x + 0.5f, y + 1f, z + 0.5f));
             }
@@ -138,6 +143,70 @@ namespace Glubina
             }
         }
 
+        /// <summary>Blades over the brow of a step, and vines and roots down its side.</summary>
+        static void Hang(Run run, Cell c, Block block, Vector3 at)
+        {
+            bool turf = block == Block.Grass || block == Block.Moss, leaves = block == Block.Leaves;
+            if (!turf && !leaves) return;
+            bool open = run.World.Get(c.Up) == Block.Air || !run.World.IsSolid(c.Up);
+            foreach (Cell side in Cell.Sideways)
+            {
+                Cell front = c + side;
+                if (run.World.IsSolid(front) || run.World.Water(front) > 0) continue;
+                var outward = new Vector3(side.X, 0f, side.Z);
+                Vector3 right = Vector3.Cross(Vector3.up, outward);
+                Vector2 shade = Shade(run, front);
+                Color32 tone = block == Block.Moss ? new Color32(214, 236, 150, 255) : White;
+                if (turf && open) Drape(at + outward * 0.49f + Vector3.up * 0.505f, right * 1.06f, Vector3.down * (0.36f + Next() * 0.1f) + outward * 0.1f, Fringe, shade, tone, block == Block.Grass);
+                bool deep = !run.World.IsSolid(front.Down);
+                float draw = Next();
+                if (turf && open && deep && draw < 0.17f)
+                    Drape(at + outward * 0.53f + Vector3.up * 0.45f, right * (0.8f + Next() * 0.2f), Vector3.down * (1.1f + Next() * 0.75f) + outward * 0.05f, draw < 0.05f ? FlowerVine : Vine, shade, tone, block == Block.Grass);
+                else if (turf && open && deep && draw < 0.26f)
+                    Drape(at + outward * 0.52f + Vector3.up * 0.15f, right * 0.8f, Vector3.down * (0.8f + Next() * 0.5f) + outward * 0.06f, DeadRoots, shade, White, false);
+                else if (leaves && deep && draw < 0.05f)
+                    Drape(at + outward * 0.5f + Vector3.down * 0.3f, right * 0.9f, Vector3.down * (0.9f + Next() * 1.1f), Vine, shade, White, true);
+            }
+        }
+
+        /// <summary>A picture that hangs down from its upper edge.</summary>
+        static void Drape(Vector3 at, Vector3 right, Vector3 down, int picture, Vector2 shade, Color32 colour, bool green)
+        {
+            int first = Roots.Count;
+            Vector3 outward = Vector3.Cross(right, Vector3.up).normalized;
+            for (int i = 0; i < 4; i++)
+            {
+                float u = i == 1 || i == 2 ? 1f : 0f, v = i >= 2 ? 1f : 0f;
+                Vector3 reach = right * (u - 0.5f) + down * (1f - v);
+                Roots.Add(at);
+                Normals.Add((Vector3.up * 0.75f - outward * 0.65f).normalized);
+                Uvs.Add(Place(picture, u, v));
+                Reaches.Add(new Vector4(reach.x, reach.y, reach.z, v > 0f ? 0f : Mathf.Min(-down.y * 0.4f, 0.7f)));
+                Shades.Add(new Vector4(shade.x, shade.y, -1f, green ? 1f : 0f));
+                Colours.Add(colour);
+            }
+            Around(first);
+        }
+
+        /// <summary>A corner of a picture on the sheet.</summary>
+        static Vector2 Place(int picture, float u, float v)
+        {
+            // Pictures of the first row stand below, as the only row of the old sheet does.
+            v = Mathf.Lerp(0.004f, 0.985f, v);
+            if (sculpted) v = (v + picture / Pictures) * 0.5f;
+            return new Vector2((picture % Pictures + Mathf.Lerp(0.004f, 0.996f, u)) / Pictures, v);
+        }
+
+        static void Around(int first)
+        {
+            Corners.Add(first);
+            Corners.Add(first + 2);
+            Corners.Add(first + 1);
+            Corners.Add(first);
+            Corners.Add(first + 3);
+            Corners.Add(first + 2);
+        }
+
         static bool NearWater(Run run, Cell c)
         {
             foreach (Cell side in Cell.Sideways)
@@ -162,6 +231,7 @@ namespace Glubina
                 }
             if (draw < many * Mathf.Clamp01(flowers * 4f - 1.9f))
                 Cross(at, Flower + (int)(Mathf.PerlinNoise(c.X * 0.025f, c.Z * 0.025f + 50f) * 8f + Next() * 1.2f) % 3, 0.75f + Next() * 0.2f, 0.75f, shade, 0.3f, White);
+            else if (sculpted && draw < many * 0.4f + 0.02f) Cross(at, Daisies, 0.45f + Next() * 0.2f, 0.8f, shade, 0.3f, White);
             else if (draw < 0.15f + ferns && thick > 0.75f - ferns * 4f) Cross(at, Fern, 0.75f + Next() * 0.35f, 1.1f, shade, 0.25f, White, 0f, 1f, true);
             else if (draw < 0.15f + thick * 1.05f)
             {
@@ -208,18 +278,13 @@ namespace Glubina
                 Roots.Add(at);
                 // Lit like the ground below it, a little rounded.
                 Normals.Add((Vector3.up + reach.normalized * 0.45f).normalized);
-                Uvs.Add(new Vector2((picture + Mathf.Lerp(0.004f, 0.996f, u)) / Pictures, Mathf.Lerp(0.004f, 0.985f, v)));
+                Uvs.Add(Place(picture, u, v));
                 // Below zero for leaves: the crown of a tree is seen from further away than grass.
                 Reaches.Add(new Vector4(reach.x, reach.y, reach.z, from < 0f ? -0.5f : v > 0f ? swayHigh : swayLow));
                 Shades.Add(new Vector4(shade.x, shade.y, glow, green ? 1f : 0f));
                 Colours.Add(colour);
             }
-            Corners.Add(first);
-            Corners.Add(first + 2);
-            Corners.Add(first + 1);
-            Corners.Add(first);
-            Corners.Add(first + 3);
-            Corners.Add(first + 2);
+            Around(first);
         }
 
         /// <summary>Puts what was collected into a mesh.</summary>

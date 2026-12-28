@@ -55,7 +55,7 @@ namespace Glubina
         readonly Image[] enemyMarks = new Image[MaxEnemyMarks];
         const int MaxCards = 4;
         const float CardStep = 490f, CardWidth = 460f;
-        const int MaxRows = 15;
+        const int MaxRows = 16;
         const float ValueWidth = 260f;
         readonly Image[] rows = new Image[MaxRows];
         readonly Text[] rowTitles = new Text[MaxRows], rowTexts = new Text[MaxRows], rowValues = new Text[MaxRows];
@@ -145,7 +145,6 @@ namespace Glubina
             row = Group("Machines");
             row.transform.SetParent(root, false);
             Label(row.transform, "Key", new Vector2(0.5f, 0), new Vector2(-262, 122), new Vector2(40, 32), 22, TextAnchor.MiddleCenter).text = "X";
-            Texture atlas = Art.Load<Texture2D>("Textures/icons");
             for (int i = 0; i < Slots.Length; i++)
             {
                 bool second = i >= FirstRow;
@@ -153,11 +152,12 @@ namespace Glubina
                 frames[i] = Box(second ? row.transform : root, "Slot", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(x, second ? 138 : 72), new Vector2(62, 62), Back);
                 icons[i] = new GameObject("Icon").AddComponent<RawImage>();
                 icons[i].transform.SetParent(frames[i].transform, false);
-                icons[i].texture = atlas;
                 icons[i].uvRect = WorldView.TileArea((int)Slots[i]);
                 icons[i].rectTransform.sizeDelta = new Vector2(54, 54);
                 counts[i] = Label(frames[i].transform, "Count", new Vector2(1, 0), new Vector2(-4, 1), new Vector2(58, 26), 20, TextAnchor.LowerRight);
             }
+
+            Adjust();
 
             craft = Box(root, "Craft", Half, Half, new Vector2(0, 60), new Vector2(760, 696), new Color(0.05f, 0.045f, 0.05f, 0.93f)).gameObject;
             craftTitle = Label(craft.transform, "Title", new Vector2(0, 1), new Vector2(30, -22), new Vector2(700, 40), 30, TextAnchor.UpperLeft);
@@ -190,6 +190,13 @@ namespace Glubina
             list.SetActive(false);
             footer = Label(screen.transform, "Footer", Half, new Vector2(0, -350), new Vector2(1500, 220), 25, TextAnchor.MiddleCenter);
             footer.lineSpacing = 1.2f;
+        }
+
+        /// <summary>The blocks in the quick bar look like those in the world. Call after the settings have changed.</summary>
+        public void Adjust()
+        {
+            Texture atlas = Art.Load<Texture2D>(Settings.Now.Sculpted ? "Textures/sculpt_icons" : "Textures/icons");
+            foreach (RawImage icon in icons) icon.texture = atlas;
         }
 
         static readonly Vector2 Half = new Vector2(0.5f, 0.5f);
@@ -254,9 +261,9 @@ namespace Glubina
         {
             title.rectTransform.anchoredPosition = new Vector2(0, 430);
             details.rectTransform.anchoredPosition = new Vector2(0, 325);
-            footer.rectTransform.anchoredPosition = new Vector2(0, shown.Count < 13 ? -410 : shown.Count < MaxRows ? -455 : -478);
+            footer.rectTransform.anchoredPosition = new Vector2(0, shown.Count < 13 ? -410 : shown.Count < MaxRows ? -455 : -486);
             // The longest list starts higher, where others have their text.
-            list.GetComponent<RectTransform>().anchoredPosition = new Vector2(0, shown.Count < MaxRows ? 0 : 74);
+            list.GetComponent<RectTransform>().anchoredPosition = new Vector2(0, shown.Count < MaxRows ? 0 : 96);
             foreach (Image card in cards) card.gameObject.SetActive(false);
             list.SetActive(true);
             for (int i = 0; i < MaxRows; i++)

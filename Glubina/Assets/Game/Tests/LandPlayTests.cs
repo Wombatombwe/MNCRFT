@@ -137,6 +137,71 @@ namespace Glubina.Tests
             return best;
         }
 
+        int Points() => game.View.GetComponentsInChildren<MeshFilter>().Sum(part => part.sharedMesh ? part.sharedMesh.vertexCount : 0);
+
+        [UnityTest, Timeout(540000)]
+        public IEnumerator BlocksHaveTheirNewAndTheirFormerLook()
+        {
+            yield return Wide(7);
+            // A show of blocks on a stage in the open, and a brow of grass before it.
+            Cell stage = Generator.TopCell(World, World.Hearth.X + 24, World.Hearth.Z) + new Cell(0, 7, 0);
+            for (int x = -1; x < 17; x++)
+            for (int z = -7; z < 9; z++)
+            {
+                World.Set(stage + new Cell(x, -1, z), z < 0 ? Block.Planks : Block.Grass);
+                for (Cell c = stage + new Cell(x, -2, z); !World.IsSolid(c); c = c.Down) World.Set(c, Block.Stone);
+                for (int y = 0; y < 12; y++) World.Set(stage + new Cell(x, y, z), Block.Air);
+            }
+            Block[] shown =
+            {
+                Block.Grass, Block.Dirt, Block.Stone, Block.Crystal, Block.Iron, Block.Coal, Block.Slate, Block.Basalt,
+                Block.Timber, Block.Leaves, Block.Sandstone, Block.Clay, Block.Sand, Block.Amethyst, Block.Frost, Block.Magma,
+                Block.MossStone, Block.GoldLeaves, Block.Blossom, Block.Needles, Block.Gravel, Block.Snow, Block.Ice, Block.Cactus
+            };
+            for (int i = 0; i < shown.Length; i++) World.Set(stage + new Cell(i % 8 * 2, i / 8 * 2, i / 8 * 2), shown[i]);
+            for (int i = 8; i < shown.Length; i++) 
+                for (int y = 0; y < i / 8 * 2; y++) World.Set(stage + new Cell(i % 8 * 2, y, i / 8 * 2), Block.Stone);
+            game.Run.Rest(99f, 99f);
+            Leap(stage + new Cell(7, 0, -6), 0f, 2f);
+            yield return Arrive();
+            // By itself, a computer that draws in software takes the simple picture. GLUBINA_FINE=1: the best one.
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GLUBINA_FINE")))
+            {
+                Settings.Now.graphic = (int)Beauty.High;
+                Settings.Now.distance = 0;
+                Settings.Now.Apply(Camera.main);
+                game.View.Adjust();
+                yield return Arrive();
+            }
+            for (int i = 0; i < 3; i++) yield return null;
+            yield return Shot("blocks_new");
+            Leap(stage + new Cell(6, 0, -2), 0f, 24f);
+            for (int i = 0; i < 3; i++) yield return null;
+            yield return Shot("blocks_near");
+            Leap(stage + new Cell(1, 0, -2), 0f, 24f);
+            for (int i = 0; i < 3; i++) yield return null;
+            yield return Shot("blocks_near_grass");
+            int full = Points();
+
+            yield return Tap(Key.Escape);
+            yield return Tap(Key.N);
+            yield return ClickValue(15, false);
+            yield return Shot("blocks_setting");
+            Assert.That(Settings.Now.Sculpted, Is.False);
+            yield return Tap(Key.N);
+            yield return Tap(Key.Enter);
+            Leap(stage + new Cell(7, 0, -6), 0f, 2f);
+            yield return Arrive();
+            for (int i = 0; i < 3; i++) yield return null;
+            yield return Shot("blocks_old");
+            Assert.That(Points(), Is.LessThan(full), "no gems and no hanging grass");
+
+            yield return Tap(Key.Escape);
+            yield return Tap(Key.N);
+            yield return ClickValue(15, false);
+            Assert.That(Settings.Now.Sculpted);
+        }
+
         // Every land once, above and below. Which ones, and how beautiful: GLUBINA_LANDS="Peaks Desert", GLUBINA_FINE=1.
         [UnityTest, Timeout(1200000)]
         public IEnumerator EveryLandCanBeSeen()

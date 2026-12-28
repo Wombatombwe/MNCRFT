@@ -52,6 +52,7 @@ namespace Glubina
         readonly List<Vector3> normals = new List<Vector3>();
         readonly List<Vector4> uvs = new List<Vector4>();
         readonly List<Vector4> shades = new List<Vector4>();
+        readonly List<int> triangles = new List<int>();
 
         Run run;
         readonly HashSet<Cell> shown = new HashSet<Cell>();
@@ -64,6 +65,7 @@ namespace Glubina
         Material blocks, colours, cracks, plantLook, sparkLook;
         Texture2DArray tileLooks, tileReliefs;
         Beauty built;
+        bool sculpted;
         float nextFires, sparksOwed, motesOwed;
         MaterialPropertyBlock crackProperties, debrisProperties, globProperties;
         Mesh cube, rock;
@@ -78,13 +80,9 @@ namespace Glubina
         public void Show(Run newRun)
         {
             run = newRun;
-            tileLooks = Cut(false, Art.Load<Texture2D>("Textures/blocks"), Art.Load<Texture2D>("Textures/blocks_more"));
-            tileReliefs = Cut(true, Art.Load<Texture2D>("Textures/relief"), Art.Load<Texture2D>("Textures/more_relief"));
             blocks = new Material(Load("Blocks"));
-            blocks.SetTexture("_Colours", tileLooks);
-            blocks.SetTexture("_Reliefs", tileReliefs);
             plantLook = new Material(Load("Plants"));
-            plantLook.SetTexture("_BaseMap", Art.Load<Texture2D>("Textures/plants"));
+            Dress();
             sparkLook = new Material(Load("Sky")) { renderQueue = 3100 };
             colours = new Material(Load("VertexColour"));
             colours.SetTexture("_Skin", Art.Load<Texture2D>("Textures/skins"));
@@ -96,7 +94,6 @@ namespace Glubina
             globProperties.SetVector(LocalId, new Vector4(1f, 1f, 1.2f, 0f));
             torchModel = Art.Load<GameObject>("Models/Torch");
             torchSound = Art.Load<AudioClip>("Sounds/torch_loop");
-            tileColours = AverageTiles();
             cube = MakeCube(new Color32(205, 240, 90, 255));
             rock = MakeCube(new Color32(150, 92, 70, 255));
             debris = MakeDebris();
@@ -115,12 +112,35 @@ namespace Glubina
             run.World.Changed += OnChanged;
         }
 
+        /// <summary>Gives the blocks and plants the look that is chosen in the settings.</summary>
+        void Dress()
+        {
+            sculpted = Settings.Now.Sculpted;
+            Destroy(tileLooks);
+            Destroy(tileReliefs);
+            string[] sheets = sculpted ? new[] { "sculpt", "sculpt_more", "sculpt_relief", "sculpt_more_relief" } : new[] { "blocks", "blocks_more", "relief", "more_relief" };
+            Texture2D[] flat = Array.ConvertAll(sheets, sheet => Art.Load<Texture2D>("Textures/" + sheet));
+            tileLooks = Cut(false, flat[0], flat[1]);
+            tileReliefs = Cut(true, flat[2], flat[3]);
+            // The land in the distance has these colours too.
+            tileColours ??= new Color32[Blocks.Count];
+            AverageTiles(tileColours, flat[0], flat[1]);
+            foreach (Texture2D sheet in flat) Resources.UnloadAsset(sheet);
+            blocks.SetTexture("_Colours", tileLooks);
+            blocks.SetTexture("_Reliefs", tileReliefs);
+            blocks.SetFloat("_Sculpted", sculpted ? 1f : 0f);
+            plantLook.SetTexture("_BaseMap", Art.Load<Texture2D>(sculpted ? "Textures/sculpt_plants" : "Textures/plants"));
+        }
+
         /// <summary>Call after the settings have changed.</summary>
         public void Adjust()
         {
             sortedFrom = null;
             Beauty now = Settings.Now.Beauty;
-            blocks.SetFloat(DepthId, now == Beauty.High ? 0.045f : 0f);
+            bool other = sculpted != Settings.Now.Sculpted;
+            if (other) Dress();
+            // The hollows of the sculpted blocks are as deep as sculpt.py has made them.
+            blocks.SetFloat(DepthId, now == Beauty.Low ? 0f : sculpted ? now == Beauty.High ? 0.14f : 0.09f : now == Beauty.High ? 0.045f : 0f);
             Shader.SetGlobalVector(PlantsId, new Vector4(PlantsSeen, 1f, 0f, 0f));
             bool plain = now == Beauty.Low;
             if (plain) Shader.EnableKeyword("GLUBINA_PLAIN");
@@ -131,7 +151,7 @@ namespace Glubina
                 tiles.anisoLevel = plain ? 1 : 8;
             }
             // Plants are grown together with the land.
-            if (now != built && (now == Beauty.Low || built == Beauty.Low))
+            if (other || now != built && (now == Beauty.Low || built == Beauty.Low))
                 foreach (Cell chunk in new List<Cell>(chunks.Keys)) Drop(chunk);
             built = now;
             foreach (GameObject torch in torches.Values) torch.GetComponent<AudioSource>().volume = TorchVolume * Settings.Now.effects / 100f;
@@ -142,7 +162,7 @@ namespace Glubina
         /// <summary>Lays the tiles of an atlas on top of each other, so that each repeats without touching the others.</summary>
         static Texture2DArray Cut(bool linear, params Texture2D[] sheets)
         {
-            int size = sheets[0].width / Grid, levels = (int)Mathf.Log(size, 2f) + 1, count = 0, first = 0;
+            int size = sheets[0].width / Grid, levels = Levels(sheets[0], size), count = 0, first = 0;
             foreach (Texture2D sheet in sheets) count += sheet.height / size * Grid;
             var tiles = new Texture2DArray(size, size, count, sheets[0].format, levels, linear)
             {
@@ -161,6 +181,9 @@ namespace Glubina
             }
             return tiles;
         }
+
+        /// <summary>Packed pictures consist of squares of four by four, which no tile may share with another.</summary>
+        static int Levels(Texture2D sheet, int size) => (int)Mathf.Log(size, 2f) + (sheet.format == TextureFormat.RGBA32 ? 1 : -1);
 
         static Shader Load(string shader) => Art.Load<Shader>("Shaders/" + shader);
         public static Vector3 Centre(Cell c) => new Vector3(c.X + 0.5f, c.Y + 0.5f, c.Z + 0.5f);
@@ -432,14 +455,17 @@ namespace Glubina
                 // The picture lies along the world, so it runs on from block to block. A chunk is an even number of blocks.
                 float perMetre = Crafted(tile) ? 1f : 0.5f;
                 float along = axis == 0 ? at.z : at.x, up = axis == 1 ? at.z : at.y;
-                uvs.Add(new Vector4(along * perMetre, up * perMetre, tile + axis * TilesAtMost, perMetre));
+                uvs.Add(new Vector4(along * perMetre, up * perMetre, tile + axis * TilesAtMost, sculpted && Sculpted.Cells(tile) ? perMetre + 2f : perMetre));
             }
+            triangles.Clear();
+            triangles.AddRange(data.Triangles);
+            if (sculpted) Sculpted.Set(data, positions, normals, uvs, shades, triangles);
             mesh.Clear();
             mesh.SetVertices(positions);
             mesh.SetNormals(normals);
             mesh.SetUVs(0, uvs);
             mesh.SetUVs(1, shades);
-            mesh.SetTriangles(data.Triangles, 0);
+            mesh.SetTriangles(triangles, 0);
         }
 
         /// <summary>One picture for one block; the others spread over two by two.</summary>
@@ -722,11 +748,12 @@ namespace Glubina
             Graphics.RenderMesh(parameters, Shell(cell), 0, Matrix4x4.Translate(new Vector3(cell.X, cell.Y, cell.Z)));
         }
 
-        static Color32[] AverageTiles()
+        void AverageTiles(Color32[] result, Texture2D sheet, Texture2D more)
         {
-            var result = new Color32[Blocks.Count];
-            AverageTiles(result, 0, Art.Load<Texture2D>("Textures/blocks"));
-            AverageTiles(result, Grid * Grid, Art.Load<Texture2D>("Textures/blocks_more"));
+            AverageTiles(result, 0, sheet);
+            AverageTiles(result, Grid * Grid, more);
+            if (sculpted)
+                for (int tile = 1; tile < result.Length; tile++) result[tile] = result[Sculpted.Whole(tile)];
             result[(int)Block.Bush] = result[(int)Block.BerryBush] = result[(int)Block.Leaves];
             result[(int)Block.Pump] = new Color32(150, 108, 66, 255);
             for (Block block = Block.Door; block <= Block.Hatch + 1; block++) result[(int)block] = new Color32(128, 90, 56, 255);
@@ -734,7 +761,6 @@ namespace Glubina
             result[(int)Block.Cord] = new Color32(176, 112, 66, 255);
             result[(int)Block.Rail] = new Color32(116, 108, 102, 255);
             result[(int)Block.Mushroom] = new Color32(80, 184, 196, 255);
-            return result;
         }
 
         static void AverageTiles(Color32[] result, int first, Texture2D atlas)

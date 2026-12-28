@@ -5,6 +5,7 @@ Shader "Glubina/Blocks"
         _Colours ("Colours", 2DArray) = "" {}
         _Reliefs ("Relief", 2DArray) = "" {}
         _Depth ("Depth of the relief", Float) = 0.05
+        _Sculpted ("Blocks with a shape of their own", Float) = 0
     }
     SubShader
     {
@@ -33,13 +34,14 @@ Shader "Glubina/Blocks"
             SAMPLER(sampler_Reliefs);
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
+            float _Sculpted;
             CBUFFER_END
 
             struct Attributes
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
-                float4 uv : TEXCOORD0;      // along the face, tile, tiles per metre
+                float4 uv : TEXCOORD0;      // along the face, tile, tiles per metre; 2 more: each block takes one of the four in its picture; 4 more: a gem
                 float4 shade : TEXCOORD1;   // sky, lamp, occlusion, height within the block
             };
 
@@ -65,15 +67,26 @@ Shader "Glubina/Blocks"
                 return o;
             }
 
-            // Follows the look into the hollows of the relief.
-            float2 Sink(float2 uv, float tile, float3 look, float2 dx, float2 dy, float perMetre, float strength)
+            // One of the four blocks in a picture, by its place on the face. Sculpted.Pick does the same.
+            float2 Pick(float2 uv, float axis, bool cells)
             {
-                const int steps = 14;
+                if (!cells) return uv;
+                int2 at = int2(floor(uv * 2.0));
+                uint h = (uint)at.x * 374761393u + (uint)at.y * 668265263u + (uint)axis * 97531u;
+                h = (h ^ (h >> 13)) * 1274126177u;
+                h ^= h >> 16;
+                return (float2(h & 1u, (h >> 1) & 1u) + frac(uv * 2.0)) * 0.5;
+            }
+
+            // Follows the look into the hollows of the relief.
+            float2 Sink(float2 uv, float tile, float3 look, float2 dx, float2 dy, float perMetre, float strength, float axis, bool cells, float2 low, float2 high)
+            {
+                int steps = _Sculpted > 0.5 ? 22 : 14;
                 float2 shift = -look.xy / max(look.z, 0.25) * (_Depth * strength * perMetre / steps);
                 float level = 1.0, before = 1.0, ground = 1.0, groundBefore = 1.0;
                 for (int n = 0; n < steps; n++)
                 {
-                    ground = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, uv, tile, dx, dy).a;
+                    ground = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, Pick(clamp(uv, low, high), axis, cells), tile, dx, dy).a;
                     if (ground >= level) break;
                     before = level;
                     groundBefore = ground;
@@ -81,7 +94,7 @@ Shader "Glubina/Blocks"
                     uv += shift;
                 }
                 float over = before - groundBefore, under = ground - level;
-                return uv - shift * saturate(under / max(over + under, 0.0001));
+                return clamp(uv - shift * saturate(under / max(over + under, 0.0001)), low, high);
             }
 
             half4 Fragment(Varyings i) : SV_Target
@@ -92,8 +105,13 @@ Shader "Glubina/Blocks"
                 float3 right = axis < 0.5 ? float3(0, 0, 1) : float3(1, 0, 0);
                 float3 up = axis > 0.5 && axis < 1.5 ? float3(0, 0, 1) : float3(0, 1, 0);
                 float tile = round(i.kind.x - axis * 128.0), perMetre = i.kind.y;
+                bool gem = perMetre > 3.9;
+                if (gem) perMetre -= 4.0;
+                bool cells = perMetre > 1.9;
+                if (cells) perMetre -= 2.0;
                 bool side = tile == SIDE_OF_GRASS;
-                float base = side ? DIRT : tile;
+                bool cut = side && _Sculpted > 0.5;
+                float base = side && !cut ? DIRT : tile;
                 // Around a rounded edge the picture follows the surface.
                 right = normalize(right - face * dot(right, face));
                 up = normalize(up - face * dot(up, face));
@@ -104,12 +122,16 @@ Shader "Glubina/Blocks"
 
 #if !defined(GLUBINA_PLAIN)
                 UNITY_BRANCH
-                if (_Depth > 0.0 && away < SEEN_DEEP)
+                if (_Depth > 0.0 && away < SEEN_DEEP && !gem)
                 {
+                    // The cut through a meadow has an upper and a lower end.
+                    float row = floor(uv.y * 2.0) * 0.5;
+                    float2 low = cut ? float2(-1000.0, row + 0.004) : -1000.0, high = cut ? float2(1000.0, row + 0.496) : 1000.0;
                     float3 look = toEye / away;
-                    uv = Sink(uv, base, float3(dot(look, right), dot(look, up), dot(look, face)), dx, dy, perMetre, saturate(2.0 - 2.0 * away / SEEN_DEEP));
+                    uv = Sink(uv, base, float3(dot(look, right), dot(look, up), dot(look, face)), dx, dy, perMetre, saturate(2.0 - 2.0 * away / SEEN_DEEP) * (_Sculpted > 0.5 ? saturate(dot(look, face) * 2.8) : 1.0), axis, cells, low, high);
                 }
 #endif
+                uv = Pick(uv, axis, cells);
 
                 half4 colour = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Colours, sampler_Colours, uv, base, dx, dy);
                 half4 relief = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, uv, base, dx, dy);
@@ -122,9 +144,12 @@ Shader "Glubina/Blocks"
                     half4 bent = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, hang, tile, dx, dy);
                     // The blades throw a little shade on the earth below them.
                     half shade = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Colours, sampler_Colours, hang + float2(0, 0.02), tile, dx, dy).a;
-                    half there = blades.a;
-                    colour.rgb = lerp(colour.rgb * lerp(1.0, 0.55, shade), blades.rgb, there);
-                    relief = lerp(relief, bent, there);
+                    half there = cut ? colour.a : blades.a;
+                    if (!cut)
+                    {
+                        colour.rgb = lerp(colour.rgb * lerp(1.0, 0.55, shade), blades.rgb, there);
+                        relief = lerp(relief, bent, there);
+                    }
                     // Grass grows on over the rounded brow and at the foot, so a step never looks like a dark crack.
                     half4 turf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Colours, sampler_Colours, lawn, 1.0, lawnX, lawnY);
                     half4 turfBent = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, lawn, 1.0, lawnX, lawnY);
@@ -150,14 +175,14 @@ Shader "Glubina/Blocks"
                 if (tile == 1.0 || tile == 17.0) colour.rgb *= GlubinaGreen(i.positionWS);
                 else if (side) colour.rgb *= lerp(half3(1.0, 1.0, 1.0), GlubinaGreen(i.positionWS), hanging);
                 // Blocks stay countable: a hint of a line where two of them meet.
-                if (perMetre < 0.9)
+                if (perMetre < 0.9 && _Sculpted < 0.5)
                 {
                     float2 place = abs(frac(i.uv / perMetre) - 0.5);
                     float wide = 0.012 + away * 0.0012;
                     colour.rgb *= 1.0 - 0.07 * smoothstep(0.5 - wide, 0.5, max(place.x, place.y)) * saturate(1.5 - away / 24.0);
                 }
 
-                float2 bend = relief.xy * 2.0 - 1.0;
+                float2 bend = gem ? 0.0 : relief.xy * 2.0 - 1.0;
                 float straight = sqrt(saturate(1.0 - dot(bend, bend)));
                 Surface s;
                 s.position = i.positionWS;
@@ -188,6 +213,7 @@ Shader "Glubina/Blocks"
             #include "GlubinaPasses.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
+            float _Sculpted;
             CBUFFER_END
             ENDHLSL
         }
@@ -204,6 +230,7 @@ Shader "Glubina/Blocks"
             #include "GlubinaPasses.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
+            float _Sculpted;
             CBUFFER_END
             ENDHLSL
         }
@@ -219,6 +246,7 @@ Shader "Glubina/Blocks"
             #include "GlubinaPasses.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
+            float _Sculpted;
             CBUFFER_END
             ENDHLSL
         }

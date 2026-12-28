@@ -261,6 +261,7 @@ namespace Glubina
             if (Settings.Now.lesson != (lessons?.Learned ?? Lessons.Count)) Teach();
             view.Adjust();
             look.Adjust();
+            hud.Adjust();
             settings.Show(Settings.Now.Keep(Folder) ? "" : "Не удалось сохранить настройки");
             sounds.Play("place");
         }
