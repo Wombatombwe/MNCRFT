@@ -190,6 +190,42 @@ namespace Glubina.Core.Tests
             Assert.That(run.Health, Is.EqualTo(run.HealthLimit));
         }
 
+        [TestCase(Difficulty.Easy, 2.5f)]
+        [TestCase(Difficulty.Usual, 5f)]
+        [TestCase(Difficulty.Hard, 7.5f)]
+        public void DifficultyChangesHowHardEnemiesHit(Difficulty difficulty, float bite)
+        {
+            run.Difficulty = difficulty;
+            Put(EnemyKind.Flyer, hearth + new Cell(6, 4, 0));
+            Pass(15f, () => siege.Hearth < Siege.MaxHearth);
+            Assert.That(siege.Hearth, Is.EqualTo(Siege.MaxHearth - bite).Within(0.01f));
+            body = new Body(world, Generator.SpawnCell(world));
+            Pass(15f, () => run.Health < run.HealthLimit);
+            Assert.That(run.HealthLimit - run.Health, Is.EqualTo(bite * 0.75f).Within(0.3f));
+        }
+
+        [Test]
+        public void DifficultyChangesHowManyBlowsAnEnemyTakes()
+        {
+            int Blows(Difficulty difficulty)
+            {
+                SetUp();
+                run.Difficulty = difficulty;
+                body = new Body(world, hearth + new Cell(0, 0, -6));
+                Enemy brute = Put(EnemyKind.Brute, body.Feet + new Cell(0, 0, -2));
+                int blows = 0;
+                while (brute.Health > 0f && blows < 99)
+                {
+                    brute.Body.MoveTo(body.Feet + new Cell(0, 0, -2));
+                    if (siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, 0f, 0f, -1f)) blows++;
+                    siege.Tick(Tick, body);
+                    run.Rest(100f, 0f);
+                }
+                return blows;
+            }
+            Assert.That((Blows(Difficulty.Easy), Blows(Difficulty.Usual), Blows(Difficulty.Hard)), Is.EqualTo((6, 10, 14)));
+        }
+
         [Test]
         public void NewKindsAreSaved()
         {

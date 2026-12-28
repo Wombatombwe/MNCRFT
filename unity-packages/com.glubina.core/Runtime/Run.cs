@@ -7,6 +7,8 @@ namespace Glubina.Core
     public enum RunState { Playing, Won, Lost }
     public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret }
 
+    public enum Difficulty { Easy, Usual, Hard }
+
     /// <summary>One descent: what the player carries, the lamp, health, and how it ends.</summary>
     public sealed class Run
     {
@@ -55,7 +57,13 @@ namespace Glubina.Core
         public float HealthLimit => MaxHealth + 25f * Has(Perk.Vigour) + 10f * Has(Unlock.Toughness);
         public float OilLimit => MaxOil + 30f * Has(Unlock.DeepLamp);
         /// <summary>Part of an attacker's damage that gets through.</summary>
-        public float Exposed => (Hero == Hero.Warrior ? 0.75f : 1f) * Less(Perk.Armour, 0.15f);
+        public float Exposed => (Hero == Hero.Warrior ? 0.75f : 1f) * Less(Perk.Armour, 0.15f) * Harshness;
+        /// <summary>The player's own setting. It may change at any moment and is not saved with the run.</summary>
+        public Difficulty Difficulty { get; set; } = Difficulty.Usual;
+        /// <summary>How hard enemies hit the player and the Hearth.</summary>
+        internal float Harshness => Difficulty == Difficulty.Easy ? 0.5f : Difficulty == Difficulty.Hard ? 1.5f : 1f;
+        /// <summary>How much more it takes to bring an enemy down.</summary>
+        internal float Sturdiness => Difficulty == Difficulty.Easy ? 0.6f : Difficulty == Difficulty.Hard ? 1.4f : 1f;
         /// <summary>Seconds spent without enough light.</summary>
         public float InDark { get; private set; }
         /// <summary>Blocks that fell during the last tick.</summary>

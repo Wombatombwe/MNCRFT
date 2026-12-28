@@ -28,6 +28,9 @@ namespace Glubina
         /// <summary>0 off, 1 two samples, 2 four samples.</summary>
         public int smoothing = 1;
         public bool sync = true;
+        /// <summary>A value of <see cref="Difficulty"/>.</summary>
+        public int difficulty = (int)Difficulty.Usual;
+        public Difficulty Level => (Difficulty)difficulty;
         /// <summary>How many lessons the player has learned. All of them: no hints.</summary>
         public int lesson;
 
@@ -83,6 +86,7 @@ namespace Glubina
             view = Mathf.Clamp(view, 60, 100);
             distance = Mathf.Clamp(distance, 0, SightOver.Length - 1);
             lesson = Mathf.Clamp(lesson, 0, Lessons.Count);
+            difficulty = Mathf.Clamp(difficulty, 0, (int)Difficulty.Hard);
             smoothing = Mathf.Clamp(smoothing, 0, 2);
         }
 

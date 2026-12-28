@@ -41,7 +41,7 @@ namespace Glubina
         readonly Image[] enemyMarks = new Image[MaxEnemyMarks];
         const int MaxCards = 4;
         const float CardStep = 490f, CardWidth = 460f;
-        const int MaxRows = 13;
+        const int MaxRows = 14;
         const float ValueWidth = 260f;
         readonly Image[] rows = new Image[MaxRows];
         readonly Text[] rowTitles = new Text[MaxRows], rowTexts = new Text[MaxRows], rowValues = new Text[MaxRows];
@@ -217,7 +217,9 @@ namespace Glubina
         {
             title.rectTransform.anchoredPosition = new Vector2(0, 430);
             details.rectTransform.anchoredPosition = new Vector2(0, 325);
-            footer.rectTransform.anchoredPosition = new Vector2(0, shown.Count < MaxRows ? -410 : -440);
+            footer.rectTransform.anchoredPosition = new Vector2(0, shown.Count < 13 ? -410 : -455);
+            // The longest list starts higher, where others have their text.
+            list.GetComponent<RectTransform>().anchoredPosition = new Vector2(0, shown.Count < MaxRows ? 0 : 46);
             foreach (Image card in cards) card.gameObject.SetActive(false);
             list.SetActive(true);
             for (int i = 0; i < MaxRows; i++)
@@ -314,6 +316,7 @@ namespace Glubina
         public void Scroll(int by) => Select(selected + by);
         public static Recipe? RecipeAt(int index) => index >= 0 && index < Recipes.Length ? Recipes[index].recipe : (Recipe?)null;
 
+        public static string Name(Difficulty difficulty) => difficulty == Difficulty.Easy ? "Лёгкая" : difficulty == Difficulty.Hard ? "Тяжёлая" : "Обычная";
         public static string Name(Hero hero) => hero == Hero.Archer ? "Лучник" : hero == Hero.Mage ? "Маг" : hero == Hero.Sapper ? "Сапёр" : "Воин";
 
         /// <summary>The weapon with a gap for its material, as it appears in the recipes.</summary>

@@ -38,7 +38,8 @@ namespace Glubina
                 ("Синхронизация", "Кадры в такт монитору, без разрывов картинки", () => Now.sync ? "Да" : "Нет", by => Now.sync = !Now.sync),
                 ("Экран", "", () => Screen.fullScreen ? "Весь" : "Окно", by => SwitchScreen()),
                 ("Подсказки", "Обучение в начале. Включить заново — с первой подсказки", () => Now.lesson < Lessons.Count ? "Да" : "Нет",
-                    by => Now.lesson = Now.lesson < Lessons.Count ? Lessons.Count : 0)
+                    by => Now.lesson = Now.lesson < Lessons.Count ? Lessons.Count : 0),
+                ("Сложность", "Сила и живучесть врагов. Можно менять в любой момент", () => Hud.Name(Now.Level), by => Now.difficulty = Step(Now.difficulty, by, 1, 0, (int)Difficulty.Hard))
             };
         }
 

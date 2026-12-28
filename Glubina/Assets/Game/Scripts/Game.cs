@@ -170,7 +170,7 @@ namespace Glubina
                     : (Hud.Name(hero), $"Закрыт: {Hud.Shards(legacy.Price(Unlock.Sapper) ?? 0)}\n\n" + Hud.Describe(Unlock.Sapper).text);
             }
             Offer("Глубина", trouble + "Три дня копай, на четвёртый защищай Горн от осады. Погаснет Горн — конец.\nПобеда — достать Сердце со дна шахты, его стережёт Хранитель. Выбери героя:",
-                heroes, $"<color=#ffcc66>O — открытия: у тебя {Hud.Shards(legacy.Shards)}</color>    N — настройки\n\n" + Controls, chosen =>
+                heroes, $"<color=#ffcc66>O — открытия: у тебя {Hud.Shards(legacy.Shards)}</color>    N — настройки, сложность: {Hud.Name(Settings.Now.Level).ToLowerInvariant()}\n\n" + Controls, chosen =>
                 {
                     var hero = (Hero)chosen;
                     if (!legacy.Open(hero)) OpenShop((int)Unlock.Sapper);
@@ -513,6 +513,7 @@ namespace Glubina
                 Choose(keys);
                 player.Play(seconds);
                 float before = run.Health;
+                run.Difficulty = Settings.Now.Level;
                 run.Tick(seconds, player.Feet);
                 siege.Tick(seconds, player.Body);
                 if (run.Health < before - 5f) sounds.Play("hurt");
@@ -649,7 +650,7 @@ namespace Glubina
             sounds.Play(won ? "win" : "lose");
             Pause(true);
             ShowScreen(won ? "Сердце твоё" : siege.Hearth <= 0f ? "Горн погас" : "Шахта забрала тебя", "Итог: " + Progress() + $"\n\n<color=#ffcc66>Добыто: {Hud.Shards(earned)}. Всего: {legacy.Shards}</color>" + (legacyKept ? "" : "\nНе удалось сохранить осколки") +
-                "\n\nR — новая шахта и открытия    N — настройки    Q — выйти");
+                "\n\nR — новая шахта и открытия    N — настройки и сложность    Q — выйти");
         }
 
         void ReactToSiege()

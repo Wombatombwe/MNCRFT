@@ -378,6 +378,7 @@ namespace Glubina.Tests
             yield return Tap(Key.Escape);
             yield return Tap(Key.N);
             yield return Tap(Key.UpArrow);
+            yield return Tap(Key.UpArrow);
             yield return Shot("53_switch");
             yield return Tap(Key.RightArrow);
             yield return Tap(Key.Escape);
@@ -702,12 +703,17 @@ namespace Glubina.Tests
             yield return Down(1);
             for (int i = 0; i < 9; i++) yield return Tap(Key.LeftArrow);
             Assert.That(Settings.Now.scale, Is.EqualTo(50), "stops at the end");
+            yield return ClickValue(13, false);
+            Assert.That(Settings.Now.Level, Is.EqualTo(Difficulty.Hard));
+            yield return Shot("44_difficulty");
             yield return Tap(Key.Escape);
+            yield return Shot("45_heroes_hard");
             Assert.That(Time.timeScale, Is.Zero, "back at the choice of the class");
             yield return Tap(Key.Digit2);
             Assert.That(Run.Hero, Is.EqualTo(Hero.Archer));
             yield return new WaitForSeconds(3f);
             yield return Shot("41_far_half");
+            Assert.That(Run.Difficulty, Is.EqualTo(Difficulty.Hard));
 
             // The same movement of the mouse turns further, and the other way round.
             yield return Turn(new Vector2(100f, 20f));

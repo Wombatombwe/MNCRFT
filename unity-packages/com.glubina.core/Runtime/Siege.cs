@@ -550,7 +550,7 @@ namespace Glubina.Core
 
         void HurtHearth(float damage)
         {
-            Hearth = Math.Max(0f, Hearth - damage * run.Less(Perk.FirmHearth, 0.2f) * (1f - 0.1f * run.Has(Unlock.StoutHearth)));
+            Hearth = Math.Max(0f, Hearth - damage * run.Harshness * run.Less(Perk.FirmHearth, 0.2f) * (1f - 0.1f * run.Has(Unlock.StoutHearth)));
             Note(SiegeEvent.HearthHurt, world.Hearth);
         }
 
@@ -858,6 +858,7 @@ namespace Glubina.Core
         {
             bool keeper = enemy == Keeper;
             if (keeper && Act == KeeperAct.Rise) return;
+            damage /= run.Sturdiness;
             enemy.Health -= keeper && Act == KeeperAct.Stunned ? damage * StunnedWeakness : damage;
             enemy.Hurt = keeper ? 0.08f : 0.18f;
             enemy.Diving = false;
