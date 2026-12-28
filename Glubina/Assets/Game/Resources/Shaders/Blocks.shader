@@ -87,11 +87,11 @@ Shader "Glubina/Blocks"
             half4 Fragment(Varyings i) : SV_Target
             {
                 float3 face = normalize(i.normalWS);
-                float axis = floor(i.kind.x / 64.0 + 0.001);
+                float axis = floor(i.kind.x / 128.0 + 0.001);
                 // Relief is drawn along these two directions of the world.
                 float3 right = axis < 0.5 ? float3(0, 0, 1) : float3(1, 0, 0);
                 float3 up = axis > 0.5 && axis < 1.5 ? float3(0, 0, 1) : float3(0, 1, 0);
-                float tile = round(i.kind.x - axis * 64.0), perMetre = i.kind.y;
+                float tile = round(i.kind.x - axis * 128.0), perMetre = i.kind.y;
                 bool side = tile == SIDE_OF_GRASS;
                 float base = side ? DIRT : tile;
                 // Around a rounded edge the picture follows the surface.
@@ -113,7 +113,7 @@ Shader "Glubina/Blocks"
 
                 half4 colour = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Colours, sampler_Colours, uv, base, dx, dy);
                 half4 relief = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, uv, base, dx, dy);
-                half glow = 1.0 - colour.a;
+                half glow = 1.0 - colour.a, hanging = 0.0;
                 UNITY_BRANCH
                 if (side)
                 {
@@ -135,6 +135,7 @@ Shader "Glubina/Blocks"
                     colour.rgb = lerp(colour.rgb, turf.rgb, over);
                     relief = lerp(relief, turfBent, over);
                     glow = 0.0;
+                    hanging = max(there, over);
                 }
 
                 // Large patches, so that the land does not look like wallpaper.
@@ -146,6 +147,8 @@ Shader "Glubina/Blocks"
                 bool green = tile == 1.0 || side || tile == 17.0;
                 if (green) colour.rgb *= lerp(half3(1.0, 1.0, 1.0), half3(1.14, 1.02, 0.78), saturate(GlubinaNoise(i.positionWS * 0.08 + 7.0) * 1.6 - 0.5));
 #endif
+                if (tile == 1.0 || tile == 17.0) colour.rgb *= GlubinaGreen(i.positionWS);
+                else if (side) colour.rgb *= lerp(half3(1.0, 1.0, 1.0), GlubinaGreen(i.positionWS), hanging);
                 // Blocks stay countable: a hint of a line where two of them meet.
                 if (perMetre < 0.9)
                 {

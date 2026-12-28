@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Glubina.Core
 {
-    public enum Weather { Clear, Rain, Fog }
+    public enum Weather { Clear, Rain, Fog, Snow }
 
     /// <summary>
     /// The sky over the camp. Every day has its weather, known in advance: rain puts out torches under the open sky and
@@ -29,9 +29,12 @@ namespace Glubina.Core
             return luck < calm ? Weather.Clear : luck < calm + (100 - calm) / 2 ? Weather.Rain : Weather.Fog;
         }
 
-        public Weather Weather => WeatherOn(Day);
+        /// <summary>The weather where the player is: it never rains in a desert, and in a cold land it snows, which harms no fire.</summary>
+        public Weather Weather => Here(WeatherOn(Day));
         /// <summary>What the next siege will bring, or the present one.</summary>
-        public Weather SiegeWeather => WeatherOn((Passed + 1) * DaysPerWave);
+        public Weather SiegeWeather => Here(WeatherOn((Passed + 1) * DaysPerWave));
+        bool dry, cold;
+        Weather Here(Weather weather) => weather != Weather.Rain ? weather : dry ? Weather.Clear : cold ? Weather.Snow : weather;
         /// <summary>Dark outside, but no siege.</summary>
         public bool Night => !Attacked && Sun < 0.4f;
         /// <summary>How far turrets and gnomes see, as a part of the usual.</summary>
@@ -51,6 +54,12 @@ namespace Glubina.Core
 
         void PassWeather(Body player, float seconds)
         {
+            if (world.Endless)
+            {
+                Biome land = world.Land.BiomeAt(player.Feet.X, player.Feet.Z);
+                dry = land == Biome.Desert || land == Biome.Canyon;
+                cold = land == Biome.Snow || land == Biome.Taiga || land == Biome.Peaks;
+            }
             if (Weather == Weather.Rain)
             {
                 nextDouse -= seconds;

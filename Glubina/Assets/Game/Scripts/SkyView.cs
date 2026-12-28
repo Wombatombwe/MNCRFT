@@ -8,7 +8,7 @@ namespace Glubina
     /// <summary>What is over the land: the sun, the moon, stars and rain. Clouds and fog come and go smoothly.</summary>
     public sealed class SkyView : MonoBehaviour
     {
-        const float Far = 235f, DropSpeed = 22f, DropsPerSecond = 520f, RainAround = 13f, RainAbove = 9f;
+        const float Far = 235f, DropSpeed = 22f, DropsPerSecond = 520f, RainAround = 13f, RainAbove = 9f, FlakeSpeed = 2.6f, FlakesPerSecond = 260f;
         static readonly int WayId = Shader.PropertyToID("_GlubinaSunWay"), ColourId = Shader.PropertyToID("_GlubinaSunColour");
         static readonly int SkyLightId = Shader.PropertyToID("_GlubinaSkyLight"), HazeId = Shader.PropertyToID("_GlubinaHaze");
         static readonly int OpenId = Shader.PropertyToID("_Open"), CoverId = Shader.PropertyToID("_Cover"), TopId = Shader.PropertyToID("_Top");
@@ -17,16 +17,20 @@ namespace Glubina
 
         Run run;
         Siege siege;
+        /// <summary>How much further away than usual the sky hangs: behind the mountains of an endless land.</summary>
+        float wide = 1f;
         Material paint, wet, dome, clouds;
         Light lamp;
         MaterialPropertyBlock tint;
         Mesh sun, moon, stars, ball;
-        ParticleSystem rain;
+        ParticleSystem rain, snow;
         float drops;
         bool begun;
 
         /// <summary>0 dry, 1 raining.</summary>
         public float Rain { get; private set; }
+        public float Snow { get; private set; }
+        float Falling => Mathf.Max(Rain, Snow);
         /// <summary>0 clear air, 1 thick fog.</summary>
         public float Mist { get; private set; }
         /// <summary>How much of the sky is seen from where the eyes are.</summary>
@@ -37,6 +41,7 @@ namespace Glubina
         {
             run = newRun;
             siege = newSiege;
+            if (run.World.Endless) wide = 6.5f;
             var shader = Art.Load<Shader>("Shaders/Sky");
             paint = new Material(shader);
             wet = new Material(shader) { renderQueue = 3100 };
@@ -56,7 +61,8 @@ namespace Glubina
             moon = Squares("Moon", (0f, 0f, 24f, new Color32(170, 190, 230, 45)), (0f, 0f, 17f, new Color32(214, 222, 238, 255)),
                 (-3.4f, 3f, 4.4f, new Color32(176, 186, 210, 255)), (3.8f, -1.4f, 3f, new Color32(182, 192, 214, 255)), (-1.6f, -4.6f, 2.6f, new Color32(182, 192, 214, 255)));
             stars = Stars();
-            rain = MakeRain();
+            rain = MakeRain(false);
+            snow = MakeRain(true);
         }
 
         void OnDestroy()
@@ -77,18 +83,19 @@ namespace Glubina
             float step = begun ? seconds * 0.2f : 1f;
             begun = true;
             Rain = Mathf.MoveTowards(Rain, now == Weather.Rain ? 1f : 0f, step);
+            Snow = Mathf.MoveTowards(Snow, now == Weather.Snow ? 1f : 0f, step);
             Mist = Mathf.MoveTowards(Mist, now == Weather.Fog ? 1f : 0f, step);
             var here = new Cell(Mathf.FloorToInt(eye.x), Mathf.FloorToInt(eye.y), Mathf.FloorToInt(eye.z));
-            bool above = Generator.LayerAt(run.World, here.Y) == Layer.Surface;
+            bool above = layer == Layer.Surface;
             Open = above ? Mathf.Clamp01(run.Light.Sky(here) / 9f) : 0f;
 
-            float clear = (1f - Rain) * (1f - Mist) * Open;
+            float clear = (1f - Falling) * (1f - Mist) * Open;
             float hour = siege.Clock / Siege.DayLength % 1f, dark = (1f - siege.Sun) / 0.84f;
             Shine(layer, hour, 1f - dark);
             if (Open > 0.01f)
             {
-                Matrix4x4 around = Matrix4x4.TRS(eye, Quaternion.identity, Vector3.one * (Far + 12f));
-                var bounds = new Bounds(eye, Vector3.one * Far * 3f);
+                Matrix4x4 around = Matrix4x4.TRS(eye, Quaternion.identity, Vector3.one * ((Far + 12f) * wide));
+                var bounds = new Bounds(eye, Vector3.one * (Far * wide * 3f));
                 Graphics.RenderMesh(new RenderParams(dome) { worldBounds = bounds }, ball, 0, around);
                 Graphics.RenderMesh(new RenderParams(clouds) { worldBounds = bounds }, ball, 0, around);
             }
@@ -107,7 +114,7 @@ namespace Glubina
             if (way <= 0f || way >= 1f) return;
             Vector3 along = Along(way);
             strength *= Risen(way);
-            Hang(what, eye + along * Far, Quaternion.LookRotation(along), strength, shine);
+            Hang(what, eye + along * (Far * wide), Quaternion.LookRotation(along), strength, shine);
         }
 
         /// <summary>Leans aside, so that it never stands right overhead, and stays a little above the land.</summary>
@@ -126,14 +133,14 @@ namespace Glubina
             bool bySun = !siege.Attacked && sunWay < 1f && day > 0.12f;
             float way = Mathf.Clamp01(bySun ? sunWay : moonWay);
             Vector3 along = Along(way);
-            float thin = (1f - 0.9f * Rain) * (1f - 0.94f * Mist), high = Mathf.Clamp01(along.y * 1.5f - 0.3f);
+            float thin = (1f - 0.9f * Falling) * (1f - 0.94f * Mist), high = Mathf.Clamp01(along.y * 1.5f - 0.3f);
             // The morning is at its brightest already; the evening goes out together with the sun.
             Color direct = bySun
                 ? Color.Lerp(new Color(1.75f, 0.92f, 0.42f), new Color(1.72f, 1.52f, 1.2f), high) * Mathf.Clamp01((day - 0.12f) * 1.6f)
                 : new Color(0.13f, 0.19f, 0.33f) * (Mathf.Clamp01(1f - day * 8f) * Risen(way));
             direct *= thin;
             Color wide = Color.Lerp(new Color(0.045f, 0.07f, 0.13f), new Color(0.42f, 0.54f, 0.72f), day);
-            wide = Color.Lerp(wide, Color.Lerp(new Color(0.04f, 0.055f, 0.085f), new Color(0.42f, 0.47f, 0.54f), day), Mathf.Max(Rain, Mist));
+            wide = Color.Lerp(wide, Color.Lerp(new Color(0.04f, 0.055f, 0.085f), new Color(0.42f, 0.47f, 0.54f), day), Mathf.Max(Falling, Mist));
             bool any = layer == Layer.Surface && direct.maxColorComponent > 0.004f;
 
             lamp.enabled = any;
@@ -144,13 +151,13 @@ namespace Glubina
             Shader.SetGlobalVector(SkyLightId, wide);
             Shader.SetGlobalVector(HazeId, direct * ((bySun ? Mathf.Lerp(0.42f, 0.1f, high) : 0.12f) * Open));
 
-            float grey = Mathf.Max(Rain, Mist);
+            float grey = Mathf.Max(Falling, Mist);
             Color top = Color.Lerp(new Color(0.003f, 0.006f, 0.02f), new Color(0.055f, 0.19f, 0.52f), day);
             dome.SetColor(TopId, Color.Lerp(top, Color.Lerp(new Color(0.006f, 0.008f, 0.013f), new Color(0.13f, 0.16f, 0.2f), day), grey));
             // In fog there is no sky, only the colour of the air behind everything.
             dome.SetFloat(OpenId, Open * (1f - Mist));
             clouds.SetFloat(OpenId, Open * (1f - Mist));
-            clouds.SetFloat(CoverId, Mathf.Lerp(0.5f, 0.78f, Rain));
+            clouds.SetFloat(CoverId, Mathf.Lerp(0.5f, 0.78f, Falling));
             clouds.SetColor(LitId, Color.Lerp(direct * 0.5f + wide * 0.75f, wide * 0.55f, grey));
             clouds.SetColor(DarkId, Color.Lerp(direct * 0.16f + wide * 0.62f, wide * 0.24f, grey));
         }
@@ -158,15 +165,15 @@ namespace Glubina
         void Hang(Mesh what, Vector3 at, Quaternion turn, float strength, float shine = 1f)
         {
             tint.SetColor(TintId, new Color(shine, shine, shine, strength));
-            Graphics.RenderMesh(new RenderParams(paint) { matProps = tint, worldBounds = new Bounds(at, Vector3.one * Far * 3f) }, what, 0, Matrix4x4.TRS(at, turn, Vector3.one));
+            Graphics.RenderMesh(new RenderParams(paint) { matProps = tint, worldBounds = new Bounds(at, Vector3.one * (Far * wide * 3f)) }, what, 0, Matrix4x4.TRS(at, turn, Vector3.one * wide));
         }
 
         void Pour(Vector3 eye, float seconds)
         {
-            if (Rain <= 0f || seconds <= 0f || eye.y < Generator.Ground(run.World) - 20) return;
+            if (Falling <= 0f || seconds <= 0f || eye.y < Generator.Ground(run.World) - 20) return;
             float light = Mathf.Lerp(0.05f, 1f, siege.Sun);
             wet.SetColor(TintId, new Color(light, light, light, 1f));
-            for (drops += DropsPerSecond * Rain * seconds; drops >= 1f; drops--)
+            for (drops += (Snow > Rain ? FlakesPerSecond : DropsPerSecond) * Falling * seconds; drops >= 1f; drops--)
             {
                 Vector2 aside = Random.insideUnitCircle * RainAround;
                 // A drop right before the eyes looks like a bar.
@@ -181,7 +188,13 @@ namespace Glubina
                     cell = cell.Down;
                     down++;
                 }
-                rain.Emit(new ParticleSystem.EmitParams { position = from, velocity = Vector3.down * DropSpeed, startLifetime = Mathf.Max(0.02f, (from.y - cell.Y) / DropSpeed) }, 1);
+                if (Snow > Rain)
+                {
+                    // Flakes sink slowly and drift.
+                    var drift = new Vector3(Mathf.Sin(Time.time * 0.6f + from.x) * 0.5f + 0.3f, -FlakeSpeed * (0.7f + Random.value * 0.6f), Mathf.Cos(Time.time * 0.5f + from.z) * 0.5f);
+                    snow.Emit(new ParticleSystem.EmitParams { position = from, velocity = drift, startLifetime = Mathf.Max(0.05f, (from.y - cell.Y) / -drift.y), startSize = 0.03f + Random.value * 0.035f }, 1);
+                }
+                else rain.Emit(new ParticleSystem.EmitParams { position = from, velocity = Vector3.down * DropSpeed, startLifetime = Mathf.Max(0.02f, (from.y - cell.Y) / DropSpeed) }, 1);
             }
         }
 
@@ -250,24 +263,24 @@ namespace Glubina
             return mesh;
         }
 
-        ParticleSystem MakeRain()
+        ParticleSystem MakeRain(bool flakes)
         {
-            var holder = new GameObject("Rain");
+            var holder = new GameObject(flakes ? "Snow" : "Rain");
             holder.transform.SetParent(transform, false);
             var system = holder.AddComponent<ParticleSystem>();
             ParticleSystem.MainModule main = system.main;
             main.playOnAwake = false;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.gravityModifier = 0f;
-            main.maxParticles = 1500;
+            main.maxParticles = flakes ? 2600 : 1500;
             main.startSize = 0.028f;
-            main.startColor = new Color(0.72f, 0.8f, 0.92f, 0.5f);
+            main.startColor = flakes ? new Color(1f, 1f, 1f, 0.9f) : new Color(0.72f, 0.8f, 0.92f, 0.5f);
             ParticleSystem.EmissionModule emission = system.emission;
             emission.enabled = false;
             ParticleSystem.ShapeModule shape = system.shape;
             shape.enabled = false;
             var look = holder.GetComponent<ParticleSystemRenderer>();
-            look.renderMode = ParticleSystemRenderMode.Stretch;
+            look.renderMode = flakes ? ParticleSystemRenderMode.Billboard : ParticleSystemRenderMode.Stretch;
             look.lengthScale = 24f;
             look.velocityScale = 0f;
             look.sharedMaterial = wet;

@@ -530,7 +530,7 @@ TILES = {
 def sand(colours=("b99a5f", "d0b377", "dfc68c", "ecd9a8")):
     """Low ripples of the wind and single grains."""
     ripple = 0.5 + 0.5 * np.sin((Y * 9 / SIZE + warp(noise(3), 20) * 1.6) * 2 * np.pi)
-    height = np.clip(ripple * 0.45 + cloudy(6, octaves=6, fall=0.75) * 0.4, 0, 1)
+    height = np.clip(0.15 + ripple * 0.2 + cloudy(6, octaves=6, fall=0.75) * 0.4, 0, 1)
     tone = np.clip(height * 0.8 + (cloudy(64, octaves=2) - 0.5) * 0.5 + 0.1, 0, 1)
     return tile(height, paint(tone, list(colours)), 0.08, depth=0.7)
 
@@ -546,6 +546,15 @@ def layered(colours, rows=9, gap=0.8):
     height = np.clip(smooth(edge, 0, 0.16) * 0.6 + rng.random(rows)[bed] * 0.15 + rough * 0.3, 0, 1)
     colour = paint(tone, colours) * (gap + (1 - gap) * smooth(edge, 0.0, 0.1))[..., None]
     return tile(height, colour, 0.1, depth=1.2)
+
+
+def baked(colours):
+    """Ground that the sun has dried and split."""
+    near, second, which, count = cells(24)
+    crack = 1 - smooth(warp(second - near, 9), 0, 3)
+    rough = cloudy(6, octaves=6, fall=0.62)
+    tone = np.clip(rough * 0.75 + rng.random(count)[which] * 0.3, 0, 1)
+    return tile(np.clip(0.5 + rough * 0.4 - crack * 0.25, 0, 1), paint(tone, colours) * (1 - crack * 0.28)[..., None], 0.08, depth=0.9)
 
 
 def snow():
@@ -729,6 +738,9 @@ MORE = {
     69: magma, 70: ash, 71: charwood, 72: lightfruit, 73: mossy_stone,
     74: lambda: gills(["8d7458", "c0a583", "e6d3b2"]),
     75: lambda: gills(["14406f", "2f86c4", "8fdcff"], 0.6),
+    76: lambda: baked(["b08e58", "cbab71", "dfc288", "ecd6a4"]),
+    77: lambda: baked(["8f4022", "ab5530", "c26a40", "d58659"]),
+    78: lambda: baked(["bd8a60", "d3a67a", "e2bc94", "efd6b6"]),
 }
 
 

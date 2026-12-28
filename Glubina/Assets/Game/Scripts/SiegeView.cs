@@ -347,6 +347,7 @@ namespace Glubina
             // The model stands on its own Z axis, as exported.
             flame.localScale = new Vector3(flameSize.x, flameSize.y, flameSize.z * dance);
 
+            DrawAnimals(seconds);
             foreach (Figure figure in figures.Values) figure.Alive = false;
             foreach (Enemy enemy in siege.Enemies)
             {

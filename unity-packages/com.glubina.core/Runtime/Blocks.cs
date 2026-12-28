@@ -91,7 +91,9 @@ namespace Glubina.Core
         Charwood = 71,
         /// <summary>A shining fruit of the deep gardens.</summary>
         Lightfruit = 72,
-        MossStone = 73
+        MossStone = 73,
+        /// <summary>Only in the bag: what a hunt brings.</summary>
+        Meat = 74
     }
 
     public readonly struct BlockInfo
@@ -117,7 +119,7 @@ namespace Glubina.Core
 
     public static class Blocks
     {
-        public const int Count = 74;
+        public const int Count = 75;
 
         static readonly BlockInfo[] Infos =
         {
@@ -194,7 +196,8 @@ namespace Glubina.Core
             new BlockInfo(true, 0.35f, 0, 1),        // Ash
             new BlockInfo(true, 0.7f, 0, -1),        // Charwood
             new BlockInfo(true, 0.2f, 0, -1, 13),    // Lightfruit
-            new BlockInfo(true, 1.0f, 0, 4)          // MossStone
+            new BlockInfo(true, 1.0f, 0, 4),         // MossStone
+            new BlockInfo(false, 0f, -1, -1) // Meat
         };
 
         public static BlockInfo Info(Block block) => Infos[(int)block];

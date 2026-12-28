@@ -15,7 +15,8 @@ struct PlantIn
     float3 normalOS : NORMAL;
     float2 uv : TEXCOORD0;
     float4 reach : TEXCOORD1;       // from there to this corner, and how much this corner sways
-    float2 shade : TEXCOORD2;       // sky, lamp
+    float4 shade : TEXCOORD2;       // sky, lamp, own light, whether it is as green as the land
+    float4 colour : COLOR;
 };
 
 struct PlantOut
@@ -24,7 +25,8 @@ struct PlantOut
     float3 positionWS : TEXCOORD0;
     float3 normalWS : TEXCOORD1;
     float2 uv : TEXCOORD2;
-    half3 shade : TEXCOORD3;
+    half4 shade : TEXCOORD3;
+    half3 colour : COLOR;
 };
 
 float3 PlantPlace(PlantIn v, out float size)
@@ -46,7 +48,9 @@ PlantOut PlantVertex(PlantIn v)
     o.positionCS = TransformWorldToHClip(o.positionWS);
     o.normalWS = v.normalOS;
     o.uv = v.uv;
-    o.shade = half3(v.shade, v.uv.y);
+    o.shade = half4(v.shade.xy, v.uv.y, v.shade.z);
+    o.colour = SRGBToLinear(v.colour.rgb);
+    if (v.shade.w > 0.5) o.colour *= GlubinaGreen(TransformObjectToWorld(v.positionOS.xyz));
     return o;
 }
 
@@ -77,7 +81,7 @@ half4 PlantFragment(PlantOut i) : SV_Target
     // An edge one pixel wide, for the smoothing to work with.
     colour.a = saturate((colour.a - 0.4) / max(fwidth(colour.a), 0.0001) + 0.5);
     clip(colour.a - 0.05);
-    colour.rgb *= lerp(half3(1.0, 1.0, 1.0), half3(1.14, 1.02, 0.78), saturate(GlubinaNoise(i.positionWS * 0.08 + 7.0) * 1.6 - 0.5));
+    colour.rgb *= i.colour * lerp(half3(1.0, 1.0, 1.0), half3(1.14, 1.02, 0.78), saturate(GlubinaNoise(i.positionWS * 0.08 + 7.0) * 1.6 - 0.5));
     Surface s;
     s.position = i.positionWS;
     s.normal = normalize(i.normalWS);
@@ -88,5 +92,7 @@ half4 PlantFragment(PlantOut i) : SV_Target
     s.lamp = i.shade.y;
     s.occlusion = lerp(0.35, 1.0, saturate(i.shade.z * 1.6));
     s.through = 0.6;
-    return half4(GlubinaFog(GlubinaLight(s, i.positionCS), i.positionWS), colour.a);
+    // Only what is bright shines: heads and not stalks.
+    half3 light = GlubinaLight(s, i.positionCS) + colour.rgb * (i.shade.w * smoothstep(0.25, 0.7, max(colour.r, max(colour.g, colour.b))) * 1.6);
+    return half4(GlubinaFog(light, i.positionWS), colour.a);
 }

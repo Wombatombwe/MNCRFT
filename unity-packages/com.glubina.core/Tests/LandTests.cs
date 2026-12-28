@@ -32,7 +32,8 @@ namespace Glubina.Core.Tests
                 all[i] = (byte)column.Get(i & 15, i >> 8, i >> 4 & 15);
                 all[65536 + i] = (byte)column.DampAt(i & 15, i >> 8, i >> 4 & 15);
             }
-            return Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(all));
+            using var hash = System.Security.Cryptography.SHA256.Create();
+            return Convert.ToBase64String(hash.ComputeHash(all));
         }
 
         [Test]
@@ -348,6 +349,109 @@ namespace Glubina.Core.Tests
             Cell outside = Cells(world, 90, world.Hearth).First(c => c.Y > 95 && c.Y < 110 && !world.Land.Lasts(c) && world.IsSolid(c));
             Assert.That(world.Land.Lasts(inside));
             Assert.That(world.Land.Lasts(outside), Is.False);
+        }
+
+        static (Run run, Siege siege, Body body, Cell flat) Pasture()
+        {
+            var (run, siege, body) = Start(12, 5);
+            World world = run.World;
+            // A lawn of planks high in the air: nothing in the way.
+            Cell flat = world.Hearth + new Cell(0, 30, 0);
+            for (int z = -26; z <= 26; z++)
+            for (int x = -26; x <= 26; x++)
+            for (int y = 0; y < 8; y++) world.Set(flat + new Cell(x, y, z), y == 0 ? Block.Planks : Block.Air);
+            body.MoveTo(flat.Up);
+            return (run, siege, body, flat.Up);
+        }
+
+        [Test]
+        public void AnimalsComeLiveAndNeverGetStuck([Values(7, 12)] int seed)
+        {
+            var (run, siege, body) = Start(seed, 6);
+            var kinds = new HashSet<AnimalKind>();
+            var from = new Dictionary<Animal, (float x, float z)>();
+            float most = 0f;
+            for (int i = 0; i < 2400; i++)
+            {
+                run.Rest(99f, 99f);
+                siege.Tick(Step, body);
+                foreach (Animal animal in siege.Animals)
+                {
+                    kinds.Add(animal.Kind);
+                    if (!from.ContainsKey(animal)) from[animal] = (animal.Body.X, animal.Body.Z);
+                    most = Math.Max(most, Math.Abs(animal.Body.X - from[animal].x) + Math.Abs(animal.Body.Z - from[animal].z));
+                    Assert.That(run.World.IsSolid(new Cell((int)Math.Floor(animal.Body.X), (int)Math.Floor(animal.MiddleY), (int)Math.Floor(animal.Body.Z))), Is.False, animal.Kind + " in a wall");
+                }
+            }
+            Assert.That(from.Count, Is.InRange(4, 60));
+            Assert.That(siege.Animals.Count, Is.LessThanOrEqualTo(18));
+            Assert.That(kinds, Is.Not.Empty);
+            Assert.That(most, Is.GreaterThan(4f), "they walk about");
+        }
+
+        [Test]
+        public void EveryCavernHasItsAnimals()
+        {
+            foreach (Biome biome in Enum.GetValues(typeof(Biome)))
+                Assert.That(Siege.LivesIn(biome).Length, biome == Biome.Rock ? Is.Zero : Is.Positive, biome.ToString());
+            Assert.That(Siege.LivesIn(Biome.Geode), Is.Not.EqualTo(Siege.LivesIn(Biome.EmberFields)));
+        }
+
+        [Test]
+        public void AnimalsRunFromThePlayer([Values(AnimalKind.Hare, AnimalKind.Deer, AnimalKind.Frog, AnimalKind.Salamander)] AnimalKind kind)
+        {
+            var (_, siege, body, flat) = Pasture();
+            Animal animal = siege.Add(kind, flat + new Cell(3, 0, 0));
+            Assert.That(animal, Is.Not.Null);
+            for (int i = 0; i < 50; i++) siege.Tick(Step, body);
+            float x = animal.Body.X - body.X, z = animal.Body.Z - body.Z;
+            Assert.That(Math.Sqrt(x * x + z * z), Is.GreaterThan(6f));
+        }
+
+        [Test]
+        public void AHuntGivesMeat()
+        {
+            var (run, siege, body, flat) = Pasture();
+            Animal hare = siege.Add(AnimalKind.Hare, flat + new Cell(0, 0, 1));
+            float health = hare.Health;
+            for (int i = 0; i < 200 && hare.Health > 0f; i++)
+            {
+                body.MoveTo(hare.Body.Feet);
+                float x = hare.Body.X - body.X, y = hare.MiddleY - body.Y - Body.EyeHeight, z = hare.Body.Z - body.Z, length = (float)Math.Sqrt(x * x + y * y + z * z);
+                siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, x / length, y / length, z / length);
+                siege.Tick(Step, body);
+            }
+            Assert.That(hare.Health, Is.LessThan(health));
+            siege.Tick(Step, body);
+            Assert.That(siege.Animals, Does.Not.Contain(hare));
+            Assert.That(run.Count(Block.Meat), Is.EqualTo(1));
+            for (int i = 0; i < 3000 && run.Food > 50f; i++) run.Tick(Step, body.Feet);
+            float food = run.Food;
+            if (food < Run.MaxFood - 1f)
+            {
+                Assert.That(run.Eat(Block.Meat));
+                Assert.That(run.Food, Is.GreaterThan(food));
+            }
+        }
+
+        [Test]
+        public void ItNeverRainsInTheDesert()
+        {
+            var (run, siege, body) = Start(7, 3);
+            World world = run.World;
+            Biome[] wanted = { Biome.Desert, Biome.Snow, Biome.Meadow };
+            Weather[] falls = { Weather.Clear, Weather.Snow, Weather.Rain };
+            int rainy = Enumerable.Range(2, 60).First(d => d % Siege.DaysPerWave != 0 && siege.WeatherOn(d) == Weather.Rain);
+            typeof(Siege).GetProperty("Clock").SetValue(siege, (rainy - 1) * Siege.DayLength + 1f);
+            for (int k = 0; k < 3; k++)
+            {
+                Cell at = world.Hearth;
+                for (int i = 0; world.Land.BiomeAt(at.X, at.Z) != wanted[k]; i++) at = new Cell(world.Hearth.X + i % 200 * 32 - 3200, world.Hearth.Y, world.Hearth.Z + i / 200 * 32 - 3200);
+                Settle(world, at, 1);
+                body.MoveTo(Generator.TopCell(world, at.X, at.Z));
+                siege.Tick(0.001f, body);
+                Assert.That(siege.Weather, Is.EqualTo(falls[k]), wanted[k].ToString());
+            }
         }
     }
 }

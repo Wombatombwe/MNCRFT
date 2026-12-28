@@ -83,6 +83,7 @@ namespace Glubina.Core
                 case Block.Berries: return (9f, 0f);
                 case Block.Mushroom: return (7f, 0f);
                 case Block.Stew: return (55f, 30f);
+                case Block.Meat: return (26f, 4f);
                 default: return (0f, 0f);
             }
         }
@@ -101,7 +102,7 @@ namespace Glubina.Core
         public Block? Eat()
         {
             bool much = Food < 45f || Health < HealthLimit * 0.5f;
-            foreach (Block item in much ? new[] { Block.Stew, Block.Berries, Block.Mushroom } : new[] { Block.Berries, Block.Mushroom, Block.Stew })
+            foreach (Block item in much ? new[] { Block.Stew, Block.Meat, Block.Berries, Block.Mushroom } : new[] { Block.Berries, Block.Meat, Block.Mushroom, Block.Stew })
                 if (Eat(item)) return item;
             return null;
         }
@@ -266,7 +267,7 @@ namespace Glubina.Core
         }
 
         /// <summary>Whether the player is out in the open or just below the ground.</summary>
-        bool Above(Body player) => Generator.TopCell(world, Inside(player.Feet.X), Inside(player.Feet.Z)).Y - player.Y < 7f;
+        bool Above(Body player) => world.Endless ? world.Land.TopAt(player.Feet.X, player.Feet.Z) - player.Y < 5f : Generator.TopCell(world, Inside(player.Feet.X), Inside(player.Feet.Z)).Y - player.Y < 7f;
 
         int Inside(int at, int margin = 2) => world.Endless ? at : Math.Max(margin, Math.Min(world.SizeX - 1 - margin, at));
 

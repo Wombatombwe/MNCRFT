@@ -1,14 +1,17 @@
+using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Glubina.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Random = UnityEngine.Random;
 
 namespace Glubina
 {
     /// <summary>Draws the world: chunk meshes, torches, cracks, debris and the colour of the air.</summary>
     public sealed class WorldView : MonoBehaviour
     {
-        const int Grid = 8;
+        const int Grid = 8, TilesAtMost = 128;
         const int CrackStages = 6, Fires = 12, EndOfTimber = 61, SparksAtMost = 400;
         const int MaxCracksDrawn = 120;
 
@@ -25,7 +28,7 @@ namespace Glubina
 
         // Chunks this close are ready before the next picture; the rest appear a few at a time.
         const float AtOnce = 26f, SeeUnder = 58f, UsualSight = 150f, TorchVolume = 0.5f;
-        const float BuildMilliseconds = 3f;
+        float BuildMilliseconds => Lands.Snap ? 250f : 3f;
 
         /// <summary>A null mesh marks a chunk that was looked at and has nothing to draw.</summary>
         readonly Dictionary<Cell, Mesh> chunks = new Dictionary<Cell, Mesh>();
@@ -75,8 +78,8 @@ namespace Glubina
         public void Show(Run newRun)
         {
             run = newRun;
-            tileLooks = Cut(Art.Load<Texture2D>("Textures/blocks"), false);
-            tileReliefs = Cut(Art.Load<Texture2D>("Textures/relief"), true);
+            tileLooks = Cut(false, Art.Load<Texture2D>("Textures/blocks"), Art.Load<Texture2D>("Textures/blocks_more"));
+            tileReliefs = Cut(true, Art.Load<Texture2D>("Textures/relief"), Art.Load<Texture2D>("Textures/more_relief"));
             blocks = new Material(Load("Blocks"));
             blocks.SetTexture("_Colours", tileLooks);
             blocks.SetTexture("_Reliefs", tileReliefs);
@@ -103,13 +106,12 @@ namespace Glubina
             Fluids.Show(run);
             Adjust();
 
-            for (int i = 0; i < run.World.CellCount; i++)
-            {
-                Cell c = run.World.CellAt(i);
-                Block block = run.World.Get(c);
-                if (block == Block.Torch) AddTorch(c);
-                else if (Blocks.IsPlant(block)) grown.Add(c);
-            }
+            Lands = new GameObject("Land").AddComponent<LandView>();
+            Lands.transform.SetParent(transform, false);
+            Lands.Show(run, tileColours);
+            run.World.Follow(block => block == Block.Torch || Blocks.IsPlant(block), Appear, Vanish);
+            run.World.Came += OnCame;
+            run.World.Goes += OnGoes;
             run.World.Changed += OnChanged;
         }
 
@@ -138,18 +140,24 @@ namespace Glubina
         static float PlantsSeen => Settings.Now.Beauty == Beauty.High ? 72f : Settings.Now.Beauty == Beauty.Middle ? 44f : 0f;
 
         /// <summary>Lays the tiles of an atlas on top of each other, so that each repeats without touching the others.</summary>
-        static Texture2DArray Cut(Texture2D atlas, bool linear)
+        static Texture2DArray Cut(bool linear, params Texture2D[] sheets)
         {
-            int size = atlas.width / Grid, levels = (int)Mathf.Log(size, 2f) + 1;
-            var tiles = new Texture2DArray(size, size, Grid * Grid, atlas.format, levels, linear)
+            int size = sheets[0].width / Grid, levels = (int)Mathf.Log(size, 2f) + 1, count = 0, first = 0;
+            foreach (Texture2D sheet in sheets) count += sheet.height / size * Grid;
+            var tiles = new Texture2DArray(size, size, count, sheets[0].format, levels, linear)
             {
-                name = atlas.name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8
+                name = sheets[0].name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8
             };
-            for (int tile = 0; tile < Grid * Grid; tile++)
-            for (int level = 0; level < levels; level++)
+            foreach (Texture2D sheet in sheets)
             {
-                int side = size >> level;
-                Graphics.CopyTexture(atlas, 0, level, tile % Grid * side, tile / Grid * side, side, side, tiles, tile, level, 0, 0);
+                int here = sheet.height / size * Grid;
+                for (int tile = 0; tile < here; tile++)
+                for (int level = 0; level < levels; level++)
+                {
+                    int side = size >> level;
+                    Graphics.CopyTexture(sheet, 0, level, tile % Grid * side, tile / Grid * side, side, side, tiles, first + tile, level, 0, 0);
+                }
+                first += here;
             }
             return tiles;
         }
@@ -159,7 +167,12 @@ namespace Glubina
 
         void OnDestroy()
         {
-            if (run != null) run.World.Changed -= OnChanged;
+            if (run != null)
+            {
+                run.World.Changed -= OnChanged;
+                run.World.Came -= OnCame;
+                run.World.Goes -= OnGoes;
+            }
             foreach (Mesh mesh in chunks.Values)
                 if (mesh) Destroy(mesh);
             foreach (MeshRenderer green in plants.Values)
@@ -176,27 +189,88 @@ namespace Glubina
             Destroy(rock);
         }
 
+        void Appear(Cell c, Block block)
+        {
+            if (this == null) return;
+            if (block == Block.Torch) AddTorch(c);
+            else grown.Add(c);
+        }
+
+        /// <summary>The land with these cells goes away.</summary>
+        void Vanish(Predicate<Cell> there)
+        {
+            if (this == null) return;
+            gone.Clear();
+            foreach (Cell c in torches.Keys)
+                if (there(c)) gone.Add(c);
+            foreach (Cell c in gone)
+            {
+                Destroy(torches[c]);
+                torches.Remove(c);
+            }
+            grown.RemoveWhere(there);
+            gone.Clear();
+            foreach (Cell c in greens.Keys)
+                if (there(c)) gone.Add(c);
+            foreach (Cell c in gone)
+            {
+                Destroy(greens[c]);
+                greens.Remove(c);
+            }
+        }
+
+        readonly List<Cell> gone = new List<Cell>();
+        bool more;
+        float nextSort;
+
+        void OnCame(int x, int z) => more = true;
+
+        /// <summary>For tests: everything in sight is there and drawn.</summary>
+        internal bool Ready => !more && sortedFrom.HasValue && nextWanted >= wanted.Count && Lands.Settled && (!run.World.Endless || run.World.Streaming.Whole);
+
+        /// <summary>Without its neighbour the edge of a chunk cannot be drawn any more.</summary>
+        void OnGoes(int cx, int cz)
+        {
+            for (int z = cz - 1; z <= cz + 1; z++)
+            for (int x = cx - 1; x <= cx + 1; x++)
+            for (int y = 0; y * World.ChunkSize < run.World.SizeY; y++)
+                if (chunks.ContainsKey(new Cell(x, y, z))) Drop(new Cell(x, y, z));
+            more = true;
+        }
+
         /// <summary>Builds what is near, a little of what is further, and drops what was left behind.</summary>
         void Stream(Vector3 from)
         {
             const int size = World.ChunkSize;
             var here = new Cell(Mathf.FloorToInt(from.x / size), Mathf.FloorToInt(from.y / size), Mathf.FloorToInt(from.z / size));
-            if (!sortedFrom.HasValue || !sortedFrom.Value.Equals(here))
+            if (!sortedFrom.HasValue || !sortedFrom.Value.Equals(here) || (more && Time.unscaledTime >= nextSort))
             {
+                more = false;
+                nextSort = Time.unscaledTime + 0.25f;
                 sortedFrom = here;
                 nextWanted = 0;
                 wanted.Clear();
                 far.Clear();
                 foreach (Cell chunk in chunks.Keys)
-                    if (Away(chunk, from) > Sight(chunk) + size * 2) far.Add(chunk);
+                    if (Away(chunk, from) > Sight(chunk, from) + size * 2) far.Add(chunk);
                 foreach (Cell chunk in far) Drop(chunk);
-                for (int y = 0; y * size < run.World.SizeY; y++)
-                for (int z = 0; z * size < run.World.SizeZ; z++)
-                for (int x = 0; x * size < run.World.SizeX; x++)
+                bool endless = run.World.Endless;
+                int reach = Mathf.CeilToInt(Settings.Now.Sight / size), rows = run.World.SizeY / size;
+                int left = endless ? here.X - reach : 0, right = endless ? here.X + reach : run.World.SizeX / size - 1;
+                int low = endless ? here.Z - reach : 0, high = endless ? here.Z + reach : run.World.SizeZ / size - 1;
+                for (int z = low; z <= high; z++)
+                for (int x = left; x <= right; x++)
                 {
-                    var chunk = new Cell(x, y, z);
-                    float away = Away(chunk, from);
-                    if (away < Sight(chunk) && !chunks.ContainsKey(chunk)) wanted.Add((away, chunk));
+                    if (!run.World.HasAround(x, z)) continue;
+                    for (int y = 0; y < rows; y++)
+                    {
+                        var chunk = new Cell(x, y, z);
+                        if (chunks.ContainsKey(chunk)) continue;
+                        float away = Away(chunk, from);
+                        if (away >= Sight(chunk, from)) continue;
+                        // The land one stands on comes first, then what is over it and what is under it.
+                        wanted.Add((away, chunk));
+                    }
                 }
                 wanted.Sort((a, b) => a.away.CompareTo(b.away));
                 foreach (KeyValuePair<Cell, MeshRenderer> green in plants) green.Value.enabled = Away(green.Key, from) < PlantsSeen * 1.9f + size * 2;
@@ -205,8 +279,18 @@ namespace Glubina
             while (nextWanted < wanted.Count)
             {
                 if (wanted[nextWanted].away > AtOnce && watch.Elapsed.TotalMilliseconds > BuildMilliseconds) break;
-                Cell chunk = wanted[nextWanted++].chunk;
-                if (!chunks.ContainsKey(chunk)) Build(chunk);
+                // A few at once, each on its own thread: nothing changes the world while this one waits.
+                batch.Clear();
+                while (batch.Count < shapes.Length && nextWanted < wanted.Count)
+                {
+                    Cell chunk = wanted[nextWanted++].chunk;
+                    if (chunks.ContainsKey(chunk) || !run.World.HasAround(chunk.X, chunk.Z)) continue;
+                    if (run.World.IsEmpty(chunk)) Place(chunk, null);
+                    else batch.Add(chunk);
+                }
+                if (batch.Count > 1) Parallel.For(0, batch.Count, i => Mesher.Build(run.World, run.Light, batch[i], shapes[i]));
+                else if (batch.Count == 1) Mesher.Build(run.World, run.Light, batch[0], shapes[0]);
+                for (int i = 0; i < batch.Count; i++) Place(batch[i], shapes[i]);
             }
         }
 
@@ -222,7 +306,7 @@ namespace Glubina
             {
                 bool shown = chunks.ContainsKey(chunk);
                 if (shown && Away(chunk, from) > AtOnce && watch.Elapsed.TotalMilliseconds > BuildMilliseconds) continue;
-                if (shown) Build(chunk);
+                if (shown && run.World.HasAround(chunk.X, chunk.Z)) Build(chunk);
                 dirty.Remove(chunk);
             }
         }
@@ -231,13 +315,37 @@ namespace Glubina
             Vector3.Distance(new Vector3(chunk.X + 0.5f, chunk.Y + 0.5f, chunk.Z + 0.5f) * World.ChunkSize, from);
 
         // The land above is seen from afar, caves only from near.
-        float Sight(Cell chunk) => (chunk.Y + 1) * World.ChunkSize > Generator.Ground(run.World) - 6 ? Settings.Now.Sight : SeeUnder;
+        float Sight(Cell chunk, Vector3 from)
+        {
+            if (IsAbove(chunk)) return Settings.Now.Sight;
+            // Great caverns are wide and not so high.
+            if (!run.World.Endless || Lands.Here == Biome.Rock) return SeeUnder;
+            return Mathf.Abs((chunk.Y + 0.5f) * World.ChunkSize - from.y) < 36f ? SeeWide : SeeUnder;
+        }
+
+        bool IsAbove(Cell chunk) => (chunk.Y + 1) * World.ChunkSize > Generator.Ground(run.World) - 6;
+
+        const float SeeWide = 118f;
+        readonly MeshData[] shapes = { new MeshData(), new MeshData(), new MeshData(), new MeshData() };
+        readonly List<Cell> batch = new List<Cell>();
+        /// <summary>The land as a whole: its colours, its horizon and its air.</summary>
+        internal LandView Lands { get; private set; }
+
+        /// <summary>The far land gives way where all the blocks over the ground are drawn.</summary>
+        void Uncover(Cell chunk)
+        {
+            if (!run.World.Endless || !IsAbove(chunk)) return;
+            for (int y = Generator.Ground(run.World) / World.ChunkSize - 1; y < run.World.SizeY / World.ChunkSize; y++)
+                if (!chunks.ContainsKey(new Cell(chunk.X, y, chunk.Z))) return;
+            Lands.Cover(chunk.X, chunk.Z, true);
+        }
 
         void Drop(Cell chunk)
         {
             Mesh mesh = chunks[chunk];
             chunks.Remove(chunk);
             shown.Remove(chunk);
+            if (run.World.Endless && IsAbove(chunk)) Lands.Cover(chunk.X, chunk.Z, false);
             Fluids.Drop(chunk);
             if (!mesh) return;
             if (plants.TryGetValue(chunk, out MeshRenderer green))
@@ -252,17 +360,25 @@ namespace Glubina
 
         void Build(Cell chunk)
         {
-            chunks.TryGetValue(chunk, out Mesh mesh);
             Mesher.Build(run.World, run.Light, chunk, data);
-            if (!mesh && data.VertexCount > 0) mesh = AddChunk(chunk);
+            Place(chunk, data);
+        }
+
+        /// <summary>Puts what has been built into the scene. Null: there is nothing but air.</summary>
+        void Place(Cell chunk, MeshData shape)
+        {
+            chunks.TryGetValue(chunk, out Mesh mesh);
+            if (!mesh && shape != null && shape.VertexCount > 0) mesh = AddChunk(chunk);
             if (mesh)
             {
-                Fill(mesh);
+                Fill(mesh, shape ?? data);
                 Grow(chunk);
             }
+            bool first = !chunks.ContainsKey(chunk);
             chunks[chunk] = mesh;
             shown.Add(chunk);
             Fluids.Touch(chunk);
+            if (first) Uncover(chunk);
         }
 
         void Grow(Cell chunk)
@@ -292,12 +408,12 @@ namespace Glubina
             var shape = holder.AddComponent<MeshRenderer>();
             shape.sharedMaterial = blocks;
             // Nothing below the ground can shade what the sun shines on.
-            shape.shadowCastingMode = (chunk.Y + 1) * World.ChunkSize > Generator.Ground(run.World) - 6 ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            shape.shadowCastingMode = IsAbove(chunk) ? ShadowCastingMode.On : ShadowCastingMode.Off;
             holders[chunk] = holder;
             return mesh;
         }
 
-        void Fill(Mesh mesh)
+        void Fill(Mesh mesh, MeshData data)
         {
             positions.Clear();
             normals.Clear();
@@ -316,7 +432,7 @@ namespace Glubina
                 // The picture lies along the world, so it runs on from block to block. A chunk is an even number of blocks.
                 float perMetre = Crafted(tile) ? 1f : 0.5f;
                 float along = axis == 0 ? at.z : at.x, up = axis == 1 ? at.z : at.y;
-                uvs.Add(new Vector4(along * perMetre, up * perMetre, tile + axis * Grid * Grid, perMetre));
+                uvs.Add(new Vector4(along * perMetre, up * perMetre, tile + axis * TilesAtMost, perMetre));
             }
             mesh.Clear();
             mesh.SetVertices(positions);
@@ -470,8 +586,9 @@ namespace Glubina
             Shader.SetGlobalVector(LampId, new Vector4(lampPosition.x, lampPosition.y, lampPosition.z, lampPower * flicker));
             bool under = run.World.WaterOver(eyes.x, eyes.y, eyes.z) > 0f;
             Color air = under ? Murk(eyes, sun, lampPower) : Air(layer, lampPosition, sun, above);
+            Lands.Draw(lampPosition, layer == Layer.Surface, above.Open, sun, above.Rain, Time.timeScale == 0f ? 0f : seconds);
             // Going under and coming up happen at once.
-            fog = under != wasUnder ? air : Color.Lerp(fog, air, 1f - Mathf.Exp(-seconds * (under ? 5f : 1.2f)));
+            fog = under != wasUnder || Lands.Snap ? air : Color.Lerp(fog, air, 1f - Mathf.Exp(-seconds * (under ? 5f : 1.2f)));
             wasUnder = under;
             Kindle(lampPosition, lampPower, layer, seconds);
             Shader.SetGlobalVector(FogId, new Vector4(fog.r, fog.g, fog.b, fog.a));
@@ -548,6 +665,7 @@ namespace Glubina
         // Linear colour and density: open sky, then ever thicker air.
         Color Air(Layer layer, Vector3 at, float sun, SkyView above)
         {
+            if (layer != Layer.Surface && Lands.Air is Color living) return living;
             switch (layer)
             {
                 case Layer.Surface:
@@ -555,7 +673,8 @@ namespace Glubina
                     int sky = run.Light.Sky(new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(at.y), Mathf.FloorToInt(at.z)));
                     Color day = Color.Lerp(new Color(0.010f, 0.018f, 0.045f, 0.018f), new Color(0.36f, 0.55f, 0.75f, 0.0105f), sun);
                     // The haze hides where the land ends, wherever that is.
-                    day.a *= UsualSight / Settings.Now.Sight;
+                    if (!run.World.Endless) day.a *= UsualSight / Settings.Now.Sight;
+                    else day.a *= Mathf.Lerp(0.36f, 0.23f, sun);
                     float light = Mathf.Lerp(0.05f, 1f, (sun - 0.16f) / 0.84f);
                     day = Color.Lerp(day, new Color(0.17f * light, 0.21f * light, 0.26f * light + 0.006f, 0.019f), above.Rain);
                     day = Color.Lerp(day, new Color(0.40f * light + 0.004f, 0.45f * light + 0.006f, 0.49f * light + 0.01f, 0.065f), above.Mist);
@@ -605,29 +724,9 @@ namespace Glubina
 
         static Color32[] AverageTiles()
         {
-            // The atlas is not readable in a build, so shrink it on the GPU: one pixel per tile.
-            Texture2D atlas = Art.Load<Texture2D>("Textures/blocks");
             var result = new Color32[Blocks.Count];
-            RenderTexture small = RenderTexture.GetTemporary(Grid * 4, Grid * 4, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            RenderTexture before = RenderTexture.active;
-            Graphics.Blit(atlas, small);
-            RenderTexture.active = small;
-            var read = new Texture2D(Grid * 4, Grid * 4, TextureFormat.RGBA32, false);
-            read.ReadPixels(new Rect(0, 0, Grid * 4, Grid * 4), 0, 0);
-            RenderTexture.active = before;
-            RenderTexture.ReleaseTemporary(small);
-            Color32[] pixels = read.GetPixels32();
-            Destroy(read);
-            for (int tile = 0; tile < result.Length; tile++)
-            {
-                Color sum = Color.clear;
-                for (int y = 0; y < 4; y++)
-                for (int x = 0; x < 4; x++)
-                    sum += pixels[(tile / Grid * 4 + y) * Grid * 4 + tile % Grid * 4 + x];
-                sum /= 16f;
-                sum.a = 1f;
-                result[tile] = sum;
-            }
+            AverageTiles(result, 0, Art.Load<Texture2D>("Textures/blocks"));
+            AverageTiles(result, Grid * Grid, Art.Load<Texture2D>("Textures/blocks_more"));
             result[(int)Block.Bush] = result[(int)Block.BerryBush] = result[(int)Block.Leaves];
             result[(int)Block.Pump] = new Color32(150, 108, 66, 255);
             for (Block block = Block.Door; block <= Block.Hatch + 1; block++) result[(int)block] = new Color32(128, 90, 56, 255);
@@ -636,6 +735,32 @@ namespace Glubina
             result[(int)Block.Rail] = new Color32(116, 108, 102, 255);
             result[(int)Block.Mushroom] = new Color32(80, 184, 196, 255);
             return result;
+        }
+
+        static void AverageTiles(Color32[] result, int first, Texture2D atlas)
+        {
+            // The atlas is not readable in a build, so shrink it on the GPU: one pixel per tile.
+            int rows = atlas.height * Grid / atlas.width;
+            RenderTexture small = RenderTexture.GetTemporary(Grid * 4, rows * 4, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            RenderTexture before = RenderTexture.active;
+            Graphics.Blit(atlas, small);
+            RenderTexture.active = small;
+            var read = new Texture2D(Grid * 4, rows * 4, TextureFormat.RGBA32, false);
+            read.ReadPixels(new Rect(0, 0, Grid * 4, rows * 4), 0, 0);
+            RenderTexture.active = before;
+            RenderTexture.ReleaseTemporary(small);
+            Color32[] pixels = read.GetPixels32();
+            Destroy(read);
+            for (int tile = 0; tile < rows * Grid && first + tile < result.Length; tile++)
+            {
+                Color sum = Color.clear;
+                for (int y = 0; y < 4; y++)
+                for (int x = 0; x < 4; x++)
+                    sum += pixels[(tile / Grid * 4 + y) * Grid * 4 + tile % Grid * 4 + x];
+                sum /= 16f;
+                sum.a = 1f;
+                result[first + tile] = sum;
+            }
         }
 
         static Mesh MakeCube(Color32 colour)

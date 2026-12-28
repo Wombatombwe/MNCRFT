@@ -343,6 +343,9 @@ namespace Glubina
             playing.SetActive(true);
         }
 
+        /// <summary>Nothing is being said.</summary>
+        public bool Silent => messageLeft <= 0f;
+
         public void Say(string text, float seconds = 2.5f)
         {
             message.text = text;
@@ -567,9 +570,35 @@ namespace Glubina
             }
         }
 
-        static string Sky(Weather weather) => weather == Weather.Rain ? ", дождь" : weather == Weather.Fog ? ", туман" : "";
+        static string Sky(Weather weather) => weather == Weather.Rain ? ", дождь" : weather == Weather.Fog ? ", туман" : weather == Weather.Snow ? ", снег" : "";
 
         public static string Name(Beauty graphic) => graphic == Beauty.Low ? "Простая" : graphic == Beauty.Middle ? "Средняя" : "Высокая";
+
+        public static string Name(Biome land)
+        {
+            switch (land)
+            {
+                case Biome.Meadow: return "Луга";
+                case Biome.Forest: return "Лес";
+                case Biome.Gold: return "Золотая роща";
+                case Biome.Blossom: return "Вишнёвые холмы";
+                case Biome.Taiga: return "Тайга";
+                case Biome.Snow: return "Снега";
+                case Biome.Peaks: return "Горы";
+                case Biome.Desert: return "Пустыня";
+                case Biome.Canyon: return "Каньоны";
+                case Biome.Swamp: return "Болото";
+                case Biome.RootGarden: return "Корневой сад";
+                case Biome.Grotto: return "Сумрачный грот";
+                case Biome.MushroomWood: return "Грибной лес";
+                case Biome.MossHalls: return "Моховые чертоги";
+                case Biome.Geode: return "Аметистовая жеода";
+                case Biome.IceCaves: return "Ледяные пещеры";
+                case Biome.EmberFields: return "Огненные поля";
+                case Biome.AshWood: return "Пепельный лес";
+                default: return "Камень";
+            }
+        }
 
         public static string Name(Layer layer)
         {
@@ -652,7 +681,7 @@ namespace Glubina
             noise.color = siege.Noise > Siege.NoiseLoud ? new Color(1f, 0.42f, 0.25f) : new Color(0.85f, 0.8f, 0.7f);
             int left = Mathf.CeilToInt(siege.UntilSiege);
             day.text = siege.Attacked ? $"Орда {siege.Beaten + 1}{Sky(siege.Weather)}: осталось врагов {siege.Left}"
-                : $"День {siege.Day}{(siege.Night ? ", ночь" : "")}{Sky(siege.Weather)}. Орда через {left / 60}:{left % 60:00}" + (siege.SiegeWeather == Weather.Rain ? " в дождь" : siege.SiegeWeather == Weather.Fog ? " в туман" : "") + (siege.Keeper != null ? " (время замерло)" : "");
+                : $"День {siege.Day}{(siege.Night ? ", ночь" : "")}{Sky(siege.Weather)}. Орда через {left / 60}:{left % 60:00}" + (siege.SiegeWeather == Weather.Rain ? " в дождь" : siege.SiegeWeather == Weather.Fog ? " в туман" : siege.SiegeWeather == Weather.Snow ? " в снег" : "") + (siege.Keeper != null ? " (время замерло)" : "");
             memory.text = Memory(siege);
             day.color = siege.Attacked || left < 60 ? new Color(1f, 0.5f, 0.32f) : Bright;
         }
@@ -723,18 +752,18 @@ namespace Glubina
             }
         }
 
-        public void Refresh(Run run, Siege siege, Body body, float yaw, float seconds)
+        public void Refresh(Run run, Siege siege, Body body, float yaw, float seconds, Biome land = Biome.Rock)
         {
             Cell feet = body.Feet;
             ShowSiege(siege, run.World, body, yaw);
             int ground = Generator.Ground(run.World);
-            place.text = $"{Name(Generator.LayerAt(run.World, feet.Y))}   {Mathf.Max(0, ground - feet.Y)} м";
+            place.text = $"{(land == Biome.Rock ? Name(Generator.LayerAt(run.World, feet.Y)) : Name(land))}   {Mathf.Max(0, ground - feet.Y)} м";
             int left = Mathf.Max(0, feet.Y - run.World.Heart.Y);
             float dx = run.World.Heart.X + 0.5f - body.X, dz = run.World.Heart.Z + 0.5f - body.Z;
             goal.text = run.HasHeart ? "Сердце у тебя" : run.HeartFree ? "Хранитель повержен: забери Сердце" : $"Сердце: {left} м вниз и {Mathf.Sqrt(dx * dx + dz * dz):0} м по красной метке";
             string slam = SpecialName(run.Hero).ToLowerInvariant() + (siege.SpecialRest > 0f ? $" ({Mathf.CeilToInt(siege.SpecialRest)} с)" : "");
             string horn = siege.CanReturn ? "рог: домой и обратно" : "рог: домой";
-            supplies.text = $"Уголь  {run.Count(Block.Coal)}\nЖелезо  {run.Count(Block.Iron)}\nКристаллы  {run.Count(Block.Crystal)}\nЯгоды  {run.Count(Block.Berries)}\nПохлёбка  {run.Count(Block.Stew)}\n<color=#f5ebd699>G — поесть\nTab — сделать\nQ — {slam}\nH — {horn}</color>";
+            supplies.text = $"Уголь  {run.Count(Block.Coal)}\nЖелезо  {run.Count(Block.Iron)}\nКристаллы  {run.Count(Block.Crystal)}\nЯгоды  {run.Count(Block.Berries)}\nМясо  {run.Count(Block.Meat)}\nПохлёбка  {run.Count(Block.Stew)}\n<color=#f5ebd699>G — поесть\nTab — сделать\nQ — {slam}\nH — {horn}</color>";
             Fill(health, run.Health / run.HealthLimit);
             Fill(food, run.Food / Run.MaxFood);
             Fill(oil, run.Oil / run.OilLimit);

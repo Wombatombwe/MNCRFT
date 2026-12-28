@@ -82,10 +82,9 @@ namespace Glubina
             return clips[sound] = found.ToArray();
         }
 
-        /// <summary>Fades to the ambience of a layer.</summary>
-        public void Follow(Layer layer)
+        /// <summary>Fades to the ambience of a place.</summary>
+        public void Follow(string now)
         {
-            string now = layer.ToString().ToLowerInvariant();
             if (scene != now)
             {
                 scene = now;
@@ -112,6 +111,19 @@ namespace Glubina
                 case Block.Bush:
                 case Block.BerryBush:
                 case Block.Mushroom:
+                case Block.Sand:
+                case Block.Clay:
+                case Block.Snow:
+                case Block.Mud:
+                case Block.Moss:
+                case Block.GoldLeaves:
+                case Block.Needles:
+                case Block.Blossom:
+                case Block.Mycelium:
+                case Block.RedCap:
+                case Block.BlueCap:
+                case Block.Ash:
+                case Block.Lightfruit:
                 case Block.Gravel: return "soft";
                 case Block.Timber:
                 case Block.Support:
@@ -126,7 +138,16 @@ namespace Glubina
                 case Block.Hatch:
                 case Block.OpenHatch:
                 case Block.Rail:
+                case Block.Birch:
+                case Block.Spruce:
+                case Block.Cherry:
+                case Block.Cactus:
+                case Block.Stalk:
+                case Block.Charwood:
                 case Block.Torch: return "wood";
+                case Block.Amethyst:
+                case Block.Ice:
+                case Block.Frost:
                 case Block.Crystal:
                 case Block.Heart: return "crystal";
                 default: return "stone";

@@ -57,6 +57,8 @@ namespace Glubina
         int row;
         string trouble = "";
         string pauseText, shownHeading, shownText;
+        /// <summary>How long new land may hold up one picture.</summary>
+        const float LoadMilliseconds = 2f;
         Camera eye;
         SettingsScreen settings;
         Lessons lessons;
@@ -68,12 +70,16 @@ namespace Glubina
         float cardsShown, perkIn;
 
         internal int Seed { set => seed = value; }
+        /// <summary>Most tests need a small world with edges, the kind that old saves hold.</summary>
+        internal bool Small;
         /// <summary>Tests point this elsewhere, so they never touch the player's own save.</summary>
         internal static string SaveFolder;
         static string Folder => SaveFolder ?? Application.persistentDataPath;
         internal Run Run => run;
         internal Siege Siege => siege;
         internal Player Player => player;
+        internal WorldView View => view;
+        internal SiegeView SiegeView => siegeView;
         internal Music Music { get; private set; }
         internal Legacy Legacy => legacy;
 
@@ -87,7 +93,13 @@ namespace Glubina
             if (save == null)
             {
                 int used = seed != 0 ? seed : Random.Range(1, 1000000);
-                run = new Run(Generator.Create(used));
+                if (Small) run = new Run(Generator.Create(used));
+                else
+                {
+                    var world = new World(new Land(used));
+                    world.Streaming.Need(world.Hearth, Streaming.HomeReach + 1);
+                    run = new Run(world);
+                }
                 siege = new Siege(run);
             }
             else
@@ -107,7 +119,7 @@ namespace Glubina
             muffle.enabled = false;
             eye.clearFlags = CameraClearFlags.SolidColor;
             eye.nearClipPlane = 0.05f;
-            eye.farClipPlane = 260f;
+            eye.farClipPlane = run.World.Endless ? 1800f : 260f;
 
             view = new GameObject("World").AddComponent<WorldView>();
             sounds = new GameObject("Sounds").AddComponent<Sounds>();
@@ -324,6 +336,61 @@ namespace Glubina
             Forget();
         }
 
+        readonly HashSet<Biome> known = new HashSet<Biome>();
+        Biome stood = Biome.Rock;
+        float stoodFor;
+
+        /// <summary>The land of an endless world around the player, or Rock where there is only a tunnel.</summary>
+        Biome Around(Layer layer) => !run.World.Endless ? Biome.Rock : view.Lands.Here != Biome.Rock ? view.Lands.Here : layer == Layer.Surface ? view.Lands.Above : Biome.Rock;
+
+        /// <summary>The first time in a land its name is said, once the player has really come and nothing else is being said.</summary>
+        void Discover(Biome land, float seconds)
+        {
+            stoodFor = land == stood ? stoodFor + seconds : 0f;
+            stood = land;
+            if (land == Biome.Rock || stoodFor < 1.5f || !hud.Silent || !known.Add(land)) return;
+            if (known.Count > 1) hud.Say(Hud.Name(land) + Tale(land), 5f);
+        }
+
+        static string Tale(Biome land)
+        {
+            switch (land)
+            {
+                case Biome.RootGarden: return ": под корнями светятся плоды, их можно есть";
+                case Biome.Grotto: return ": тёплые озёра и огни над водой";
+                case Biome.MushroomWood: return ": грибы здесь выше деревьев";
+                case Biome.MossHalls: return ": тихо, и воздух чист";
+                case Biome.Geode: return ": стены поют, крабы носят кристаллы на спине";
+                case Biome.IceCaves: return ": лёд светится изнутри";
+                case Biome.EmberFields: return ": не ступай на раскалённый камень";
+                case Biome.AshWood: return ": деревья сгорели, а угли живы";
+                default: return "";
+            }
+        }
+
+        /// <summary>What is to be heard there.</summary>
+        string Scene(Biome land, Layer layer)
+        {
+            switch (land)
+            {
+                case Biome.Rock: return layer.ToString().ToLowerInvariant();
+                case Biome.Snow:
+                case Biome.Peaks:
+                case Biome.Desert:
+                case Biome.Canyon: return "dunes";
+                case Biome.Swamp: return "swamp";
+                case Biome.RootGarden:
+                case Biome.MossHalls: return "garden";
+                case Biome.Grotto: return "grotto";
+                case Biome.MushroomWood: return "mushroom";
+                case Biome.Geode: return "geode";
+                case Biome.IceCaves: return "ice";
+                case Biome.EmberFields:
+                case Biome.AshWood: return "embers";
+                default: return siege.Sun < 0.4f ? "night" : "meadow";
+            }
+        }
+
         /// <summary>Says what the sky brings, when the player is there to see it.</summary>
         void LookUp()
         {
@@ -332,6 +399,7 @@ namespace Glubina
             {
                 toldDay = siege.Day;
                 if (siege.Weather == Weather.Rain) hud.Say("Дождь: факелы под открытым небом гаснут", 4f);
+                else if (siege.Weather == Weather.Snow) hud.Say("Снегопад", 3f);
                 else if (siege.Weather == Weather.Fog) hud.Say("Туман: далеко не видно", 4f);
             }
             if (siege.Day > 1 && siege.Night && !toldNight)
@@ -638,6 +706,13 @@ namespace Glubina
             }, true);
         }
 
+        /// <summary>The layer of the world around the player. A deep valley under the open sky belongs to the surface too.</summary>
+        Layer Around()
+        {
+            Layer layer = Generator.LayerAt(run.World, player.Feet.Y);
+            return layer == Layer.Roots && run.World.Endless && player.Feet.Y > Land.Sea - 14 && run.Light.Sky(player.Feet.Up) > 0 ? Layer.Surface : layer;
+        }
+
         /// <summary>The class and the perks taken so far, for the pause screen.</summary>
         string Build()
         {
@@ -668,6 +743,8 @@ namespace Glubina
             // A long hitch must not turn into a long jump of the simulation.
             float seconds = Mathf.Min(Time.deltaTime, 0.1f);
 
+            if (run.World.Endless)
+                run.World.Streaming.Tick(player.Feet, Mathf.CeilToInt(Settings.Now.Sight / World.ChunkSize) + 1, view.Lands.Snap ? 250f : playing ? LoadMilliseconds : 3f * LoadMilliseconds);
             if (playing)
             {
                 time += seconds;
@@ -733,8 +810,10 @@ namespace Glubina
                 Application.Quit();
             }
 
-            Layer layer = Generator.LayerAt(run.World, player.Feet.Y);
-            sounds.Follow(layer);
+            Layer layer = Around();
+            Biome land = Around(layer);
+            sounds.Follow(Scene(land, layer));
+            Discover(land, playing ? seconds : 0f);
             Music.Follow(Conductor.Wanted(run, siege, player.Body, time > 0f), Conductor.HeatOf(siege, player.Body), !playing && time > 0f);
             siegeView.Draw(playing ? seconds : 0f, player.Body);
             hud.Prompt(Invitation());
@@ -743,7 +822,7 @@ namespace Glubina
             sounds.Pour(skyView.Rain * Mathf.Max(skyView.Open, layer == Layer.Surface ? 0.35f : 0f));
             view.Draw(player.LampPosition, power, layer, siege.Sun, skyView, Time.unscaledDeltaTime, player.Target, run.MiningProgress, siege.Fumes, playing ? siege.Flames : null);
             hud.ShowLesson(lessons, run.Hero);
-            hud.Refresh(run, siege, player.Body, player.Yaw, seconds);
+            hud.Refresh(run, siege, player.Body, player.Yaw, seconds, Around(layer));
         }
 
         void Choose(Keyboard keys)
@@ -940,6 +1019,14 @@ namespace Glubina
                         if (player.Feet.Y >= Generator.Ground(run.World) - 6) break;
                         sounds.Play("cave_opens", null, 0.7f);
                         hud.Say("Открылась свежая пещера с рудой: иди по бирюзовой метке, пока не затянулась", 6f);
+                        break;
+                    case SiegeEvent.AnimalHurt:
+                        sounds.Play("animal_hurt", at);
+                        view.Burst(cell, Block.Heart, 4);
+                        break;
+                    case SiegeEvent.AnimalDies:
+                        sounds.Play("animal_hurt", at);
+                        view.Burst(cell, Block.Stalk, 14);
                         break;
                     case SiegeEvent.EnemyHurt:
                         sounds.Play("enemy_hurt", at);

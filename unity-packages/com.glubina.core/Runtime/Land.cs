@@ -112,6 +112,8 @@ namespace Glubina.Core
             public bool Cold;
         }
 
+        const float Lofty = 200f;
+
         Place Wild(int x, int z)
         {
             float fray = Cloud(9, x, z, 14f, 2) * 0.035f;
@@ -142,6 +144,8 @@ namespace Glubina.Core
             float river = 1f - Rise(Math.Abs(Cloud(7, x, z, 330f, 3)), 0.018f, 0.062f);
             if (river > 0f && high > Sea - 4f) high = Generator.Mix(high, Sea - 4f, river * (1f - Rise(high, Sea + 14f, Sea + 34f)) * (1f - swamp));
 
+            // Peaks never end in a flat lid.
+            if (high > Lofty) high = Lofty + (Highest - Lofty) * (1f - (float)Math.Exp((Lofty - high) / (Highest - Lofty)));
             var place = new Place { Top = (int)Math.Round(Math.Max(Sea - 9f, Math.Min(Highest, high))), Cold = cold > 0.5f };
             place.Biome = canyon > 0.5f ? Biome.Canyon : desert > 0.5f ? Biome.Desert : swamp > 0.5f ? Biome.Swamp
                 : mountain > 0.4f && high > Sea + 32f ? Biome.Peaks

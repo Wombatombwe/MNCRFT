@@ -502,7 +502,8 @@ namespace Glubina.Core
 
             if (World.Get(feet.Down) == Block.Magma) Damage(MagmaDamage * seconds);
 
-            if (LightAt(feet) < DarkBelow)
+            // The great caverns have a light of their own.
+            if (LightAt(feet) < DarkBelow && !(World.Endless && World.Land.DeepAt(feet) != Biome.Rock))
             {
                 InDark += seconds;
                 if (InDark > DarkGrace) Damage(DarkDamage * seconds);

@@ -13,6 +13,13 @@ float4 _GlubinaFlame;           // rgb colour of the flame in the lamp, usually 
 float4 _GlubinaSkyLight;        // rgb light that comes from the whole sky
 float4 _GlubinaFires[FIRES];    // xyz position, w strength; torches and the Hearth near the eyes
 float _GlubinaFlicker;          // about 1
+float4 _GlubinaDeep;            // rgb light that fills a great cavern
+float4 _GlubinaGlow;            // rgb colour of the light of cells: warm by torches, that of the plants in a cavern
+TEXTURE2D(_GlubinaLand);        // rgb half of what green is multiplied with, a whether the blocks are drawn there
+SAMPLER(sampler_GlubinaLand);
+
+/// The green of the land at this place.
+half3 GlubinaGreen(float3 positionWS) { return SAMPLE_TEXTURE2D_LOD(_GlubinaLand, sampler_GlubinaLand, positionWS.xz / 512.0, 0).rgb * 1.99219; }
 
 struct Surface
 {
@@ -63,7 +70,7 @@ half3 GlubinaLight(Surface s, float4 positionCS)
 
     // The sky above, the ground below, and never quite dark.
     half facing = 0.8 + 0.2 * s.normal.y - 0.06 * abs(s.face.x);
-    half3 wide = half3(0.020, 0.022, 0.030) + _GlubinaSkyLight.rgb * (s.sky * s.sky * facing);
+    half3 wide = half3(0.020, 0.022, 0.030) + _GlubinaSkyLight.rgb * (s.sky * s.sky * facing) + _GlubinaDeep.rgb * ((1.0 - s.sky) * (0.86 + 0.14 * s.normal.y));
 
     half3 colour = s.colour * wide * corner;
 
@@ -81,8 +88,9 @@ half3 GlubinaLight(Surface s, float4 positionCS)
     UNITY_BRANCH
     if (s.lamp > 0.0)
     {
-        half3 fire = half3(1.45, 0.82, 0.38) * (s.lamp * s.lamp * _GlubinaFlicker);
+        half strong = s.lamp * s.lamp * _GlubinaFlicker;
 #if defined(GLUBINA_PLAIN)
+        half3 fire = _GlubinaGlow.rgb * strong;
         colour += s.colour * fire * (cornerLight * (0.8 + 0.15 * s.normal.y));
 #else
         float3 from = 0;
@@ -96,6 +104,8 @@ half3 GlubinaLight(Surface s, float4 positionCS)
             sum += weight;
         }
         from /= sum;
+        // Close to a flame its own colour wins over that of the cavern.
+        half3 fire = lerp(_GlubinaGlow.rgb, half3(1.45, 0.82, 0.38), saturate(sum * 1500.0)) * strong;
         half sure = saturate(length(from));
         float3 way = from / max(length(from), 0.01);
         half fall = lerp(0.8, 0.42 + 0.85 * saturate(dot(s.normal, way)), sure);

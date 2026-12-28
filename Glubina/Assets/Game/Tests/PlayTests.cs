@@ -17,7 +17,7 @@ namespace Glubina.Tests
     /// Plays the real scene through the keyboard and mouse. Any logged error fails a test.
     /// Set GLUBINA_SHOTS to a folder to also save pictures.
     /// </summary>
-    public class PlayTests
+    public sealed partial class PlayTests
     {
         Keyboard keys;
         Mouse mouse;
@@ -26,6 +26,9 @@ namespace Glubina.Tests
 
         Run Run => game.Run;
         World World => game.Run.World;
+
+        /// <summary>The seed of an endless world, or 0 for the small one with edges that most tests need.</summary>
+        int endless;
 
         [UnitySetUp]
         public IEnumerator SetUp()
@@ -38,6 +41,7 @@ namespace Glubina.Tests
 #if UNITY_EDITOR
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
 #endif
+            endless = 0;
             keys.MakeCurrent();
             mouse.MakeCurrent();
             saves = Path.Combine(Application.temporaryCachePath, Guid.NewGuid().ToString("N"));
@@ -52,7 +56,8 @@ namespace Glubina.Tests
         void Seed(Scene scene, LoadSceneMode mode)
         {
             game = UnityEngine.Object.FindAnyObjectByType<Game>();
-            game.Seed = 5;
+            game.Seed = endless != 0 ? endless : 5;
+            game.Small = endless == 0;
         }
 
         [TearDown]

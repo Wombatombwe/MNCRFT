@@ -225,8 +225,8 @@ namespace Glubina
         {
             Block? meal = run.Eat();
             sounds.Play(meal.HasValue ? "place" : "deny", null, 0.7f);
-            if (meal.HasValue) hud.Say(meal == Block.Stew ? "Горячая похлёбка: сытно, и раны затягиваются" : meal == Block.Berries ? "Ягоды" : "Сырой гриб. Из грибов и ягод у Горна выйдет похлёбка");
-            else hud.Say(run.Count(Block.Berries) + run.Count(Block.Mushroom) + run.Count(Block.Stew) > 0 ? "Ты сыт" : "Нечего есть: ягоды растут на лугах, грибы в пещерах", 3f);
+            if (meal.HasValue) hud.Say(meal == Block.Stew ? "Горячая похлёбка: сытно, и раны затягиваются" : meal == Block.Berries ? "Ягоды" : meal == Block.Meat ? "Мясо с охоты: сытно" : "Сырой гриб. Из грибов и ягод у Горна выйдет похлёбка");
+            else hud.Say(run.Count(Block.Berries) + run.Count(Block.Mushroom) + run.Count(Block.Meat) + run.Count(Block.Stew) > 0 ? "Ты сыт" : "Нечего есть: ягоды растут на лугах, грибы в пещерах, а мясо даёт охота", 3f);
         }
 
         void Blow(bool blowing, float seconds)

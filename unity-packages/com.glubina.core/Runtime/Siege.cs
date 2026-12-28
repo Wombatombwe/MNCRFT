@@ -16,7 +16,8 @@ namespace Glubina.Core
         SettlerDigs, SettlerBrings, SettlerCooks, SettlerLights, SettlersHungry,
         LampTurnsBlue, GasBlows, GasBehind, WaterBehind,
         ShieldHit, ShieldBreaks, TurretHurt, ScoutComes, ScoutHasSeen, ScoutFlees, ScoutReports, ScoutDies,
-        LeverTurns, PlateDown, DoorOpens, DoorCloses, HatchOpens, HatchCloses, SpikesRise, SpikesHide, CartPut, CartTaken, CartStops, CartRams }
+        LeverTurns, PlateDown, DoorOpens, DoorCloses, HatchOpens, HatchCloses, SpikesRise, SpikesHide, CartPut, CartTaken, CartStops, CartRams,
+        AnimalHurt, AnimalDies }
 
     public readonly struct EnemyInfo
     {
@@ -320,6 +321,7 @@ namespace Glubina.Core
             specialRest = Math.Max(0f, specialRest - seconds);
             Soar(player, seconds);
             LiveOn(player, seconds);
+            LiveAround(player, seconds);
             LiveBelow(player, seconds);
             WatchHeart(player);
             WatchSites(player);
@@ -763,6 +765,11 @@ namespace Glubina.Core
                         Hurt(enemy, damage, x, z, run.Second ? 12f : 5f, Way.Blade);
                         run.Rest(1.5f * run.Has(Perk.Bloodthirst), 0f);
                     }
+                    foreach (Animal animal in animals)
+                    {
+                        float ax = animal.Body.X - x, ay = animal.MiddleY - y, az = animal.Body.Z - z, far = (float)Math.Sqrt(ax * ax + ay * ay + az * az);
+                        if (far < Blade + 0.6f && (ax * dx + ay * dy + az * dz) / Math.Max(0.01f, far) > 0.62f) Strike(animal, damage, x, z);
+                    }
                     break;
             }
             return true;
@@ -791,6 +798,7 @@ namespace Glubina.Core
                 return true;
             }
             bool frost = run.Hero == Hero.Mage;
+            StrikeAround(player.X, player.Y, player.Z, frost ? FrostReach : SlamReach, SlamDamage);
             foreach (Enemy enemy in enemies)
             {
                 float reach = frost ? FrostReach : SlamReach;
@@ -842,6 +850,14 @@ namespace Glubina.Core
                         gone = true;
                         break;
                     }
+                    if (!m.Helped && Meets(m.X, m.Y, m.Z) is Animal met)
+                    {
+                        Strike(met, m.Damage, m.X - m.SpeedX, m.Z - m.SpeedZ);
+                        // What bursts goes off here, an arrow is spent.
+                        if (m.Kind != MissileKind.Arrow) Land(m, null, player);
+                        gone = true;
+                        break;
+                    }
                     foreach (Enemy enemy in enemies)
                     {
                         const float ease = 0.18f;
@@ -887,6 +903,7 @@ namespace Glubina.Core
             }
             Note(fire ? SiegeEvent.Blast : m.Kind == MissileKind.Bomb ? SiegeEvent.BombHits : m.Kind == MissileKind.Charge ? SiegeEvent.ChargeHits
                 : SiegeEvent.BoltHits, m.X, m.Y, m.Z);
+            StrikeAround(m.X, m.Y, m.Z, reach, m.Damage * aside);
             LightKegs(m.X, m.Y, m.Z, reach + 0.5f);
             run.Fluids.Ignite(m.X, m.Y, m.Z, reach);
             if (powder || fire) MakeNoise(m.Kind == MissileKind.Charge ? 0.06f : 0.02f);

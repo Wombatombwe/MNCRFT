@@ -321,6 +321,51 @@ def main(out):
     joints = [(k * 0.4 + shift, level * (0.7 * tone(150, 0.2, 0.03, ((1, 1), (2.4, 0.5))) + 0.4 * unit(band(white(0.2), 700, 3200)) * hit(0.2, 0.012))) for k in range(12) for shift, level in ((0, 0.8), (0.09, 0.55))]
     save("cart_loop", loop(0.5 * unit(band(white(5), 90, 520)) * (0.8 + 0.2 * np.sin(2 * np.pi * 5 * t(5))) + 0.14 * unit(band(white(5), 1800, 4200)) + mix(5, *joints), 0.6), 0.5)
 
+    # Lands of the endless world: each has a voice of its own.
+    def voices(name, root, wind, drip, chord, calls, peak=0.3):
+        """calls: how many, and what makes one of them."""
+        many, call = calls
+        seconds = 25
+        x = ambience(root, wind, drip, chord)
+        here = mix(seconds, *[(rng.uniform(0.3, seconds - 4), rng.uniform(0.25, 0.7) * call()) for _ in range(many)])
+        save(f"ambience_{name}", x + 0.55 * here[:len(x)], peak)
+
+    def bird():
+        v, notes = rng.uniform(1900, 3400), int(rng.integers(2, 6))
+        return mix(1.4, *[(k * rng.uniform(0.1, 0.18), 0.5 * chirp(v * rng.uniform(1.1, 1.5), v * rng.uniform(0.85, 1.1), 0.13)) for k in range(notes)])
+
+    def cricket():
+        x = t(1.1)
+        return 0.28 * np.sin(2 * np.pi * rng.uniform(3900, 4500) * x) * np.clip(np.sin(2 * np.pi * 27 * x), 0, 1) ** 2 * np.sin(np.pi * x / 1.1)
+
+    def croak():
+        x, v = t(0.5), rng.uniform(150, 230)
+        return 0.6 * unit(band(np.sign(np.sin(2 * np.pi * v * x)), 300, 1500)) * np.clip(np.sin(2 * np.pi * 21 * x), 0, 1) * np.sin(np.pi * x / 0.5)
+
+    def bell(low_hz, high_hz, decay):
+        return lambda: 0.4 * tone(rng.uniform(low_hz, high_hz), 3, decay, ((1, 1), (2.01, 0.35), (2.76, 0.2)))
+
+    def gust():
+        x = t(3.5)
+        return 0.9 * unit(band(white(3.5), 350, 1300)) * np.sin(np.pi * x / 3.5) ** 2
+
+    def boil():
+        return mix(1.2, *[(rng.uniform(0, 0.9), rng.uniform(0.3, 1) * chirp(rng.uniform(90, 150), rng.uniform(160, 300), 0.16)) for _ in range(5)])
+
+    voices("meadow", 110, (300, 1200), 0, (1, 1.5, 2.25), (16, bird))
+    voices("night", 98, (200, 900), 0, (1, 1.5, 1.78), (26, cricket), 0.26)
+    voices("dunes", 82.4, (250, 1100), 0, (1, 1.5), (7, gust), 0.32)
+    voices("swamp", 87.3, (150, 700), 9, (1, 1.19, 1.5), (18, croak))
+    voices("garden", 98, (150, 700), 12, (1, 1.25, 1.5, 2), (12, cricket))
+    voices("grotto", 73.4, (120, 600), 26, (1, 1.5, 2, 2.67), (6, bell(400, 900, 0.7)))
+    voices("mushroom", 82.4, (90, 420), 5, (1, 1.33, 1.78, 2.67), (11, bell(260, 620, 0.9)))
+    voices("geode", 110, (900, 2600), 3, (1, 1.5, 2.25, 3), (16, bell(1100, 2600, 0.9)))
+    voices("ice", 92.5, (500, 2200), 6, (1, 1.5, 2.67), (9, bell(1700, 3300, 0.5)))
+    voices("embers", 49, (40, 260), 0, (1, 1.06, 1.41), (14, boil), 0.36)
+    for n in range(1, 4):
+        v = rng.uniform(0.85, 1.25)
+        save(f"animal_hurt_{n}", 0.7 * chirp(1500 * v, 620 * v, 0.24) + 0.5 * unit(low(white(0.24), 900)) * hit(0.24, 0.03), 0.5)
+
 
 if __name__ == "__main__":
     main(Path(sys.argv[1]))

@@ -38,6 +38,8 @@ namespace Glubina.Core
     {
         /// <summary>Atlas tile for the side of a grass block; other tiles equal the block value.</summary>
         public const int GrassSideTile = 63;
+        // From the second sheet of pictures.
+        const int RedGillsTile = 74, BlueGillsTile = 75, SandstoneTopTile = 76, ClayTopTile = 77, PaleClayTopTile = 78;
         /// <summary>Stone of the Keeper's hall with a glowing rune.</summary>
         public const int RuneTile = 62;
 
@@ -91,6 +93,16 @@ namespace Glubina.Core
 
         static int Tile(Block block, int side)
         {
+            if (side == 2 || side == 3)
+                switch (block)
+                {
+                    // Beds of rock are seen from the side only.
+                    case Block.Sandstone: return SandstoneTopTile;
+                    case Block.Clay: return ClayTopTile;
+                    case Block.PaleClay: return PaleClayTopTile;
+                    case Block.RedCap: return side == 3 ? RedGillsTile : (int)block;
+                    case Block.BlueCap: return side == 3 ? BlueGillsTile : (int)block;
+                }
             if (block != Block.Grass || side == 2) return (int)block;
             return side == 3 ? (int)Block.Dirt : GrassSideTile;
         }

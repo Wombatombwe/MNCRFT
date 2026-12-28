@@ -201,6 +201,18 @@ namespace Glubina.Core
             return true;
         }
 
+        /// <summary>Everything that is there now, in chunks.</summary>
+        public IEnumerable<(int x, int z)> Loaded
+        {
+            get
+            {
+                foreach (Column column in columns.Values) yield return (column.X, column.Z);
+            }
+        }
+
+        /// <summary>Whether a chunk is nothing but air. It may still hold water or gas.</summary>
+        public bool IsEmpty(Cell chunk) => ColumnAt(chunk.X, chunk.Z)?.Blocks[chunk.Y] == null;
+
         void Add(Column column) => columns[Key(column.X, column.Z)] = column;
 
         /// <summary>Puts a part of the land in its place.</summary>
@@ -356,7 +368,7 @@ namespace Glubina.Core
         /// Finds every block of the wanted kinds, now and in all land that comes later; only things that do not fill their
         /// cell can be followed. When land goes, the second function gets a test for the cells in it.
         /// </summary>
-        internal void Follow(Func<Block, bool> kinds, Action<Cell, Block> comes, Action<Predicate<Cell>> goes)
+        public void Follow(Func<Block, bool> kinds, Action<Cell, Block> comes, Action<Predicate<Cell>> goes)
         {
             bool[] wanted = Wanted(kinds);
             foreach (Column column in columns.Values) column.Find(wanted, comes);

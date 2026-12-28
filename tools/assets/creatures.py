@@ -264,3 +264,118 @@ def gnomes():
 
 
 ENEMIES = (crawler, spitter, brute, keeper, flyer, blaster, shade, scout)
+
+
+# ---- Animals: they harm nobody. Moved by FaunaView.cs, by the same names of joints.
+
+GAZE = {"K": "140d06", "W": "f4efe2"}
+
+
+def hare():
+    fur, light, dark = "a5845c", "d9c6a4", "7a5e3e"
+    look = (["........", ".KW..WK.", ".KK..KK.", "...pp...", "..llll.."], {**GAZE, "p": "c97f7a", "l": light})
+    ear = (["pp", "pp", "pp", "pp"], {"p": "d8a08c"})
+    parts = [model("Hare_Body", [box(-2, -2.4, 1.8, 2, 3.4, 5.6, fur, "fur"), box(-2.2, 0.4, 1.6, 2.2, 3.8, 5.2, fur, "fur"), box(-1.6, -2.2, 1.4, 1.6, 3, 2, light, "fur")], pivot=(0, 0.6, 3)),
+             model("Hare_Head", [box(-1.6, -5.4, 4.2, 1.6, -2, 7.2, fur, "fur", front=look), *both(box(0.4, -3.6, 7, 1.4, -2.9, 11, fur, "fur", front=ear))], pivot=(0, -2.2, 5)),
+             model("Hare_Tail0", [box(-0.9, 3.6, 3.4, 0.9, 5, 5.2, "f2ebdc", "fur")], pivot=(0, 3.6, 4))]
+    parts += limbs("Hare", "Leg", [box(1, 0.6, 0, 2.5, 3.4, 2.6, dark, "fur"), box(1.1, -1, 0, 2.3, 1, 0.8, dark, "fur")], (1.8, 2, 2.4))
+    parts += limbs("Hare", "Arm", [box(0.6, -2.2, 0, 1.7, -1, 2.4, dark, "fur")], (1.2, -1.6, 2.2), "BA")
+    return parts
+
+
+def deer():
+    fur, light, dark, horn = "9a6538", "d9bb8c", "5a3a22", "c9b48a"
+    spots = (["..........", "..l...l...", ".....l...l", "..l......."], {"l": "e6d0a6"})
+    look = (["..........", "..........", ".KW....WK.", ".KK....KK.", "..........", "...llll...", "...lkkl..."], {**GAZE, "l": light, "k": "2a1c14"})
+    body = [box(-3, -5, 9.4, 3, 6, 15, fur, "fur", left=spots, right=spots), box(-2.6, -4.6, 8.8, 2.6, 5.4, 9.8, light, "fur"), box(-2.2, -7.2, 12, 2.2, -4, 17, fur, "fur"), box(-1.7, -8, 15.4, 1.7, -5, 20, fur, "fur")]
+    antlers = both(box(0.9, -7, 23, 1.6, -6.3, 26.4, horn, "bone"), box(1.5, -7, 25.6, 4, -6.3, 26.4, horn, "bone"), box(3.4, -7, 26.2, 4.1, -6.3, 29.6, horn, "bone"), box(1.7, -7, 26.3, 2.4, -6.3, 28.4, horn, "bone"), box(4, -7, 27.4, 5.2, -6.3, 28.1, horn, "bone"))
+    head = [box(-2.1, -9.6, 19, 2.1, -5.2, 23.2, fur, "fur", front=(*look, None, 0)), box(-1.4, -12, 19, 1.4, -9.4, 21.4, fur, "fur", front=(["......", ".kkkk.", "......"], {"k": "2a1c14"})), *both(box(2, -7, 21.6, 4.4, -6.2, 23, dark, "fur")), *antlers]
+    parts = [model("Deer_Body", body, pivot=(0, 0, 12)), model("Deer_Head", head, pivot=(0, -6.4, 19)), model("Deer_Tail0", [box(-0.8, 5.8, 12.4, 0.8, 7, 15, light, "fur")], pivot=(0, 5.8, 14.8))]
+    parts += limbs("Deer", "Leg", [box(1, 3.4, 0, 2.6, 5, 9.8, fur, "fur"), box(0.9, 3.3, 0, 2.7, 5.1, 1.4, dark, "leather")], (1.8, 4.2, 9.6))
+    parts += limbs("Deer", "Arm", [box(1, -4.4, 0, 2.6, -2.8, 9.8, fur, "fur"), box(0.9, -4.5, 0, 2.7, -2.7, 1.4, dark, "leather")], (1.8, -3.6, 9.6), "BA")
+    return parts
+
+
+def goat():
+    wool, light, dark, horn = "d9d4c6", "f0ece0", "5c5248", "8a7a62"
+    look = (["........", ".KY..YK.", ".KK..KK.", "........", "..kkkk.."], {"K": "140d06", "Y": "e0b050", "k": "4a4038"})
+    body = [box(-3.2, -4.6, 6.4, 3.2, 5, 12.6, wool, "fur"), box(-3.5, -4, 5.6, 3.5, 4.4, 8.4, light, "fur"), box(-2, -6.4, 9.6, 2, -4, 14, wool, "fur")]
+    head = [box(-1.9, -9.6, 12.4, 1.9, -5.4, 16.2, wool, "fur", front=look), box(-0.7, -9.4, 10, 0.7, -8.4, 12.6, light, "fur"), *both(box(1.8, -6.8, 14, 3.6, -6, 15.2, dark, "fur")),
+            *both(box(0.5, -7.4, 16, 1.7, -5.8, 18, horn, "bone"), box(0.6, -6.2, 17.6, 1.8, -3.8, 19, horn, "bone"), box(0.9, -4.2, 16, 2, -2.8, 18.2, horn, "bone"))]
+    parts = [model("Goat_Body", body, pivot=(0, 0, 9)), model("Goat_Head", head, pivot=(0, -5.4, 13)), model("Goat_Tail0", [box(-0.7, 4.8, 10.6, 0.7, 6.4, 12.8, light, "fur")], pivot=(0, 4.8, 12))]
+    parts += limbs("Goat", "Leg", [box(1, 2.6, 0, 2.7, 4.4, 6.8, dark, "fur")], (1.9, 3.5, 6.6))
+    parts += limbs("Goat", "Arm", [box(1, -4, 0, 2.7, -2.2, 6.8, dark, "fur")], (1.9, -3.1, 6.6), "BA")
+    return parts
+
+
+def frog():
+    skin, dark, belly = "5f9a3c", "3c6a28", "d8d08a"
+    spots = (["..d...", "d...d.", "..d..d", ".d...."], {"d": dark})
+    parts = [model("Frog_Body", [box(-2.3, -2.2, 0.8, 2.3, 2.6, 3.4, skin, "skin", top=spots), box(-2, -2.4, 0.6, 2, 2, 1.6, belly, "skin")], pivot=(0, 0.6, 1.4)),
+             model("Frog_Head", [box(-2.2, -4, 1.4, 2.2, -1.8, 3.6, skin, "skin", front=(["........", "dddddddd", "bbbbbbbb"], {"d": dark, "b": belly})), *both(box(0.9, -3.4, 3.4, 2.3, -2, 4.8, skin, "skin", front=(["YY", "KK"], {"Y": "ffd24a", "K": "140d06"})))], pivot=(0, -1.8, 2.2))]
+    parts += limbs("Frog", "Leg", [box(1.9, 0.4, 0, 3.4, 3, 2, dark, "skin"), box(2.2, -0.8, 0, 4, 1, 0.6, skin, "skin")], (2.2, 2, 1.6))
+    parts += limbs("Frog", "Arm", [box(1.7, -2.6, 0, 2.7, -1.6, 1.6, dark, "skin"), box(1.7, -3.4, 0, 3, -2.2, 0.5, skin, "skin")], (2, -2, 1.5), "BA")
+    return parts
+
+
+def crawling(name, skin, stripe, belly, eye, glow=False):
+    """Lizards and salamanders."""
+    kind = "lava" if glow else "scale"
+    back = (["..s..s..", "s..ss..s", "..s..s..", "s..ss..s", "..s..s.."], {"s": stripe})
+    parts = [model(f"{name}_Body", [box(-2, -4, 1.2, 2, 4, 3.8, skin, kind, top=back), box(-1.7, -3.8, 0.9, 1.7, 3.8, 1.5, belly, "skin"), *(box(-0.4, y, 3.7, 0.4, y + 1.2, 4.8, stripe.rstrip("*"), "glow" if glow else "scale") for y in (-3, -0.8, 1.4))], pivot=(0, 0, 2)),
+             model(f"{name}_Head", [box(-1.7, -7.6, 1.6, 1.7, -3.8, 4, skin, kind, front=(["......", "dddddd", "......"], {"d": belly})), *both(box(1, -6.2, 3.6, 1.9, -4.8, 4.6, skin, kind, right=(["Y"], {"Y": eye}), front=(["Y"], {"Y": eye})))], pivot=(0, -3.8, 2.6)),
+             model(f"{name}_Tail0", [box(-1.2, 3.8, 1.3, 1.2, 7.4, 3.2, skin, kind), box(-0.8, 7.2, 1.2, 0.8, 10.6, 2.4, stripe.rstrip("*"), "glow" if glow else kind), box(-0.4, 10.4, 1.1, 0.4, 13.4, 1.8, skin, kind)], pivot=(0, 3.8, 2.2))]
+    parts += limbs(name, "Leg", [box(1.8, 2, 0.6, 3.9, 3.4, 1.9, skin, kind), box(3, 1.6, 0, 4.4, 3.6, 0.9, belly, "skin")], (1.9, 2.7, 1.6))
+    parts += limbs(name, "Arm", [box(1.8, -3.4, 0.6, 3.9, -2, 1.9, skin, kind), box(3, -3.8, 0, 4.4, -1.8, 0.9, belly, "skin")], (1.9, -2.7, 1.6), "BA")
+    return parts
+
+
+def lizard():
+    return crawling("Lizard", "c98f48", "8a5426", "e8cf98", "1a1008")
+
+
+def salamander():
+    return crawling("Salamander", "2b2024", "ff8a2a*", "4a3230", "ffe07a*", True)
+
+
+def snail():
+    """A slow light: its shell shines through."""
+    skin, dark, shell, light = "8d86a8", "655e80", "3f8fd0", "9af0ff"
+    ring = (["LLLLLLLL", "L......L", "L.LLLL.L", "L.L..L.L", "L.LL.L.L", "L....L.L", "LLLLLL.L", "......LL"], {"L": light + "*"})
+    parts = [model("Snail_Body", [box(-2.4, -5.6, 0, 2.4, 6, 1.8, skin, "skin"), box(-1.6, 5.8, 0, 1.6, 8, 1, dark, "skin")], pivot=(0, 0, 1)),
+             model("Snail_Tail0", [box(-2.8, -2.6, 1.6, 2.8, 5, 8.6, shell, "gem", left=ring, right=ring), box(-3.4, -1.4, 2.8, 3.4, 3.8, 7.4, shell, "gem", left=ring, right=ring), box(-2, -1.8, 8.4, 2, 3.8, 9.6, light, "glow")], pivot=(0, 1.4, 1.8)),
+             model("Snail_Head", [box(-1.9, -7.6, 0.6, 1.9, -5, 4, skin, "skin", front=(["......", "......", ".dddd."], {"d": dark})), *both(box(0.7, -7, 3.8, 1.3, -6.4, 7, dark, "skin"), box(0.5, -7.2, 6.8, 1.5, -6.2, 7.9, light, "glow"))], pivot=(0, -5.2, 2))]
+    return parts
+
+
+def moth():
+    fur, wing, light = "cfc7a0", "6fae84", "d8ff8a"
+    eyes = (["WWWWWW", "WWGGWW", "WGYYGW", "WGYYGW", "WWGGWW", "DDWWWW"], {"W": wing, "G": "3f7a5c", "Y": light + "*", "D": "3f7a5c"})
+    parts = [model("Moth_Body", [box(-0.8, -1.6, 2, 0.8, 2.8, 3.6, fur, "fur"), box(-0.7, 2.6, 2.1, 0.7, 4.6, 3.4, light, "glow")], pivot=(0, 0, 2.8)),
+             model("Moth_Head", [box(-0.9, -3, 2.2, 0.9, -1.4, 3.9, fur, "fur", front=(["K..K"], {"K": "140d06"})), *both(box(0.3, -4.6, 3.8, 0.7, -2.4, 4.3, "8a7a52", "fur"), box(0.6, -5.4, 3.9, 1.5, -4.2, 4.4, "8a7a52", "fur"))], pivot=(0, -1.5, 3))]
+    parts += limbs("Moth", "Arm", [box(0.7, -2.6, 2.9, 5.8, 1, 3.3, wing, "plain", top=eyes, bottom=eyes), box(0.7, 0.8, 2.9, 4.4, 4.4, 3.2, wing, "plain", top=eyes, bottom=eyes)], (0.7, 0, 3.1), "BA")
+    return parts
+
+
+def crab():
+    """Carries the crystals it has grown among."""
+    shell, dark, gem, light = "4a5a7a", "303c56", "a05be6", "e0b8ff"
+    parts = [model("Crab_Body", [box(-3.8, -2.8, 2.2, 3.8, 3, 5, shell, "scale"), box(-3, -3.2, 2.6, 3, -2.6, 4.2, dark, "scale"), box(-2.4, -1, 4.8, 0, 1.6, 9.4, gem, "gem"), box(0.4, -1.8, 4.8, 2.4, 0.4, 7.4, light, "glow"), box(0.6, 0.8, 4.8, 3, 2.8, 8.2, gem, "gem"), box(-3.4, 1, 4.8, -1.8, 2.8, 6.8, light, "glow")], pivot=(0, 0, 3)),
+             model("Crab_Head", both(box(0.8, -3.4, 4.6, 1.4, -2.8, 6.4, dark, "scale"), box(0.6, -3.6, 6.2, 1.6, -2.6, 7.2, "ffe07a", "glow")), pivot=(0, -2.8, 4.6))]
+    parts += limbs("Crab", "Arm", [box(3, -4.6, 2.4, 4.6, -2.4, 4, shell, "scale"), box(2.4, -7.4, 2, 5, -4.4, 4.6, gem, "gem"), box(2.6, -8.8, 3.4, 3.8, -7.2, 4.6, light, "gem")], (3.6, -2.4, 3.2), "BA")
+    for n, y in enumerate((-1.6, 0.4, 2.2)):
+        boxes = [box(3.6, y, 2.6, 6.4, y + 0.9, 3.8, dark, "scale"), box(5.8, y, 0, 6.8, y + 0.9, 3.4, shell, "scale")]
+        for side in (-1, 1):
+            parts.append(model(f"Crab_Leg{'AB'[(n + (side > 0)) % 2]}{n * 2 + (side > 0)}", boxes if side > 0 else [twin(b) for b in boxes], pivot=(side * 3.6, y + 0.4, 3.2)))
+    return parts
+
+
+def fish():
+    skin, belly, fin = "4f8fb0", "d8e4e0", "e08a3c"
+    side = (["..........", ".K..s..s..", "....s..s..", "bbbbbbbbbb"], {"K": "140d06", "s": "2f5f80", "b": belly})
+    parts = [model("Fish_Body", [box(-0.9, -3.6, 1, 0.9, 2.4, 4, skin, "scale", left=side, right=side), box(-0.3, -1.6, 3.8, 0.3, 1.4, 5.2, fin, "skin"), *both(box(0.8, -1.4, 1.2, 2, 0, 1.6, fin, "skin"))], pivot=(0, 0, 2.4)),
+             model("Fish_Tail0", [box(-0.5, 2.2, 1.6, 0.5, 3.8, 3.4, skin, "scale"), box(-0.3, 3.6, 0.8, 0.3, 5.8, 4.4, fin, "skin")], pivot=(0, 2.2, 2.4))]
+    return parts
+
+
+FAUNA = [hare, deer, goat, frog, lizard, snail, moth, crab, salamander, fish]
