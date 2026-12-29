@@ -67,7 +67,7 @@ namespace Glubina
         bool sculpted;
         float nextFires, sparksOwed, motesOwed;
         MaterialPropertyBlock crackProperties, debrisProperties, globProperties;
-        Mesh cube, rock, ice, gem, flesh;
+        Mesh cube, rock, stone, moss, ice, gem, flesh;
         ParticleSystem debris, sparks;
         GameObject torchModel;
         AudioClip torchSound;
@@ -95,6 +95,8 @@ namespace Glubina
             torchSound = Art.Load<AudioClip>("Sounds/torch_loop");
             cube = MakeCube(new Color32(205, 240, 90, 255));
             rock = MakeCube(new Color32(150, 92, 70, 255));
+            stone = MakeCube(new Color32(128, 120, 108, 255));
+            moss = MakeCube(new Color32(112, 124, 62, 255));
             ice = MakeCube(new Color32(170, 225, 250, 255));
             gem = MakeCube(new Color32(235, 120, 215, 255));
             flesh = MakeCube(new Color32(205, 84, 110, 255));
@@ -212,6 +214,8 @@ namespace Glubina
             Destroy(cracks);
             Destroy(cube);
             Destroy(rock);
+            Destroy(stone);
+            Destroy(moss);
             Destroy(ice);
             Destroy(gem);
             Destroy(flesh);
@@ -623,6 +627,20 @@ namespace Glubina
             var floor = new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(at.y), Mathf.FloorToInt(at.z));
             while (floor.Y > 0 && !run.World.IsSolid(floor)) floor = floor.Down;
             DrawCrack(floor, 5, new Color(1f, 0.35f, 0.1f, 0.95f));
+        }
+
+        /// <summary>What a golem throws: a rough boulder with some moss on it.</summary>
+        public void DrawBoulder(Vector3 at)
+        {
+            var parameters = new RenderParams(colours) { matProps = globProperties };
+            Matrix4x4 whole = Matrix4x4.TRS(at, Quaternion.Euler(Time.time * 300f, Time.time * 200f, 0f), Vector3.one * 0.5f);
+            void Lump(Mesh shape, float x, float y, float z, float wide, float high, float deep) =>
+                Graphics.RenderMesh(parameters, shape, 0, whole * Matrix4x4.TRS(new Vector3(x, y, z), Quaternion.identity, new Vector3(wide, high, deep)));
+            Lump(stone, 0f, 0f, 0f, 0.8f, 0.8f, 0.8f);
+            Lump(stone, 0.12f, -0.08f, 0.1f, 0.86f, 0.5f, 0.62f);
+            Lump(stone, -0.1f, 0.06f, -0.12f, 0.56f, 0.9f, 0.6f);
+            Lump(stone, -0.06f, -0.14f, 0.06f, 0.6f, 0.42f, 0.98f);
+            Lump(moss, 0.16f, 0.38f, 0.14f, 0.4f, 0.12f, 0.36f);
         }
 
         /// <summary>A lump of ice or a splinter of crystal in flight.</summary>

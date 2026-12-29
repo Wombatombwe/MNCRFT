@@ -375,7 +375,8 @@ namespace Glubina
             foreach (Shot shot in siege.Shots)
             {
                 var at = new Vector3(shot.X, shot.Y, shot.Z);
-                if (shot.Rock) view.DrawRock(at, shot.Falls);
+                if (shot.Boulder) view.DrawBoulder(at);
+                else if (shot.Rock) view.DrawRock(at, shot.Falls);
                 else if (shot.Frost || shot.Shard) view.DrawShard(at, shot.Frost);
                 else view.DrawGlob(at, 0.22f);
             }

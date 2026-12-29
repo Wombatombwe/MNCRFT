@@ -134,6 +134,8 @@ namespace Glubina.Core
         public float X, Y, Z, SpeedX, SpeedY, SpeedZ, Damage, Left;
         /// <summary>A rock of the Keeper rather than spittle.</summary>
         public bool Rock;
+        /// <summary>A cold stone thrown by a golem.</summary>
+        public bool Boulder;
         /// <summary>A lump of ice that makes slow, or a splinter of crystal.</summary>
         public bool Frost, Shard;
         /// <summary>Drops straight down, so its place can be shown.</summary>
@@ -717,7 +719,7 @@ namespace Glubina.Core
             {
                 X = sx, Y = sy, Z = sz, SpeedX = dx / flight, SpeedZ = dz / flight,
                 SpeedY = (y - sy) / flight + 0.5f * ShotGravity * flight, Damage = enemy.Info.Damage, Left = 4f,
-                Rock = enemy.Kind == EnemyKind.Golem, Frost = enemy.Kind == EnemyKind.Frostling
+                Boulder = enemy.Kind == EnemyKind.Golem, Rock = enemy.Kind == EnemyKind.Golem, Frost = enemy.Kind == EnemyKind.Frostling
             });
             Note(SiegeEvent.Spit, sx, sy, sz);
         }
