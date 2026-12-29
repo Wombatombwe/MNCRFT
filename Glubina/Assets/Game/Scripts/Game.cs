@@ -46,6 +46,11 @@ namespace Glubina
         float deepest, time, saveIn = SaveEvery;
         SaveSlot slot;
         LegacySlot legacySlot;
+        WardrobeSlot wardrobeSlot;
+        Wardrobe wardrobe;
+        /// <summary>The editor of the person is open; what comes after it.</summary>
+        bool dressing;
+        Action dressed, undressed;
         Legacy legacy;
         bool shopping, setting, legacyKept = true;
         int row;
@@ -70,6 +75,9 @@ namespace Glubina
         internal int Seed { set => seed = value; }
         /// <summary>Most tests need a small world with edges, the kind that old saves hold.</summary>
         internal bool Small;
+        /// <summary>Most tests have no time to dress up.</summary>
+        internal static bool AsTheyAre;
+        internal Dresser Dresser => hud.Dresser;
         /// <summary>Tests point this elsewhere, so they never touch the player's own save.</summary>
         internal static string SaveFolder;
         static string Folder => SaveFolder ?? Application.persistentDataPath;
@@ -86,6 +94,7 @@ namespace Glubina
             Settings.Load(Folder);
             slot = new SaveSlot(Folder);
             ReadLegacy();
+            ReadWardrobe();
             Save save = slot.Read(out string problem);
             if (problem != null) Debug.LogWarning("Could not read a save. " + problem);
             if (save == null)
@@ -126,6 +135,7 @@ namespace Glubina
             player = new GameObject("Player").AddComponent<Player>();
             view.Show(run);
             hud.Show(run, sounds);
+            hud.Dresser.Begin(sounds);
             settings = new SettingsScreen(hud);
             Settings.Now.Apply(eye);
             Teach();
@@ -136,6 +146,7 @@ namespace Glubina
             skyView.Show(run, siege);
             Body body = save != null ? save.Body : new Body(run.World, Generator.SpawnCell(run.World));
             player.Begin(run, siege, view, sounds, hud, eye, body, save?.Yaw ?? 0f, save?.Pitch ?? 0f);
+            hud.Bags.Person = player.Person;
             deepest = save?.Deepest ?? player.Feet.Y;
             time = save?.Time ?? 0f;
             Pause(true);
@@ -143,7 +154,7 @@ namespace Glubina
             {
                 ShowScreen("Глубина", "Выживай: ищи еду, копай, строй дом. Каждый четвёртый день тебя находит орда.\n" +
                     "Горн — твой дом: лечит, наполняет лампу, возвращает после смерти. Его можно забрать с собой и поставить где угодно.\n\n" +
-                    $"<color=#edc275>{Hud.Name(run.Hero)}: {Progress()}</color>", true, Resume, Anew, Tune, Leave);
+                    $"<color=#edc275>{Hud.Name(run.Hero)}: {Progress()}</color>", true, Resume, Mirror, Anew, Tune, Leave);
                 return;
             }
             if (problem != null) trouble += "Прошлое сохранение не открылось: оно от старой версии или повреждено.\n";
@@ -151,7 +162,7 @@ namespace Glubina
         }
 
         static readonly Press Resume = new Press(Key.Enter, "Enter", "Продолжить"), Anew = new Press(Key.R, "R", "Новый мир"), Tune = new Press(Key.N, "N", "Настройки"),
-            Leave = new Press(Key.Q, "Q", "Выйти из игры");
+            Mirror = new Press(Key.C, "C", "Изменить внешность"), Leave = new Press(Key.Q, "Q", "Выйти из игры");
 
         void ReadLegacy()
         {
@@ -216,7 +227,77 @@ namespace Glubina
                 chosen => Begin(hero, chosen == 1));
         }
 
-        void Begin(Hero hero, bool second) => run.Begin(hero, second, legacy);
+        /// <summary>Before the run begins the player chooses who it is that goes down there.</summary>
+        void Begin(Hero hero, bool second)
+        {
+            if (AsTheyAre)
+            {
+                run.Begin(hero, second, legacy);
+                player.Dress();
+                return;
+            }
+            Pause(true);
+            DressUp(wardrobe.Last ?? ReadyLooks.Of(hero), () =>
+            {
+                Pause(false);
+                run.Begin(hero, second, legacy);
+            }, OfferHero);
+            if (wardrobe.Last != null) hud.Dresser.Say($"Это твой прошлый образ. Наряд героя «{Hud.Name(hero)}» есть на странице «Образы»");
+        }
+
+        void ReadWardrobe()
+        {
+            wardrobeSlot = new WardrobeSlot(Folder);
+            wardrobe = wardrobeSlot.Read(out string problem) ?? new Wardrobe();
+            if (problem != null) Debug.LogWarning("Could not read the wardrobe. " + problem);
+        }
+
+        void DressUp(Persona from, Action done, Action left)
+        {
+            dressing = true;
+            (dressed, undressed) = (done, left);
+            hud.Dresser.Open(from, wardrobe);
+            // Nobody sees the world now.
+            eye.cullingMask = 0;
+        }
+
+        void Dressing(Keyboard keys, Mouse mouse)
+        {
+            Dresser.Outcome outcome = hud.Dresser.Use(keys, mouse);
+            if (outcome == Dresser.Outcome.None) return;
+            dressing = false;
+            eye.cullingMask = -1;
+            bool done = outcome == Dresser.Outcome.Done;
+            if (done)
+            {
+                run.Looks = hud.Dresser.Looks.Copy();
+                wardrobe.Last = run.Looks.Copy();
+                player.Dress();
+                sounds.Play("perk");
+                player.Speak("hi");
+            }
+            hud.Dresser.Close();
+            try
+            {
+                wardrobeSlot.Write(wardrobe);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("Could not save the wardrobe. " + e.Message);
+            }
+            (done ? dressed : undressed)();
+        }
+
+        /// <summary>From a screen that stops the game, and back to it.</summary>
+        void LookInMirror()
+        {
+            void Back() => hud.ShowScreen(shownHeading, shownText, shownPresses, shownControls);
+            DressUp(run.Looks, () =>
+            {
+                Store();
+                Back();
+            }, Back);
+        }
 
         void ShowScreen(string heading, string text, bool controls, params Press[] presses)
         {
@@ -266,6 +347,7 @@ namespace Glubina
             view.Adjust();
             look.Adjust();
             hud.Adjust();
+            player.Adjust();
             settings.Show(Settings.Now.Keep(Folder) ? "" : "Не удалось сохранить настройки");
             sounds.Play("place");
         }
@@ -787,7 +869,11 @@ namespace Glubina
                 run.Tick(seconds, player.Feet);
                 siege.Tick(seconds, player.Body);
                 if (siege.Riding != null) player.Ride();
-                if (run.Health < before - 5f) sounds.Play("hurt");
+                if (run.Health < before - 5f)
+                {
+                    sounds.Play("hurt");
+                    player.Speak("hurt");
+                }
                 React(seconds);
                 if (keys.eKey.wasPressedThisFrame && !hud.Bags.IsOpen && run.State == RunState.Playing) Meet(Ahead());
                 Learn(seconds);
@@ -800,9 +886,13 @@ namespace Glubina
                     else
                     {
                         Pause(true);
-                        ShowScreen("Пауза", Build() + Memory() + "\n\n" + (Store() ? "Игра сохранена" : "Не удалось сохранить игру"), true, Resume, Tune, Anew, Leave);
+                        ShowScreen("Пауза", Build() + Memory() + "\n\n" + (Store() ? "Игра сохранена" : "Не удалось сохранить игру"), true, Resume, Mirror, Tune, Anew, Leave);
                     }
                 }
+            }
+            else if (dressing)
+            {
+                Dressing(keys, mouse);
             }
             else if (shopping)
             {
@@ -815,6 +905,10 @@ namespace Glubina
             else if (pick != null)
             {
                 ChooseCard(keys);
+            }
+            else if (Pressed(keys, Key.C) && !sureAboutNew && run.State == RunState.Playing)
+            {
+                LookInMirror();
             }
             else if (Pressed(keys, Key.N) && !sureAboutNew)
             {
@@ -876,6 +970,13 @@ namespace Glubina
             if (hud.Bags.IsOpen)
             {
                 hud.Bags.Use(keys, mouse);
+                if (!hud.Bags.Mirror) return;
+                Pause(true);
+                DressUp(run.Looks, () =>
+                {
+                    Store();
+                    Pause(false);
+                }, () => Pause(false));
                 return;
             }
             for (int i = 0; i < Bag.Quick; i++)

@@ -41,7 +41,8 @@ namespace Glubina
                     by => Now.lesson = Now.lesson < Lessons.Count ? Lessons.Count : 0),
                 ("enemy", "Сложность", "Сила и живучесть врагов. Можно менять в любой момент", () => Hud.Name(Now.Level), by => Now.difficulty = Step(Now.difficulty, by, 1, 0, (int)Difficulty.Hard)),
                 ("sun", "Графика", "Тени, трава, рельеф. Проще — быстрее на слабой видеокарте", () => Hud.Name(Now.Beauty), by => Now.graphic = Step((int)Now.Beauty, by, 1, 0, (int)Beauty.High)),
-                ("stock", "Блоки", "Новые — объёмные. Прежние — как были раньше", () => Now.Sculpted ? "Новые" : "Прежние", by => Now.blocks = 1 - Now.blocks)
+                ("stock", "Блоки", "Новые — объёмные. Прежние — как были раньше", () => Now.Sculpted ? "Новые" : "Прежние", by => Now.blocks = 1 - Now.blocks),
+                ("vigour", "Своё тело", "Видно, если посмотреть вниз. V — вид со стороны", () => Now.body ? "Видно" : "Скрыто", by => Now.body = !Now.body)
             };
         }
 

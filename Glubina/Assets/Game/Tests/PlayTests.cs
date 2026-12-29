@@ -30,6 +30,9 @@ namespace Glubina.Tests
         /// <summary>The seed of an endless world, or 0 for the small one with edges that most tests need.</summary>
         int endless;
 
+        /// <summary>Whether a new run begins with the editor of the person. Most tests do without.</summary>
+        bool dressing;
+
         [UnitySetUp]
         public IEnumerator SetUp()
         {
@@ -42,6 +45,7 @@ namespace Glubina.Tests
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
 #endif
             endless = 0;
+            dressing = false;
             keys.MakeCurrent();
             mouse.MakeCurrent();
             saves = Path.Combine(Application.temporaryCachePath, Guid.NewGuid().ToString("N"));
@@ -58,6 +62,7 @@ namespace Glubina.Tests
             game = UnityEngine.Object.FindAnyObjectByType<Game>();
             game.Seed = endless != 0 ? endless : 5;
             game.Small = endless == 0;
+            Game.AsTheyAre = !dressing;
         }
 
         [TearDown]

@@ -400,5 +400,53 @@ def main(out):
         v = rng.uniform(0.9, 1.12)
         save(f"dig_metal_{n}", 0.7 * tone(610 * v, 0.35, 0.06, ((1, 1), (2.76, 0.6), (5.4, 0.35))) + 0.6 * unit(band(white(0.35), 1500, 6500)) * hit(0.35, 0.012), 0.55)
 
+    # What the player's own person says when hurt, when jumping, and to be friendly.
+    def say(f, bend, vowels, seconds, throat=1.0, breath=0.06, rough=0.0):
+        """Sings from one vowel to the other. The pitch is given by a few points along the way."""
+        time = t(seconds)
+        at = np.linspace(0, 1, len(time))
+        pitch = f * np.interp(at, np.linspace(0, 1, len(bend)), bend) * (1 + 0.012 * np.sin(2 * np.pi * 6 * time) + rough * np.interp(time, np.arange(0, seconds + 0.02, 0.011), rng.normal(0, 1, len(np.arange(0, seconds + 0.02, 0.011)))))
+        phase = np.cumsum(pitch) / RATE
+        source = low(2 * (phase % 1) - 1, 5200) + breath * white(seconds)
+        out = np.zeros(len(time))
+        shapes = dict(a=(760, 1250, 2600), o=(480, 850, 2500), u=(320, 700, 2300), e=(520, 1850, 2550), i=(300, 2250, 3000), m=(260, 900, 2200))
+        for n, vowel in enumerate(vowels):
+            near = np.clip(1 - np.abs(at * (len(vowels) - 1) - n), 0, 1)
+            for k, formant in enumerate(shapes[vowel]):
+                centre = min(formant * throat, 9000)
+                out += near * band(source, centre * 0.86, centre * 1.16) * (1, 0.7, 0.4)[k]
+        return unit(out) * np.minimum(time / 0.018, 1) * np.minimum((seconds - time) / 0.07, 1)
+
+    def person(number, f, throat, change=lambda x: x, breath=0.06, rough=0.0, slow=1.0):
+        save(f"voice_{number}_hurt", change(say(f, (1.35, 1.2, 0.85), "ao", 0.27 * slow, throat, breath * 1.6, rough)), 0.5)
+        save(f"voice_{number}_hop", change(say(f, (1.0, 1.3), "ua", 0.15 * slow, throat, breath, rough)), 0.4)
+        save(f"voice_{number}_hi", change(say(f, (1.0, 1.4, 1.15), "eei", 0.36 * slow, throat, breath, rough)), 0.45)
+
+    def tin(x):
+        time = np.arange(len(x)) / RATE
+        return unit(np.round(unit(x) * 7) / 7 * (0.55 + 0.45 * np.sign(np.sin(2 * np.pi * 62 * time))))
+
+    def barrel(x):
+        out = low(x, 900)
+        for wait, much in ((0.011, 0.6), (0.023, 0.45), (0.041, 0.3)):
+            late = np.zeros(len(x))
+            late[int(wait * RATE):] = out[:len(x) - int(wait * RATE)]
+            out = out + much * late
+        return unit(out)
+
+    person(0, 132, 1.0)
+    person(1, 82, 0.86, rough=0.01)
+    person(2, 215, 1.14)
+    person(3, 390, 1.42)
+    person(4, 120, 0.95, barrel)
+    person(5, 110, 1.0, tin, breath=0.0)
+    for what, bend, seconds in (("hurt", (1.5, 1.7, 0.9), 0.3), ("hop", (1.0, 1.4), 0.17), ("hi", (0.8, 1.35, 1.25, 0.75), 0.62)):
+        save(f"voice_6_{what}", say(560, bend, "iaou" if what == "hi" else "ia", seconds, 1.5, 0.03), 0.42)
+    person(7, 74, 0.9, breath=0.5, rough=0.06, slow=2.1)
+    for what, notes in (("hurt", ((0, 2900, 1500, 0.12), (0.1, 2500, 1300, 0.12))), ("hop", ((0, 1900, 2900, 0.1),)), ("hi", ((0, 1800, 2600, 0.09), (0.12, 2700, 2100, 0.1), (0.25, 2000, 3100, 0.13)))):
+        save(f"voice_8_{what}", mix(notes[-1][0] + notes[-1][3] + 0.02, *[(at, chirp(a, b, seconds)) for at, a, b, seconds in notes]), 0.35)
+    person(9, 232, 1.08, breath=0.22)
+    person(10, 104, 1.12, rough=0.045, breath=0.18, slow=1.25)
+
 if __name__ == "__main__":
     main(Path(sys.argv[1]))

@@ -92,3 +92,16 @@ geodeeye
 coldflame
 brand
 stairs
+figure
+face
+hair
+clothes
+hat
+party
+masks
+hanger
+dice
+undo
+redo
+walk
+mirror

@@ -19,6 +19,15 @@ namespace Glubina
         Camera eye;
         Transform hand, lamp;
         GameObject tool;
+        PersonView person;
+        Sight3 sight;
+        /// <summary>The end of the handle where the hand is, in the model itself.</summary>
+        Transform gripped;
+        Vector3 grip;
+        /// <summary>Where the eyes are and what they look at. The camera may stand elsewhere.</summary>
+        Vector3 eyes, along;
+        float far, gesturing, toMouth, strike;
+        Moves moves;
         Animation swing;
         string shownTool;
         Vector3 toolAt;
@@ -49,12 +58,57 @@ namespace Glubina
             hand = new GameObject("Hand").transform;
             hand.SetParent(eye.transform, false);
             lamp = Instantiate(Art.Load<GameObject>("Models/Lamp"), hand).transform;
-            lamp.localPosition = new Vector3(-0.44f, -0.36f, 0.72f);
+            lamp.localPosition = new Vector3(-0.47f, -0.42f, 0.78f);
             lamp.localScale *= 0.34f;
+            person = new PersonView(view, hand);
+            person.Wear(run.Looks);
             Place();
         }
 
-        public void ShowHands(bool on) => hand.gameObject.SetActive(on);
+        void OnDestroy() => person?.Destroy();
+
+        internal PersonView Person => person;
+        internal Sight3 Sight => sight;
+
+        /// <summary>Puts on the looks that are chosen in the run.</summary>
+        public void Dress() => person.Wear(run.Looks);
+
+        /// <summary>From the eyes, from behind, from the front.</summary>
+        public void ChangeSight() => See((Sight3)(((int)sight + 1) % 3));
+
+        internal void See(Sight3 from)
+        {
+            sight = from;
+            far = 0f;
+            person.See(sight, Settings.Now.body);
+            ShowHands(shown);
+        }
+
+        /// <summary>After the settings have changed.</summary>
+        public void Adjust() => person.See(sight, Settings.Now.body);
+
+        /// <summary>Shows the gesture that belongs to the person, for all around to see.</summary>
+        public void Gesture()
+        {
+            if (sight == Sight3.Eyes) See(Sight3.Front);
+            gesturing = Figure.GestureSeconds;
+            Speak("hi");
+        }
+
+        /// <summary>In the voice of the person. Some never say a word.</summary>
+        public void Speak(string what, float volume = 0.8f)
+        {
+            int voice = run.Looks[Trait.Voice];
+            if (voice != Voices.Silent) sounds.Play($"voice_{voice}_{what}", null, volume);
+        }
+
+        bool shown = true;
+
+        public void ShowHands(bool on)
+        {
+            shown = on;
+            hand.gameObject.SetActive(on && sight == Sight3.Eyes);
+        }
 
         /// <summary>For tests: stand in a cell and look in a direction.</summary>
         internal void Stand(Cell feet, float newYaw, float newPitch)
@@ -91,14 +145,20 @@ namespace Glubina
             if (tool) Destroy(tool);
             tool = null;
             swing = null;
+            gripped = null;
             rise = 1f;
-            if (held == Block.Air) return;
+            if (held == Block.Air)
+            {
+                person.Give(null, false, Vector3.zero, 1f);
+                return;
+            }
             tool = new GameObject("Tool");
             tool.transform.SetParent(hand, false);
             if (model == null)
             {
                 Hold(new Vector3(0.5f, -0.42f, 0.82f), new Vector3(6f, 38f, 0f), 0.2f);
                 view.Carve(held, tool.transform);
+                person.Give(tool, true, Vector3.zero, 0.36f);
                 return;
             }
             GameObject made = Instantiate(Art.Load<GameObject>("Models/" + model), tool.transform);
@@ -111,6 +171,29 @@ namespace Glubina
             else if (run.Hero == Hero.Mage && run.Second) Hold(new Vector3(0.36f, -0.36f, 0.66f), new Vector3(28f, 0f, 8f), 0.62f);
             else if (run.Hero == Hero.Mage) Hold(new Vector3(0.4f, -0.5f, 0.75f), new Vector3(16f, 0f, 6f), 0.62f);
             else Hold(new Vector3(0.38f, -0.42f, 0.66f), new Vector3(18f, 62f, 8f), 0.55f);
+            if (Grip(held) is Vector3 at)
+            {
+                gripped = made.GetComponentInChildren<MeshFilter>().transform;
+                grip = at;
+                person.Give(made, false, grip, held == Block.Pick ? 0.95f : 1f);
+            }
+            else person.Give(tool, true, Vector3.zero, tool.transform.localScale.x * 1.25f);
+        }
+
+        /// <summary>Where a thing is held, or null when it only lies on the hand.</summary>
+        Vector3? Grip(Block held)
+        {
+            Vector3 At(float along, float back = 0f) => new Vector3(0f, back, along) / 16f;
+            if (held == Block.Pick) return At(2.4f);
+            if (held == Block.Torch) return At(3f);
+            if (held != Block.Weapon) return null;
+            switch (run.Hero)
+            {
+                case Hero.Warrior: return At(run.Second ? 2.6f : 1.9f);
+                case Hero.Archer: return run.Second ? At(-1.3f, 3.8f) : At(8f);
+                case Hero.Mage: return At(run.Second ? 2.6f : 3f);
+                default: return null;
+            }
         }
 
         /// <summary>Things of any size are held at the same one, by their middle.</summary>
@@ -176,6 +259,7 @@ namespace Glubina
                 }
             }
 
+            Move(seconds, wish.magnitude > 0.1f);
             Place();
             if (!busy)
             {
@@ -188,6 +272,8 @@ namespace Glubina
             if (keys.qKey.wasPressedThisFrame) Special();
             Blow(keys.hKey.isPressed, seconds);
             if (keys.gKey.wasPressedThisFrame) Eat();
+            if (keys.vKey.wasPressedThisFrame) ChangeSight();
+            if (keys.bKey.wasPressedThisFrame) Gesture();
             if (keys.fKey.wasPressedThisFrame)
             {
                 run.ToggleLamp();
@@ -201,8 +287,7 @@ namespace Glubina
         /// <summary>What lies before the eyes, and the free cell in front of it.</summary>
         void Aim()
         {
-            Vector3 from = eye.transform.position, along = eye.transform.forward;
-            found = Sight.Find(run.World, from.x, from.y, from.z, along.x, along.y, along.z, Reach, out aim);
+            found = Glubina.Core.Sight.Find(run.World, eyes.x, eyes.y, eyes.z, along.x, along.y, along.z, Reach, out aim);
             (hit, before) = (aim.Hit, aim.Before);
             Target = found ? hit : (Cell?)null;
         }
@@ -215,7 +300,7 @@ namespace Glubina
         bool Fight(Mouse mouse)
         {
             if (!mouse.leftButton.isPressed) return false;
-            Vector3 from = eye.transform.position, along = eye.transform.forward;
+            Vector3 from = eyes;
             bool weapon = run.Bag.Held == Block.Weapon, struck;
             if (weapon)
             {
@@ -237,6 +322,8 @@ namespace Glubina
 
         void Swing()
         {
+            strike = 1f;
+            gesturing = 0f;
             if (swing)
             {
                 swing.Stop();
@@ -247,7 +334,6 @@ namespace Glubina
 
         void Special()
         {
-            Vector3 along = eye.transform.forward;
             if (!siege.Special(body, along.x, along.y, along.z))
             {
                 if (siege.SpecialRest > 0f) hud.Say($"{Hud.SpecialName(run.Hero)}: будет через {Mathf.CeilToInt(siege.SpecialRest)} с");
@@ -276,6 +362,7 @@ namespace Glubina
             sounds.Play(meal.HasValue ? "place" : "deny", null, 0.7f);
             if (meal.HasValue)
             {
+                toMouth = 1f;
                 if (wanted.HasValue) thrust = 1f;
                 hud.Say(meal == Block.Stew ? "Горячая похлёбка: сытно, и раны затягиваются" : meal == Block.Berries ? "Ягоды" : meal == Block.Meat ? "Мясо с охоты: сытно" : "Сырой гриб. Из грибов и ягод у Горна выйдет похлёбка");
             }
@@ -333,12 +420,11 @@ namespace Glubina
             bool food = Run.Meal(held).food > 0f;
             if (held == Block.Cart)
             {
-                Vector3 along = eye.transform.forward;
                 if (!found || siege.PutCart(hit, along.x, along.z)) return;
                 sounds.Play("deny", null, 0.5f);
                 hud.Say(run.World.Get(hit) == Block.Rail ? "Здесь уже стоит вагонетка" : "Вагонетку ставят на рельсы");
             }
-            else if (found && run.Build(aim, held, body.Feet, eye.transform.forward.x, eye.transform.forward.z))
+            else if (found && run.Build(aim, held, body.Feet, along.x, along.z))
             {
                 thrust = 1f;
                 sounds.Play("place", WorldView.Centre(before));
@@ -365,9 +451,11 @@ namespace Glubina
             smoothY = siege.Riding == null && (body.Y > smoothY && body.Y < smoothY + 1.6f || body.Grounded && body.Y < smoothY && body.Y > smoothY - 0.7f) ? Mathf.Lerp(smoothY, body.Y, 1f - Mathf.Exp(-Time.deltaTime * 18f)) : body.Y;
             // The camera itself never sways or shakes, only the hands do.
             float bob = Mathf.Sin(walked * 3.3f) * 0.035f * Mathf.Clamp01(velocity.magnitude / WalkSpeed);
-            eye.transform.SetPositionAndRotation(
-                new Vector3(body.X, smoothY + Body.EyeHeight - sitting, body.Z),
-                Quaternion.Euler(pitch, yaw, 0f));
+            eyes = new Vector3(body.X, smoothY + Body.EyeHeight - sitting, body.Z);
+            Quaternion gaze = Quaternion.Euler(pitch, yaw, 0f);
+            along = gaze * Vector3.forward;
+            if (sight == Sight3.Eyes) eye.transform.SetPositionAndRotation(eyes, gaze);
+            else StepAway(gaze);
             recoil = Mathf.MoveTowards(recoil, 0f, Time.deltaTime * 5f);
             thrust = Mathf.MoveTowards(thrust, 0f, Time.deltaTime * 4.5f);
             rise = Mathf.MoveTowards(rise, 0f, Time.deltaTime * 6f);
@@ -378,8 +466,88 @@ namespace Glubina
             float sky = run.Light.Sky(head) / 15f, light = run.Light.Lamp(head) / 15f;
             if (tool) view.Paint(tool, sky, light, run.Bag.Held == Block.Torch ? 1.2f : 0f);
             view.Paint(lamp.gameObject, sky, light, run.LampOn ? 1.3f : 0f, view.Blue * 0.85f);
+            moves.Down = pitch;
+            moves.Holding = run.Bag.Held != Block.Air;
+            moves.Lamp = true;
+            moves.Strike = strike = Mathf.MoveTowards(strike, 0f, Time.deltaTime * 3.4f);
+            moves.ToMouth = Mathf.Max(Mathf.Sin(toMouth * Mathf.PI), siege.Recalling > 0f ? 1f : 0f);
+            toMouth = Mathf.MoveTowards(toMouth, 0f, Time.deltaTime * 1.6f);
+            moves.Gesture = run.Looks[Trait.Gesture];
+            moves.Gesturing = gesturing = Mathf.MoveTowards(gesturing, 0f, Time.deltaTime);
+            moves.Riding = siege.Riding != null;
+            moves.Swimming = body.Swimming;
+            person.Place(new Vector3(body.X, smoothY - (moves.Riding ? 0.35f : 0f), body.Z), yaw, moves, sky, light, run.LampOn, run.Bag.Held == Block.Torch, eye, Time.deltaTime);
         }
 
-        public Vector3 LampPosition => eye.transform.position + eye.transform.TransformVector(new Vector3(-0.3f, -0.1f, 0.1f));
+        /// <summary>What the legs have to do.</summary>
+        void Move(float seconds, bool wants)
+        {
+            Vector2 ahead = new Vector2(Mathf.Sin(yaw * Mathf.Deg2Rad), Mathf.Cos(yaw * Mathf.Deg2Rad));
+            moves.Speed = siege.Riding != null ? 0f : Mathf.Lerp(moves.Speed, body.Grounded || body.Swimming ? velocity.magnitude : 0f, 1f - Mathf.Exp(-seconds * 14f));
+            if (moves.Speed < 0.15f && !wants) moves.Speed = 0f;
+            moves.Along = velocity.sqrMagnitude > 0.1f ? Vector2.Dot(velocity.normalized, ahead) : 1f;
+            bool air = !body.Grounded && !body.Swimming && siege.Riding == null;
+            if (air && !moves.InAir && Keyboard.current.spaceKey.isPressed && Random.value < 0.3f) Speak("hop", 0.35f);
+            moves.InAir = air;
+            if (wants) gesturing = 0f;
+        }
+
+        /// <summary>The camera stands behind a shoulder or before the face, but never in the rock.</summary>
+        void StepAway(Quaternion gaze)
+        {
+            bool front = sight == Sight3.Front;
+            Quaternion turn = front ? Quaternion.Euler(-pitch, yaw + 180f, 0f) : gaze;
+            Vector3 beside = eyes + (front ? Vector3.down * 0.15f : gaze * new Vector3(0.45f, 0.12f, 0f)), back = turn * Vector3.back;
+            if (!Free(beside)) beside = eyes;
+            float free = 0f, most = front ? 2.8f : 3.3f;
+            while (free < most && Free(beside + back * (free + 0.25f))) free += 0.1f;
+            far = free < far ? free : Mathf.MoveTowards(far, free, Time.unscaledDeltaTime * 9f);
+            eye.transform.SetPositionAndRotation(beside + back * far, turn);
+            if (front) return;
+            // The hand goes where the middle of the picture shows, not beside it.
+            Vector3 seen = eye.transform.position;
+            Vector3 aimed = Glubina.Core.Sight.Find(run.World, seen.x, seen.y, seen.z, along.x, along.y, along.z, far + Reach, out Aim there)
+                ? seen + along * Mathf.Max(far + 0.6f, Vector3.Dot(WorldView.Centre(there.Hit) - seen, along)) : seen + along * (far + Reach);
+            along = (aimed - eyes).normalized;
+        }
+
+        bool Free(Vector3 at)
+        {
+            const float room = 0.16f;
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = at + new Vector3((i & 1) == 0 ? -room : room, (i & 2) == 0 ? -room : room, (i & 4) == 0 ? -room : room);
+                if (run.World.IsSolid(new Cell(Mathf.FloorToInt(corner.x), Mathf.FloorToInt(corner.y), Mathf.FloorToInt(corner.z)))) return false;
+            }
+            return true;
+        }
+
+        // Blows are played after Update, and the hands follow them.
+        void LateUpdate()
+        {
+            if (person == null || !hand.gameObject.activeInHierarchy) return;
+            person.Hands = true;
+            Transform from = eye.transform;
+            Vector3 elbow = from.TransformPoint(new Vector3(0.62f, -0.95f, 0.18f) + hand.localPosition);
+            if (gripped)
+            {
+                Vector3 way = gripped.TransformDirection(Vector3.forward);
+                person.ReachRight(gripped.TransformPoint(grip), way, elbow);
+            }
+            else if (tool)
+            {
+                // It lies on the hand, which comes from below.
+                Vector3 at = tool.transform.localPosition + new Vector3(0.05f, -0.17f, 0.02f);
+                person.ReachRight(hand.TransformPoint(at), from.TransformDirection(new Vector3(-0.35f, 0.25f, 1f).normalized), elbow);
+            }
+            else
+            {
+                Vector3 at = new Vector3(0.4f, -0.4f - 0.4f * rise * rise, 0.62f + 0.3f * Mathf.Sin(thrust * Mathf.PI));
+                person.ReachRight(hand.TransformPoint(at), from.TransformDirection(new Vector3(-0.2f, 0.75f, 0.6f).normalized), elbow);
+            }
+            person.ReachLeft(lamp.position + from.up * 0.222f, from.right, from.TransformPoint(new Vector3(-1.25f, -0.44f, 0.3f) + hand.localPosition));
+        }
+
+        public Vector3 LampPosition => eyes + Quaternion.Euler(pitch, yaw, 0f) * new Vector3(-0.3f, -0.1f, 0.1f);
     }
 }

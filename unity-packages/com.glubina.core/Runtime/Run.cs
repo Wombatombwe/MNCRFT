@@ -38,6 +38,13 @@ namespace Glubina.Core
         public int PickTier { get; private set; }
         public int WeaponTier { get; private set; }
         public Hero Hero { get; private set; }
+        Persona looks;
+        /// <summary>Who the player is to look at. It changes nothing in the rules.</summary>
+        public Persona Looks
+        {
+            get => looks ??= ReadyLooks.Of(Hero);
+            set => looks = value;
+        }
         public int PerksTaken { get; private set; }
         /// <summary>The Heart cannot be taken while its Keeper lives.</summary>
         public bool HeartFree { get; private set; }
@@ -152,6 +159,7 @@ namespace Glubina.Core
             to.Write(Pack ?? default);
             foreach (int count in packed) to.Write(count);
             WriteRelics(to);
+            Looks.Write(to);
         }
 
         internal static Run Read(BinaryReader from, World world, int version)
@@ -193,6 +201,7 @@ namespace Glubina.Core
             if (pack) run.Pack = at;
             for (int i = 0; i < known; i++) run.packed[i] = from.ReadInt32();
             if (version >= 16) run.ReadRelics(from);
+            if (version >= 18) run.Looks = Persona.Read(from);
             return run;
         }
 

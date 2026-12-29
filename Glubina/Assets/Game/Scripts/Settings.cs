@@ -33,6 +33,8 @@ namespace Glubina
         /// <summary>0 off, 1 two samples, 2 four samples.</summary>
         public int smoothing = 1;
         public bool sync = true;
+        /// <summary>Whether the own body is seen when looking down.</summary>
+        public bool body = true;
         /// <summary>A value of <see cref="Difficulty"/>.</summary>
         public int difficulty = (int)Difficulty.Usual;
         /// <summary>A value of <see cref="Glubina.Beauty"/>, or -1 until the player chooses: then it depends on the graphics card.</summary>

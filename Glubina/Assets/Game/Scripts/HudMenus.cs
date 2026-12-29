@@ -27,7 +27,7 @@ namespace Glubina
     /// <summary>The screens that stop the game: title, pause, cards and lists.</summary>
     public sealed partial class Hud
     {
-        const int MaxCards = 4, MaxRows = 16, MaxPresses = 5;
+        const int MaxCards = 4, MaxRows = 17, MaxPresses = 5;
         const float CardWidth = 400f, CardStep = 424f, ValueWidth = 260f, RowStep = 46f;
 
         sealed class CardView
@@ -142,8 +142,8 @@ namespace Glubina
             string[] lines =
             {
                 "WASD — идти    Shift — бег    Пробел — прыжок    1–9 — выбрать вещь    Колесо — перебирать вещи",
-                "ЛКМ — копать или бить    ПКМ — поставить или съесть    E — говорить и открывать    Tab — сумка и ремесло",
-                "Q — особый удар    H (держать) — рог: домой и обратно    F — лампа    G — поесть    Esc — пауза"
+                "ЛКМ — копать или бить    ПКМ — поставить или съесть    E — говорить и открывать    V — вид со стороны    B — жест",
+                "Q — особый удар    H (держать) — рог: домой и обратно    F — лампа    G — поесть    Tab — сумка и ремесло    Esc — пауза"
             };
             for (int i = 0; i < lines.Length; i++) new KeyLine(help, "Keys", Ui.Half, new Vector2(0f, 46f - 46f * i), Ui.Small, TextAnchor.MiddleCenter).Set(lines[i]);
             screen.SetActive(false);

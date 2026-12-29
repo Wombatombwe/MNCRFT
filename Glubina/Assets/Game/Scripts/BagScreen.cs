@@ -128,11 +128,52 @@ namespace Glubina
             return text;
         }
 
+        /// <summary>Whose picture is in the bag.</summary>
+        internal PersonView Person;
+        /// <summary>The picture has been clicked: the player wants to change the looks.</summary>
+        public bool Mirror { get; private set; }
+        RectTransform face;
+        RawImage faceShown;
+        Image faceLight;
+        Text faceWords;
+        Portrait portrait;
+        RenderTexture faceShot;
+
+        void OnDestroy()
+        {
+            portrait?.Dispose();
+            if (faceShot) Destroy(faceShot);
+        }
+
+        void DrawFace(Vector2 point, float seconds)
+        {
+            bool under = Ui.Over(face, point);
+            faceLight.color = new Color(1f, 1f, 1f, Ui.Near(faceLight.color.a, under ? 1f : 0f, seconds, 18f));
+            faceWords.text = under ? "Изменить внешность" : "";
+            if (Person == null || !Person.Dressed) return;
+            portrait ??= new Portrait();
+            if (!faceShot) faceShown.texture = faceShot = new RenderTexture(452, 292, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "Face", antiAliasing = 4 };
+            Sitting from = Sitting.Of(TraitView.Head);
+            (from.Middle, from.Span) = (1.5f, 1.35f);
+            portrait.Take(Person.Body, from, faceShot, run.Looks[Trait.Backdrop]);
+            faceShown.enabled = true;
+        }
+
         void MakeHero()
         {
             heroName = Headline(left, "");
-            Ui.Picture(left, "Place", "lozenge", Ui.Top, new Vector2(0f, -92f), Vector2.one * 150f, Color.white);
-            heroGlyph = Ui.Glyph(left, "warrior", Ui.Top, new Vector2(0f, -133f), 68f, Ui.Gold);
+            heroName.resizeTextForBestFit = true;
+            heroName.resizeTextMinSize = Ui.Small;
+            heroName.resizeTextMaxSize = Ui.Heading - 6;
+            heroName.rectTransform.sizeDelta = new Vector2(330f, 44f);
+            face = Ui.Picture(left, "Place", "tile", Ui.Top, new Vector2(0f, -90f), new Vector2(236f, 156f), Color.white).rectTransform;
+            faceShown = Ui.Node(face, "Face", Ui.Half, Vector2.zero, new Vector2(226f, 146f)).gameObject.AddComponent<RawImage>();
+            faceShown.raycastTarget = false;
+            faceShown.enabled = false;
+            faceLight = Ui.Picture(face, "Light", "chosen", Ui.Half, Vector2.zero, Vector2.zero, Color.clear);
+            Ui.Spread(faceLight.rectTransform, 10f);
+            heroGlyph = Ui.Glyph(face, "warrior", Ui.TopLeft, new Vector2(10f, -10f), 34f, Ui.Gold);
+            faceWords = Ui.Words(face, "Words", Ui.Bottom, new Vector2(0f, 6f), new Vector2(226f, 26f), Ui.Tiny, TextAnchor.MiddleCenter, Ui.Bright, "Strong");
             for (int i = 0; i < gear.Length; i++) gear[i] = new Tile(left, "Gear", Ui.Top, new Vector2((i - 1.5f) * 80f, -252f), Size);
             var colours = new[] { Ui.Blood, Ui.Leaf, Ui.Flame };
             var glyphs = new[] { "health", "food", "oil" };
@@ -234,6 +275,7 @@ namespace Glubina
             scrolled = 0;
             run = shownRun;
             sounds = with;
+            Mirror = false;
         }
 
         internal void Redraw()
@@ -303,6 +345,7 @@ namespace Glubina
         {
             Vector2 point = mouse != null ? mouse.position.ReadValue() : Vector2.one * -1f;
             int over = PlaceAt(point);
+            Mirror = mouse != null && carriedFrom < 0 && mouse.leftButton.wasPressedThisFrame && Ui.Over(face, point);
             float wheel = mouse != null ? mouse.scroll.ReadValue().y : 0f;
             if (wheel != 0f) scrolled -= (int)Mathf.Sign(wheel);
             scrolled = Mathf.Clamp(scrolled, 0, (run.Bag.Size - Bag.Least) / Across);
@@ -472,7 +515,8 @@ namespace Glubina
 
         void DrawHero(Vector2 point, float seconds)
         {
-            heroName.text = Hud.Name(run.Hero);
+            heroName.text = run.Looks.Name != "" ? run.Looks.Name : Hud.Name(run.Hero);
+            DrawFace(point, seconds);
             Ui.Draw(heroGlyph, Hud.Glyph(run.Hero));
             gear[0].Show(Pictures.Of(Block.Weapon, run), 1, Pictures.Glow(Block.Weapon, run));
             gear[1].Show(Pictures.Of(Block.Pick, run), 1, Pictures.Glow(Block.Pick, run));

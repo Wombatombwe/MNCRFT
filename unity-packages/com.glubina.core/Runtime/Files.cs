@@ -115,4 +115,12 @@ namespace Glubina.Core
         protected override Legacy Unpack(byte[] file) => Legacy.FromBytes(file);
         public void Write(Legacy legacy) => Write(legacy.ToBytes());
     }
+
+    /// <summary>The looks tried on: they belong to the player, not to a run.</summary>
+    public sealed class WardrobeSlot : Slot<Wardrobe>
+    {
+        public WardrobeSlot(string folder) : base(folder, "wardrobe.save") { }
+        protected override Wardrobe Unpack(byte[] file) => Wardrobe.FromBytes(file);
+        public void Write(Wardrobe wardrobe) => Write(wardrobe.ToBytes());
+    }
 }

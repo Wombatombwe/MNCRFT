@@ -98,6 +98,8 @@ namespace Glubina
 
         /// <summary>The bag and all that is done in it.</summary>
         public BagScreen Bags { get; private set; }
+        /// <summary>The editor of the player's person.</summary>
+        public Dresser Dresser { get; private set; }
 
         void Awake()
         {
@@ -135,6 +137,8 @@ namespace Glubina
             Bags = new GameObject("Bag").AddComponent<BagScreen>();
             Bags.Build(transform);
             MakeMenus();
+            Dresser = new GameObject("Dresser", typeof(RectTransform)).AddComponent<Dresser>();
+            Dresser.transform.SetParent(transform, false);
         }
 
         void MakeCompass(Transform root)

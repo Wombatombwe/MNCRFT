@@ -815,7 +815,7 @@ namespace Glubina
 
             // In gas the flame turns blue and beats faster and faster.
             blue = Mathf.MoveTowards(blue, fumes > 0f ? 0.75f + 0.25f * fumes : 0f, seconds * 3f);
-            Shader.SetGlobalVector(FlameId, Color.Lerp(Color.white, new Color(0.2f, 0.62f, 2.3f), blue));
+            Shader.SetGlobalVector(FlameId, Color.Lerp(PersonaWords.Flame(run.Looks[Trait.Flame], Time.time), new Color(0.2f, 0.62f, 2.3f), blue));
             float flicker = 0.94f + 0.06f * Mathf.PerlinNoise(Time.time * 6f, 0f);
             flicker *= 1f - blue * 0.45f * Mathf.PerlinNoise(Time.time * (7f + 16f * fumes), 3f);
             Shader.SetGlobalVector(LampId, new Vector4(lampPosition.x, lampPosition.y, lampPosition.z, lampPower * flicker));
