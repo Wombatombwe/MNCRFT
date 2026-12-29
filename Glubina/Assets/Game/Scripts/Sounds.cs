@@ -116,6 +116,8 @@ namespace Glubina
                 case Block.Snow:
                 case Block.Mud:
                 case Block.Moss:
+                case Block.Thatch:
+                case Block.Cloth:
                 case Block.GoldLeaves:
                 case Block.Needles:
                 case Block.Blossom:
@@ -144,8 +146,11 @@ namespace Glubina
                 case Block.Cactus:
                 case Block.Stalk:
                 case Block.Charwood:
+                case Block.Shelf:
+                case Block.Crate:
                 case Block.Torch: return "wood";
                 case Block.Amethyst:
+                case Block.Lamp:
                 case Block.Ice:
                 case Block.Frost:
                 case Block.Crystal:

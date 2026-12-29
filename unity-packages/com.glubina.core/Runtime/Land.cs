@@ -19,7 +19,7 @@ namespace Glubina.Core
     public sealed partial class Land
     {
         /// <summary>Changes when the same seed no longer gives the same land.</summary>
-        public const int Making = 1;
+        public const int Making = 2;
         /// <summary>First dry row above open water, and the highest the land reaches.</summary>
         public const int Sea = 155, Highest = 238;
         /// <summary>Storeys of caverns, from the top.</summary>

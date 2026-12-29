@@ -718,6 +718,92 @@ def mossy_stone():
     return tile(np.clip(height * (1 - where) + (0.45 + grown * 0.4) * where, 0, 1), colour, 0.12, depth=1.1)
 
 
+def brick_wall(rows, columns, colours, gap, moss=False):
+    height, colour = masonry(rows, columns, colours, gap)
+    if moss:
+        grown, green = strokes(6000, (3, 8), (0.8, 1.6), MOSSY)
+        where = smooth(cloudy(4, octaves=6, fall=0.6) + (0.5 - height) * 0.35, 0.44, 0.56)
+        colour = colour * (1 - where[..., None]) + green * where[..., None]
+        height = np.clip(height * (1 - where) + (0.45 + grown * 0.4) * where, 0, 1)
+    return tile(height, colour, 0.2, depth=1.2)
+
+
+def shingles():
+    height, colour = masonry(8, 8, ["54221a", "7c3626", "a44e36", "c4714e"], "1c0c0a")
+    slope = 1 - (SIZE - 1 - Y) % (SIZE / 8) / (SIZE / 8)
+    return tile(height * (0.45 + 0.55 * slope), colour * (0.7 + 0.35 * slope)[..., None], 0.2, depth=1.4)
+
+
+def thatch():
+    straw, bundle = cloudy(90, 4, 3, 0.7), cloudy(10, 3, 3)
+    slope = 1 - (SIZE - 1 - Y + (noise(40, 2) - 0.5) * 24) % HALF / HALF
+    height = np.clip(straw * 0.5 + bundle * 0.2 + slope * 0.35, 0, 1)
+    return tile(height, paint(np.clip(straw * 0.6 + slope * 0.35, 0, 1), ["6b4a18", "a67c2c", "d2a844", "f0d47a"]) * (0.55 + 0.45 * smooth(slope, 0.02, 0.15))[..., None], 0.1, depth=1.2)
+
+
+def glass_lamp():
+    middle = np.maximum(np.abs(X - 127.5), np.abs(Y - 127.5))
+    cross = np.minimum(np.abs(X - 127.5), np.abs(Y - 127.5))
+    pane = smooth(middle, 96, 92) * smooth(cross, 6, 9)
+    light = np.clip(1.15 - np.hypot(X - 127.5, Y - 127.5) / 170 + (cloudy(6, octaves=4) - 0.5) * 0.3, 0, 1)
+    whole = lay((np.full((SIZE, SIZE), 0.8), metal("7a6146", "3a2c20"), np.full((SIZE, SIZE), 0.6)), pane, 0.4, paint(light, ["e07a1c", "ffb23a", "ffdc78", "fffbe0"]), 0.8)
+    return tile(whole[0], whole[1], whole[2], pane * (0.5 + 0.5 * light), wrap=False)
+
+
+def carved():
+    height, colour = masonry(1, 1, ["4a5660", "6c7c88", "8fa0a8", "b4c4c8"], "20262c")
+    ways = [(64, 64), (192, 64), (192, 192), (96, 192), (96, 112), (152, 112), (152, 152)]
+    d = np.full((SIZE, SIZE), 1e9)
+    for (ax, ay), (bx, by) in zip(ways, ways[1:]):
+        k = np.clip(((X - ax) * (bx - ax) + (Y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1)
+        d = np.minimum(d, np.maximum(np.abs(X - ax - k * (bx - ax)), np.abs(Y - ay - k * (by - ay))))
+    cut = smooth(d, 9, 6)
+    m = cut[..., None]
+    return tile(height * (1 - cut * 0.5), colour * (1 - m) + paint(np.clip(1 - d / 9, 0, 1), ["1c9ab8", "4ce0f0", "e0ffff"]) * m, 0.3, cut * 0.8, wrap=False)
+
+
+def shelf():
+    height, colour = planks(4, ["5a3218", "835028", "a9703c", "c99254"])
+    height, colour = height.copy(), colour.copy()
+    for base in (24, 140):
+        area = (X > 18) & (X < 238) & (Y > base) & (Y < base + 96)
+        height[area], colour[area] = 0.05, rgb("120a06")
+        x = 20
+        while x < 224:
+            wide, high = int(rng.uniform(14, 26)), int(rng.uniform(62, 90))
+            book = (X >= x) & (X < min(x + wide - 1, 237)) & (Y > base + 96 - high) & (Y < base + 96)
+            shades = [["3a1014", "b04848"], ["12283c", "4a86b4"], ["1c3018", "6c9a50"], ["4a3010", "caa040"], ["2c1a3c", "8a64ac"]][rng.integers(5)]
+            bow = np.sqrt(np.clip(1 - ((X - x) / wide * 2 - 1) ** 2, 0, 1))
+            look = paint(np.clip(0.2 + bow * 0.8, 0, 1), shades)
+            band = np.abs(Y - (base + 96 - high * 0.75)) < 4
+            look = np.where(band[..., None], rgb("e0b850"), look)
+            height[book], colour[book] = (0.4 + bow * 0.4)[book], look[book]
+            x += wide
+    return tile(height, colour, 0.2, wrap=False)
+
+
+def crate():
+    height, colour = planks(6, ["7c5428", "a87a40", "cc9f5c", "e6c284"])
+    whole = (height * 0.7, colour * 0.85, np.full((SIZE, SIZE), 0.15))
+    wood = paint(cloudy(6, octaves=5), ["8a5f2e", "b88848", "dcb46e"])
+    edge = np.minimum(np.minimum(X, SIZE - 1 - X), np.minimum(Y, SIZE - 1 - Y))
+    whole = lay(whole, smooth(np.abs(X - (SIZE - 1 - Y)), 24, 20), 0.85, wood, 0.15)
+    whole = lay(whole, smooth(edge, 30, 27), 0.95, wood, 0.15)
+    return tile(whole[0], whole[1], whole[2], wrap=False)
+
+
+def plaster():
+    coat, rough = cloudy(3, octaves=6, fall=0.6), cloudy(20, octaves=4)
+    return tile(np.clip(0.75 + (coat - 0.5) * 0.3 + rough * 0.1, 0, 1), paint(np.clip(coat * 0.7 + rough * 0.3, 0, 1), ["cbb892", "e2d4b4", "f0e6cc", "fbf6e8"]), 0.08)
+
+
+def cloth():
+    weave = 0.5 + 0.25 * np.sin(X * np.pi / 4) + 0.25 * np.sin(Y * np.pi / 4)
+    colour = paint(np.clip(cloudy(4, octaves=4) * 0.6 + weave * 0.35, 0, 1), ["5a0f14", "8c1c1e", "b8322a", "d85a42"])
+    strip = (np.abs(np.abs(Y - 127.5) - 92) < 9) | (np.abs(np.abs(X % 64 - 32) * 1.2 + np.abs(Y - 127.5) - 40) < 8)
+    return tile(0.5 + weave * 0.3, np.where(strip[..., None], paint(weave, ["b07a24", "ffe49a"]), colour), 0.05, wrap=False)
+
+
 MORE = {
     45: sand,
     46: lambda: layered(["9c7c48", "bd9b61", "d4b57b", "e6cd99"]),
@@ -738,6 +824,12 @@ MORE = {
     69: magma, 70: ash, 71: charwood, 72: lightfruit, 73: mossy_stone,
     74: lambda: gills(["8d7458", "c0a583", "e6d3b2"]),
     75: lambda: gills(["14406f", "2f86c4", "8fdcff"], 0.6),
+    80: lambda: brick_wall(6, 4, ["5c5a62", "7c7982", "9b98a0", "bab7bd"], "2c2a30"),
+    81: lambda: brick_wall(6, 4, ["52544f", "70736c", "8e9188", "adb0a5"], "20261c", True),
+    82: shingles, 83: glass_lamp, 84: carved, 85: shelf, 86: crate, 87: thatch,
+    88: lambda: brick_wall(6, 4, ["221f28", "37333f", "4e4957", "6b6575"], "0c0b10"),
+    89: lambda: brick_wall(4, 2, ["b0844c", "cda266", "e2be84", "f2d8a4"], "8a5e36"),
+    90: plaster, 91: cloth,
     76: lambda: baked(["b08e58", "cbab71", "dfc288", "ecd6a4"]),
     77: lambda: baked(["8f4022", "ab5530", "c26a40", "d58659"]),
     78: lambda: baked(["bd8a60", "d3a67a", "e2bc94", "efd6b6"]),
@@ -908,15 +1000,16 @@ def main(out):
     out.mkdir(parents=True, exist_ok=True)
     colours = np.zeros((SIZE * GRID, SIZE * GRID, 4), np.uint8)
     reliefs = np.zeros((SIZE * GRID, SIZE * GRID, 4), np.uint8)
-    # A second sheet of two rows for the numbers from 64 on.
-    more, bent = np.zeros((SIZE * 2, SIZE * GRID, 4), np.uint8), np.zeros((SIZE * 2, SIZE * GRID, 4), np.uint8)
+    # A second sheet for the numbers from 64 on.
+    rows = 4
+    more, bent = np.zeros((SIZE * rows, SIZE * GRID, 4), np.uint8), np.zeros((SIZE * rows, SIZE * GRID, 4), np.uint8)
 
     def put(n, draw):
         row, column = divmod(n, GRID)
         colour, glow, relief = draw()
         # Tile 0 is the bottom-left one, matching texture coordinates in Unity.
         first = row < GRID
-        row = GRID - 1 - row if first else GRID + 1 - row
+        row = GRID - 1 - row if first else GRID + rows - 1 - row
         area = np.s_[row * SIZE:(row + 1) * SIZE, column * SIZE:(column + 1) * SIZE]
         (colours if first else more)[area] = np.clip(np.concatenate([colour, (1 - glow[..., None]) * 255], -1), 0, 255)
         (reliefs if first else bent)[area] = np.clip(relief * 255, 0, 255)

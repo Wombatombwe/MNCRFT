@@ -9,7 +9,9 @@ namespace Glubina.Core
     /// </summary>
     public sealed class Bag
     {
-        public const int Quick = 9, Size = 45;
+        public const int Quick = 9, Size = 54;
+        // Before version 16 there was a row less.
+        const int OldSize = 45;
 
         readonly int[] counts = new int[Blocks.Count];
         readonly Block[] places = new Block[Size];
@@ -136,9 +138,9 @@ namespace Glubina.Core
         }
 
         /// <summary>Reads where everything lies. How much there is has been read before.</summary>
-        internal void Read(BinaryReader from, int known)
+        internal void Read(BinaryReader from, int known, int version)
         {
-            for (int i = 0; i < Size; i++) places[i] = (Block)from.ReadByte();
+            for (int i = 0; i < (version < 16 ? OldSize : Size); i++) places[i] = (Block)from.ReadByte();
             for (int i = 0; i < known; i++)
             {
                 int home = from.ReadSByte();

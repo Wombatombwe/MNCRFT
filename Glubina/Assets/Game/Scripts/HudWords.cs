@@ -57,6 +57,40 @@ namespace Glubina
             }
         }
 
+        public static string Name(RuinKind kind) => kind switch
+        {
+            RuinKind.Cottage => "Брошенный дом",
+            RuinKind.Mill => "Старая мельница",
+            RuinKind.Tower => "Сторожевая башня",
+            RuinKind.Stones => "Каменный круг",
+            RuinKind.Cabin => "Лесная изба",
+            RuinKind.Pagoda => "Пагода лепестков",
+            RuinKind.Temple => "Храм на вершине",
+            RuinKind.Pyramid => "Пирамида",
+            RuinKind.CliffTown => "Город в скале",
+            RuinKind.WitchHut => "Дом болотной ведьмы",
+            RuinKind.RootShrine => "Святилище корней",
+            RuinKind.Pier => "Забытая пристань",
+            RuinKind.MushroomHouses => "Грибная деревня",
+            RuinKind.MossTemple => "Мшистый храм",
+            RuinKind.Observatory => "Кристальная обсерватория",
+            RuinKind.FrozenHall => "Ледяной чертог",
+            RuinKind.Forge => "Великая кузница",
+            _ => "Сгоревшая застава"
+        };
+
+        public static (string title, string text) Describe(Relic relic) => relic switch
+        {
+            Relic.Petal => ("Лепесток ветра", "Падение больше не ранит"),
+            Relic.StoneHeart => ("Каменное сердце", "Весь урон меньше на 20%"),
+            Relic.Scarab => ("Скарабей", "Компас чует постройки, где ты ещё не был"),
+            Relic.Cauldron => ("Котёл ведьмы", "Яд и споры не вредят"),
+            Relic.OldRoot => ("Древний корень", "Еда расходуется вдвое медленнее"),
+            Relic.GeodeEye => ("Око жеоды", "Масла в лампе хватает вдвое дольше"),
+            Relic.ColdFlame => ("Холодное пламя", "Холод и огонь не вредят"),
+            _ => ("Клеймо кузнеца", "Оружие бьёт на 25% больнее")
+        };
+
         public static string SpecialName(Hero hero) => hero == Hero.Archer ? "Огненная стрела" : hero == Hero.Mage ? "Ледяная волна" : hero == Hero.Sapper ? "Большой заряд" : "Удар оземь";
 
         public static string About(Hero hero)
@@ -122,10 +156,12 @@ namespace Glubina
             }
         }
 
-        static Color Colour(SiteKind kind) =>
-            kind == SiteKind.Trader ? new Color(0.55f, 0.9f, 0.5f) : kind == SiteKind.Gnome ? new Color(0.5f, 0.8f, 1f) : kind == SiteKind.Pack ? Color.white : new Color(0.8f, 0.5f, 1f);
+        public static readonly Color RelicColour = new Color(0.45f, 0.95f, 1f);
 
-        public static string Name(SiteKind kind) => kind == SiteKind.Trader ? "Торговец" : kind == SiteKind.Gnome ? "Заваленный гном" : kind == SiteKind.Pack ? "Твои вещи" : "Проклятый сундук";
+        static Color Colour(SiteKind kind) =>
+            kind == SiteKind.Trader ? new Color(0.55f, 0.9f, 0.5f) : kind == SiteKind.Gnome ? new Color(0.5f, 0.8f, 1f) : kind == SiteKind.Pack ? Color.white : kind == SiteKind.Altar ? RelicColour : new Color(0.8f, 0.5f, 1f);
+
+        public static string Name(SiteKind kind) => kind == SiteKind.Trader ? "Торговец" : kind == SiteKind.Gnome ? "Заваленный гном" : kind == SiteKind.Pack ? "Твои вещи" : kind == SiteKind.Altar ? "Алтарь" : "Проклятый сундук";
 
         public static string Name(Block ore, int count)
         {
@@ -291,6 +327,16 @@ namespace Glubina
                 case Block.Mushroom: return ("Гриб", "Съешь или посади на землю в темноте: разрастётся");
                 case Block.Bush: return ("Куст", "Посади на землю, со временем даст ягоды");
                 case Block.Berries: return ("Ягоды", "Немного еды. С грибами выйдет похлёбка");
+                case Block.Bricks: return ("Кирпич", "Ровная кладка. Крепче дикого камня");
+                case Block.Shingles: return ("Черепица", "Обожжённая глина для крыши");
+                case Block.Lamp: return ("Фонарь", "Светит ярче факела, и вода его не гасит");
+                case Block.Carved: return ("Резной камень", "Знаки древних ещё светятся");
+                case Block.Shelf: return ("Книжная полка", "Старые книги. Ход с полкой не зарастает");
+                case Block.Thatch: return ("Солома", "Лёгкая крыша");
+                case Block.DarkBricks: return ("Тёмный кирпич", "Закалён в огне Недр");
+                case Block.SandBricks: return ("Песчаный кирпич", "Из него строили в пустыне");
+                case Block.Plaster: return ("Побелка", "Светлая стена поверх досок");
+                case Block.Cloth: return ("Тканый ковёр", "Мягкий и яркий");
                 case Block.Meat: return ("Мясо", "Сытная добыча с охоты");
                 case Block.Stew: return ("Похлёбка", "Очень сытно, и раны затягиваются");
                 case Block.Door: return ("Дверь", "E — открыть. На шнуре слушается сигнала");
@@ -331,11 +377,39 @@ namespace Glubina
                 case Recipe.Supports: return ("Опоры", "Ход с опорами не зарастает");
                 case Recipe.Torches: return ("Факелы", "Светят всегда и отгоняют теневиков");
                 case Recipe.Kegs: return ("Бочки с порохом", "Взрываются рядом с врагом: отойди подальше");
+                case Recipe.Bricks: return ("Кирпич", "Обтёсанный камень для стен");
+                case Recipe.Shingles: return ("Черепица", "Для крыши");
+                case Recipe.Lamps: return ("Фонари", "Светят ярче факела");
                 case Recipe.Hatches: return ("Люки", "Крышка вровень с полом");
                 case Recipe.Plates: return ("Нажимные плиты", "Подают сигнал, пока на них стоят");
                 default: return Describe(Run.Made(recipe).thing, run);
             }
         }
+
+        public static string Name(EnemyKind kind) => kind switch
+        {
+            EnemyKind.Crawler => "Ползун",
+            EnemyKind.Spitter => "Плевун",
+            EnemyKind.Brute => "Громила",
+            EnemyKind.Keeper => "Хранитель",
+            EnemyKind.Flyer => "Летун",
+            EnemyKind.Blaster => "Подрывник",
+            EnemyKind.Shade => "Теневик",
+            EnemyKind.Scout => "Разведчик",
+            EnemyKind.Boar => "Вепрь",
+            EnemyKind.Stump => "Пнище",
+            EnemyKind.Hornet => "Шершень",
+            EnemyKind.Wolf => "Волк",
+            EnemyKind.Golem => "Голем",
+            EnemyKind.Scorpion => "Скорпион",
+            EnemyKind.Bogling => "Болотник",
+            EnemyKind.Snapper => "Зубастый цветок",
+            EnemyKind.Shellback => "Панцирник",
+            EnemyKind.Sporeling => "Споровик",
+            EnemyKind.Shardling => "Осколочник",
+            EnemyKind.Frostling => "Стужень",
+            _ => "Тлеющий"
+        };
 
         /// <summary>What to know about a kind of enemy when it first comes near, or nothing.</summary>
         public static string Meeting(EnemyKind kind) => kind switch
@@ -379,7 +453,8 @@ namespace Glubina
         public static string Glyph(Job job) => job == Job.Miner ? "miner" : job == Job.Cook ? "cook" : job == Job.Lamplighter ? "lamp" : "guard";
         public static string Glyph(Unlock unlock) => unlock.ToString().ToLowerInvariant();
         public static string Glyph(Deal deal) => deal.ToString().ToLowerInvariant();
-        static string Glyph(SiteKind kind) => kind == SiteKind.Trader ? "trader" : kind == SiteKind.Gnome ? "gnome" : kind == SiteKind.Pack ? "pack" : "cursed";
+        static string Glyph(SiteKind kind) => kind == SiteKind.Trader ? "trader" : kind == SiteKind.Gnome ? "gnome" : kind == SiteKind.Pack ? "pack" : kind == SiteKind.Altar ? "altar" : "cursed";
+        public static string Glyph(Relic relic) => relic.ToString().ToLowerInvariant();
         public static string Glyph(Perk perk) => perk switch
         {
             Perk.ThriftyLamp => "thrift", Perk.LongBlade => "longblade", Perk.TwinArrows => "twin", Perk.WideBlast => "wide", _ => perk.ToString().ToLowerInvariant()

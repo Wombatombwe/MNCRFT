@@ -12,15 +12,15 @@ from PIL import Image
 
 SIZE, GRID = 160, 8
 # The sheet: blocks by their number, then tools. Pictures.cs knows it as well.
-COLUMNS, ROWS, TOOLS, PARTS = 12, 9, 80, 4
-BLOCKS = [2, 3, 4, 5, 6, 9, 11, 12, 14, 16, 19, 29]
+COLUMNS, ROWS, TOOLS, PARTS = 12, 11, 96, 4
+BLOCKS = [2, 3, 4, 5, 6, 9, 11, 12, 14, 16, 19, 29, 80, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91]
 MODELS = {7: "CoalLump", 8: "IronLump", 10: "CrystalShard", 15: "Torch", 21: "Spikes", 22: "Keg", 23: "Turret", 24: "Bush", 26: "Mushroom", 27: "Berries", 28: "Stew", 31: "Pump",
           32: "Door", 36: "Hatch", 38: "Lever", 40: "Plate", 42: "CordCoil", 43: "Rail", 44: "Cart", 74: "Meat"}
 KINDS = ["Pick", "Sword", "Bow", "Staff", "Bomb", "Hammer", "Crossbow", "Wand"]
 MODELS.update({TOOLS + 3 * k + t: kind + tier for k, kind in enumerate(KINDS) for t, tier in enumerate(("Stone", "Iron", "Crystal"))})
 MODELS.update({TOOLS + 24: "Lamp", TOOLS + 25: "Horn"})
 # The halves of a natural tile are whole blocks.
-CRAFTED, TOPS = {14, 16, 29}, {6: 61}
+CRAFTED, TOPS = {14, 16, 29, 83, 84, 85, 86, 91}, {6: 61, 85: 29}
 
 
 def scene():
@@ -58,10 +58,13 @@ def aim(s, points, turn):
 
 
 def material(s, tile, atlas):
+    one = tile in CRAFTED
+    # The numbers from 64 on have a sheet of their own.
+    atlas, tile = (atlas[1], tile - GRID * GRID) if tile >= GRID * GRID else (atlas[0], tile)
     row, column = divmod(tile, GRID)
     whole = atlas.shape[1] // GRID
-    side = whole if tile in CRAFTED else whole // 2
-    top = (GRID - 1 - row) * whole
+    side = whole if one else whole // 2
+    top = atlas.shape[0] - (row + 1) * whole
     part = atlas[top:top + side, column * whole:column * whole + side, :3]
     picture = bpy.data.images.new(f"Tile {tile}", side, side)
     picture.pixels[:] = (np.dstack([part, np.full((side, side), 255)])[::-1] / 255).ravel()
@@ -124,7 +127,7 @@ def render(root, number, sheet, shot):
             turn = 0
             holder.rotation_euler = (0, math.radians(40), 0) if (number - TOOLS) // 3 != 4 else (0, 0, 0)
     else:
-        objects, turn = block(s, number, np.asarray(Image.open(root / f"Textures/{sheet}.png"))), -45
+        objects, turn = block(s, number, [np.asarray(Image.open(root / f"Textures/{sheet}{more}.png")) for more in ("", "_more")]), -45
     bpy.context.view_layer.update()
     aim(s, [o.matrix_world @ v.co for o in objects for v in o.data.vertices], math.radians(turn))
     s.render.filepath = str(shot)

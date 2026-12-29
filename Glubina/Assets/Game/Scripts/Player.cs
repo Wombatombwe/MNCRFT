@@ -163,7 +163,7 @@ namespace Glubina
 
             float x = body.X, z = body.Z;
             if (siege.Riding == null) body.Step(velocity.x, velocity.y, !busy && keys.spaceKey.isPressed, seconds);
-            if (body.LandingDamage > 0f) run.Damage(body.LandingDamage);
+            if (body.LandingDamage > 0f) run.Land(body.LandingDamage);
             if (body.Grounded && siege.Riding == null) walked += new Vector2(body.X - x, body.Z - z).magnitude;
             if (walked >= stepAt)
             {

@@ -80,3 +80,14 @@ seal
 stock
 depth
 bag
+ruin
+altar
+map
+petal
+stoneheart
+scarab
+cauldron
+oldroot
+geodeeye
+coldflame
+brand

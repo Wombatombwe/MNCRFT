@@ -96,7 +96,25 @@ namespace Glubina.Core
         Meat = 74,
         /// <summary>The tool and the weapon are things in the bag too. How good they are the run knows.</summary>
         Pick = 75,
-        Weapon = 76
+        Weapon = 76,
+        // 77 to 79 are tiles of the atlas that are no blocks.
+
+        // What buildings are made of. Some of it the player can make too.
+        Bricks = 80,
+        MossBricks = 81,
+        Shingles = 82,
+        /// <summary>A block of light in a frame.</summary>
+        Lamp = 83,
+        /// <summary>Stone with an old sign that still glows a little.</summary>
+        Carved = 84,
+        Shelf = 85,
+        /// <summary>Holds something useful. It is never carried itself.</summary>
+        Crate = 86,
+        Thatch = 87,
+        DarkBricks = 88,
+        SandBricks = 89,
+        Plaster = 90,
+        Cloth = 91
     }
 
     public readonly struct BlockInfo
@@ -119,7 +137,7 @@ namespace Glubina.Core
 
     public static class Blocks
     {
-        public const int Count = 77;
+        public const int Count = 92;
 
         static readonly BlockInfo[] Infos =
         {
@@ -199,7 +217,22 @@ namespace Glubina.Core
             new BlockInfo(true, 1.0f, 0),         // MossStone
             new BlockInfo(false, 0f, -1),            // Meat
             new BlockInfo(false, 0f, -1),            // Pick
-            new BlockInfo(false, 0f, -1)             // Weapon
+            new BlockInfo(false, 0f, -1),            // Weapon
+            new BlockInfo(true, 0f, -1),
+            new BlockInfo(true, 0f, -1),
+            new BlockInfo(true, 0f, -1),
+            new BlockInfo(true, 1.2f, 0),        // Bricks
+            new BlockInfo(true, 1.2f, 0),        // MossBricks
+            new BlockInfo(true, 0.8f, 0),        // Shingles
+            new BlockInfo(true, 0.4f, 0, 14),    // Lamp
+            new BlockInfo(true, 1.4f, 0, 5),     // Carved
+            new BlockInfo(true, 0.6f, 0),        // Shelf
+            new BlockInfo(true, 0.35f, 0),       // Crate
+            new BlockInfo(true, 0.3f, 0),        // Thatch
+            new BlockInfo(true, 1.6f, 1),        // DarkBricks
+            new BlockInfo(true, 1.1f, 0),        // SandBricks
+            new BlockInfo(true, 0.8f, 0),        // Plaster
+            new BlockInfo(true, 0.25f, 0)        // Cloth
         };
 
         public static BlockInfo Info(Block block) => Infos[(int)block];
@@ -209,7 +242,7 @@ namespace Glubina.Core
         /// <summary>Stands on the block below and comes off with it.</summary>
         public static bool NeedsFloor(Block block) => block == Block.Torch || block == Block.Spikes || IsPlant(block) || block == Block.Door || block == Block.OpenDoor || (block >= Block.Lever && block <= Block.Rail);
         /// <summary>Only for the bag.</summary>
-        public static bool IsItem(Block block) => block == Block.Berries || block == Block.Stew || block == Block.Cart || block == Block.Coal || block == Block.Iron || block == Block.Crystal || block >= Block.Meat;
+        public static bool IsItem(Block block) => block == Block.Berries || block == Block.Stew || block == Block.Cart || block == Block.Coal || block == Block.Iron || block == Block.Crystal || (block >= Block.Meat && block <= Block.Weapon);
         public static bool IsMachine(Block block) => block >= Block.Door && block <= Block.Rail;
         public static bool IsDoor(Block block) => block >= Block.Door && block <= Block.OpenDoorTop;
         public static bool IsHatch(Block block) => block == Block.Hatch || block == Block.OpenHatch;
@@ -240,6 +273,7 @@ namespace Glubina.Core
                 case Block.Frost:
                 case Block.Amethyst:
                 case Block.MossStone: return Block.Stone;
+                case Block.MossBricks: return Block.Bricks;
                 case Block.Birch:
                 case Block.Spruce:
                 case Block.Cherry:

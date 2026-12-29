@@ -5,7 +5,7 @@ using System.IO;
 namespace Glubina.Core
 {
     // Both are saved: append only.
-    public enum SiteKind : byte { Trader, Gnome, Chest, Pack }
+    public enum SiteKind : byte { Trader, Gnome, Chest, Pack, Altar }
     public enum SiteState : byte { Waiting, Fighting, Done }
 
     /// <summary>What a trader may offer. Each one sells a thing once.</summary>
@@ -135,13 +135,14 @@ namespace Glubina.Core
         /// <summary>The nearest unfinished site the player can hear from under the ground, or null.</summary>
         public Site Nearby(Body player)
         {
-            if (player.Y > Generator.Ground(world) - 3) return null;
+            // Under the open sky only what stands in buildings can be heard.
+            bool above = player.Y > Generator.Ground(world) - 3;
             Site nearest = null;
             float least = HearReach;
             foreach (Site site in world.Sites)
             {
                 float away = Generator.Between(site.Cell, player.Feet);
-                if (site.State == SiteState.Done || site.Kind == SiteKind.Pack || away >= least) continue;
+                if (site.State == SiteState.Done || site.Kind == SiteKind.Pack || away >= least || (above && (!world.Endless || site.Cell.Y < player.Feet.Y - 12))) continue;
                 least = away;
                 nearest = site;
             }
@@ -282,28 +283,66 @@ namespace Glubina.Core
             return true;
         }
 
-        /// <summary>Opens a cursed chest by force. It gives its things when all who came are dead.</summary>
+        /// <summary>Opens a cursed chest by force, or wakes the guards of an altar. It gives its things when all who came are dead.</summary>
         public bool Challenge(Site site, Body player)
         {
-            if (!Ready(site, SiteKind.Chest) || fighting != null) return false;
-            var free = new List<Cell>();
+            bool altar = site.Kind == SiteKind.Altar;
+            if (!Ready(site, altar ? SiteKind.Altar : SiteKind.Chest) || fighting != null) return false;
+            List<Cell> free = altar ? Corners(site.Cell, player) : new List<Cell>();
             for (int z = -3; z <= 3; z++)
             for (int x = -3; x <= 3; x++)
             {
                 Cell c = site.Cell + new Cell(x, 0, z);
                 float px = c.X + 0.5f - player.X, pz = c.Z + 0.5f - player.Z;
-                if (world.IsSolid(c.Down) && !world.IsSolid(c) && !world.IsSolid(c.Up) && px * px + pz * pz > 5f) free.Add(c);
+                if (world.IsSolid(c.Down) && !world.IsSolid(c) && !world.IsSolid(c.Up) && px * px + pz * pz > 5f && (!altar || free.Count == 0)) free.Add(c);
             }
-            foreach (EnemyKind kind in Guests(Generator.LayerAt(world, site.Cell.Y)))
+            foreach (EnemyKind kind in altar ? Guardians(site) : Guests(Generator.LayerAt(world, site.Cell.Y)))
             {
                 EnemyInfo info = EnemyInfo.Of(kind);
                 Cell at = free.Count > 0 ? free[random.Next(free.Count)] : site.Cell.Up;
-                free.Remove(at);
+                free.RemoveAll(c => c.Equals(at) || altar && free.Count > 12 && Math.Abs(c.X - at.X) + Math.Abs(c.Z - at.Z) < 2);
                 enemies.Add(new Enemy(kind, new Body(world, at, info.HalfWidth, info.Height)) { Guard = true, Ambush = true, Rest = 1.2f });
             }
             site.State = SiteState.Fighting;
             fighting = site;
             return true;
+        }
+
+        /// <summary>Where the guards of an altar rise: all around it, wherever one can walk to it from, but not beside the player.</summary>
+        List<Cell> Corners(Cell altar, Body player)
+        {
+            const int reach = 9, most = 400;
+            bool Room(Cell c) => (!world.IsSolid(c) || Blocks.IsDoor(world.Get(c))) && (!world.IsSolid(c.Up) || Blocks.IsDoor(world.Get(c.Up)));
+            var free = new List<Cell>();
+            var been = new HashSet<Cell> { altar };
+            var next = new Queue<Cell>();
+            next.Enqueue(altar);
+            while (next.Count > 0 && been.Count < most)
+            {
+                Cell c = next.Dequeue();
+                foreach (Cell side in new[] { new Cell(1, 0, 0), new Cell(-1, 0, 0), new Cell(0, 0, 1), new Cell(0, 0, -1) })
+                {
+                    Cell at = c + side;
+                    if (!Room(at))
+                    {
+                        if (Room(at.Up) && world.IsSolid(at)) Come(at.Up);
+                        continue;
+                    }
+                    int fall = 0;
+                    for (; fall < 4 && !world.IsSolid(at.Down); fall++) at = at.Down;
+                    if (fall < 4) Come(at);
+                }
+            }
+            return free;
+
+            void Come(Cell c)
+            {
+                int x = c.X - altar.X, z = c.Z - altar.Z;
+                if (x * x + z * z > reach * reach || Math.Abs(c.Y - altar.Y) > 5 || !been.Add(c)) return;
+                next.Enqueue(c);
+                float px = c.X + 0.5f - player.X, pz = c.Z + 0.5f - player.Z;
+                if (px * px + pz * pz > 14f && !world.IsSolid(c) && !world.IsSolid(c.Up)) free.Add(c);
+            }
         }
 
         void CheckAmbush()
@@ -312,11 +351,18 @@ namespace Glubina.Core
             Site site = fighting;
             fighting = null;
             Empty(site, true);
-            Note(SiegeEvent.AmbushBeaten, site.Cell);
+            // An altar has told of its relic already.
+            if (site.Kind != SiteKind.Altar) Note(SiegeEvent.AmbushBeaten, site.Cell);
         }
 
         void Empty(Site site, bool shards)
         {
+            if (site.Kind == SiteKind.Altar)
+            {
+                Reward(site);
+                Close(site);
+                return;
+            }
             var loot = Loot(site);
             run.Give(Block.Iron, loot.iron);
             run.Give(Block.Crystal, loot.crystals);
@@ -351,7 +397,7 @@ namespace Glubina.Core
             {
                 byte kind = from.ReadByte();
                 var cell = new Cell(from.ReadInt32(), from.ReadInt32(), from.ReadInt32());
-                if (kind > (byte)SiteKind.Pack || (!world.Endless && !world.Contains(cell))) throw new InvalidDataException("Bad site.");
+                if (kind > (byte)SiteKind.Altar || (!world.Endless && !world.Contains(cell))) throw new InvalidDataException("Bad site.");
                 // The land has brought it already, but as it was in the beginning.
                 world.Sites.RemoveAll(s => s.Cell.Equals(cell));
                 world.Sites.Add(new Site((SiteKind)kind, cell)

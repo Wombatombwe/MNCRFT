@@ -126,6 +126,46 @@ def cursed_chest():
                                   (-1.8, -6, 5, 1.8, -5, 10, metal), (-0.8, -6.4, 6.4, 0.8, -6, 8.6, glow)], 0.25)]
 
 
+def altar():
+    """A stepped block of pale stone with cut lines that shine, and a bowl of light where the relic waits."""
+    pale, mid, dark, line = "9eaeb4", "7a8a94", "4c5a64", "5ce8f4"
+    boxes = [(-7.6, -7.6, 0, 7.6, 7.6, 1.6, dark), (-6.8, -6.8, 1.6, 6.8, 6.8, 2.8, mid), (-5, -5, 2.8, 5, 5, 8.4, pale), (-5.3, -5.3, 4.9, 5.3, 5.3, 5.5, line, "glow"),
+             (-6, -6, 8.4, 6, 6, 9.6, mid), (-7, -7, 9.6, 7, 7, 10.8, pale), (-4.4, -4.4, 10.8, 4.4, 4.4, 11.1, line, "glow")]
+    for x in (-1, 1):
+        for y in (-1, 1):
+            a, b = sorted((x * 7.2, x * 5)), sorted((y * 7.2, y * 5))
+            boxes += [(a[0], b[0], 10.8, a[1], b[1], 13.4, mid), (a[0] + 0.5, b[0] + 0.5, 13.4, a[1] - 0.5, b[1] - 0.5, 14.2, line, "glow"),
+                      (a[0] + 0.3, b[0] + 0.3, 2.8, a[1] - 0.3, b[1] - 0.3, 8.4, dark)]
+    for side in (-1, 1):
+        # A square spiral on every side.
+        for x0, z0, x1, z1 in ((-3, 3.4, 3, 3.9), (2.5, 3.4, 3, 7.9), (-3, 7.4, 3, 7.9), (-3, 5.9, -2.5, 7.9), (-3, 5.9, 1, 6.4)):
+            boxes += [(x0, min(side * 5, side * 5.15), z0, x1, max(side * 5, side * 5.15), z1, line, "glow"), (min(side * 5, side * 5.15), x0, z0, max(side * 5, side * 5.15), x1, z1, line, "glow")]
+    return [model("Altar", boxes, 0.18)]
+
+
+def relics():
+    """What the altars give; they hover above them."""
+    out = []
+    petals = [(-0.8, -0.8, 1, 0.8, 0.8, 4, "ffe08a", "glow")]
+    for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        petals += [(min(x * 0.8, x * 3.4) - abs(y) * 1.1, min(y * 0.8, y * 3.4) - abs(x) * 1.1, 1.2, max(x * 0.8, x * 3.4) + abs(y) * 1.1, max(y * 0.8, y * 3.4) + abs(x) * 1.1, 1.9, "f79ac0"),
+                   (min(x * 2.6, x * 4) - abs(y) * 0.8, min(y * 2.6, y * 4) - abs(x) * 0.8, 1.9, max(x * 2.6, x * 4) + abs(y) * 0.8, max(y * 2.6, y * 4) + abs(x) * 0.8, 3.6, "ffc4dc")]
+    out.append(model("RelicPetal", petals, 0.15))
+    out.append(model("RelicStoneHeart", [(-3.8, -1.5, 4.4, -0.3, 1.5, 7.4, "b0797a"), (0.3, -1.5, 4.4, 3.8, 1.5, 7.4, "b0797a"), (-3.2, -1.7, 2.8, 3.2, 1.7, 5.8, "9a6468"), (-2, -1.5, 1.4, 2, 1.5, 3, "845258"), (-0.8, -1.3, 0.4, 0.8, 1.3, 1.6, "6e4248"),
+                                         *[(x, side * 1.75 - 0.05, z, x + 0.7, side * 1.75 + 0.05, z + 1.1, "ff6a4a", "glow") for side in (-1, 1) for x, z in ((-0.7, 4.7), (0, 3.8), (-0.6, 2.9))]], 0.2))
+    out.append(model("RelicScarab", [(-2.4, -1.2, 1, 2.4, 1.2, 5, "2a8f86"), (-2.1, -1.5, 1.4, -0.15, 1.5, 4.7, "38b8a8"), (0.15, -1.5, 1.4, 2.1, 1.5, 4.7, "38b8a8"), (-1.5, -1.1, 5, 1.5, 1.1, 6.4, "e0b048"),
+                                     (-0.8, -1, 6.4, -0.3, -0.4, 7.4, "e0b048"), (0.3, -1, 6.4, 0.8, -0.4, 7.4, "e0b048"), *[(min(s * 2.4, s * 3.8), -0.4, z, max(s * 2.4, s * 3.8), 0.4, z + 0.6, "e0b048") for s in (-1, 1) for z in (1.4, 2.8, 4.2)]], 0.15))
+    out.append(model("RelicCauldron", [(-2.6, -2.6, 1.2, 2.6, 2.6, 4.6, "3a3640"), (-3, -3, 4.6, 3, 3, 5.4, "54505c"), (-2.2, -2.2, 5.4, 2.2, 2.2, 5.6, "8cf05a", "glow"), (-0.9, -1.4, 5.6, 0.1, -0.4, 6.4, "b4ff7a", "glow"),
+                                       *[(x - 0.5, y - 0.5, 0, x + 0.5, y + 0.5, 1.2, "28242e") for x in (-1.9, 1.9) for y in (-1.9, 1.9)], (-3.6, -0.6, 3.4, -2.6, 0.6, 4, "54505c"), (2.6, -0.6, 3.4, 3.6, 0.6, 4, "54505c")], 0.15))
+    out.append(model("RelicOldRoot", [(-0.9, -0.9, 1, 0.9, 0.9, 6, "7a5230"), (-2.8, -0.6, 0.6, -0.8, 0.6, 1.8, "8f6238"), (-3.4, -0.5, 0, -2.4, 0.5, 1, "8f6238"), (0.8, -0.7, 2, 2.6, 0.5, 3, "8f6238"), (2.2, -0.6, 0.6, 3, 0.4, 2.4, "8f6238"),
+                                      (-0.5, 0.8, 1.4, 0.5, 2.8, 2.4, "8f6238"), (-0.5, -2.6, 2.6, 0.5, -0.8, 3.5, "8f6238"), (-1.9, -0.5, 5, -0.5, 0.5, 6.6, "68b84a"), (0.3, -0.5, 5.6, 2, 0.5, 7.4, "84d45c"), (-0.4, -1.1, 3.2, 0.4, -0.85, 5, "c8ff8a", "glow")], 0.15))
+    out.append(model("RelicGeodeEye", [(-3, -1.2, 1.2, 3, 1.2, 5.6, "5c4a78"), (-2, -1.4, 0.6, 2, 1.4, 6.2, "6e5a8e"), (-1.6, -1.8, 1.8, 1.6, 1.8, 5, "b98cff", "glow"), (-0.7, -2, 2.4, 0.7, 2, 4.4, "f4e8ff", "glow")], 0.2))
+    out.append(model("RelicColdFlame", [(-1.8, -1.8, 0.6, 1.8, 1.8, 3, "3aa0f0", "glow"), (-1.3, -1.3, 3, 1.1, 1.3, 4.8, "7accff", "glow"), (-0.5, -0.8, 4.8, 1, 0.8, 6.4, "c0ecff", "glow"), (0, -0.4, 6.4, 0.7, 0.4, 7.4, "f0fcff", "glow"),
+                                        (-2.4, -0.6, 1.8, -1.6, 0.6, 3.4, "7accff", "glow"), (1.6, -0.6, 1.4, 2.3, 0.6, 2.8, "7accff", "glow")], 0.1))
+    out.append(model("RelicBrand", [(-0.5, -0.5, 0, 0.5, 0.5, 5, "3c3f48"), (-0.8, -0.8, 0, 0.8, 0.8, 1.4, "6b4828"), (-2, -0.6, 5, 2, 0.6, 5.8, "3c3f48"), (-2, -0.7, 5.8, -1.2, 0.7, 7.6, "ff7a2a", "glow"), (1.2, -0.7, 5.8, 2, 0.7, 7.6, "ff7a2a", "glow"), (-0.4, -0.7, 5.8, 0.4, 0.7, 7, "ffc04a", "glow")], 0.12))
+    return out
+
+
 def bush(name, berries):
     dark, mid, light = "2f5424", "42702f", "5c8f40"
     boxes = [(-0.8, -0.8, 0, 0.8, 0.8, 4, "5c4030"), (-5.5, -5, 2, 5, 5.5, 8, dark), (-6.5, -2.5, 3.4, -2, 3, 9.4, mid), (1.5, -4.5, 3, 6.6, 1.5, 9.8, mid),
@@ -404,7 +444,7 @@ def main(root):
               crossbow("CrossbowCrystal", "2a5f7f", "4fc4d8", "d4fbff"),
               wand("WandStone", "6b4828", "ffc23c", "fff0b0"), wand("WandIron", "9aa0a8", "ffd84a", "fff6c8"), wand("WandCrystal", "2a7f96", "8af0ff", "ffffff"),
               bomb("BombStone", "3a2a20", "4a4640", "7a7468"), bomb("BombIron", "8a5a2a", "3c4048", "aab0b8"), bomb("BombCrystal", "2b3f55", "2a7f96", "d4fbff")]
-    groups = [*(make() for make in creatures.ENEMIES), *(make() for make in natives.NATIVES), *creatures.gnomes(), cursed_chest(), spikes(), keg(), turret(), bush("Bush", False), bush("BerryBush", True), mushroom(), bag(), pump(), creatures.shield(),
+    groups = [*(make() for make in creatures.ENEMIES), *(make() for make in natives.NATIVES), *creatures.gnomes(), cursed_chest(), altar(), *([one] for one in relics()), spikes(), keg(), turret(), bush("Bush", False), bush("BerryBush", True), mushroom(), bag(), pump(), creatures.shield(),
               *(make() for make in creatures.FAUNA), door(), hatch(), lever(), plate("Plate", "8d929b", None), plate("FoePlate", "7d7068", "c0402e"), *cord(), *rails(), cart(),
               berries(), stew(), meat(), horn(), lump("CoalLump", "2c2b30", "4a4852", "rock"), lump("IronLump", "6f6a68", "d09a6a", "metal"), shard()]
     pack(root / "Textures/skins.png")

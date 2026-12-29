@@ -399,10 +399,19 @@ namespace Glubina
                 siteMark.color = nearby.color = Colour(site.Kind);
                 Lead(Name(site.Kind), site.Cell, body, yaw);
             }
-            if (site == null && siege.Fresh is Cell cave && body.Feet.Y < Generator.Ground(world) - 6)
+            Ruin ruin = siege.Trail ?? siege.Felt;
+            bool led = site == null && ruin != null && siege.Visited != ruin;
+            if (led)
+            {
+                Ui.Draw(siteMark, "ruin");
+                siteMark.enabled = nearby.enabled = true;
+                siteMark.color = nearby.color = ruin.Great ? RelicColour : new Color(0.95f, 0.82f, 0.55f);
+                Lead(Name(ruin.Kind), ruin.Cell, body, yaw);
+            }
+            if (site == null && !led && siege.Fresh is Cell cave && body.Feet.Y < Generator.Ground(world) - 6)
             {
                 Ui.Draw(siteMark, "cave");
-                nearby.enabled = true;
+                siteMark.enabled = nearby.enabled = true;
                 siteMark.color = nearby.color = new Color(0.35f, 0.9f, 0.8f);
                 Lead("Свежая пещера", cave, body, yaw);
             }

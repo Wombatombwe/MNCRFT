@@ -15,6 +15,8 @@ namespace Glubina.Core
             public readonly int X, Z;
             public readonly Place[] Places = new Place[Size * Size];
             public readonly Cave[] Caves = new Cave[Size * Size * Storeys];
+            /// <summary>Buildings that reach into the column.</summary>
+            public readonly List<Ruin> Ruins = new List<Ruin>();
 
             public Draft(int cx, int cz)
             {
@@ -57,11 +59,14 @@ namespace Glubina.Core
         {
             var draft = new Draft(cx, cz);
             Shape(draft);
+            // Trees keep away from buildings that stand beyond the edge too.
+            draft.Ruins.AddRange(RuinsNear(draft.X + Size / 2, draft.Z + Size / 2, Size / 2 + Math.Max(GardenReach + 3, 16)));
             Trees(draft);
             Gardens(draft);
             Mines(draft);
             Bubbles(draft);
             Meetings(draft);
+            Buildings(draft);
             Keep(draft);
             Small(draft);
             return draft.Column;
@@ -238,7 +243,7 @@ namespace Glubina.Core
                 int x = gx * TreeStep + (int)(Luck(111, gx, 0, gz) * TreeStep), z = gz * TreeStep + (int)(Luck(112, gx, 0, gz) * TreeStep);
                 if (!draft.Near(x, z, TreeReach)) continue;
                 int fromX = x - Camp.X, fromZ = z - Camp.Z;
-                if (fromX * fromX + fromZ * fromZ < 15 * 15) continue;
+                if (fromX * fromX + fromZ * fromZ < 15 * 15 || Built(draft, x, z, SkyStorey, 2)) continue;
                 Place place = Top(x, z);
                 float thick = Rise(Grain(Seed + 210, x / 38f, z / 38f), -0.3f, 0.35f);
                 float often;
@@ -457,7 +462,7 @@ namespace Glubina.Core
             {
                 float luck = Luck(130 + storey, gx, 0, gz);
                 int x = gx * GardenStep + (int)(Luck(134 + storey, gx, 0, gz) * GardenStep), z = gz * GardenStep + (int)(Luck(138 + storey, gx, 0, gz) * GardenStep);
-                if (!draft.Near(x, z, GardenReach)) continue;
+                if (!draft.Near(x, z, GardenReach) || Built(draft, x, z, storey, 3)) continue;
                 // The noise of the storey first: the height of the land costs more.
                 if (Cloud(20 + storey, x, z, storey == 0 ? 90f : 125f, 3) < Edge) continue;
                 Cave cave = CaveAt(storey, x, z, storey == 0 ? Top(x, z).Top : Height);
@@ -672,7 +677,7 @@ namespace Glubina.Core
                 if (!gas && LayerAt(y) == Layer.Ember) continue;
                 if (StoreyOf(y - 5) != storey || StoreyOf(y + 5) != storey || FromHeart(x, y, z) < Generator.HallRadius + 9) continue;
                 if (Cloud(20 + storey, x, z, storey == 0 ? 90f : 125f, 3) - Edge > -0.09f || Top(x, z).Top < y + 14 || TunnelAt(x, y, z)) continue;
-                if (Busy(x, y, z, 11)) continue;
+                if (Busy(x, y, z, 11) || Beside(draft, x, y, z)) continue;
                 float wide = 1.8f + Luck(166, x, n, z) * (gas ? 1f : 1.6f);
                 for (int dy = -5; dy <= 5; dy++)
                 for (int dz = -5; dz <= 5; dz++)

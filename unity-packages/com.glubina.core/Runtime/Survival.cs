@@ -122,7 +122,7 @@ namespace Glubina.Core
         void Live(float seconds)
         {
             unhurt += seconds;
-            Food = Math.Max(0f, Food - seconds * MaxFood / FoodLasts * Less(Perk.Stomach, 0.25f));
+            Food = Math.Max(0f, Food - seconds * MaxFood / FoodLasts * Less(Perk.Stomach, 0.25f) * (Has(Relic.OldRoot) ? Relics.Fast : 1f));
             if (Food <= 0f) Health = Health > StarvedTo ? Math.Max(StarvedTo, Health - StarveDamage * seconds) : Health;
             else if (Food > WellFed && unhurt > MendAfter) Health = Math.Min(HealthLimit, Health + Mending * seconds);
         }

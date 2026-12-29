@@ -100,14 +100,15 @@ namespace Glubina.Core
         }
 
         /// <summary>Some of those who live here take the places of crawlers; a heavy one takes two.</summary>
-        internal void Join(List<EnemyKind> group, Biome land, int part)
+        internal void Join(List<EnemyKind> group, Biome land, int part, Random luck = null)
         {
+            luck ??= random;
             EnemyKind[] here = Array.FindAll(Haunts(land), kind => kind != EnemyKind.Snapper);
             if (here.Length == 0) return;
             int crawlers = group.FindAll(kind => kind == EnemyKind.Crawler).Count;
             for (int places = (crawlers + part - 1) / part; places > 0;)
             {
-                EnemyKind kind = here[random.Next(here.Length)];
+                EnemyKind kind = here[luck.Next(here.Length)];
                 int needs = EnemyInfo.Of(kind).Health > 40f ? 2 : 1;
                 for (int i = 0; i < needs; i++) group.Remove(EnemyKind.Crawler);
                 group.Add(kind);
@@ -444,10 +445,10 @@ namespace Glubina.Core
 
         void Ail(Body player, float seconds)
         {
-            Poison = Math.Max(0f, Poison - seconds);
-            Cold = Math.Max(0f, Cold - seconds);
+            Poison = run.Has(Relic.Cauldron) ? 0f : Math.Max(0f, Poison - seconds);
+            Cold = run.Has(Relic.ColdFlame) ? 0f : Math.Max(0f, Cold - seconds);
             Bound = Math.Max(0f, Bound - seconds);
-            Aflame = player.Depth > 0.3f ? 0f : Math.Max(0f, Aflame - seconds);
+            Aflame = player.Depth > 0.3f || run.Has(Relic.ColdFlame) ? 0f : Math.Max(0f, Aflame - seconds);
             // Poison makes weak, but never kills by itself.
             if (Poison > 0f && run.Health > PoisonLeaves) run.Damage(Math.Min(run.Health - PoisonLeaves, PoisonDamage * seconds * run.Harshness));
             if (Aflame > 0f) run.Damage(FlameDamage * seconds * run.Harshness);
@@ -468,7 +469,7 @@ namespace Glubina.Core
                 inside |= x * x + y * y + z * z < CloudReach * CloudReach;
                 if (cloud.Left <= 0f) clouds.RemoveAt(i);
             }
-            if (inside) run.Damage(CloudDamage * seconds * run.Exposed);
+            if (inside && !run.Has(Relic.Cauldron)) run.Damage(CloudDamage * seconds * run.Exposed);
         }
 
         /// <summary>How much of a blow gets through to a native.</summary>

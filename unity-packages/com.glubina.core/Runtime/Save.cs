@@ -9,7 +9,7 @@ namespace Glubina.Core
     public sealed class Save
     {
         const uint Magic = 0x42554C47; // "GLUB"
-        const int Version = 15, OldestVersion = 2;
+        const int Version = 16, OldestVersion = 2;
         const int MaxCells = 64 * 1024 * 1024;
 
         public Run Run;
@@ -67,6 +67,13 @@ namespace Glubina.Core
                 to.Write(world.Heart);
                 to.Write(world.Endless ? world.Land.Seed : 0);
                 to.Write(feet);
+                (int x, int z)[] lived = world.Endless ? world.Land.LivedIn() : Array.Empty<(int, int)>();
+                to.Write(lived.Length);
+                foreach (var (x, z) in lived)
+                {
+                    to.Write(x);
+                    to.Write(z);
+                }
                 to.Write(rest);
             }
             using (var to = new BinaryWriter(content, System.Text.Encoding.UTF8, true))
@@ -115,7 +122,13 @@ namespace Glubina.Core
             if (version >= 14)
             {
                 Cell feet = from.ReadCell();
-                ReadLand(new MemoryStream(content), world, feet, hearth);
+                if (version >= 16)
+                {
+                    int lived = from.ReadInt32();
+                    if (lived < 0 || lived > MaxCells) throw new InvalidDataException("Bad land.");
+                    for (int i = 0; i < lived; i++) if (endless) world.Land.Lived.Add((from.ReadInt32(), from.ReadInt32()));
+                }
+                ReadLand(new MemoryStream(content), world, feet, hearth, version);
             }
             world.Hearth = hearth;
             world.Heart = heart;
@@ -166,7 +179,7 @@ namespace Glubina.Core
         }
 
         // The land stands behind everything else, column after column, with its start and their number at the very end.
-        static void ReadLand(MemoryStream content, World world, Cell feet, Cell hearth)
+        static void ReadLand(MemoryStream content, World world, Cell feet, Cell hearth, int version)
         {
             using var from = new BinaryReader(content);
             if (content.Length < 12) throw new InvalidDataException("No land.");
@@ -190,6 +203,14 @@ namespace Glubina.Core
                 return;
             }
             foreach (var (x, z, stays, bytes) in places) world.Keep(x, z, bytes);
+            // Buildings came with version 16. Where somebody has dug or built before, none may come in between.
+            if (version < 16)
+            {
+                foreach (var (x, z, stays, bytes) in places) world.Land.Lived.Add((x, z));
+                foreach (Cell c in new[] { hearth, feet })
+                    for (int z = -1; z <= 1; z++)
+                    for (int x = -1; x <= 1; x++) world.Land.Lived.Add(((c.X >> 4) + x, (c.Z >> 4) + z));
+            }
             world.Ensure(hearth, Streaming.HomeReach);
             world.Ensure(feet, Streaming.HomeReach);
             foreach (var (x, z, stays, bytes) in places)

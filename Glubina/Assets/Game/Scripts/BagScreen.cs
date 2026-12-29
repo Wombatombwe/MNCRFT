@@ -14,13 +14,14 @@ namespace Glubina
     public sealed class BagScreen : MonoBehaviour
     {
         const float Size = 72f, Step = 78f, DragFrom = 8f;
-        const int Across = 9, Down = (Bag.Size - Bag.Quick) / Across, MostRecipes = 6, PerkPlaces = Perks.Count;
+        const int Across = 9, Down = (Bag.Size - Bag.Quick) / Across, MostRecipes = 7, PerkPlaces = Perks.Count + Relics.Count;
+        const float High = 830f;
 
         static readonly (string glyph, string name, Recipe[] recipes)[] Trades =
         {
             ("tools", "Снаряжение", new[] { Recipe.IronPick, Recipe.CrystalPick, Recipe.IronWeapon, Recipe.CrystalWeapon }),
             ("home", "Свет и еда", new[] { Recipe.Torches, Recipe.LampOil, Recipe.Stew }),
-            ("build", "Постройки", new[] { Recipe.Supports, Recipe.Planks, Recipe.Door, Recipe.Hatches }),
+            ("build", "Постройки", new[] { Recipe.Supports, Recipe.Planks, Recipe.Door, Recipe.Hatches, Recipe.Bricks, Recipe.Shingles, Recipe.Lamps }),
             ("traps", "Ловушки", new[] { Recipe.Spikes, Recipe.Kegs, Recipe.Turret }),
             ("machines", "Механизмы", new[] { Recipe.Lever, Recipe.Plates, Recipe.Cord, Recipe.Rails, Recipe.Cart, Recipe.Pump })
         };
@@ -76,7 +77,7 @@ namespace Glubina
             group = Ui.Group(whole);
             Ui.Spread(Ui.Picture(whole, "Cover", null, Ui.Half, Vector2.zero, Vector2.zero, new Color(0.025f, 0.023f, 0.028f, 0.5f)).rectTransform);
             Ui.Spread(Ui.Picture(whole, "Rim", "vignette", Ui.Half, Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0.7f)).rectTransform);
-            frame = Ui.Node(whole, "Frame", Ui.Half, Vector2.zero, new Vector2(1700f, 760f));
+            frame = Ui.Node(whole, "Frame", Ui.Half, Vector2.zero, new Vector2(1700f, High));
             left = Panel("Hero", new Vector2(-655f, 0f), 370f);
             middle = Panel("Things", new Vector2(-76f, 0f), 768f);
             right = Panel("Trade", new Vector2(588f, 0f), 540f);
@@ -106,7 +107,7 @@ namespace Glubina
             gameObject.SetActive(false);
         }
 
-        RectTransform Panel(string name, Vector2 at, float wide) => Ui.Picture(frame, name, "panel", Ui.Half, at, new Vector2(wide, 760f), Color.white).rectTransform;
+        RectTransform Panel(string name, Vector2 at, float wide) => Ui.Picture(frame, name, "panel", Ui.Half, at, new Vector2(wide, High), Color.white).rectTransform;
 
         static Text Headline(Transform parent, string words)
         {
@@ -131,9 +132,9 @@ namespace Glubina
                 barWords[i] = Ui.Words(bars[i].Area, "Words", Ui.Half, new Vector2(0f, 0.5f), new Vector2(240f, 26f), Ui.Small - 2, TextAnchor.MiddleCenter, Ui.Bright, "Strong");
             }
             Text perksHead = Ui.Words(left, "Perks", Ui.Top, new Vector2(0f, -474f), new Vector2(320f, 30f), Ui.Usual, TextAnchor.MiddleCenter, Ui.Gold, "Strong");
-            perksHead.text = "Усиления";
+            perksHead.text = "Усиления и реликвии";
             noPerks = Ui.Words(left, "None", Ui.Top, new Vector2(0f, -516f), new Vector2(290f, 80f), Ui.Small, TextAnchor.UpperCenter, Ui.Faint);
-            noPerks.text = "Пока нет. Их дают за разбитую орду и тайны торговцев";
+            noPerks.text = "Пока нет. Усиления дают за разбитую орду, реликвии ждут на алтарях";
             for (int i = 0; i < PerkPlaces; i++)
             {
                 perkAreas[i] = Ui.Picture(left, "Perk", "tile", Ui.Top, new Vector2((i % 6 - 2.5f) * 52f, -514f - i / 6 * 54f), Vector2.one * 48f, Color.white).rectTransform;
@@ -396,8 +397,17 @@ namespace Glubina
                 if (has == 0) continue;
                 perkAreas[place].gameObject.SetActive(true);
                 Ui.Draw(perkGlyphs[place], Hud.Glyph((Perk)i));
+                perkGlyphs[place].color = Ui.Gold;
                 perkCounts[place].text = has > 1 ? "×" + has : "";
                 place++;
+            }
+            for (int i = 0; i < Relics.Count; i++)
+            {
+                if (!run.Has((Relic)i)) continue;
+                perkAreas[place].gameObject.SetActive(true);
+                Ui.Draw(perkGlyphs[place], Hud.Glyph((Relic)i));
+                perkGlyphs[place].color = Hud.RelicColour;
+                perkCounts[place++].text = "";
             }
             noPerks.enabled = place == 0;
             for (; place < PerkPlaces; place++) perkAreas[place].gameObject.SetActive(false);
@@ -482,12 +492,19 @@ namespace Glubina
                 }
                 return i == 2 ? ("Лампа", "Всегда при тебе", "Горит, пока есть масло. F — зажечь и погасить", "") : ("Рог", "Всегда при тебе", "Держи H: перенесёт к Горну, а оттуда обратно", "");
             }
-            for (int i = 0, place = 0; i < Perks.Count; i++)
+            int place = 0;
+            for (int i = 0; i < Perks.Count; i++)
             {
                 if (run.Has((Perk)i) == 0) continue;
                 if (!Ui.Over(perkAreas[place++], point)) continue;
                 var (title, text) = Hud.Describe((Perk)i);
                 return (title, run.Has((Perk)i) > 1 ? $"Взято: {run.Has((Perk)i)}" : "", text, "");
+            }
+            for (int i = 0; i < Relics.Count; i++)
+            {
+                if (!run.Has((Relic)i) || !Ui.Over(perkAreas[place++], point)) continue;
+                var (title, text) = Hud.Describe((Relic)i);
+                return (title, "Реликвия", text, "");
             }
             return default;
         }

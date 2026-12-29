@@ -148,7 +148,7 @@ namespace Glubina
     /// <summary>The pictures of things to carry: icons.py draws them on one sheet, blocks by number and tools after them.</summary>
     static class Pictures
     {
-        const int Columns = 12, Rows = 9, Tools = 80;
+        const int Columns = 12, Rows = 11, Tools = 96;
         public const int Lamp = Tools + 24, Horn = Tools + 25;
         static readonly string[] Weapons = { "Sword", "Bow", "Staff", "Bomb" }, Seconds = { "Hammer", "Crossbow", "Wand" }, Tiers = { "Stone", "Iron", "Crystal" };
 

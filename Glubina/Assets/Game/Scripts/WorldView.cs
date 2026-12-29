@@ -479,7 +479,8 @@ namespace Glubina
 
         /// <summary>One picture for one block; the others spread over two by two.</summary>
         static bool Crafted(int tile) => tile == (int)Block.Support || tile == (int)Block.Hearth || tile == (int)Block.Chest || tile == (int)Block.Vault || tile == (int)Block.Planks
-            || tile == (int)Block.Heart || tile == Mesher.RuneTile || tile == EndOfTimber;
+            || tile == (int)Block.Heart || tile == Mesher.RuneTile || tile == EndOfTimber
+            || tile == (int)Block.Lamp || tile == (int)Block.Carved || tile == (int)Block.Shelf || tile == (int)Block.Crate || tile == (int)Block.Cloth;
 
         /// <summary>Where a tile sits in the atlas, pulled in slightly so neighbours never bleed.</summary>
         public static Rect TileArea(int tile)

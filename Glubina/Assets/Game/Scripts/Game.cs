@@ -373,6 +373,8 @@ namespace Glubina
             }
         }
 
+        static string Tale(Ruin ruin) => ruin.Great ? ": где-то внутри алтарь" : ruin.Kind == RuinKind.Stones ? ": под резным камнем что-то спрятано" : ": загляни в сундук";
+
         /// <summary>What is to be heard there.</summary>
         string Scene(Biome land, Layer layer)
         {
@@ -520,8 +522,8 @@ namespace Glubina
                     : trap.Kind == Block.Spikes ? $"Шипы: осталось уколов {Siege.UsesLeft(trap)}" : "Бочка с порохом";
             }
             if (site.Kind == SiteKind.Pack) return "E — забрать свои вещи";
-            if (site.State == SiteState.Fighting) return "Перебей всех, и он откроется";
-            return site.Kind == SiteKind.Trader ? "E — торговать" : site.Kind == SiteKind.Gnome ? "E — вытащить гнома" : "E — проклятый сундук";
+            if (site.State == SiteState.Fighting) return site.Kind == SiteKind.Altar ? "Перебей стражей, и реликвия твоя" : "Перебей всех, и он откроется";
+            return site.Kind == SiteKind.Trader ? "E — торговать" : site.Kind == SiteKind.Gnome ? "E — вытащить гнома" : site.Kind == SiteKind.Altar ? "E — алтарь" : "E — проклятый сундук";
         }
 
         string About(Cell c)
@@ -635,6 +637,7 @@ namespace Glubina
                 hud.Say("Всё своё снова при тебе", 3f);
             }
             else if (site.Kind == SiteKind.Chest) OfferChest(site);
+            else if (site.Kind == SiteKind.Altar) OfferAltar(site);
             else if (siege.Rescue(site))
             {
                 sounds.Play("unlock");
@@ -676,6 +679,25 @@ namespace Glubina
                     hud.Say("Торговец всё распродал и ушёл", 4f);
                 }
                 else Trade(site, "По рукам! Что-нибудь ещё?");
+            }, true);
+        }
+
+        void OfferAltar(Site site)
+        {
+            Relic? relic = siege.RelicOn(site);
+            bool owned = relic is Relic had && run.Has(had);
+            var (heading, text) = relic is Relic one && !owned ? Hud.Describe(one) : (Hud.Name(Block.Crystal, 8), "Эта реликвия у тебя уже есть");
+            var guards = new List<string>();
+            foreach (var group in siege.Guardians(site).GroupBy(kind => kind)) guards.Add($"{Hud.Name(group.Key)} ×{group.Count()}");
+            var cards = new[]
+            {
+                new Choice(relic is Relic glyph && !owned ? Hud.Glyph(glyph) : "crystals", heading, $"{text}\n\n+{Hud.Shards(12)}\n\n<color=#ff8f6e>Стражи: {string.Join(", ", guards)}</color>"),
+                new Choice("leave", "Уйти", "Реликвия подождёт здесь")
+            };
+            Pause(true);
+            Offer("Алтарь", "Возьмёшь реликвию — проснутся стражи", cards, "", chosen =>
+            {
+                if (chosen == 0 && siege.Challenge(site, player.Body)) sounds.Play("ambush");
             }, true);
         }
 
@@ -725,6 +747,8 @@ namespace Glubina
                 int has = run.Has((Perk)i);
                 if (has > 0) taken.Add(Hud.Describe((Perk)i).title + (has > 1 ? $" ×{has}" : ""));
             }
+            for (int i = 0; i < Relics.Count; i++)
+                if (run.Has((Relic)i)) taken.Add(Hud.Describe((Relic)i).title);
             return Hud.Name(run.Hero) + (taken.Count > 0 ? ": " + string.Join(", ", taken) : "");
         }
 
@@ -1093,7 +1117,7 @@ namespace Glubina
                         if (site == null) break;
                         sounds.Play("site_" + site.Kind.ToString().ToLowerInvariant());
                         hud.Say(site.Kind == SiteKind.Trader ? "Где-то рядом звенит колокольчик: торговец. Иди по зелёной метке"
-                            : site.Kind == SiteKind.Gnome ? "Слышен стук: кого-то завалило. Иди по голубой метке" : "Слышен шёпот: проклятый сундук. Иди по лиловой метке", 6f);
+                            : site.Kind == SiteKind.Gnome ? "Слышен стук: кого-то завалило. Иди по голубой метке" : site.Kind == SiteKind.Altar ? "Камни тихо гудят: рядом древний алтарь. Иди по бирюзовой метке" : "Слышен шёпот: проклятый сундук. Иди по лиловой метке", 6f);
                         break;
                     case SiegeEvent.HelperShoots:
                         sounds.Play("bow", at, 0.5f);
@@ -1114,6 +1138,22 @@ namespace Glubina
                         break;
                     case SiegeEvent.SettlersHungry:
                         hud.Say("Поселенцам нечего есть: оставь ягод или грибов в кладовой у Горна", 5f);
+                        break;
+                    case SiegeEvent.RuinFound:
+                        Ruin ruin = siege.Visited;
+                        if (ruin == null) break;
+                        sounds.Play("ruin");
+                        hud.Say($"{Hud.Name(ruin.Kind)}{Tale(ruin)}\n+{Hud.Shards(ruin.Great ? Siege.GreatRuinShards : Siege.RuinShards)}", 5f);
+                        break;
+                    case SiegeEvent.MapFound:
+                        if (siege.Trail == null) break;
+                        sounds.Play("map");
+                        hud.Say($"В сундуке карта! На ней {Hud.Name(siege.Trail.Kind)}. Метка на компасе", 7f);
+                        break;
+                    case SiegeEvent.RelicTaken:
+                        sounds.Play("relic");
+                        view.Burst(cell, Block.Crystal, 60);
+                        hud.Say(siege.Given is Relic given ? $"{Hud.Describe(given).title}!\n{Hud.Describe(given).text}" : $"Такая реликвия уже есть, но под ней лежало {Hud.Name(Block.Crystal, 8)}", 7f);
                         break;
                     case SiegeEvent.AmbushBeaten:
                         sounds.Play("unlock");

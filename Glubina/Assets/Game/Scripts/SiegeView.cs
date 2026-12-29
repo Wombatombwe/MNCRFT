@@ -100,6 +100,8 @@ namespace Glubina
             flameSize = flame.localScale;
         }
 
+        readonly Dictionary<Site, GameObject> hovering = new Dictionary<Site, GameObject>();
+
         const float SiteShown = 40f, TrapShown = 60f;
 
         void DrawSites(Body player, float seconds)
@@ -120,12 +122,29 @@ namespace Glubina
                 figure.Root.SetActive(shown);
                 if (!shown) continue;
                 // People follow the player with their eyes, a chest stays as it is.
-                bool thing = site.Kind == SiteKind.Chest || site.Kind == SiteKind.Pack;
+                bool thing = site.Kind == SiteKind.Chest || site.Kind == SiteKind.Pack || site.Kind == SiteKind.Altar;
                 if (!thing) figure.Turn = Mathf.LerpAngle(figure.Turn, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 1f - Mathf.Exp(-Time.deltaTime * 6f));
                 float glow = site.Kind != SiteKind.Chest ? 0.5f : (site.State == SiteState.Fighting ? 1.6f : 1f) + 0.4f * Mathf.Sin(Time.time * (site.State == SiteState.Fighting ? 9f : 2.5f));
                 if (thing) Stand(figure, at, site.Cell, glow);
-                else Live(figure, at, site.Kind == SiteKind.Trader ? Mood.Trade : Mood.Call, site.Cell, glow, seconds, player, 0f);
+                if (site.Kind == SiteKind.Altar) Hover(site, figure, at);
+                if (thing) continue;
+                Live(figure, at, site.Kind == SiteKind.Trader ? Mood.Trade : Mood.Call, site.Cell, glow, seconds, player, 0f);
             }
+        }
+
+        /// <summary>The relic turns slowly over its altar.</summary>
+        void Hover(Site site, Figure altar, Vector3 at)
+        {
+            if (!hovering.TryGetValue(site, out GameObject relic))
+            {
+                if (!(siege.RelicOn(site) is Relic kind)) return;
+                relic = new GameObject("Relic");
+                relic.transform.SetParent(altar.Root.transform, false);
+                Instantiate(Art.Load<GameObject>("Models/Relic" + kind), relic.transform);
+                view.Paint(relic, 0.6f, 0.9f, 1.4f);
+                hovering[site] = relic;
+            }
+            relic.transform.SetPositionAndRotation(at + new Vector3(0f, 0.98f + 0.05f * Mathf.Sin(Time.time * 1.6f), 0f), Quaternion.Euler(0f, Time.time * 40f, 0f));
         }
 
         static readonly string[] Archers = { "GnomeArcher", "GnomeArcherTwo", "GnomeArcherThree" };

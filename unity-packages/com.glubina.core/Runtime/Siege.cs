@@ -18,7 +18,8 @@ namespace Glubina.Core
         ShieldHit, ShieldBreaks, TurretHurt, ScoutComes, ScoutHasSeen, ScoutFlees, ScoutReports, ScoutDies,
         LeverTurns, PlateDown, DoorOpens, DoorCloses, HatchOpens, HatchCloses, SpikesRise, SpikesHide, CartPut, CartTaken, CartStops, CartRams,
         AnimalHurt, AnimalDies,
-        NativeWakes, BoarPaws, BoarCrashes, TongueCatches, SporesFly, ShellHit, ShardsFly }
+        NativeWakes, BoarPaws, BoarCrashes, TongueCatches, SporesFly, ShellHit, ShardsFly,
+        RuinFound, MapFound, RelicTaken }
 
     public readonly struct EnemyInfo
     {
@@ -243,6 +244,7 @@ namespace Glubina.Core
             random = new Random(world.Heart.GetHashCode());
             world.Anchors = Anchors;
             FindTraps();
+            FindRuins();
             FindMachines();
             WatchTorches();
             WatchFluids();
@@ -289,7 +291,7 @@ namespace Glubina.Core
 
         float Damage => WeaponDamage(run.WeaponTier, run.Hero, run.Second) * Force;
 
-        float Force => run.More(Perk.Strength, 0.2f);
+        float Force => run.More(Perk.Strength, 0.2f) * (run.Has(Relic.Brand) ? Relics.Edge : 1f);
         float Blade => SwordReach + 0.7f * run.Has(Perk.LongBlade);
 
         /// <summary>Who comes in a wave, counted from 1.</summary>
@@ -360,6 +362,7 @@ namespace Glubina.Core
             LiveNear(player, seconds);
             WatchHeart(player);
             WatchSites(player);
+            WatchRuins(player, seconds);
             Help(seconds);
             Work(player, seconds);
             WorkTraps(player, seconds);
@@ -1093,6 +1096,7 @@ namespace Glubina.Core
             WriteSettlers(to);
             WriteHorde(to);
             WriteMachines(to);
+            WriteRuins(to);
         }
 
         internal static Siege Read(BinaryReader from, Run run, int version)
@@ -1125,6 +1129,7 @@ namespace Glubina.Core
             if (version >= 10) siege.ReadSettlers(from, version);
             if (version >= 12) siege.ReadHorde(from);
             if (version >= 13) siege.ReadMachines(from, version);
+            if (version >= 16) siege.ReadRuins(from);
             siege.paths.Wary = siege.Detour;
             siege.random = new Random(run.World.Heart.GetHashCode() + siege.Beaten * 31 + siege.coming.Count);
             return siege;

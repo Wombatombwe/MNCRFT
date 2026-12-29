@@ -18,6 +18,8 @@ from scipy import ndimage
 from scipy.spatial import ConvexHull, cKDTree
 
 SIZE, FINE, GRID = 512, 2, 8
+# Rows of the second sheet, for the numbers from 64 on.
+MORE = 4
 N = SIZE * FINE
 # The relief goes this deep, in blocks. The shader has the same number.
 DEEP = 0.14
@@ -933,13 +935,13 @@ def spiral(s, wide=0.026):
     return np.clip(m, 0, 1)
 
 
-def vault(rune=False):
+def vault(rune=False, stone=HALL, fire=("ff5a1a", "ffb040", "fff0a0"), around="ff7a2a", white="c8c0ff"):
     s = Sheet(1, 0)
     border = np.minimum(np.minimum(s.u, 1 - s.u), np.minimum(s.v, 1 - s.v))
     inner = border - 0.13
     s.h = np.where(inner < 0, np.minimum(-0.05 + border * 2.4, -0.055 - inner * 2.6), np.minimum(-0.055 + inner * 1.8, -0.012))
     s.h = np.minimum(s.h, 0) + (noise(7, octaves=5) - 0.5) * 0.014
-    s.colour = ramp(np.clip(0.42 + (noise(5, octaves=5) - 0.5) * 0.7 + (inner < 0) * 0.08, 0, 1), HALL)
+    s.colour = ramp(np.clip(0.42 + (noise(5, octaves=5) - 0.5) * 0.7 + (inner < 0) * 0.08, 0, 1), stone)
     corner = np.abs(np.abs(s.u - 0.5) - np.abs(s.v - 0.5))
     s.h -= (1 - smooth(corner, 0, 0.008)) * (inner < 0) * 0.03
     cracks(s, 7)
@@ -947,9 +949,165 @@ def vault(rune=False):
     s.h -= m * (0.045 if rune else 0.03)
     s.gloss[:] = 0.4
     if rune:
-        s.colour, s.glow, s.mask = mix(s.colour, ramp(m * 0.8 + 0.1, ["ff5a1a", "ffb040", "fff0a0"]), m), m, m
-        halo(s, "ff7a2a", 0.03, 0.4, 0.3)
-    return finish(s, "c8c0ff", 0.5)
+        s.colour, s.glow, s.mask = mix(s.colour, ramp(m * 0.8 + 0.1, list(fire)), m), m, m
+        halo(s, around, 0.03, 0.4, 0.3)
+    return finish(s, white, 0.5)
+
+
+def wall(colours, floor, rows=3, columns=2, moss=0.0, white="ffffff", sooty=0.0):
+    """Masonry over two by two blocks, so that no two bricks beside each other are alike."""
+    s = Sheet(2, 0)
+    row = (s.v * rows).astype(int) % (2 * rows)
+    along = s.u * columns + 0.5 * (row % 2)
+    which = row * 2 * columns + along.astype(int) % (2 * columns)
+    many = 4 * rows * columns
+    f, g = along % 1, (s.v * rows) % 1
+    edge = np.minimum(np.minimum(f, 1 - f) / columns, np.minimum(g, 1 - g) / rows) + (noise(24, octaves=3) - 0.5) * 0.012
+    top = -rng.uniform(0, 0.022, many)[which] + (f - 0.5) * rng.uniform(-0.03, 0.03, many)[which] + (g - 0.5) * rng.uniform(-0.02, 0.02, many)[which]
+    s.h = np.minimum(top, -0.062 + np.maximum(edge - 0.005, 0) * 2.4)
+    for _ in range(3):
+        t = rng.uniform(0, 6.28, many)[which]
+        s.h = np.minimum(s.h, top - 0.6 * ((f - 0.5) / columns * np.cos(t) + (g - 0.5) / rows * np.sin(t) - 0.36 / rows * rng.uniform(0.9, 1.3, many)[which]))
+    s.h += (noise(14, octaves=5) - 0.5) * 0.014
+    s.colour = mix(ramp(np.clip(0.42 + rng.uniform(-0.26, 0.26, many)[which] + (noise(10, octaves=5) - 0.5) * 0.5, 0, 1), colours), rgb(floor), 1 - smooth(edge, 0.003, 0.014))
+    s.colour *= (1 - sooty * smooth(noise(3), 0.45, 0.8))[..., None]
+    cracks(s, 12, (0.1, 0.3), 0.003, 0.018)
+    if moss:
+        where = smooth(noise(5, octaves=5) + smooth(-s.h, 0.02, 0.06) * 0.22, 0.62 - moss * 0.2, 0.74 - moss * 0.2)
+        grown(s, ["182b14", "2f5220", "4c7a2c", "78a83c", "a8cc5c"], where, 1500, 0.055, 0.017)
+    return finish(s, white, 0.45)
+
+
+def shingles():
+    """Slabs of burnt clay that lie over each other like scales, their lower edges free."""
+    s = Sheet(2, 0)
+    rows, columns = 4, 4
+    row = (s.v * rows).astype(int) % (2 * rows)
+    along = s.u * columns + 0.5 * (row % 2)
+    which = row * 2 * columns + along.astype(int) % (2 * columns)
+    f, g = along % 1, (s.v * rows) % 1
+    low = rng.uniform(0.02, 0.12, 4 * rows * columns)[which]
+    side = np.minimum(f, 1 - f) / columns
+    # The highest point is the lower edge; what shows below it belongs to the row under it.
+    body = -0.004 - (g - low) * 0.075 - rng.uniform(0, 0.012, 4 * rows * columns)[which]
+    s.h = np.where(g > low, np.minimum(body, -0.09 + np.maximum(side - 0.004, 0) * 3), -0.1)
+    s.h = np.minimum(s.h, -0.1 + np.maximum(g - low, 0) / rows * 5)
+    s.h += (noise(18, octaves=4) - 0.5) * 0.01
+    tone = np.clip(0.45 + rng.uniform(-0.28, 0.28, 4 * rows * columns)[which] + (noise(12, 24, 4) - 0.5) * 0.4, 0, 1)
+    s.colour = ramp(tone, ["4a1c16", "6e2c20", "96432e", "b86242", "d68a60"])
+    s.colour = mix(s.colour, rgb("1c0c0a"), 1 - smooth(s.h, -0.095, -0.07))
+    s.colour = mix(s.colour, rgb("5d6a3a"), smooth(noise(6, octaves=5), 0.68, 0.8) * 0.55)
+    return finish(s, "ffd8c0", 0.5)
+
+
+def thatch():
+    """Bundles of straw, cut off in rows."""
+    s = Sheet(2, 0)
+    rows = 2
+    ragged = (noise(70, 2, 3) - 0.5) * 0.18
+    g = (s.v * rows + ragged) % 1
+    straw = noise(150, 5, 3)
+    bundle = noise(14, 3, 3)
+    s.h = -0.005 - g * 0.05 + (straw - 0.5) * 0.045 + (bundle - 0.5) * 0.03 - (1 - smooth(g, 0.0, 0.05)) * 0.07
+    s.colour = ramp(np.clip(0.2 + straw * 0.55 + (bundle - 0.5) * 0.4 + (1 - g) * 0.15, 0, 1), ["6b4a18", "9c7428", "c79c3c", "e6c462", "fae69a"])
+    s.colour *= (0.6 + 0.4 * smooth(g, 0.0, 0.08))[..., None]
+    # A cord of rushes holds each row.
+    cord = smooth(np.abs(((s.v * rows) % 1) - 0.62), 0.03, 0.02)
+    twist = 0.5 + 0.5 * np.sin((s.u * 24 + s.v * 40) * np.pi)
+    s.h = np.where(cord > 0.5, np.maximum(s.h, -0.01 + twist * 0.01), s.h)
+    s.colour = mix(s.colour, ramp(0.3 + twist * 0.5, ["4a3012", "8a6226", "b8893c"]), cord)
+    return finish(s, "fff4c0", 0.4)
+
+
+def plaster():
+    s = Sheet(2, 0)
+    coat = noise(3, octaves=6, fall=0.6)
+    s.h = -0.02 + (coat - 0.5) * 0.02 + (noise(30, octaves=3) - 0.5) * 0.008
+    s.colour = ramp(np.clip(0.55 + (coat - 0.5) * 0.6 + (noise(8, octaves=5) - 0.5) * 0.35, 0, 1), ["b8a27e", "d6c6a4", "ece0c4", "f8f1de", "fffdf4"])
+    cracks(s, 9, (0.15, 0.5), 0.003, 0.02)
+    return finish(s, "ffffff", 0.35)
+
+
+def lamp():
+    """An iron cage around a light that somebody has made to last."""
+    s = Sheet(1, 0)
+    x, y = np.abs(s.u - 0.5), np.abs(s.v - 0.5)
+    border = 0.5 - np.maximum(x, y)
+    pane = (border > 0.12) & (x > 0.028) & (y > 0.028)
+    r = np.hypot(s.u - 0.5, s.v - 0.5)
+    light = np.clip(1.1 - r * 0.9 + (noise(5, octaves=4) - 0.5) * 0.35, 0, 1)
+    metal = ramp(np.clip(0.35 + (noise(14) - 0.5) * 0.7, 0, 1), ["2a231e", "4c3d30", "7a6146", "b0906a"])
+    near = np.minimum(border - 0.12, np.minimum(x, y) - 0.028)
+    s.h = np.where(pane, -0.07 + smooth(near, 0, 0.05) * 0.015, np.minimum(0.0, -0.05 + np.minimum(border * 3, np.maximum(0.12 - border, 0.03 - np.minimum(x, y)) * 2.5)))
+    s.colour = np.where(pane[..., None], ramp(light, ["e07a1c", "ffb23a", "ffdc78", "fffbe0"]), metal)
+    s.glow, s.gloss = np.where(pane, 0.55 + light * 0.45, 0), np.where(pane, 0.9, 0.65)
+    for i in (0.06, 0.94):
+        for j in (0.06, 0.5, 0.94):
+            for a, b in ((i, j), (j, i)):
+                nail = np.hypot(s.u - a, s.v - b)
+                s.h = np.where(nail < 0.022, np.sqrt(np.clip(0.022 ** 2 - nail ** 2, 0, 1)) * 0.7 - 0.006, s.h)
+    s.mask = pane * 1.0
+    halo(s, "ffa030", 0.05, 0.8, 0.5)
+    return finish(s, "ffe8c0", 0.5)
+
+
+def shelf():
+    """Two rows of old books, some of them leaning, some gone."""
+    s = carpentry(2, WOOD, True, 0.07)
+    leather = [["3a1014", "7a2028", "b04848"], ["12283c", "23507a", "4a86b4"], ["1c3018", "3c6430", "6c9a50"], ["4a3010", "8a6020", "caa040"], ["2c1a3c", "583878", "8a64ac"], ["3c342c", "74685a", "b0a48e"]]
+    for base in (0.075, 0.535):
+        inside = (s.u > 0.075) & (s.u < 0.925) & (s.v > base) & (s.v < base + 0.385)
+        s.h, s.colour = np.where(inside, -0.13, s.h), np.where(inside[..., None], rgb("120a06"), s.colour)
+        x = 0.085
+        while x < 0.86:
+            wide, high = rng.uniform(0.055, 0.1), rng.uniform(0.25, 0.36)
+            if rng.random() < 0.13:
+                x += wide
+                continue
+            wide = min(wide, 0.92 - x)
+            lean = 0.12 if rng.random() < 0.12 else 0.0
+            u, v = s.u - x - (s.v - base) * lean, s.v - base
+            book = (u > 0) & (u < wide - 0.004) & (v > 0) & (v < high)
+            round_ = np.sqrt(np.clip(1 - ((u / wide - 0.5) * 1.9) ** 2, 0, 1))
+            look = ramp(np.clip(0.25 + round_ * 0.5 + (noise(20) - 0.5) * 0.4, 0, 1), leather[rng.integers(len(leather))])
+            band = (np.abs(v - high * 0.2) < 0.008) | (np.abs(v - high * 0.8) < 0.008) | ((np.abs(v - high * 0.55) < 0.028) & (np.abs(u / wide - 0.5) < 0.28) & (rng.random() < 0.5))
+            look = np.where(band[..., None], rgb("e0b850"), look)
+            s.h, s.colour = np.where(book, -0.055 + round_ * 0.025 + band * 0.005, s.h), np.where(book[..., None], look, s.colour)
+            x += wide + lean * 0.3
+    return finish(s, "fff0d0", 0.45)
+
+
+def crate():
+    s = carpentry(5, ["6b4620", "9a6b34", "c2914c", "e0b670", "f4d69a"], True, 0.115)
+    across = np.abs((s.u - 0.5) - (s.v - 0.5)) / np.sqrt(2)
+    beam = (across < 0.06) & (s.sides > 0.115)
+    long = noise(6, octaves=5)
+    s.h = np.where(beam, np.minimum(-0.012, -0.05 + (0.06 - across) * 2.4) + (long - 0.5) * 0.01, s.h)
+    s.colour = np.where(beam[..., None], ramp(np.clip(0.5 + (long - 0.5) * 0.8, 0, 1), ["6b4620", "9a6b34", "c2914c", "e0b670"]), s.colour)
+    for a in (0.058, 0.942):
+        for b in (0.058, 0.942):
+            nail = np.hypot(s.u - a, s.v - b)
+            s.h = np.where(nail < 0.02, 0.0, s.h)
+            s.colour = np.where((nail < 0.02)[..., None], rgb("3c3f48"), s.colour)
+    return finish(s, "fff0d0", 0.5, sink=0.7)
+
+
+def cloth():
+    """Heavy red weave with a woven border."""
+    s = Sheet(1, 0)
+    threads = 26
+    a, b = np.sin(s.u * threads * 2 * np.pi), np.sin(s.v * threads * 2 * np.pi)
+    over = (np.floor(s.u * threads * 2) + np.floor(s.v * threads * 2)) % 2
+    fold = noise(3, 2, 3)
+    s.h = -0.03 + (np.where(over > 0, a, b) ** 2 - 0.5) * 0.01 + (fold - 0.5) * 0.03
+    s.colour = ramp(np.clip(0.4 + (fold - 0.5) * 0.7 + (noise(26, octaves=2) - 0.5) * 0.35, 0, 1), ["5a0f14", "8c1c1e", "b8322a", "d85a42"])
+    strip = np.abs(s.v - 0.5)
+    gold = smooth(np.abs(strip - 0.36), 0.035, 0.028)
+    step = np.abs((s.u * 4) % 1 - 0.5) * 2
+    diamond = smooth(np.abs(step - strip * 5), 0.24, 0.16) * (strip < 0.24)
+    s.colour = mix(s.colour, ramp(np.clip(noise(26, octaves=2), 0, 1), ["b07a24", "e6b84c", "ffe49a"]), np.clip(gold + diamond, 0, 1))
+    s.gloss[:] = 0.08
+    return finish(s, "ffd8c8", 0.3)
 
 
 def hearth():
@@ -1035,6 +1193,14 @@ TILES = {
     72: fruit, 73: mossy,
     74: lambda: gills(["7d6448", "b89a78", "e6d3b2", "fff6e4"]), 75: lambda: gills(["123a68", "2f86c4", "8fdcff", "f0fdff"], 0.6),
     76: lambda: baked(["c08a50", "d8a868", "eac488", "f6dcaa", "fff0cf"], "a06a3c", "fff8e0"),
+    80: lambda: wall(["55525c", "77737e", "98949e", "b6b2ba", "d6d2d8"], "2c2a30", 3, 2),
+    81: lambda: wall(["4a4e4c", "686c68", "888c84", "a6a89e", "c6c8bc"], "20261c", 3, 2, 0.55),
+    82: shingles, 83: lamp,
+    84: lambda: vault(True, ["3c4650", "586672", "7a8a94", "9eaeb4", "c8d4d6"], ("1c9ab8", "4ce0f0", "e0ffff"), "40c8e0", "f0ffff"),
+    85: shelf, 86: crate, 87: thatch,
+    88: lambda: wall(["1e1c24", "302d38", "46424f", "5e5968", "807a8a"], "0c0b10", 3, 2, 0, "c8c0d8", 0.35),
+    89: lambda: wall(["b0844c", "cda266", "e2be84", "f2d8a4", "fdeccb"], "8a5e36", 2, 1, 0, "fffae8"),
+    90: plaster, 91: cloth,
     77: lambda: baked(["8a3620", "ac4c2c", "c8643c", "dc8258", "f0a880"], "5a2010", "ffe0c8"),
     78: lambda: baked(["b47e54", "cc9a6e", "e0b48a", "f0d0ac", "fce8d0"], "84583a", "fff6e8"),
 }
@@ -1192,7 +1358,7 @@ def preview(done, path):
 
 # Tiles no block has, for the pictures with all their gems. Sculpted.Whole has the same numbers.
 WHOLE = {7: 20, 8: 21, 10: 22, 67: 23, 68: 24}
-CRAFTED = {12, 14, 16, 18, 19, 29, 61, 62}
+CRAFTED = {12, 14, 16, 18, 19, 29, 61, 62, 83, 84, 85, 86, 91}
 LAST = {}
 
 
@@ -1204,14 +1370,14 @@ def main(out, only):
         LAST.update({n: (look, relief) for n, look, relief, *_ in done})
         preview(done, out)
         return
-    sheets = [np.zeros((SIZE * GRID, SIZE * GRID, 4), np.uint8) for _ in range(2)] + [np.zeros((SIZE * 2, SIZE * GRID, 4), np.uint8) for _ in range(2)]
+    sheets = [np.zeros((SIZE * GRID, SIZE * GRID, 4), np.uint8) for _ in range(2)] + [np.zeros((SIZE * MORE, SIZE * GRID, 4), np.uint8) for _ in range(2)]
     gems = {}
     done += [(WHOLE[d[0]], *d[4], None, None) for d in done if d[0] in WHOLE]
     for n, look, relief, shapes, _ in done:
         row, column = divmod(n, GRID)
         # Tile 0 is the bottom-left one, matching texture coordinates in Unity.
         more = row >= GRID
-        row = GRID + 1 - row if more else GRID - 1 - row
+        row = GRID + MORE - 1 - row if more else GRID - 1 - row
         area = np.s_[row * SIZE:(row + 1) * SIZE, column * SIZE:(column + 1) * SIZE]
         sheets[2 * more][area], sheets[2 * more + 1][area] = look, relief
         if shapes:

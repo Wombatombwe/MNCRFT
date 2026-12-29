@@ -5,7 +5,7 @@ using System.IO;
 namespace Glubina.Core
 {
     public enum RunState { Playing, Won, Lost }
-    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret, Planks, Stew, Pump, Door, Hatches, Lever, Plates, Cord, Rails, Cart }
+    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret, Planks, Stew, Pump, Door, Hatches, Lever, Plates, Cord, Rails, Cart, Bricks, Shingles, Lamps }
 
     public enum Difficulty { Easy, Usual, Hard }
 
@@ -57,7 +57,7 @@ namespace Glubina.Core
         public float HealthLimit => MaxHealth + 25f * Has(Perk.Vigour) + 10f * Has(Unlock.Toughness);
         public float OilLimit => MaxOil + 30f * Has(Unlock.DeepLamp);
         /// <summary>Part of an attacker's damage that gets through.</summary>
-        public float Exposed => (Hero == Hero.Warrior ? 0.75f : 1f) * Less(Perk.Armour, 0.15f) * Harshness;
+        public float Exposed => (Hero == Hero.Warrior ? 0.75f : 1f) * Less(Perk.Armour, 0.15f) * (Has(Relic.StoneHeart) ? Relics.Guard : 1f) * Harshness;
         /// <summary>The player's own setting. It may change at any moment and is not saved with the run.</summary>
         public Difficulty Difficulty { get; set; } = Difficulty.Usual;
         /// <summary>How hard enemies hit the player.</summary>
@@ -151,6 +151,7 @@ namespace Glubina.Core
             to.Write(Pack.HasValue);
             to.Write(Pack ?? default);
             foreach (int count in packed) to.Write(count);
+            WriteRelics(to);
         }
 
         internal static Run Read(BinaryReader from, World world, int version)
@@ -159,7 +160,7 @@ namespace Glubina.Core
             int known = from.ReadInt32();
             if (known < 0 || known > Blocks.Count) throw new InvalidDataException("Unknown items.");
             for (int i = 0; i < known; i++) run.items[i] = from.ReadInt32();
-            if (version >= 15) run.items.Read(from, known);
+            if (version >= 15) run.items.Read(from, known, version);
             run.State = (RunState)from.ReadByte();
             run.Health = from.ReadSingle();
             run.Oil = from.ReadSingle();
@@ -191,6 +192,7 @@ namespace Glubina.Core
             Cell at = from.ReadPlace(world, version);
             if (pack) run.Pack = at;
             for (int i = 0; i < known; i++) run.packed[i] = from.ReadInt32();
+            if (version >= 16) run.ReadRelics(from);
             return run;
         }
 
@@ -276,6 +278,7 @@ namespace Glubina.Core
                 items[(int)Blocks.Item(above)]++;
             }
             if (block == Block.Chest) Loot(c);
+            else if (block == Block.Crate) Unpack(c);
             else if (block == Block.Growth)
             {
                 // Some of it is good wood.
@@ -295,6 +298,13 @@ namespace Glubina.Core
             Layer layer = Generator.LayerAt(World, c.Y);
             items[(int)Block.Iron] += luck.Next(1, 4);
             if (layer >= Layer.Crystal) items[(int)Block.Crystal] += luck.Next(1, 4);
+            // Whoever builds a house has more to hide.
+            if (World.Endless && World.Land.RuinAt(c) != null)
+            {
+                items[(int)Block.Iron] += 2;
+                items[(int)Block.Crystal] += luck.Next(1, 3);
+                Find(1);
+            }
             // At the end of old rails stands what once ran on them.
             foreach (Cell side in Cell.Sideways)
                 if (World.Get(c + side) == Block.Rail)
@@ -361,7 +371,10 @@ namespace Glubina.Core
             (Of((Block.Stone, 2), (Block.Iron, 1)), Block.Plate, 2),
             (Of((Block.Iron, 1)), Block.Cord, 12),
             (Of((Block.Iron, 2), (Block.Timber, 1)), Block.Rail, 16),
-            (Of((Block.Iron, 4), (Block.Timber, 1)), Block.Cart, 1)
+            (Of((Block.Iron, 4), (Block.Timber, 1)), Block.Cart, 1),
+            (Of((Block.Stone, 4)), Block.Bricks, 4),
+            (Of((Block.Slate, 2)), Block.Shingles, 4),
+            (Of((Block.Iron, 1), (Block.Coal, 1)), Block.Lamp, 2)
         };
 
         public static IReadOnlyList<(Block item, int count)> Cost(Recipe recipe) => Recipes[(int)recipe].cost;
@@ -432,11 +445,11 @@ namespace Glubina.Core
 
             if (LampOn)
             {
-                Oil = Math.Max(0f, Oil - seconds * Less(Perk.ThriftyLamp, 0.25f));
+                Oil = Math.Max(0f, Oil - seconds * Less(Perk.ThriftyLamp, 0.25f) * (Has(Relic.GeodeEye) ? Relics.Thrift : 1f));
                 if (Oil <= 0f) LampOn = false;
             }
 
-            if (World.Get(feet.Down) == Block.Magma) Damage(MagmaDamage * seconds);
+            if (World.Get(feet.Down) == Block.Magma && !Has(Relic.ColdFlame)) Damage(MagmaDamage * seconds);
 
             // The great caverns have a light of their own.
             if (LightAt(feet) < DarkBelow && !(World.Endless && World.Land.DeepAt(feet) != Biome.Rock))
