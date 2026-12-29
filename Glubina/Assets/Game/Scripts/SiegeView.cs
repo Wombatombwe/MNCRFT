@@ -376,8 +376,10 @@ namespace Glubina
             {
                 var at = new Vector3(shot.X, shot.Y, shot.Z);
                 if (shot.Rock) view.DrawRock(at, shot.Falls);
+                else if (shot.Frost || shot.Shard) view.DrawShard(at, shot.Frost);
                 else view.DrawGlob(at, 0.22f);
             }
+            DrawTricks(player, seconds);
             DrawMissiles();
             DrawSites(player, seconds);
             DrawHelpers(player, seconds);
@@ -543,13 +545,16 @@ namespace Glubina
             Quaternion turn = Quaternion.Euler(0f, figure.Turn, 0f);
             float lunge = blow * 0.24f - wind * 0.1f - hurt * 0.08f;
             Transform root = figure.Root.transform;
+            if (Siege.IsNative(kind)) sunk = Buried(enemy, figure, seconds);
             root.SetPositionAndRotation(at + turn * Vector3.forward * lunge + Vector3.down * sunk, turn);
-            Look(figure, player, at, keeper && siege.Act != KeeperAct.Walk ? 0f : 1f, seconds);
+            Look(figure, player, at, (keeper && siege.Act != KeeperAct.Walk) || enemy.Asleep || enemy.Charge > 0f ? 0f : 1f, seconds);
+            var motion = new Motion(t, pace, step, lift, wind, blow, hurt, breath, bank, seconds);
 
             bool lit = enemy.Fuse.HasValue;
             foreach (Joint joint in figure.Joints)
             {
                 float side = joint.Side;
+                if (Siege.IsNative(kind) && Bend(enemy, figure, joint, root.position, turn, motion)) continue;
                 switch (joint.Role)
                 {
                     case Role.Body:
@@ -557,8 +562,8 @@ namespace Glubina
                         float bob = (Mathf.Abs(lift) - 0.5f) * 0.035f * tall * pace, nod = lean + 6f * pace + blow * 20f - wind * 13f - hurt * 16f;
                         float aside = step * 5f * pace, tilt = step * 3.5f * pace;
                         if (kind == EnemyKind.Flyer) { bob = 0.05f * Mathf.Sin(t * 5f); nod = (enemy.Diving ? 42f : 10f * pace) - hurt * 20f; aside = 0f; tilt = bank; }
-                        else if (kind == EnemyKind.Shade) { bob = 0.09f + 0.06f * Mathf.Sin(t * 1.8f); nod = 13f * pace + blow * 18f - wind * 10f - hurt * 14f; aside = 4f * Mathf.Sin(t * 1.1f); tilt = bank * 0.6f + 2f * Mathf.Sin(t * 1.4f); }
-                        else if (kind == EnemyKind.Crawler) { nod = blow * 14f - wind * 16f - hurt * 10f; bob *= 0.8f; aside = step * 4f * pace; tilt = step * 2f * pace; }
+                        else if (Hovers(kind)) { bob = 0.09f + 0.06f * Mathf.Sin(t * 1.8f); nod = 13f * pace + blow * 18f - wind * 10f - hurt * 14f; aside = 4f * Mathf.Sin(t * 1.1f); tilt = bank * 0.6f + 2f * Mathf.Sin(t * 1.4f); }
+                        else if (Crawls(kind)) { nod = blow * 14f - wind * 16f - hurt * 10f; bob *= 0.8f; aside = step * 4f * pace; tilt = step * 2f * pace; }
                         else if (lit) { aside += 5f * Mathf.Sin(t * 47f); nod += 4f * Mathf.Sin(t * 39f); }
                         joint.Part.position = root.position + turn * (joint.Place + Vector3.up * (bob + breath * 0.004f * tall));
                         Bend(figure, joint, nod, aside, tilt);
@@ -584,7 +589,7 @@ namespace Glubina
                         else Bend(figure, joint, 5f * breath - wind * 16f + hurt * 20f, (kind == EnemyKind.Flyer ? 22f : 15f) * Mathf.Sin(t * 3.1f) - step * 10f * pace);
                         break;
                     case Role.Leg:
-                        if (kind == EnemyKind.Crawler)
+                        if (Crawls(kind))
                         {
                             // Six legs, three at a time. They sweep to and fro and are lifted on the way forward.
                             float outer = Mathf.Sign(joint.Place.x), up = Mathf.Max(0f, -lift * side) * 20f * pace;
@@ -611,7 +616,7 @@ namespace Glubina
                         else if (kind == EnemyKind.Shade) Bend(figure, joint, -28f * pace - 14f + 7f * Mathf.Sin(t * 1.7f + side) - wind * 95f - blow * 48f);
                         else if (kind == EnemyKind.Spitter) Bend(figure, joint, step * side * 24f * pace - 8f + 4f * breath + wind * 32f - blow * 24f);
                         // A brute strikes with both fists.
-                        else Bend(figure, joint, step * side * 24f * pace + 3f * breath - wind * (kind == EnemyKind.Brute ? 150f : 60f) - blow * 62f - hurt * 14f);
+                        else Bend(figure, joint, step * side * 24f * pace + 3f * breath - wind * (TwoFists(kind) ? 150f : 60f) - blow * 62f - hurt * 14f);
                         break;
                     case Role.Fore:
                         if (keeper) Bend(figure, joint, -14f - 10f * pace + (siege.Act == KeeperAct.LiftRock || siege.Act == KeeperAct.RaiseArms ? -16f : 0f));
@@ -677,8 +682,8 @@ namespace Glubina
             one.Age += seconds;
             Transform root = figure.Root.transform;
             Quaternion turn = Quaternion.Euler(0f, figure.Turn, 0f);
-            bool keeper = one.Kind == EnemyKind.Keeper, shade = one.Kind == EnemyKind.Shade;
-            float down = keeper ? 1.6f : one.Kind == EnemyKind.Brute ? 0.75f : 0.45f, lies = down + (keeper ? 2.5f : 0.9f), over = lies + (keeper ? 1.6f : 0.5f);
+            bool keeper = one.Kind == EnemyKind.Keeper, shade = Hovers(one.Kind), heavy = one.Kind == EnemyKind.Brute || one.Kind == EnemyKind.Golem;
+            float down = keeper ? 1.6f : heavy ? 0.75f : 0.45f, lies = down + (keeper ? 2.5f : 0.9f), over = lies + (keeper ? 1.6f : 0.5f);
             var cell = new Cell(Mathf.FloorToInt(one.At.x), Mathf.FloorToInt(one.At.y + 0.3f), Mathf.FloorToInt(one.At.z));
             if (shade)
             {
@@ -707,14 +712,14 @@ namespace Glubina
             if (fall >= 1f && !one.Landed)
             {
                 one.Landed = true;
-                view.Burst(cell, keeper || one.Kind == EnemyKind.Brute ? Block.Rubble : Block.Dirt, keeper ? 60 : 10);
+                view.Burst(cell, keeper || heavy ? Block.Rubble : Block.Dirt, keeper ? 60 : 10);
             }
             float sink = Mathf.SmoothStep(0f, 1f, (one.Age - lies) / (over - lies));
-            bool roll = one.Kind == EnemyKind.Crawler || one.Kind == EnemyKind.Flyer;
+            bool flies = one.Kind == EnemyKind.Flyer || one.Kind == EnemyKind.Hornet, crawls = Crawls(one.Kind), roll = crawls || flies, aside = FourLegs(one.Kind);
             // Beetles and bats end up on their backs, the rest fall backwards, the Keeper on his face.
-            Quaternion tip = roll ? Quaternion.Euler(0f, 0f, (165f * fall - bounce) * one.Side) : Quaternion.Euler(keeper ? 82f * fall - bounce * 0.5f : -84f * fall + bounce, 12f * fall * one.Side, 0f);
+            Quaternion tip = roll || aside ? Quaternion.Euler(0f, 0f, ((aside ? 88f : 165f) * fall - bounce) * one.Side) : Quaternion.Euler(keeper ? 82f * fall - bounce * 0.5f : -84f * fall + bounce, 12f * fall * one.Side, 0f);
             // They turn about the feet; what lies on its back must not be under the ground.
-            float raise = roll ? fall * (one.Kind == EnemyKind.Crawler ? 0.75f : 0.5f) : fall * (keeper ? 0.7f : one.Kind == EnemyKind.Brute ? 0.3f : 0.2f);
+            float raise = aside ? fall * 0.3f : roll ? fall * (crawls ? 0.75f : 0.5f) : fall * (keeper ? 0.7f : heavy ? 0.3f : 0.2f);
             root.SetPositionAndRotation(one.At + Vector3.up * (raise - sink * (keeper ? 2f : 0.5f)), turn * tip);
             root.localScale = Vector3.one * (1f - 0.75f * sink);
             foreach (Joint joint in figure.Joints)
@@ -726,9 +731,9 @@ namespace Glubina
                     case Role.Head: Bend(figure, joint, keeper ? -14f * fall : 22f * fall, 16f * fall * one.Side); break;
                     case Role.Jaw: Bend(figure, joint, 22f * fall); break;
                     // Legs curl over the belly.
-                    case Role.Leg: Bend(figure, joint, roll ? 0f : -16f * fall * (1f + side * 0.6f), 0f, one.Kind == EnemyKind.Crawler ? (-38f * fall + 10f * twitch) * Mathf.Sign(joint.Place.x) : 0f); break;
+                    case Role.Leg: Bend(figure, joint, roll ? 0f : -16f * fall * (1f + side * 0.6f), 0f, crawls ? (-38f * fall + 10f * twitch) * Mathf.Sign(joint.Place.x) : 0f); break;
                     case Role.Shin: Bend(figure, joint, 30f * fall * (1f - side * 0.5f)); break;
-                    case Role.Arm: Bend(figure, joint, one.Kind == EnemyKind.Flyer ? 0f : (keeper ? -150f : 12f) * fall + 12f * twitch, 0f, one.Kind == EnemyKind.Flyer ? (-28f * fall + 20f * twitch) * side : (keeper ? 20f : 58f) * fall * Mathf.Sign(joint.Place.x)); break;
+                    case Role.Arm: Bend(figure, joint, flies || aside ? 0f : (keeper ? -150f : 12f) * fall + 12f * twitch, 0f, flies ? (-28f * fall + 20f * twitch) * side : aside ? 0f : (keeper ? 20f : 58f) * fall * Mathf.Sign(joint.Place.x)); break;
                     case Role.Fore: Bend(figure, joint, (keeper ? -22f : -6f) * fall); break;
                     case Role.Tip: Bend(figure, joint, 0f, 0f, -34f * fall * side); break;
                     default: Bend(figure, joint, 0f); break;

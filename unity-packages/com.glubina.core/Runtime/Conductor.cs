@@ -55,7 +55,7 @@ namespace Glubina.Core
             foreach (Enemy enemy in siege.Enemies)
             {
                 float x = enemy.Body.X - player.X, y = enemy.Body.Y - player.Y, z = enemy.Body.Z - player.Z;
-                if (x * x + y * y + z * z < reach * reach) near++;
+                if (!enemy.Asleep && x * x + y * y + z * z < reach * reach) near++;
             }
             return Math.Min(1f, near * 0.25f);
         }

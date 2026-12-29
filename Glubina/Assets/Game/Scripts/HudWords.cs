@@ -337,6 +337,43 @@ namespace Glubina
             }
         }
 
+        /// <summary>What to know about a kind of enemy when it first comes near, or nothing.</summary>
+        public static string Meeting(EnemyKind kind) => kind switch
+        {
+            EnemyKind.Flyer => "Летун! Ему не страшны стены и шипы. Бей, когда он пикирует",
+            EnemyKind.Shade => "Теневик! На свету он сгорит, а за убитого в темноте дают уголь",
+            EnemyKind.Blaster => "Подрывник! Убей его подальше от стен: его бочка взорвёт и врагов",
+            EnemyKind.Boar => "Вепрь! Роет землю — сейчас рванёт прямо. Отойди вбок: у стены он оглушит сам себя",
+            EnemyKind.Stump => "Пнище! Стояло как обычный пень. Бьёт сильно, но ходит медленно",
+            EnemyKind.Hornet => "Шершни! Жалят ядом. Бей, когда пикируют",
+            EnemyKind.Wolf => "Волки! Кружат и бросаются по одному. Встань спиной к стене",
+            EnemyKind.Golem => "Каменный голем! Швыряет глыбы. Стрелы ему нипочём, а кирка бьёт втрое сильнее",
+            EnemyKind.Scorpion => "Скорпион! Ждал в засаде. Его яд сам не убьёт, но сильно ослабит",
+            EnemyKind.Bogling => "Болотник! Хватает языком издалека. Спрячься за преградой, чтобы не достал",
+            EnemyKind.Snapper => "Зубастый цветок! С места не сходит, но держит крепко. Бей издалека или обойди",
+            EnemyKind.Shellback => "Панцирник! Спереди его не пробить: зайди сзади или взорви",
+            EnemyKind.Sporeling => "Споровик! Вокруг него и после его гибели висят ядовитые споры. Не стой в них",
+            EnemyKind.Shardling => "Осколочник! Возьми кирку. Погибая, разлетается осколками: отскочи",
+            EnemyKind.Frostling => "Стужень! От его льда ноги не идут. Подбирайся из-за укрытий",
+            EnemyKind.Emberling => "Тлеющий! Поджигает ударом. Вода потушит тебя и погубит его",
+            _ => ""
+        };
+
+        /// <summary>What the player suffers from just now, or nothing.</summary>
+        static string Ailment(Siege siege)
+        {
+            string all = "";
+            void Add(string what, float left)
+            {
+                if (left > 0f) all += (all == "" ? "" : "  ") + $"{what} {Mathf.CeilToInt(left)} с";
+            }
+            Add("Горишь", siege.Aflame);
+            Add("Яд", siege.Poison);
+            Add("Холод", siege.Cold);
+            Add("Держит", siege.Bound);
+            return all;
+        }
+
         public static string Glyph(Hero hero) => hero == Hero.Archer ? "archer" : hero == Hero.Mage ? "mage" : hero == Hero.Sapper ? "sapper" : "warrior";
         public static string PowerGlyph(Hero hero) => hero == Hero.Archer ? "firearrow" : hero == Hero.Mage ? "frost" : hero == Hero.Sapper ? "charge" : "slam";
         public static string Glyph(Job job) => job == Job.Miner ? "miner" : job == Job.Cook ? "cook" : job == Job.Lamplighter ? "lamp" : "guard";

@@ -258,7 +258,9 @@ namespace Glubina.Core
         void Prowl(Body player)
         {
             Noise = 0.2f;
-            foreach (EnemyKind kind in Prowlers(Day, Generator.LayerAt(world, player.Feet.Y)))
+            List<EnemyKind> who = Prowlers(Day, Generator.LayerAt(world, player.Feet.Y));
+            Join(who, LandOf(player), 2);
+            foreach (EnemyKind kind in who)
             {
                 Enemy enemy = Arrive(kind, player, random.NextDouble() * Math.PI * 2);
                 enemy.Prowls = true;
@@ -321,9 +323,9 @@ namespace Glubina.Core
         Enemy Arrive(EnemyKind kind, Body player, double angle)
         {
             EnemyInfo info = EnemyInfo.Of(kind);
-            var enemy = new Enemy(kind, new Body(world, Lair(player, angle, kind == EnemyKind.Flyer), info.HalfWidth, info.Height))
+            var enemy = new Enemy(kind, new Body(world, Lair(player, angle, Flies(kind)), info.HalfWidth, info.Height))
             {
-                Turns = kind == EnemyKind.Flyer && random.Next(2) == 0 ? -1f : 1f
+                Turns = Flies(kind) && random.Next(2) == 0 ? -1f : 1f
             };
             enemies.Add(enemy);
             return enemy;
@@ -336,7 +338,7 @@ namespace Glubina.Core
             enemy.Goal = null;
             enemy.Nearest = int.MaxValue;
             if (enemy.Prowls) enemy.Gone = true;
-            else enemy.Body.MoveTo(Lair(player, random.NextDouble() * Math.PI * 2, enemy.Kind == EnemyKind.Flyer));
+            else enemy.Body.MoveTo(Lair(player, random.NextDouble() * Math.PI * 2, Flies(enemy.Kind)));
         }
 
         /// <summary>
@@ -357,7 +359,8 @@ namespace Glubina.Core
             run.Drop(at);
             world.Set(at, Block.Site);
             world.Sites.Add(new Site(SiteKind.Pack, at));
-            enemies.RemoveAll(e => !e.Guard || e.Kind == EnemyKind.Shade);
+            enemies.RemoveAll(e => !e.Guard || e.Wild || e.Kind == EnemyKind.Shade);
+            Recover();
             shots.Clear();
             Noise = 0f;
             if (Attacked)

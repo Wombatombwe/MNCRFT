@@ -40,7 +40,7 @@ namespace Glubina.Core
 
         /// <summary>For tests.</summary>
         internal void Teach(Way way, int level) => lore[(int)way] = level;
-        internal void Harm(Enemy enemy, float damage, Way way) => Hurt(enemy, damage, enemy.Body.X, enemy.Body.Z, 0f, way);
+        internal void Harm(Enemy enemy, float damage, Way way, float? fromX = null, float? fromZ = null) => Hurt(enemy, damage, fromX ?? enemy.Body.X, fromZ ?? enemy.Body.Z, 0f, way);
         internal void Attack() => Attacked = true;
 
         void Suffer(Enemy enemy, Way? way, float damage)

@@ -67,7 +67,7 @@ namespace Glubina
         bool sculpted;
         float nextFires, sparksOwed, motesOwed;
         MaterialPropertyBlock crackProperties, debrisProperties, globProperties;
-        Mesh cube, rock;
+        Mesh cube, rock, ice, gem, flesh;
         ParticleSystem debris, sparks;
         GameObject torchModel;
         AudioClip torchSound;
@@ -95,6 +95,9 @@ namespace Glubina
             torchSound = Art.Load<AudioClip>("Sounds/torch_loop");
             cube = MakeCube(new Color32(205, 240, 90, 255));
             rock = MakeCube(new Color32(150, 92, 70, 255));
+            ice = MakeCube(new Color32(170, 225, 250, 255));
+            gem = MakeCube(new Color32(235, 120, 215, 255));
+            flesh = MakeCube(new Color32(205, 84, 110, 255));
             debris = MakeDebris();
             sparks = MakeSparks();
             Fluids = new GameObject("Fluids").AddComponent<FluidView>();
@@ -209,6 +212,9 @@ namespace Glubina
             Destroy(cracks);
             Destroy(cube);
             Destroy(rock);
+            Destroy(ice);
+            Destroy(gem);
+            Destroy(flesh);
         }
 
         void Appear(Cell c, Block block)
@@ -619,6 +625,51 @@ namespace Glubina
             DrawCrack(floor, 5, new Color(1f, 0.35f, 0.1f, 0.95f));
         }
 
+        /// <summary>A lump of ice or a splinter of crystal in flight.</summary>
+        public void DrawShard(Vector3 at, bool frost) => DrawFlying(frost ? ice : gem, at, frost ? 0.24f : 0.15f);
+
+        /// <summary>A tongue from a mouth to whom it has caught, thicker at the end.</summary>
+        public void DrawTongue(Vector3 from, Vector3 to, float part)
+        {
+            to = Vector3.Lerp(from, to, part);
+            Vector3 along = to - from;
+            if (along.sqrMagnitude < 0.01f) return;
+            var parameters = new RenderParams(colours) { matProps = globProperties };
+            Quaternion way = Quaternion.LookRotation(along);
+            Graphics.RenderMesh(parameters, flesh, 0, Matrix4x4.TRS((from + to) / 2f, way, new Vector3(0.09f, 0.07f, along.magnitude)));
+            Graphics.RenderMesh(parameters, flesh, 0, Matrix4x4.TRS(to, way, Vector3.one * 0.2f));
+        }
+
+        float sporesOwed, flamesOwed;
+
+        /// <summary>A cloud of glowing spores.</summary>
+        public void Spores(Vector3 at, float thick, float seconds)
+        {
+            for (sporesOwed += seconds * 90f * thick; sporesOwed >= 1f; sporesOwed--)
+                sparks.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at + Random.insideUnitSphere * Siege.CloudReach,
+                    velocity = Random.insideUnitSphere * 0.3f + Vector3.up * 0.12f,
+                    startSize = Random.Range(0.03f, 0.11f),
+                    startLifetime = Random.Range(0.8f, 1.8f),
+                    startColor = new Color(0.72f, Random.Range(0.35f, 0.6f), 1f, 0.75f)
+                }, 1);
+        }
+
+        /// <summary>Whoever burns sees flames come up from below.</summary>
+        public void Smoulder(Vector3 at, float seconds)
+        {
+            for (flamesOwed += seconds * 70f; flamesOwed >= 1f; flamesOwed--)
+                sparks.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at + new Vector3(Random.Range(-0.6f, 0.6f), Random.Range(-0.4f, 0.4f), Random.Range(-0.6f, 0.6f)),
+                    velocity = new Vector3(Random.Range(-0.2f, 0.2f), Random.Range(1.2f, 2.4f), Random.Range(-0.2f, 0.2f)),
+                    startSize = Random.Range(0.02f, 0.07f),
+                    startLifetime = Random.Range(0.3f, 0.7f),
+                    startColor = new Color(1f, Random.Range(0.4f, 0.75f), 0.15f, 1f)
+                }, 1);
+        }
+
         void DrawFlying(Mesh shape, Vector3 at, float size)
         {
             var parameters = new RenderParams(colours) { matProps = globProperties };
@@ -819,16 +870,14 @@ namespace Glubina
             Mesher.Build(one, new LightMap(one), new Cell(0, 0, 0), shape);
             var vertices = new List<Vector3>();
             var normals = new List<Vector3>();
-            var coordinates = new List<Vector2>();
             for (int i = 0; i < shape.VertexCount; i++)
             {
                 vertices.Add(new Vector3(shape.Positions[i * 3], shape.Positions[i * 3 + 1], shape.Positions[i * 3 + 2]) - Vector3.one * 1.5f);
                 normals.Add(new Vector3(shape.Normals[i * 3], shape.Normals[i * 3 + 1], shape.Normals[i * 3 + 2]));
-                coordinates.Add(new Vector2(shape.Uvs[i * 2], shape.Uvs[i * 2 + 1]));
             }
+            // Without a place in the picture of skins it shows its plain colour.
             var mesh = new Mesh { name = "Cube" };
             mesh.SetVertices(vertices);
-            mesh.SetUVs(0, coordinates);
             // Globs take their colour from here; debris brings its own.
             var colours = new List<Color32>();
             for (int i = 0; i < vertices.Count; i++) colours.Add(colour);

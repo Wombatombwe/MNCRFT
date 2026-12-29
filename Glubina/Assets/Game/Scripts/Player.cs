@@ -1,3 +1,4 @@
+using System.Linq;
 using Glubina.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -148,7 +149,7 @@ namespace Glubina
             pitch = Mathf.Clamp(pitch + (Settings.Now.invert ? look.y : -look.y), -89f, 89f);
 
             Vector2 wish = busy ? Vector2.zero : new Vector2(Axis(keys.dKey, keys.aKey), Axis(keys.wKey, keys.sKey));
-            float speed = (keys.leftShiftKey.isPressed ? RunSpeed : WalkSpeed) * (run.Hero == Hero.Archer ? 1.1f : 1f);
+            float speed = (keys.leftShiftKey.isPressed ? RunSpeed : WalkSpeed) * (run.Hero == Hero.Archer ? 1.1f : 1f) * siege.Pace;
             float angle = yaw * Mathf.Deg2Rad;
             wish = Vector2.ClampMagnitude(wish, 1f) * speed;
             wish = new Vector2(wish.x * Mathf.Cos(angle) + wish.y * Mathf.Sin(angle), wish.y * Mathf.Cos(angle) - wish.x * Mathf.Sin(angle));
@@ -217,7 +218,7 @@ namespace Glubina
             if (weapon)
             {
                 struck = siege.Strike(from.x, from.y, from.z, along.x, along.y, along.z);
-                if (found && !toldPick && siege.Enemies.Count == 0 && mouse.leftButton.wasPressedThisFrame && run.World.IsSolid(hit))
+                if (found && !toldPick && siege.Enemies.All(e => e.Asleep) && mouse.leftButton.wasPressedThisFrame && run.World.IsSolid(hit))
                 {
                     toldPick = true;
                     hud.Say("Оружием породу не взять: возьми в руку кирку", 4f);

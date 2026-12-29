@@ -123,6 +123,18 @@ namespace Glubina.Core
             }
         }
 
+        /// <summary>Pulled or pushed along the ground by a velocity in blocks per second, up to what is in the way.</summary>
+        internal void Drag(float velocityX, float velocityZ, float seconds)
+        {
+            float dx = velocityX * seconds, dz = velocityZ * seconds;
+            int steps = Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dz)) / 0.3f));
+            for (int i = 0; i < steps; i++)
+            {
+                if (!Hits(X + dx / steps, Y, Z)) X += dx / steps;
+                if (!Hits(X, Y, Z + dz / steps)) Z += dz / steps;
+            }
+        }
+
         /// <summary>Carried by something else.</summary>
         internal void Sit(float x, float y, float z)
         {

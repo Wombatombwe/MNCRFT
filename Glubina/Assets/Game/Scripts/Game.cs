@@ -420,14 +420,12 @@ namespace Glubina
             if (Time.time < nextMeeting) return;
             foreach (Enemy enemy in siege.Enemies)
             {
-                if ((enemy.Kind != EnemyKind.Flyer && enemy.Kind != EnemyKind.Blaster && enemy.Kind != EnemyKind.Shade) || met.Contains(enemy.Kind)) continue;
+                if (Hud.Meeting(enemy.Kind) == "" || enemy.Asleep || met.Contains(enemy.Kind)) continue;
                 var away = new Vector3(enemy.Body.X - player.Body.X, enemy.Body.Y - player.Body.Y, enemy.Body.Z - player.Body.Z);
                 if (away.sqrMagnitude > MeetingReach * MeetingReach) continue;
                 met.Add(enemy.Kind);
                 nextMeeting = Time.time + 5f;
-                hud.Say(enemy.Kind == EnemyKind.Flyer ? "Летун! Ему не страшны стены и шипы. Бей, когда он пикирует"
-                    : enemy.Kind == EnemyKind.Shade ? "Теневик! На свету он сгорит, а за убитого в темноте дают уголь"
-                    : "Подрывник! Убей его подальше от стен: его бочка взорвёт и врагов", 4.5f);
+                hud.Say(Hud.Meeting(enemy.Kind), 5f);
                 return;
             }
         }
@@ -1166,6 +1164,34 @@ namespace Glubina
                         if (toldWater) break;
                         toldWater = true;
                         hud.Say("За стеной шумит вода. Пробьёшь — хлынет сюда", 6f);
+                        break;
+                    case SiegeEvent.NativeWakes:
+                    {
+                        Enemy who = siege.Enemies.OrderBy(e => (new Vector3(e.Body.X, e.MiddleY, e.Body.Z) - at).sqrMagnitude).FirstOrDefault();
+                        if (who != null) sounds.Play("wake_" + who.Kind.ToString().ToLowerInvariant(), at);
+                        if (who != null && (who.Kind == EnemyKind.Scorpion || who.Kind == EnemyKind.Stump)) view.Burst(cell.Down, run.World.Get(cell.Down), 22);
+                        break;
+                    }
+                    case SiegeEvent.BoarPaws:
+                        sounds.Play("wake_boar", at);
+                        view.Burst(cell.Down, run.World.Get(cell.Down), 8);
+                        break;
+                    case SiegeEvent.BoarCrashes:
+                        sounds.Play("slam", at, 0.6f);
+                        view.Burst(cell, Block.Rubble, 14);
+                        break;
+                    case SiegeEvent.TongueCatches:
+                        sounds.Play("tongue", at);
+                        break;
+                    case SiegeEvent.SporesFly:
+                        sounds.Play("spores", at);
+                        break;
+                    case SiegeEvent.ShellHit:
+                        sounds.Play("shell_hit", at, 0.8f);
+                        break;
+                    case SiegeEvent.ShardsFly:
+                        sounds.Play("shards", at);
+                        view.Burst(cell, Block.Crystal, 24);
                         break;
                     case SiegeEvent.ShadeRises:
                         sounds.Play("shade", at);

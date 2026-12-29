@@ -7,6 +7,7 @@ from pathlib import Path
 import bpy
 
 import creatures
+import natives
 from voxel import model, pack
 
 
@@ -403,7 +404,7 @@ def main(root):
               crossbow("CrossbowCrystal", "2a5f7f", "4fc4d8", "d4fbff"),
               wand("WandStone", "6b4828", "ffc23c", "fff0b0"), wand("WandIron", "9aa0a8", "ffd84a", "fff6c8"), wand("WandCrystal", "2a7f96", "8af0ff", "ffffff"),
               bomb("BombStone", "3a2a20", "4a4640", "7a7468"), bomb("BombIron", "8a5a2a", "3c4048", "aab0b8"), bomb("BombCrystal", "2b3f55", "2a7f96", "d4fbff")]
-    groups = [*(make() for make in creatures.ENEMIES), *creatures.gnomes(), cursed_chest(), spikes(), keg(), turret(), bush("Bush", False), bush("BerryBush", True), mushroom(), bag(), pump(), creatures.shield(),
+    groups = [*(make() for make in creatures.ENEMIES), *(make() for make in natives.NATIVES), *creatures.gnomes(), cursed_chest(), spikes(), keg(), turret(), bush("Bush", False), bush("BerryBush", True), mushroom(), bag(), pump(), creatures.shield(),
               *(make() for make in creatures.FAUNA), door(), hatch(), lever(), plate("Plate", "8d929b", None), plate("FoePlate", "7d7068", "c0402e"), *cord(), *rails(), cart(),
               berries(), stew(), meat(), horn(), lump("CoalLump", "2c2b30", "4a4852", "rock"), lump("IronLump", "6f6a68", "d09a6a", "metal"), shard()]
     pack(root / "Textures/skins.png")

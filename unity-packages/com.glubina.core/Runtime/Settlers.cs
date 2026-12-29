@@ -232,7 +232,7 @@ namespace Glubina.Core
                 helper.Rest = Math.Max(0f, helper.Rest - seconds);
                 float pace = seconds * (helper.Hungry ? 0.5f : 1f);
                 if (!world.HasHearth) helper.Doing = Doing.Rest;
-                else if (Attacked || (helper.Job == Job.Guard && enemies.Count > 0)) Defend(helper, pace);
+                else if (Attacked || (helper.Job == Job.Guard && enemies.Exists(e => !e.Asleep))) Defend(helper, pace);
                 else Work(helper, pace);
             }
         }

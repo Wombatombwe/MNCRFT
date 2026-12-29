@@ -35,8 +35,7 @@ namespace Glubina.Core
                 enemy.Diving = false;
                 enemy.Idle = 0f;
                 Face(enemy, x, z);
-                run.Damage(info.Damage * run.Exposed);
-                Note(SiegeEvent.EnemyStrikes, player.X, player.Y + 1f, player.Z);
+                Smite(enemy, player);
             }
             if (flat < DiveFrom && !open)
             {

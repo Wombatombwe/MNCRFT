@@ -366,6 +366,32 @@ def main(out):
         v = rng.uniform(0.85, 1.25)
         save(f"animal_hurt_{n}", 0.7 * chirp(1500 * v, 620 * v, 0.24) + 0.5 * unit(low(white(0.24), 900)) * hit(0.24, 0.03), 0.5)
 
+    # The enemies of the lands: what each says when it has noticed someone, and what their tricks sound like.
+    def rattle(seconds, f, each):
+        return mix(seconds, *[(i * each, (0.5 + 0.5 * rng.random()) * unit(band(white(0.03), f * 0.7, f * 1.5)) * hit(0.03, 0.008)) for i in range(int((seconds - 0.05) / each))])
+
+    swell = lambda seconds: np.sin(np.pi * t(seconds) / seconds)
+    save("wake_boar", mix(1.1, (0, growl(120, 0.5, 0.7)), (0.35, 0.8 * growl(165, 0.6, 0.9)), (0, 0.5 * unit(band(white(0.4), 200, 900)) * hit(0.4, 0.12))), 0.6)
+    save("wake_stump", mix(1.4, (0, 0.8 * chirp(130, 70, 1.2) * (0.6 + 0.4 * np.sin(2 * np.pi * 21 * t(1.2)))), (0.1, 0.8 * rattle(1.1, 700, 0.06)), (0.3, 0.6 * tone(95, 0.9, 0.12, ((1, 1), (2.4, 0.6))))), 0.6)
+    save("wake_hornet", chirp(190, 250, 0.9) * (0.6 + 0.4 * np.sin(2 * np.pi * 118 * t(0.9))) * swell(0.9) + 0.25 * unit(band(white(0.9), 1500, 5000)) * swell(0.9), 0.4)
+    howl = np.concatenate([np.linspace(330, 560, int(0.5 * RATE)), np.full(int(0.7 * RATE), 560.0), np.linspace(560, 380, int(0.7 * RATE))])
+    save("wake_wolf", sum(a * np.sin(2 * np.pi * np.cumsum(howl * k + 5 * np.sin(2 * np.pi * 5 * np.arange(len(howl)) / RATE)) / RATE) for k, a in ((1, 1), (2, 0.35), (3, 0.12))) * np.sin(np.pi * np.arange(len(howl)) / len(howl)) ** 0.7, 0.42)
+    save("wake_golem", mix(1.6, (0, unit(low(white(1.5), 260)) * swell(1.5)), (0, 0.9 * grains(1.5, 50, 300, 2000, 1.0)), (0.2, 0.6 * growl(58, 1.3, 1.0))), 0.7)
+    save("wake_scorpion", mix(1.0, (0, unit(band(white(0.6), 900, 4500)) * hit(0.6, 0.16)), (0.1, 0.9 * rattle(0.85, 3600, 0.035))), 0.5)
+    save("wake_bogling", mix(1.0, (0, chirp(180, 105, 0.4) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 27 * t(0.4))))), (0.45, 1.1 * chirp(200, 95, 0.5) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 24 * t(0.5)))))), 0.45)
+    save("wake_snapper", mix(0.9, (0, 0.6 * unit(band(white(0.6), 600, 3200)) * swell(0.6)), (0.5, 0.9 * tone(420, 0.35, 0.03, ((1, 1), (2.7, 0.6)))), (0.62, tone(360, 0.28, 0.03, ((1, 1), (2.7, 0.6))))), 0.5)
+    save("wake_shellback", mix(0.9, *[(at, tone(f, 0.25, 0.03, ((1, 1), (2.4, 0.6), (4.3, 0.3)))) for at, f in ((0, 620), (0.1, 540), (0.32, 660), (0.42, 560), (0.52, 600))]), 0.45)
+    save("wake_sporeling", mix(1.0, (0, chirp(260, 420, 0.35) * swell(0.35)), (0.4, chirp(330, 210, 0.5) * swell(0.5)), (0, 0.3 * unit(band(white(1.0), 800, 2500)) * swell(1.0))), 0.4)
+    save("wake_shardling", mix(1.3, *[(i * 0.09, tone(f, 0.9, 0.22, ((1, 1), (1.51, 0.5), (2.76, 0.3)))) for i, f in enumerate((1180, 1420, 1330, 1770))]), 0.4)
+    save("wake_frostling", mix(1.5, (0, 0.6 * unit(band(white(1.4), 1800, 7000)) * swell(1.4)), (0.1, 0.7 * chirp(900, 620, 1.1) * swell(1.1)), (0.3, 0.4 * tone(2100, 0.9, 0.2, ((1, 1), (1.4, 0.5))))), 0.4)
+    save("wake_emberling", mix(1.0, (0, unit(low(white(0.8), 900)) * hit(0.8, 0.25)), (0, 0.6 * growl(150, 0.7, 0.8)), (0.1, 0.5 * grains(0.8, 30, 1500, 6000, 1.0))), 0.55)
+    save("tongue", mix(0.6, (0, chirp(300, 1100, 0.16)), (0.13, 0.9 * unit(low(white(0.35), 900)) * hit(0.35, 0.05)), (0.14, 0.6 * chirp(700, 200, 0.3))), 0.5)
+    save("spores", mix(1.1, (0, unit(band(white(1.0), 300, 2200)) * hit(1.0, 0.22)), (0, 0.7 * tone(90, 0.4, 0.06)), (0.1, 0.25 * tone(880, 0.9, 0.3, ((1, 1), (1.5, 0.5))))), 0.5)
+    save("shards", mix(1.2, *[(rng.uniform(0, 0.5), rng.uniform(0.3, 1) * tone(rng.uniform(1300, 3600), 0.6, 0.12, ((1, 1), (1.51, 0.5)))) for _ in range(16)], (0, 0.8 * unit(band(white(0.5), 2500, 9000)) * hit(0.5, 0.06))), 0.5)
+    for n in range(1, 4):
+        v = rng.uniform(0.92, 1.1)
+        save(f"shell_hit_{n}", 0.8 * tone(520 * v, 0.4, 0.05, ((1, 1), (2.6, 0.6), (4.9, 0.3))) + 0.5 * unit(band(white(0.4), 2000, 7000)) * hit(0.4, 0.01), 0.5)
+
 
 if __name__ == "__main__":
     main(Path(sys.argv[1]))

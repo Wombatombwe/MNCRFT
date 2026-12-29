@@ -77,7 +77,9 @@ namespace Glubina
         RawImage siteMark, heartMark, hearthMark;
         Image[] ticks;
         Text[] winds;
-        Text day, memory, place, depth, goal, nearby, message, held, healthWords, keeperName, lessonTitle, lessonText;
+        /// <summary>The health bar takes on the colour of poison, fire and frost.</summary>
+        Color blood = Ui.Blood;
+        Text day, memory, place, depth, goal, nearby, message, held, healthWords, ailment, keeperName, lessonTitle, lessonText;
         RawImage weatherGlyph;
         string shownWeather;
         Bar health, food, oil, breath, noise, keeper;
@@ -222,6 +224,7 @@ namespace Glubina
             oilGlyph = Ui.Glyph(oil.Area, "oil", Ui.Right, new Vector2(32f, 0f), 28f, Ui.Flame);
             health = new Bar(root, "Health", Ui.Bottom, new Vector2(0f, 136f), new Vector2(wide, 28f), Ui.Blood);
             healthWords = Ui.Words(health.Area, "Words", Ui.Half, new Vector2(0f, 0.5f), new Vector2(200f, 28f), Ui.Small - 1, TextAnchor.MiddleCenter, Ui.Bright, "Strong");
+            ailment = Ui.Words(health.Area, "Ailment", Ui.Left, new Vector2(12f, 0f), new Vector2(360f, 28f), Ui.Small - 1, TextAnchor.MiddleLeft, Ui.Bright, "Strong");
             Rim(foodGlyph);
             Rim(oilGlyph);
             Ui.Glyph(health.Area, "health", Ui.Left, new Vector2(-36f, 0f), 30f, new Color(0.95f, 0.36f, 0.3f));
@@ -373,7 +376,8 @@ namespace Glubina
             Point(heartMark, world.Heart.X + 0.5f - body.X, world.Heart.Z + 0.5f - body.Z, yaw);
             for (int i = 0; i < MaxEnemyMarks; i++)
             {
-                bool shown = i < siege.Enemies.Count;
+                // Whoever has not noticed the player is not on the compass either.
+                bool shown = i < siege.Enemies.Count && !siege.Enemies[i].Asleep;
                 enemyMarks[i].enabled = shown;
                 if (!shown) continue;
                 bool scout = siege.Enemies[i].Kind == EnemyKind.Scout;
@@ -414,6 +418,8 @@ namespace Glubina
             breathBar.SetActive(siege.Breath < 1f);
             breath.Set(siege.Breath, seconds);
             breath.Colour = siege.Breath < 0.3f ? Color.Lerp(new Color(1f, 0.35f, 0.25f), Color.white, Mathf.PingPong(Time.time * 3f, 0.5f)) : Ui.Water;
+            ailment.text = Ailment(siege);
+            blood = siege.Aflame > 0f ? new Color(0.92f, 0.45f, 0.1f) : siege.Poison > 0f ? new Color(0.42f, 0.62f, 0.16f) : siege.Cold > 0f ? new Color(0.3f, 0.6f, 0.82f) : Ui.Blood;
             wet.color = body.Submerged ? new Color(0.02f, 0.2f, 0.3f, 0.16f) : Color.clear;
             int left = Mathf.CeilToInt(siege.UntilSiege);
             day.text = siege.Attacked ? $"Орда {siege.Beaten + 1}{Sky(siege.Weather)}: осталось врагов {siege.Left}"
@@ -469,7 +475,7 @@ namespace Glubina
             oil.Set(run.Oil / run.OilLimit, seconds);
             float beat = 0.55f + 0.45f * Mathf.Sin(Time.time * 6f);
             bool weak = run.Health < run.HealthLimit * 0.3f;
-            health.Colour = weak ? Color.Lerp(Ui.Blood, new Color(1f, 0.45f, 0.35f), beat) : Ui.Blood;
+            health.Colour = weak ? Color.Lerp(blood, new Color(1f, 0.45f, 0.35f), beat) : blood;
             foodGlyph.color = run.Food < Run.Hungry ? Color.Lerp(Ui.Bad, Ui.Bright, beat) : Ui.Leaf;
             oilGlyph.color = run.Oil < 30f ? Color.Lerp(Ui.Bad, Ui.Bright, beat) : Ui.Flame;
 

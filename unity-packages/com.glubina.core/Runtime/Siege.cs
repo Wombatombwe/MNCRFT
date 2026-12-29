@@ -4,7 +4,7 @@ using System.IO;
 
 namespace Glubina.Core
 {
-    public enum EnemyKind : byte { Crawler, Spitter, Brute, Keeper, Flyer, Blaster, Shade, Scout }
+    public enum EnemyKind : byte { Crawler, Spitter, Brute, Keeper, Flyer, Blaster, Shade, Scout, Boar, Stump, Hornet, Wolf, Golem, Scorpion, Bogling, Snapper, Shellback, Sporeling, Shardling, Frostling, Emberling }
     public enum SiegeEvent { Begins, Ends, Fades, Prowlers, EnemyHurt, EnemyDies, EnemyStrikes, Spit, WallHit, WallBreaks, Recalled, ArrowHits, BoltHits, Blast,
         KeeperWakes, KeeperWarns, KeeperSlams, KeeperRoars, KeeperSleeps, KeeperDies,
         BombHits, ChargeHits,
@@ -17,7 +17,8 @@ namespace Glubina.Core
         LampTurnsBlue, GasBlows, GasBehind, WaterBehind,
         ShieldHit, ShieldBreaks, TurretHurt, ScoutComes, ScoutHasSeen, ScoutFlees, ScoutReports, ScoutDies,
         LeverTurns, PlateDown, DoorOpens, DoorCloses, HatchOpens, HatchCloses, SpikesRise, SpikesHide, CartPut, CartTaken, CartStops, CartRams,
-        AnimalHurt, AnimalDies }
+        AnimalHurt, AnimalDies,
+        NativeWakes, BoarPaws, BoarCrashes, TongueCatches, SporesFly, ShellHit, ShardsFly }
 
     public readonly struct EnemyInfo
     {
@@ -44,7 +45,21 @@ namespace Glubina.Core
             new EnemyInfo(14f, 5f, 4.2f, 1.3f, 1.5f, 0.6f, 0.32f, 0.6f), // Flyer, see Foes.cs
             new EnemyInfo(20f, 0f, 3.7f, 1.5f, 1f, 0f, 0.3f, 1.2f),     // Blaster
             new EnemyInfo(20f, 6f, 3.6f, 1.5f, 1.1f, 0.5f, 0.3f, 1.5f),  // Shade, see Weather.cs
-            new EnemyInfo(26f, 0f, 5.2f, 0f, 1f, 0.8f, 0.3f, 1.3f)      // Scout, see Horde.cs
+            new EnemyInfo(26f, 0f, 5.2f, 0f, 1f, 0.8f, 0.3f, 1.3f),     // Scout, see Horde.cs
+            // The natives, see Natives.cs
+            new EnemyInfo(42f, 11f, 2.8f, 1.7f, 1.4f, 1.5f, 0.42f, 1.1f),  // Boar
+            new EnemyInfo(60f, 14f, 1.9f, 1.9f, 1.5f, 2f, 0.42f, 1.7f),    // Stump
+            new EnemyInfo(16f, 5f, 4.8f, 1.3f, 1.4f, 0.4f, 0.32f, 0.7f),   // Hornet
+            new EnemyInfo(26f, 8f, 4.8f, 1.6f, 1f, 0.8f, 0.34f, 1f),       // Wolf
+            new EnemyInfo(80f, 14f, 1.6f, 14f, 3.4f, 3f, 0.46f, 1.9f),     // Golem
+            new EnemyInfo(34f, 7f, 3.5f, 1.8f, 1.5f, 1f, 0.42f, 0.8f),     // Scorpion
+            new EnemyInfo(36f, 9f, 2.6f, 1.6f, 1.3f, 0.8f, 0.36f, 1.2f),   // Bogling
+            new EnemyInfo(48f, 11f, 0f, 3.4f, 1.8f, 0f, 0.4f, 1.6f),       // Snapper
+            new EnemyInfo(50f, 10f, 2.2f, 1.7f, 1.5f, 1.5f, 0.46f, 1f),    // Shellback
+            new EnemyInfo(30f, 4f, 2.4f, 1.5f, 1.6f, 0.8f, 0.32f, 1.4f),   // Sporeling
+            new EnemyInfo(32f, 9f, 2.8f, 1.6f, 1.3f, 1.2f, 0.34f, 1.4f),   // Shardling
+            new EnemyInfo(28f, 7f, 2.4f, 11f, 2.6f, 0.8f, 0.3f, 1.4f),     // Frostling
+            new EnemyInfo(26f, 6f, 3f, 1.5f, 1.2f, 0.8f, 0.34f, 0.8f)      // Emberling
         };
 
         public static EnemyInfo Of(EnemyKind kind) => All[(int)kind];
@@ -79,6 +94,16 @@ namespace Glubina.Core
         /// <summary>Came to a noise: not a part of a horde, and gives up when left behind.</summary>
         public bool Prowls { get; internal set; }
         internal bool Gone;
+        /// <summary>Lives in its land, see Natives.cs. Asleep it has not noticed the player, or lies in wait.</summary>
+        public bool Wild { get; internal set; }
+        public bool Asleep { get; internal set; }
+        /// <summary>Seconds left: a boar pawing the ground, running, and dazed by a wall; a tongue that has caught the player.</summary>
+        public float Paw { get; internal set; }
+        public float Charge { get; internal set; }
+        public float Daze { get; internal set; }
+        public float Tongue { get; internal set; }
+        internal float Wait, Calm, Lost, Mind, Aside;
+        internal bool Still;
         /// <summary>What a shield can still take, 0 without one. It covers the front against arrows and bolts.</summary>
         public float Shield { get; internal set; }
         /// <summary>A spitter that shoots at turrets and kegs.</summary>
@@ -109,6 +134,8 @@ namespace Glubina.Core
         public float X, Y, Z, SpeedX, SpeedY, SpeedZ, Damage, Left;
         /// <summary>A rock of the Keeper rather than spittle.</summary>
         public bool Rock;
+        /// <summary>A lump of ice that makes slow, or a splinter of crystal.</summary>
+        public bool Frost, Shard;
         /// <summary>Drops straight down, so its place can be shown.</summary>
         public bool Falls;
         /// <summary>Meant for a turret or a keg.</summary>
@@ -160,6 +187,7 @@ namespace Glubina.Core
         Random random;
         float tick, nextSpawn, weaponRest, specialRest, recall, hurtBefore;
         Cell? marker;
+        Biome landNow = Biome.Rock;
 
         public float Clock { get; private set; }
         public bool Attacked { get; private set; }
@@ -285,6 +313,8 @@ namespace Glubina.Core
             recall = 0f;
             coming.AddRange(Wave(Beaten + 1));
             Prepare(coming);
+            // The first horde is a plain one.
+            if (world.Endless && Beaten > 0) Join(coming, landNow, 3);
             for (int i = coming.Count - 1; i > 0; i--)
             {
                 int j = random.Next(i + 1);
@@ -325,6 +355,7 @@ namespace Glubina.Core
             LiveOn(player, seconds);
             LiveAround(player, seconds);
             LiveBelow(player, seconds);
+            LiveNear(player, seconds);
             WatchHeart(player);
             WatchSites(player);
             Help(seconds);
@@ -336,10 +367,14 @@ namespace Glubina.Core
             if (!Attacked)
             {
                 if (Keeper == null) Clock += seconds;
-                if (UntilSiege <= 0f) Begin();
+                if (UntilSiege <= 0f)
+                {
+                    landNow = LandOf(player);
+                    Begin();
+                }
                 SendScout(player);
                 if (run.ByFire) run.Rest(4f * seconds, 25f * seconds);
-                if (enemies.Count == 0) return;
+                if (enemies.Count == 0 && shots.Count == 0) return;
             }
             else
             {
@@ -373,6 +408,7 @@ namespace Glubina.Core
                 // Its ember is worth something, but only to whoever earned it.
                 if (shade && !dead.Burnt) run.Give(Block.Coal, 1);
                 Note(shade ? SiegeEvent.ShadeDies : SiegeEvent.EnemyDies, dead.Body.X, dead.MiddleY, dead.Body.Z);
+                Perish(dead);
                 enemies.RemoveAt(i);
             }
             CheckAmbush();
@@ -409,7 +445,8 @@ namespace Glubina.Core
             float fade = (float)Math.Exp(-seconds * 5f);
             enemy.PushX *= fade;
             enemy.PushZ *= fade;
-            if (enemy.Kind == EnemyKind.Flyer)
+            if (enemy.Wild && Rests(enemy, player, seconds)) return;
+            if (Flies(enemy.Kind))
             {
                 Swoop(enemy, player, pace, seconds);
                 return;
@@ -440,6 +477,12 @@ namespace Glubina.Core
             float notice = fog ? FogNotice : Notice, reach = fog && info.Reach > 5f ? info.Reach * FogReach : info.Reach;
             bool sees = toPlayer < Math.Max(notice, reach) && Math.Abs(py) < 6f && Clear(enemy, player.X, player.Y + 1f, player.Z);
 
+            if (IsNative(enemy.Kind) && Trick(enemy, player, px, py, pz, toPlayer, sees, pace, seconds))
+            {
+                enemy.Idle = 0f;
+                return;
+            }
+
             float goX = 0f, goZ = 0f;
             bool jump = false;
             enemy.Idle += seconds;
@@ -457,12 +500,13 @@ namespace Glubina.Core
                 {
                     enemy.Rest = info.Every;
                     if (info.Reach > 5f) Spit(enemy, player.X, player.Y + 1.1f, player.Z);
-                    else
-                    {
-                        run.Damage(info.Damage * run.Exposed);
-                        Note(SiegeEvent.EnemyStrikes, player.X, player.Y + 1f, player.Z);
-                    }
+                    else Smite(enemy, player);
                 }
+            }
+            else if (enemy.Wild)
+            {
+                Chase(enemy, player, px, pz, toPlayer, pace, seconds);
+                return;
             }
             else if (enemy.Guard || (sees && enemy.Stuck < Wedged && Math.Abs(py) < 1.5f && toPlayer < notice && !Pricks(enemy, px, pz, toPlayer)))
             {
@@ -576,6 +620,7 @@ namespace Glubina.Core
         /// <summary>Works on a block in the way. True while something is still there.</summary>
         bool Break(Enemy enemy, Cell c)
         {
+            if (enemy.Wild) return false;
             Block block = world.Get(c);
             if (!Blocks.IsSolid(block) || block == Block.Bedrock || block == Block.Hearth || block == Block.Site || block == Block.Heart || block == Block.Vault) return false;
             if (enemy.Kind == EnemyKind.Blaster)
@@ -648,7 +693,7 @@ namespace Glubina.Core
                 float x = b.Body.X - a.Body.X, z = b.Body.Z - a.Body.Z;
                 float room = a.Body.HalfWidth + b.Body.HalfWidth + 0.1f, apart = x * x + z * z;
                 // Those who have learnt what powder does keep their distance on the way.
-                float wide = room + (Attacked && a.Kind != EnemyKind.Flyer && b.Kind != EnemyKind.Flyer ? Loose : 0f);
+                float wide = room + (Attacked && !Flies(a.Kind) && !Flies(b.Kind) ? Loose : 0f);
                 if (apart > wide * wide || Math.Abs(a.Body.Y - b.Body.Y) > 1.5f) continue;
                 if (apart < 1e-4f)
                 {
@@ -671,7 +716,8 @@ namespace Glubina.Core
             shots.Add(new Shot
             {
                 X = sx, Y = sy, Z = sz, SpeedX = dx / flight, SpeedZ = dz / flight,
-                SpeedY = (y - sy) / flight + 0.5f * ShotGravity * flight, Damage = enemy.Info.Damage, Left = 4f
+                SpeedY = (y - sy) / flight + 0.5f * ShotGravity * flight, Damage = enemy.Info.Damage, Left = 4f,
+                Rock = enemy.Kind == EnemyKind.Golem, Frost = enemy.Kind == EnemyKind.Frostling
             });
             Note(SiegeEvent.Spit, sx, sy, sz);
         }
@@ -695,6 +741,7 @@ namespace Glubina.Core
                         && shot.Y > player.Y && shot.Y < player.Y + player.Height)
                     {
                         run.Damage(shot.Damage * run.Exposed);
+                        if (shot.Frost) Cold = 3f;
                         Note(SiegeEvent.EnemyStrikes, shot.X, shot.Y, shot.Z);
                         gone = true;
                     }
@@ -778,7 +825,7 @@ namespace Glubina.Core
             struck = true;
             weaponRest = PunchEvery;
             float damage = (run.Bag.Held == Block.Pick ? PickDamage * (1f + 0.5f * run.PickTier) : HandDamage) * Force;
-            if (enemy != null) Hurt(enemy, damage, x, z, 4f, Way.Blade);
+            if (enemy != null) Hurt(enemy, damage * (run.Bag.Held == Block.Pick && Stony(enemy.Kind) ? PickOnStone : 1f), x, z, 4f, Way.Blade);
             else Strike(animal, damage, x, z);
             return true;
         }
@@ -960,6 +1007,8 @@ namespace Glubina.Core
             bool keeper = enemy == Keeper;
             if (keeper && Act == KeeperAct.Rise) return;
             damage /= run.Sturdiness;
+            if (IsNative(enemy.Kind)) damage *= Armour(enemy, fromX, fromZ, way);
+            Wake(enemy);
             Suffer(enemy, way, damage);
             enemy.Health -= keeper && Act == KeeperAct.Stunned ? damage * StunnedWeakness : damage;
             enemy.Hurt = keeper ? 0.08f : 0.18f;
@@ -967,7 +1016,8 @@ namespace Glubina.Core
             enemy.Rest = Math.Max(enemy.Rest, 0.35f);
             float x = enemy.Body.X - fromX, z = enemy.Body.Z - fromZ;
             float length = Math.Max(0.1f, (float)Math.Sqrt(x * x + z * z));
-            if (enemy.Kind == EnemyKind.Brute) push *= 0.4f;
+            if (enemy.Kind == EnemyKind.Brute || enemy.Kind == EnemyKind.Golem || enemy.Kind == EnemyKind.Stump) push *= 0.4f;
+            if (enemy.Kind == EnemyKind.Snapper) push = 0f;
             if (keeper) push = 0f;
             enemy.PushX += x / length * push;
             enemy.PushZ += z / length * push;
@@ -1081,7 +1131,7 @@ namespace Glubina.Core
         static EnemyKind Kind(BinaryReader from)
         {
             byte kind = from.ReadByte();
-            if (kind > (byte)EnemyKind.Blaster || kind == (byte)EnemyKind.Keeper) throw new InvalidDataException($"Unknown enemy {kind}.");
+            if (kind > (byte)EnemyKind.Emberling || kind == (byte)EnemyKind.Keeper || kind == (byte)EnemyKind.Shade || kind == (byte)EnemyKind.Scout || kind == (byte)EnemyKind.Snapper) throw new InvalidDataException($"Unknown enemy {kind}.");
             return (EnemyKind)kind;
         }
     }

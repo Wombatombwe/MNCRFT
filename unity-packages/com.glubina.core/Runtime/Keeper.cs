@@ -73,7 +73,7 @@ namespace Glubina.Core
 
         void Sleep()
         {
-            enemies.RemoveAll(e => e.Guard && !e.Ambush);
+            enemies.RemoveAll(e => e.Guard && !e.Ambush && !e.Wild);
             shots.RemoveAll(s => s.Rock);
             Keeper = null;
             Note(SiegeEvent.KeeperSleeps, world.Heart);
@@ -84,7 +84,7 @@ namespace Glubina.Core
             Note(SiegeEvent.KeeperDies, Keeper.Body.X, Keeper.MiddleY, Keeper.Body.Z);
             Keeper = null;
             foreach (Enemy enemy in enemies)
-                if (enemy.Guard && !enemy.Ambush) enemy.Health = 0f;
+                if (enemy.Guard && !enemy.Ambush && !enemy.Wild) enemy.Health = 0f;
             shots.RemoveAll(s => s.Rock);
             run.FreeHeart();
         }

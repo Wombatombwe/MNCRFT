@@ -187,7 +187,7 @@ namespace Glubina.Core
             Step(player.Feet, player.Y, false);
             foreach (Helper helper in helpers) Step(CellAt(helper.X, helper.Y + 0.1f, helper.Z), helper.Y, false);
             foreach (Enemy enemy in enemies)
-                if (enemy.Kind != EnemyKind.Flyer && enemy.Health > 0f) Step(enemy.Body.Feet, enemy.Body.Y, true);
+                if (!Flies(enemy.Kind) && enemy.Health > 0f) Step(enemy.Body.Feet, enemy.Body.Y, true);
         }
 
         void Step(Cell feet, float y, bool foe)
@@ -218,7 +218,7 @@ namespace Glubina.Core
             bool struck = false;
             foreach (Enemy enemy in enemies)
             {
-                if (enemy.Health <= 0f || enemy.Kind == EnemyKind.Flyer || !enemy.Body.Feet.Equals(c) || enemy.Body.Y - c.Y > 0.6f) continue;
+                if (enemy.Health <= 0f || Flies(enemy.Kind) || !enemy.Body.Feet.Equals(c) || enemy.Body.Y - c.Y > 0.6f) continue;
                 // They come up with force.
                 Hurt(enemy, SpikeDamage * 2f, enemy.Body.X, enemy.Body.Z, 0f, Way.Spikes);
                 enemy.Pricked = SpikeEvery;
