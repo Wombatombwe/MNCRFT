@@ -323,24 +323,6 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
-        public void TheRoofOfAGreatCavernHolds()
-        {
-            World world = Make(7, 8);
-            var run = new Run(world);
-            // Somewhere high above the floor of the mushroom woods.
-            Cell at = Cells(world, 110, world.Hearth).First(c => c.Y > 110 && world.Land.DeepAt(c) != Biome.Rock && world.IsSolid(c) && Enumerable.Range(1, 14).All(d => world.Get(c + new Cell(0, -d, 0)) == Block.Air)
-                && Enumerable.Range(-6, 13).All(d => world.Get(c + new Cell(d, -4, 0)) == Block.Air && world.Get(c + new Cell(0, -4, d)) == Block.Air));
-            for (int up = 0; up < 3; up++) world.Set(at + new Cell(0, up, 0), Block.Air);
-            int fell = 0;
-            for (int i = 0; i < 400; i++)
-            {
-                run.Tick(Step, world.Hearth);
-                fell += run.Falls.Count;
-            }
-            Assert.That(fell, Is.LessThan(40), "no avalanche across the whole cavern");
-        }
-
-        [Test]
         public void TheDeepLeavesTheGreatCavernsAlone()
         {
             var (run, siege, body) = Start(7, 7);

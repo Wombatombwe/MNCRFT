@@ -308,17 +308,6 @@ namespace Glubina.Core.Tests
             Assert.That(world.Get(At(5, 0, 1)), Is.EqualTo(Block.Air));
         }
 
-        [Test]
-        public void NothingRestsOnAGate()
-        {
-            Lay(Block.Door, At(0, 0));
-            world.Set(At(0, 0, 2), Block.Stone);
-            Assert.That(run.CaveIn.IsHeld(At(0, 0, 2)), Is.False);
-            world.Set(At(1, 0, 2), Block.Stone);
-            for (int y = 0; y < 2; y++) world.Set(At(1, 0, y), Block.Stone);
-            Assert.That(run.CaveIn.IsHeld(At(0, 0, 2)), Is.True);
-        }
-
         // Carts.
 
         Cart Track(int length, int z = 0)

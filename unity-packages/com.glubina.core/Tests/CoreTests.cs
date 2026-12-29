@@ -16,25 +16,6 @@ namespace Glubina.Core.Tests
             return world;
         }
 
-        static List<Fall> Settle(CaveIn caveIn, int limit = 200)
-        {
-            var falls = new List<Fall>();
-            for (int i = 0; i < limit; i++) caveIn.Tick(0.5f, falls);
-            Assert.That(caveIn.CrackingCount, Is.Zero, "the cave-in should come to rest");
-            return falls;
-        }
-
-        // Digs a room one row high, centred in a 32-wide block of stone.
-        static World WithRoom(out CaveIn caveIn, int half, Block block)
-        {
-            World world = Filled(32, 32, 32, block, 28);
-            caveIn = new CaveIn(world);
-            for (int x = -half; x <= half; x++)
-            for (int z = -half; z <= half; z++)
-                world.Set(new Cell(16 + x, 8, 16 + z), Block.Air);
-            return world;
-        }
-
         [Test]
         public void CellIndexRoundTrips()
         {
@@ -125,62 +106,15 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
-        public void NarrowTunnelHoldsAndWideRoomFalls()
+        public void NothingFallsWithoutSupports()
         {
-            WithRoom(out CaveIn narrow, 2, Block.Stone);
-            Assert.That(Settle(narrow), Is.Empty);
-            WithRoom(out CaveIn wide, 6, Block.Stone);
-            Assert.That(Settle(wide), Is.Not.Empty);
-        }
-
-        [Test]
-        public void SupportsHoldTheSameRoom()
-        {
-            World world = WithRoom(out CaveIn caveIn, 6, Block.Stone);
-            world.Set(new Cell(16, 8, 16), Block.Support);
-            Assert.That(Settle(caveIn), Is.Empty);
-        }
-
-        [Test]
-        public void RemovingASupportDropsTheCeiling()
-        {
-            World world = WithRoom(out CaveIn caveIn, 6, Block.Stone);
-            world.Set(new Cell(16, 8, 16), Block.Support);
-            Settle(caveIn);
-            world.Set(new Cell(16, 8, 16), Block.Air);
-            Assert.That(Settle(caveIn), Is.Not.Empty);
-        }
-
-        [Test]
-        public void CaveInClosesIntoADome([Values(Block.Dirt, Block.Stone, Block.Slate, Block.Basalt)] Block block)
-        {
-            World world = WithRoom(out CaveIn caveIn, 7, block);
-            List<Fall> falls = Settle(caveIn);
-            Assert.That(falls, Is.Not.Empty);
-            Assert.That(falls.Max(f => f.From.Y), Is.LessThan(20), "must not climb to the surface");
-            for (int x = 0; x < 32; x++)
-            for (int z = 0; z < 32; z++)
-                Assert.That(world.IsSolid(new Cell(x, 27, z)), Is.True);
-        }
-
-        [Test]
-        public void FallingKeepsTheNumberOfBlocks()
-        {
-            World world = WithRoom(out CaveIn caveIn, 7, Block.Stone);
-            int Solid() => Enumerable.Range(0, world.CellCount).Count(i => world.IsSolid(world.CellAt(i)));
-            int before = Solid();
-            Settle(caveIn);
-            Assert.That(Solid(), Is.EqualTo(before));
-        }
-
-        [Test]
-        public void CeilingCracksBeforeItFalls()
-        {
-            WithRoom(out CaveIn caveIn, 6, Block.Stone);
-            var falls = new List<Fall>();
-            caveIn.Tick(0.1f, falls);
-            Assert.That(falls, Is.Empty);
-            Assert.That(caveIn.CrackingCount, Is.GreaterThan(0));
+            World world = Filled(32, 32, 32, Block.Stone, 28);
+            var run = new Run(world);
+            for (int x = 4; x < 28; x++)
+            for (int z = 4; z < 28; z++) world.Set(new Cell(x, 8, z), Block.Air);
+            for (int i = 0; i < 200; i++) run.Tick(0.05f, new Cell(16, 8, 16));
+            for (int x = 4; x < 28; x++)
+            for (int z = 4; z < 28; z++) Assert.That((world.Get(new Cell(x, 8, z)), world.Get(new Cell(x, 9, z))), Is.EqualTo((Block.Air, Block.Stone)));
         }
 
         static Run RunIn(World world) => new Run(world);
@@ -249,18 +183,6 @@ namespace Glubina.Core.Tests
             for (int i = 0; i < 60; i++) run.Tick(1f, feet);
             Assert.That(run.LampOn, Is.False);
             Assert.That(run.State, Is.EqualTo(RunState.Lost));
-        }
-
-        [Test]
-        public void FallingBlockHurtsThePlayerBelow()
-        {
-            World world = Filled(32, 32, 32, Block.Gravel, 28);
-            var feet = new Cell(16, 8, 16);
-            Run run = RunIn(world);
-            Assert.That(run.Mine(feet, 10f), Is.True);
-            Assert.That(run.Mine(feet.Up, 10f), Is.True);
-            for (int i = 0; i < 5; i++) run.Tick(0.5f, feet);
-            Assert.That(run.Health, Is.LessThan(Run.MaxHealth));
         }
 
         [Test]
@@ -480,7 +402,6 @@ namespace Glubina.Core.Tests
                 siege.Tick(0.05f, body);
             }
             run.Damage(12.5f);
-            Assert.That(run.CaveIn.CrackingCount, Is.GreaterThan(0));
             return new Save { Run = run, Body = body, Siege = siege, Yaw = 30f, Pitch = -5f, Time = 77f, Deepest = 60f, Slot = 3 };
         }
 
@@ -521,7 +442,6 @@ namespace Glubina.Core.Tests
             Assert.That(after.Body.Y, Is.EqualTo(before.Body.Y));
             Assert.That(hurtAfter, Is.EqualTo(hurtBefore));
             Assert.That(hurtAfter, Is.GreaterThan(0f));
-            Assert.That(Settle(after.Run.CaveIn), Is.Not.Empty, "the loose ceiling still falls");
         }
 
         [Test]

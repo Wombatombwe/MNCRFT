@@ -9,7 +9,7 @@ namespace Glubina.Core
     public sealed class Save
     {
         const uint Magic = 0x42554C47; // "GLUB"
-        const int Version = 14, OldestVersion = 2;
+        const int Version = 15, OldestVersion = 2;
         const int MaxCells = 64 * 1024 * 1024;
 
         public Run Run;
@@ -148,13 +148,12 @@ namespace Glubina.Core
                 Deepest = from.ReadSingle(),
                 Slot = from.ReadInt32()
             };
+            if (version >= 15) run.Bag.Chosen = save.Slot;
             if (version >= 11) run.Fluids.Read(from, version);
             // Water and gas came with version 11. They keep away from everything that has been lived in.
             else
             {
-                run.CaveIn.Still = true;
                 Generator.Wet(world, world.Heart.GetHashCode(), Generator.LivedIn(world, save.Body.Feet));
-                run.CaveIn.Still = false;
             }
             return save;
         }

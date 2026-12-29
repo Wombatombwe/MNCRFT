@@ -13,7 +13,6 @@ namespace Glubina
     {
         const int Grid = 8, TilesAtMost = 128;
         const int CrackStages = 6, Fires = 12, EndOfTimber = 61, SparksAtMost = 400;
-        const int MaxCracksDrawn = 120;
 
         static readonly int FlameId = Shader.PropertyToID("_GlubinaFlame");
         static readonly int LampId = Shader.PropertyToID("_GlubinaLamp");
@@ -545,13 +544,43 @@ namespace Glubina
         }
 
         /// <summary>Gives a vertex-coloured model our material and its light level.</summary>
+        /// <summary>The look the blocks have now; a piece of a block carved before a change is out of date.</summary>
+        public string Style => sculpted ? "new" : "old";
+
+        /// <summary>One block by itself, to hold in the hand.</summary>
+        public void Carve(Block block, Transform parent)
+        {
+            if (!pieceLook)
+            {
+                pieceLook = new Material(blocks);
+                pieceLook.SetFloat("_Held", 1f);
+            }
+            pieceLook.CopyPropertiesFromMaterial(blocks);
+            pieceLook.SetFloat("_Held", 1f);
+            var one = new World(3, 3, 3);
+            one.Set(new Cell(1, 1, 1), block);
+            var shape = new MeshData();
+            Mesher.Build(one, new LightMap(one), new Cell(0, 0, 0), shape);
+            if (!piece) piece = new Mesh { name = "Piece" };
+            Fill(piece, shape);
+            piece.RecalculateBounds();
+            var part = new GameObject("Piece");
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = Vector3.one * -1.5f;
+            part.AddComponent<MeshFilter>().sharedMesh = piece;
+            part.AddComponent<MeshRenderer>().sharedMaterial = pieceLook;
+        }
+
+        Material pieceLook;
+        Mesh piece;
+
         public void Paint(GameObject model, float sky, float lamp, float glow, float cold = 0f)
         {
             var properties = new MaterialPropertyBlock();
             properties.SetVector(LocalId, new Vector4(sky, lamp, glow, cold));
             foreach (Renderer part in model.GetComponentsInChildren<Renderer>())
             {
-                part.sharedMaterial = colours;
+                if (part.sharedMaterial != pieceLook || !pieceLook) part.sharedMaterial = colours;
                 part.shadowCastingMode = ShadowCastingMode.Off;
                 part.SetPropertyBlock(properties);
             }
@@ -622,13 +651,6 @@ namespace Glubina
 
             if (target.HasValue && progress > 0f)
                 DrawCrack(target.Value, Mathf.Min(CrackStages - 1, (int)(progress * CrackStages)), new Color(0f, 0f, 0f, 0.85f));
-            int drawn = 0;
-            float pulse = 0.55f + 0.35f * Mathf.Sin(Time.time * 14f);
-            foreach (Cell cell in run.CaveIn.Cracking)
-            {
-                if (++drawn > MaxCracksDrawn) break;
-                DrawCrack(cell, 3 + drawn % 3, new Color(0.9f, 0.28f, 0.1f, pulse));
-            }
         }
 
         /// <summary>Tells the shaders where the nearest flames are, and lets sparks fly from them.</summary>

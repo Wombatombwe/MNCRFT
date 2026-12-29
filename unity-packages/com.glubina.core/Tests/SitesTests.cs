@@ -59,33 +59,6 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
-        public void RoomsStandWhenSomeoneDigsIn()
-        {
-            foreach (int seed in new[] { 1, 2, 3, 4, 5, 6, 7, 8 })
-            {
-                World mine = Generator.Create(seed, 128);
-                var cave = new CaveIn(mine);
-                foreach (Site site in mine.AllSites.Where(s => s.Kind != SiteKind.Gnome))
-                {
-                    int reach = site.Kind == SiteKind.Trader ? 2 : 3, height = reach + 1;
-                    var falls = new List<Fall>();
-                    // A way in through each wall, two blocks high.
-                    foreach (Cell side in Cell.Sideways)
-                    for (int away = reach + 1; away < reach + 3; away++)
-                    {
-                        Cell c = site.Cell + new Cell(side.X * away, 0, side.Z * away);
-                        mine.Set(c.Up, Block.Air);
-                        mine.Set(c, Block.Air);
-                    }
-                    for (float t = 0f; t < 6f; t += Tick) cave.Tick(Tick, falls);
-                    for (int z = -reach; z <= reach; z++)
-                    for (int x = -reach; x <= reach; x++)
-                        Assert.That(mine.Get(site.Cell + new Cell(x, height, z)), Is.EqualTo(Block.Timber), $"seed {seed}, roof of {site.Kind} at {site.Cell}");
-                }
-            }
-        }
-
-        [Test]
         public void ASiteIsHeardOnceAndOnlyUnderground()
         {
             Wait(0.2f);

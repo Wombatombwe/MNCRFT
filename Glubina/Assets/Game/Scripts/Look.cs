@@ -9,6 +9,8 @@ namespace Glubina
     {
         VolumeProfile profile;
         Bloom bloom;
+        DepthOfField blur;
+        float blurred;
 
         void Awake()
         {
@@ -22,6 +24,9 @@ namespace Glubina
             colours.contrast.Override(10f);
             colours.saturation.Override(8f);
             profile.Add<Vignette>().intensity.Override(0.22f);
+            blur = profile.Add<DepthOfField>();
+            blur.mode.Override(DepthOfFieldMode.Off);
+            blur.gaussianStart.Override(0f);
             var volume = gameObject.AddComponent<Volume>();
             volume.isGlobal = true;
             volume.priority = 10f;
@@ -36,6 +41,16 @@ namespace Glubina
             bloom.highQualityFiltering.Override(!plain);
             bloom.downscale.Override(plain ? BloomDownscaleMode.Quarter : BloomDownscaleMode.Half);
             bloom.maxIterations.Override(plain ? 4 : 6);
+        }
+
+        /// <summary>Behind a menu the world is out of focus. A weak machine is spared that.</summary>
+        public void Blur(bool wanted, float seconds)
+        {
+            blurred = Mathf.MoveTowards(blurred, wanted && Settings.Now.Beauty != Beauty.Low ? 1f : 0f, seconds * 5f);
+            blur.mode.Override(blurred > 0f ? DepthOfFieldMode.Gaussian : DepthOfFieldMode.Off);
+            blur.gaussianEnd.Override(Mathf.Lerp(60f, 0.5f, blurred));
+            blur.gaussianMaxRadius.Override(1.5f * blurred);
+            blur.highQualitySampling.Override(Settings.Now.Beauty == Beauty.High);
         }
 
         void OnDestroy() => Destroy(profile);

@@ -9,7 +9,7 @@ namespace Glubina.Editor
         bool Ours => assetPath.StartsWith("Assets/Game/Resources/");
 
         // Raise this after changing the rules below, so existing files are imported again.
-        public override uint GetVersion() => 9;
+        public override uint GetVersion() => 10;
 
         void OnPreprocessTexture()
         {
@@ -28,10 +28,13 @@ namespace Glubina.Editor
             importer.alphaTestReferenceValue = 0.4f;
             importer.sRGBTexture = !assetPath.EndsWith("relief.png");
             // On Linux the game is only tested, on machines that draw in software and are very slow at unpacking.
-            bool packed = context.selectedBuildTarget != BuildTarget.StandaloneLinux64 && assetPath.Contains("Textures/sculpt") && !assetPath.EndsWith("icons.png") && !assetPath.EndsWith("plants.png");
+            bool packed = context.selectedBuildTarget != BuildTarget.StandaloneLinux64 && assetPath.Contains("Textures/sculpt") && !assetPath.EndsWith("plants.png");
             importer.npotScale = TextureImporterNPOTScale.None;
             importer.textureCompression = packed ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Uncompressed;
-            importer.alphaIsTransparency = assetPath.EndsWith("cracks.png") || assetPath.EndsWith("icons.png");
+            bool drawn = assetPath.Contains("/ui/") || assetPath.Contains("Textures/items");
+            importer.alphaIsTransparency = assetPath.EndsWith("cracks.png") || drawn;
+            // Small pictures of the interface stay crisp.
+            if (drawn) importer.mipMapBias = -0.6f;
         }
 
         void OnPreprocessModel()

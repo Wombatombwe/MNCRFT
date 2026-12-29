@@ -278,7 +278,6 @@ namespace Glubina.Core.Tests
             var (run, siege, body) = Camp();
             Assert.That(run.Begin(hero, second, Defence.Rich(Unlock.Crossbow, Unlock.Wand)), Is.True);
             var (enemy, dy, dz) = Target(run, siege, body, 6);
-            Assert.That(siege.WantsWeapon(body.X, body.Y + Body.EyeHeight, body.Z, 0f, dy, dz, true), Is.True);
             float oil = run.Oil;
             Assert.That(siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, 0f, dy, dz), Is.True);
             Assert.That(siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, 0f, dy, dz), Is.False, "still recovering");
@@ -296,7 +295,6 @@ namespace Glubina.Core.Tests
             run.Become(Hero.Archer);
             var (enemy, dy, dz) = Target(run, siege, body, 6);
             for (int y = 0; y < 3; y++) run.World.Set(body.Feet + new Cell(0, y, 3), Block.Stone);
-            Assert.That(siege.WantsWeapon(body.X, body.Y + Body.EyeHeight, body.Z, 0f, dy, dz, true), Is.False, "dig instead");
             siege.Strike(body.X, body.Y + Body.EyeHeight, body.Z, 0f, dy, dz);
             Until(siege, body, () => siege.Missiles.Count == 0, 2f);
             Assert.That(enemy.Health, Is.EqualTo(enemy.Info.Health));

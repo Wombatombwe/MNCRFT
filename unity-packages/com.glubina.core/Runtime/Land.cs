@@ -321,13 +321,6 @@ namespace Glubina.Core
             return cave.Wide > -0.04f && (!cave.There || (c.Y > cave.Floor - 6 && c.Y < cave.Roof + 6));
         }
 
-        /// <summary>The first rows above a great cavern hold by themselves, however wide it is.</summary>
-        internal bool Vaulted(Cell c)
-        {
-            Cave cave = CaveAt(StoreyOf(c.Y), c.X, c.Z, Top(c.X, c.Z).Top);
-            return cave.There && c.Y >= cave.Ceiling - 1 && c.Y <= cave.Roof + 4;
-        }
-
         // ---- Tunnels
 
         /// <summary>Smooth noise in space, 0 to 1, with its random lattice for one column worked out in advance.</summary>

@@ -1,5 +1,6 @@
-"""Renders the pictures of the quick bar with Blender. Usage: icons.py RESOURCES_DIR (textures and models must be there)"""
+"""Renders the pictures of the things in the bag with Blender, in four processes. Usage: icons.py RESOURCES_DIR (textures and models must be there)"""
 import math
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -9,10 +10,15 @@ import numpy as np
 from mathutils import Vector
 from PIL import Image
 
-SIZE, GRID = 128, 8
-BLOCKS = [2, 3, 5, 6, 9, 11, 14, 16, 29]
-MODELS = {15: "Torch", 21: "Spikes", 22: "Keg", 23: "Turret", 24: "Bush", 26: "Mushroom", 31: "Pump",
-          32: "Door", 36: "Hatch", 38: "Lever", 40: "Plate", 42: "CordCoil", 43: "Rail", 44: "Cart"}
+SIZE, GRID = 160, 8
+# The sheet: blocks by their number, then tools. Pictures.cs knows it as well.
+COLUMNS, ROWS, TOOLS, PARTS = 12, 9, 80, 4
+BLOCKS = [2, 3, 4, 5, 6, 9, 11, 12, 14, 16, 19, 29]
+MODELS = {7: "CoalLump", 8: "IronLump", 10: "CrystalShard", 15: "Torch", 21: "Spikes", 22: "Keg", 23: "Turret", 24: "Bush", 26: "Mushroom", 27: "Berries", 28: "Stew", 31: "Pump",
+          32: "Door", 36: "Hatch", 38: "Lever", 40: "Plate", 42: "CordCoil", 43: "Rail", 44: "Cart", 74: "Meat"}
+KINDS = ["Pick", "Sword", "Bow", "Staff", "Bomb", "Hammer", "Crossbow", "Wand"]
+MODELS.update({TOOLS + 3 * k + t: kind + tier for k, kind in enumerate(KINDS) for t, tier in enumerate(("Stone", "Iron", "Crystal"))})
+MODELS.update({TOOLS + 24: "Lamp", TOOLS + 25: "Horn"})
 # The halves of a natural tile are whole blocks.
 CRAFTED, TOPS = {14, 16, 29}, {6: 61}
 
@@ -20,7 +26,7 @@ CRAFTED, TOPS = {14, 16, 29}, {6: 61}
 def scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     s = bpy.context.scene
-    s.render.engine, s.cycles.device, s.cycles.samples = "CYCLES", "CPU", 48
+    s.render.engine, s.cycles.device, s.cycles.samples = "CYCLES", "CPU", 32
     s.render.resolution_x = s.render.resolution_y = SIZE
     s.render.film_transparent = True
     s.view_settings.view_transform = "Standard"
@@ -102,24 +108,47 @@ def painted(path, skins):
     return parts
 
 
-def main(root):
-    shot = Path(tempfile.mkdtemp()) / "icon.png"
+def render(root, number, sheet, shot):
+    s = scene()
+    if number in MODELS:
+        objects, turn = painted(root / f"Models/{MODELS[number]}.fbx", root / "Textures/skins.png"), -32
+        for o in objects:
+            o.animation_data_clear()
+        if TOOLS <= number < TOOLS + 24:
+            # Tools lie across the picture, seen from the side.
+            holder = bpy.data.objects.new("Holder", None)
+            s.collection.objects.link(holder)
+            for o in objects:
+                if not o.parent:
+                    o.parent = holder
+            turn = 0
+            holder.rotation_euler = (0, math.radians(40), 0) if (number - TOOLS) // 3 != 4 else (0, 0, 0)
+    else:
+        objects, turn = block(s, number, np.asarray(Image.open(root / f"Textures/{sheet}.png"))), -45
+    bpy.context.view_layer.update()
+    aim(s, [o.matrix_world @ v.co for o in objects for v in o.data.vertices], math.radians(turn))
+    s.render.filepath = str(shot)
+    bpy.ops.render.render(write_still=True)
+
+
+def main(root, part=None, out=None):
     # The sculpted blocks have a sheet of their own; the models are the same on both.
-    old, new = (Image.new("RGBA", (SIZE * GRID, SIZE * GRID)) for _ in range(2))
-    atlases = [np.asarray(Image.open(root / f"Textures/{name}.png")) for name in ("blocks", "sculpt")]
-    for number, atlas, sheets in [(n, a, [s]) for a, s in zip(atlases, (old, new)) for n in BLOCKS] + [(n, None, [old, new]) for n in MODELS]:
-        s = scene()
-        objects = painted(root / f"Models/{MODELS[number]}.fbx", root / "Textures/skins.png") if number in MODELS else block(s, number, atlas)
-        bpy.context.view_layer.update()
-        aim(s, [o.matrix_world @ v.co for o in objects for v in o.data.vertices], math.radians(-32 if number in MODELS else -45))
-        s.render.filepath = str(shot)
-        bpy.ops.render.render(write_still=True)
-        row, column = divmod(number, GRID)
-        for sheet in sheets:
-            sheet.paste(Image.open(str(shot)), (column * SIZE, (GRID - 1 - row) * SIZE))
-    old.save(root / "Textures/icons.png", optimize=True)
-    new.save(root / "Textures/sculpt_icons.png", optimize=True)
+    jobs = [(n, name) for name in ("sculpt", "blocks") for n in BLOCKS] + [(n, "") for n in MODELS]
+    if part is not None:
+        for number, sheet in jobs[int(part)::PARTS]:
+            render(root, number, sheet, Path(out) / f"{number}{sheet}.png")
+        return
+    out = tempfile.mkdtemp()
+    parts = [subprocess.Popen([sys.executable, "-B", __file__, str(root), str(k), out], stdout=subprocess.DEVNULL) for k in range(PARTS)]
+    if any([p.wait() for p in parts]):
+        sys.exit("Some pictures could not be made.")
+    for name, file in (("sculpt", "items"), ("blocks", "items_old")):
+        sheet = Image.new("RGBA", (SIZE * COLUMNS, SIZE * ROWS))
+        for number, kind in jobs:
+            if kind in ("", name):
+                sheet.paste(Image.open(f"{out}/{number}{kind}.png"), (number % COLUMNS * SIZE, number // COLUMNS * SIZE))
+        sheet.save(root / f"Textures/{file}.png", optimize=True)
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]), *sys.argv[2:])

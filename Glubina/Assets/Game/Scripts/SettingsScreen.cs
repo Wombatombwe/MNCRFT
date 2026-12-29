@@ -13,7 +13,7 @@ namespace Glubina
         const float RepeatAfter = 0.4f, RepeatEvery = 0.07f;
 
         readonly Hud hud;
-        readonly List<(string title, string text, Func<string> value, Action<int> change)> options;
+        readonly List<(string glyph, string title, string text, Func<string> value, Action<int> change)> options;
         int marked;
         float repeatAt;
 
@@ -22,26 +22,26 @@ namespace Glubina
         public SettingsScreen(Hud hud)
         {
             this.hud = hud;
-            options = new List<(string, string, Func<string>, Action<int>)>
+            options = new List<(string, string, string, Func<string>, Action<int>)>
             {
-                ("Громкость", "Общая", () => Now.volume + "%", by => Now.volume = Step(Now.volume, by, 10, 0, 100)),
-                ("Звуки", "Удары, шаги, враги", () => Now.effects + "%", by => Now.effects = Step(Now.effects, by, 10, 0, 100)),
-                ("Музыка", "", () => Now.music + "%", by => Now.music = Step(Now.music, by, 10, 0, 100)),
-                ("Фон", "Ветер наверху и гул шахты", () => Now.ambience + "%", by => Now.ambience = Step(Now.ambience, by, 10, 0, 100)),
-                ("Скорость мыши", "", () => Now.mouse + "%", by => Now.mouse = Step(Now.mouse, by, 10, 10, 300)),
-                ("Мышь вверх-вниз", "", () => Now.invert ? "Наоборот" : "Обычно", by => Now.invert = !Now.invert),
-                ("Угол обзора", "", () => Now.view + "°", by => Now.view = Step(Now.view, by, 5, 60, 100)),
-                ("Дальность", "Как далеко видно землю. Ближе — быстрее", () => Now.distance == 0 ? "Близко" : Now.distance == 1 ? "Средне" : "Далеко",
+                ("noise", "Громкость", "Общая", () => Now.volume + "%", by => Now.volume = Step(Now.volume, by, 10, 0, 100)),
+                ("blood", "Звуки", "Удары, шаги, враги", () => Now.effects + "%", by => Now.effects = Step(Now.effects, by, 10, 0, 100)),
+                ("horn", "Музыка", "", () => Now.music + "%", by => Now.music = Step(Now.music, by, 10, 0, 100)),
+                ("cave", "Фон", "Ветер наверху и гул шахты", () => Now.ambience + "%", by => Now.ambience = Step(Now.ambience, by, 10, 0, 100)),
+                ("haste", "Скорость мыши", "", () => Now.mouse + "%", by => Now.mouse = Step(Now.mouse, by, 10, 10, 300)),
+                ("hand", "Мышь вверх-вниз", "", () => Now.invert ? "Наоборот" : "Обычно", by => Now.invert = !Now.invert),
+                ("scout", "Угол обзора", "", () => Now.view + "°", by => Now.view = Step(Now.view, by, 5, 60, 100)),
+                ("depth", "Дальность", "Как далеко видно землю. Ближе — быстрее", () => Now.distance == 0 ? "Близко" : Now.distance == 1 ? "Средне" : "Далеко",
                     by => Now.distance = Step(Now.distance, by, 1, 0, 2)),
-                ("Чёткость", "Меньше — быстрее на слабой видеокарте", () => Now.scale + "%", by => Now.scale = Step(Now.scale, by, 10, 50, 100)),
-                ("Сглаживание", "Ровные края блоков", () => Now.smoothing == 0 ? "Нет" : Now.smoothing == 1 ? "2×" : "4×", by => Now.smoothing = Step(Now.smoothing, by, 1, 0, 2)),
-                ("Синхронизация", "Кадры в такт монитору, без разрывов картинки", () => Now.sync ? "Да" : "Нет", by => Now.sync = !Now.sync),
-                ("Экран", "", () => Screen.fullScreen ? "Весь" : "Окно", by => SwitchScreen()),
-                ("Подсказки", "Обучение в начале. Включить заново — с первой подсказки", () => Now.lesson < Lessons.Count ? "Да" : "Нет",
+                ("focus", "Чёткость", "Меньше — быстрее на слабой видеокарте", () => Now.scale + "%", by => Now.scale = Step(Now.scale, by, 10, 50, 100)),
+                ("build", "Сглаживание", "Ровные края блоков", () => Now.smoothing == 0 ? "Нет" : Now.smoothing == 1 ? "2×" : "4×", by => Now.smoothing = Step(Now.smoothing, by, 1, 0, 2)),
+                ("twin", "Синхронизация", "Кадры в такт монитору, без разрывов картинки", () => Now.sync ? "Да" : "Нет", by => Now.sync = !Now.sync),
+                ("world", "Экран", "", () => Screen.fullScreen ? "Весь" : "Окно", by => SwitchScreen()),
+                ("quest", "Подсказки", "Обучение в начале. Включить заново — с первой подсказки", () => Now.lesson < Lessons.Count ? "Да" : "Нет",
                     by => Now.lesson = Now.lesson < Lessons.Count ? Lessons.Count : 0),
-                ("Сложность", "Сила и живучесть врагов. Можно менять в любой момент", () => Hud.Name(Now.Level), by => Now.difficulty = Step(Now.difficulty, by, 1, 0, (int)Difficulty.Hard)),
-                ("Графика", "Тени, трава, рельеф. Проще — быстрее на слабой видеокарте", () => Hud.Name(Now.Beauty), by => Now.graphic = Step((int)Now.Beauty, by, 1, 0, (int)Beauty.High)),
-                ("Блоки", "Новые — объёмные. Прежние — как были раньше", () => Now.Sculpted ? "Новые" : "Прежние", by => Now.blocks = 1 - Now.blocks)
+                ("enemy", "Сложность", "Сила и живучесть врагов. Можно менять в любой момент", () => Hud.Name(Now.Level), by => Now.difficulty = Step(Now.difficulty, by, 1, 0, (int)Difficulty.Hard)),
+                ("sun", "Графика", "Тени, трава, рельеф. Проще — быстрее на слабой видеокарте", () => Hud.Name(Now.Beauty), by => Now.graphic = Step((int)Now.Beauty, by, 1, 0, (int)Beauty.High)),
+                ("stock", "Блоки", "Новые — объёмные. Прежние — как были раньше", () => Now.Sculpted ? "Новые" : "Прежние", by => Now.blocks = 1 - Now.blocks)
             };
         }
 
@@ -56,13 +56,13 @@ namespace Glubina
 
         public void Show(string note)
         {
-            var shown = new (string, string, string)[options.Count];
-            for (int i = 0; i < shown.Length; i++) shown[i] = (options[i].title, options[i].text, $"‹  {options[i].value()}  ›");
-            hud.ShowSettings(shown, marked, (note != "" ? note + "\n" : "") + "Стрелки или мышь по ‹ › — изменить    Backspace — вернуть обычные    N или Esc — назад");
+            var shown = new (string, string, string, string)[options.Count];
+            for (int i = 0; i < shown.Length; i++) shown[i] = (options[i].glyph, options[i].title, options[i].text, $"‹  {options[i].value()}  ›");
+            hud.ShowSettings(shown, marked, note != "" ? note : "Меняй стрелками или мышью по ‹ ›");
         }
 
         /// <summary>Reads input. True when a setting has changed.</summary>
-        public bool Use(Keyboard keys, Mouse mouse)
+        public bool Use(Keyboard keys, Mouse mouse, bool reset)
         {
             int before = marked;
             if (keys.downArrowKey.wasPressedThisFrame) marked = (marked + 1) % options.Count;
@@ -76,7 +76,7 @@ namespace Glubina
                 if (under >= 0 && (click || mouse.delta.ReadValue() != Vector2.zero)) marked = under;
                 if (under >= 0 && click) by = hud.SideOfValue(under, point);
             }
-            if (keys.backspaceKey.wasPressedThisFrame)
+            if (keys.backspaceKey.wasPressedThisFrame || reset)
             {
                 Settings.Reset();
                 return true;

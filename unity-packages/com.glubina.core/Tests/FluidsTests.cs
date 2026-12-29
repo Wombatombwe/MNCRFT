@@ -22,7 +22,6 @@ namespace Glubina.Core.Tests
             world.Heart = new Cell(2, 2, 2);
             world.Hearth = new Cell(45, 35, 45);
             run = new Run(world);
-            run.CaveIn.Still = true;
             siege = new Siege(run);
             Dig(4, 10, 20, 7, 12, 23);
             body = new Body(world, new Cell(5, 10, 21));

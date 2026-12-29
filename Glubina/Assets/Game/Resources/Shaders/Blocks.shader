@@ -6,6 +6,8 @@ Shader "Glubina/Blocks"
         _Reliefs ("Relief", 2DArray) = "" {}
         _Depth ("Depth of the relief", Float) = 0.05
         _Sculpted ("Blocks with a shape of their own", Float) = 0
+        _Held ("One block in the hand", Float) = 0
+        _Local ("Sky and lamp of what is in the hand", Vector) = (1, 0, 0, 0)
     }
     SubShader
     {
@@ -35,6 +37,8 @@ Shader "Glubina/Blocks"
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
             float _Sculpted;
+            float _Held;
+            float4 _Local;
             CBUFFER_END
 
             struct Attributes
@@ -60,10 +64,11 @@ Shader "Glubina/Blocks"
                 Varyings o;
                 o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
-                o.normalWS = v.normalOS;
+                o.normalWS = _Held > 0.5 ? TransformObjectToWorldNormal(v.normalOS) : v.normalOS;
                 o.uv = v.uv.xy;
                 o.kind = v.uv.zw;
                 o.shade = v.shade;
+                if (_Held > 0.5) o.shade.xy = _Local.xy;
                 return o;
             }
 
@@ -110,6 +115,11 @@ Shader "Glubina/Blocks"
                 bool cells = perMetre > 1.9;
                 if (cells) perMetre -= 2.0;
                 bool side = tile == SIDE_OF_GRASS;
+                if (_Held > 0.5)
+                {
+                    right = TransformObjectToWorldDir(right);
+                    up = TransformObjectToWorldDir(up);
+                }
                 bool cut = side && _Sculpted > 0.5;
                 float base = side && !cut ? DIRT : tile;
                 // Around a rounded edge the picture follows the surface.
@@ -167,7 +177,8 @@ Shader "Glubina/Blocks"
 #if defined(GLUBINA_PLAIN)
                 float patch = 0.5;
 #else
-                float patch = GlubinaNoise(i.positionWS * 0.21) * 0.6 + GlubinaNoise(i.positionWS * 0.9) * 0.4;
+                // A block in the hand must not change its colour on the way.
+                float patch = _Held > 0.5 ? 0.5 : GlubinaNoise(i.positionWS * 0.21) * 0.6 + GlubinaNoise(i.positionWS * 0.9) * 0.4;
                 colour.rgb *= lerp(0.8, 1.18, patch);
                 bool green = tile == 1.0 || side || tile == 17.0;
                 if (green) colour.rgb *= lerp(half3(1.0, 1.0, 1.0), half3(1.14, 1.02, 0.78), saturate(GlubinaNoise(i.positionWS * 0.08 + 7.0) * 1.6 - 0.5));
@@ -214,6 +225,8 @@ Shader "Glubina/Blocks"
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
             float _Sculpted;
+            float _Held;
+            float4 _Local;
             CBUFFER_END
             ENDHLSL
         }
@@ -231,6 +244,8 @@ Shader "Glubina/Blocks"
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
             float _Sculpted;
+            float _Held;
+            float4 _Local;
             CBUFFER_END
             ENDHLSL
         }
@@ -247,6 +262,8 @@ Shader "Glubina/Blocks"
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
             float _Sculpted;
+            float _Held;
+            float4 _Local;
             CBUFFER_END
             ENDHLSL
         }

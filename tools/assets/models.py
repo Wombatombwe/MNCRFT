@@ -153,6 +153,51 @@ def bag():
                            (-3.6, -2, 9.7, -2.6, 2, 13, strap), (2.6, -2, 9.7, 3.6, 2, 13, strap)], 0.25)]
 
 
+def berries():
+    boxes = [(-0.4, -0.4, 3.5, 0.4, 0.4, 9.5, "5c4030"), (0.4, -1.4, 7.6, 4.6, 1.4, 8.4, "5f8f3a"), (-4, -1.2, 8.4, -0.4, 1.2, 9.2, "4f7d32")]
+    for x, y, z, r, colour in ((-2.2, -0.6, 2.4, 1.9, "c0302e"), (1.9, -1.2, 1.9, 1.9, "d23c34"), (0.2, 1.7, 3.6, 1.8, "a82828"), (2.6, 0.9, 5, 1.6, "c83430"), (-1.6, -1.6, 5.4, 1.6, "d8463c")):
+        boxes += [(x - r, y - r, z - r, x + r, y + r, z + r, colour, "skin"), (x - r - 0.02, y - r - 0.06, z + r - 1.1, x - r + 1, y - r + 0.3, z + r - 0.2, "ffd9d0", "plain")]
+    return [model("Berries", boxes, 0.2)]
+
+
+def stew():
+    wood, rim, soup = "7d5533", "9a6d42", "c9702c"
+    boxes = [(-3, -3, 0, 3, 3, 1, wood), (-5, -5, 1, 5, 5, 2.2, wood)]
+    for a, b, c, d in ((-6, -6, 6, -5), (-6, 5, 6, 6), (-6, -5, -5, 5), (5, -5, 6, 5)):
+        boxes += [(a, b, 2, c, d, 5.4, wood), (a - 0.3, b - 0.3, 5.2, c + 0.3, d + 0.3, 6.2, rim)]
+    boxes += [(-5, -5, 2.2, 5, 5, 4.9, soup, "skin"), (-3.4, -2.8, 4.7, -1.2, -0.8, 5.6, "e0b48a", "skin"), (1, 1, 4.7, 3.4, 3, 5.7, "b8573a", "skin"),
+              (0.6, -3.2, 4.7, 2, -1.8, 5.5, "7fa04a", "skin"), (-2.6, 1.6, 4.7, -1, 3.2, 5.5, "e8c25a", "skin"), (3, -4, 4.6, 4, -3, 9.6, rim)]
+    return [model("Stew", boxes, 0.15)]
+
+
+def meat():
+    return [model("Meat", [(-5, -1.6, 0.6, 3.4, 1.6, 6.4, "a8483a", "leather"), (-4, -1.9, 1.6, 2.2, 1.9, 5.4, "b85a48", "leather"), (-5.6, -1.3, 1.6, -5, 1.3, 5.4, "e8cfae", "skin"),
+                           (-4.4, -1.4, 6.4, 2.4, 1.4, 7, "e8cfae", "skin"), (3.4, -0.7, 2.8, 7.2, 0.7, 4.2, "efe6d2", "bone"), (6.8, -1.1, 1.9, 8.2, 1.1, 3.4, "efe6d2", "bone"), (6.8, -1.1, 3.6, 8.2, 1.1, 5.1, "efe6d2", "bone")], 0.2)]
+
+
+def horn():
+    bone, dark, gold = "d8c49a", "a88a5c", "c9983a"
+    boxes = [(-7.4, -0.7, 8.4, -6.4, 0.7, 10, gold)]
+    for x, z, r, colour in ((-5.9, 8, 0.9, dark), (-4.6, 6.8, 1.2, dark), (-3.1, 5.6, 1.5, bone), (-1.3, 4.7, 1.9, bone), (0.8, 4.5, 2.3, bone), (3, 5.2, 2.7, bone)):
+        boxes.append((x - 1.1, -r, z - r, x + 1.3, r, z + r, colour, "bone"))
+    boxes += [(-2, -1.9, 2.9, -1.2, 1.9, 6.8, gold), (4.2, -3.2, 2.6, 5.4, 3.2, 9, gold), (5.2, -2.4, 3.4, 5.6, 2.4, 8.2, "3a2a20")]
+    return [model("Horn", boxes, 0.15)]
+
+
+def lump(name, body, spots, kind):
+    boxes = [(-4.4, -3.2, 0, 3.2, 3.4, 4.6, body, "rock"), (-2.6, -2.2, 4, 3.6, 2.4, 7, body, "rock"), (1.6, -3.8, 0, 5.2, 1.8, 3.6, body, "rock"), (-5.4, -1.4, 1, -3.6, 2.2, 3.4, body, "rock")]
+    for x, y, z, r in ((-2.2, -3.2, 2.4, 1.1), (1.2, -2.3, 5.6, 0.9), (3.4, -3.8, 1.9, 0.9), (-0.6, -3.1, 1, 0.7), (3.4, 0.4, 5.4, 0.8), (0.2, 0.4, 6.9, 1.1), (-3.6, 1, 4.5, 0.9), (5, -1, 2.4, 0.8)):
+        boxes.append((x - r, y - r * 0.6, z - r, x + r, y + r * 0.6, z + r, spots, kind))
+    return [model(name, boxes, 0.2)]
+
+
+def shard():
+    base = [(-4, -3, 0, 4.2, 3, 1.8, "5a6470", "rock")]
+    for x, y, r, low, high in ((0, 0, 1.7, 1.2, 10.5), (-2.8, -0.8, 1.2, 1, 6.6), (2.8, -0.6, 1.3, 1, 7.6), (1, 2, 1, 1, 5.4)):
+        base += [(x - r, y - r, low, x + r, y + r, high - r, "4fc4d8", "gem"), (x - r * 0.62, y - r * 0.62, high - r, x + r * 0.62, y + r * 0.62, high, "8ae4f0", "gem"), (x - r * 0.25, y - r * 0.25, high, x + r * 0.25, y + r * 0.25, high + r * 0.7, "d4fbff", "gem")]
+    return [model("CrystalShard", base, 0.1)]
+
+
 def spikes():
     boxes = [(-7.5, -7.5, 0, 7.5, 7.5, 1, "5c4030"), (-7.5, -0.8, 0.6, 7.5, 0.8, 1.5, "3f4148"), (-0.8, -7.5, 0.6, 0.8, 7.5, 1.5, "3f4148")]
     for x in (-5, 0, 5):
@@ -359,7 +404,8 @@ def main(root):
               wand("WandStone", "6b4828", "ffc23c", "fff0b0"), wand("WandIron", "9aa0a8", "ffd84a", "fff6c8"), wand("WandCrystal", "2a7f96", "8af0ff", "ffffff"),
               bomb("BombStone", "3a2a20", "4a4640", "7a7468"), bomb("BombIron", "8a5a2a", "3c4048", "aab0b8"), bomb("BombCrystal", "2b3f55", "2a7f96", "d4fbff")]
     groups = [*(make() for make in creatures.ENEMIES), *creatures.gnomes(), cursed_chest(), spikes(), keg(), turret(), bush("Bush", False), bush("BerryBush", True), mushroom(), bag(), pump(), creatures.shield(),
-              *(make() for make in creatures.FAUNA), door(), hatch(), lever(), plate("Plate", "8d929b", None), plate("FoePlate", "7d7068", "c0402e"), *cord(), *rails(), cart()]
+              *(make() for make in creatures.FAUNA), door(), hatch(), lever(), plate("Plate", "8d929b", None), plate("FoePlate", "7d7068", "c0402e"), *cord(), *rails(), cart(),
+              berries(), stew(), meat(), horn(), lump("CoalLump", "2c2b30", "4a4852", "rock"), lump("IronLump", "6f6a68", "d09a6a", "metal"), shard()]
     pack(root / "Textures/skins.png")
     for obj in picks + swords + others:
         export([obj], out / f"{obj.name}.fbx", obj in picks + swords)

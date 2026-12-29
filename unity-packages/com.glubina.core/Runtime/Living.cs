@@ -118,7 +118,6 @@ namespace Glubina.Core
 
         void LiveBelow(Body player, float seconds)
         {
-            foreach (Fall fall in run.Falls) Wound(fall.From);
             if (Fresh.HasValue && ((freshLeft -= seconds) <= 0f || Generator.Between(Fresh.Value, player.Feet) < 7f)) Fresh = null;
             // While there are enemies about, the deep holds its breath.
             if (Attacked || Keeper != null || fighting != null || enemies.Exists(e => e.Prowls)) return;
@@ -161,19 +160,11 @@ namespace Glubina.Core
                     if (random.Next(5) >= walls) continue;
                 }
                 if (Held(c)) continue;
-                Quietly(() => world.Set(c, now == Block.Air ? Block.Growth : Generator.Regrown(world, c, Turns)));
+                world.Set(c, now == Block.Air ? Block.Growth : Generator.Regrown(world, c, Turns));
                 if (now != Block.Growth) continue;
                 wounds.Remove(c);
                 scars.Add(c);
             }
-        }
-
-        // New rock holds as the first rock does, until someone digs there.
-        void Quietly(Action change)
-        {
-            run.CaveIn.Still = true;
-            try { change(); }
-            finally { run.CaveIn.Still = false; }
         }
 
         void Turn(Body player, float seconds)
@@ -254,20 +245,16 @@ namespace Glubina.Core
             int changed = 0;
             for (int from = 0; from < changes.Count; from += atOnce)
             {
-                int first = from;
-                Quietly(() =>
+                for (int i = from; i < changes.Count && i < from + atOnce; i++)
                 {
-                    for (int i = first; i < changes.Count && i < first + atOnce; i++)
-                    {
-                        var (c, was, now) = changes[i];
-                        // The player may have come here meanwhile.
-                        if (world.Get(c) != was || Generator.Between(c, player.Feet) < LeftAlone) continue;
-                        world.Set(c, now);
-                        if (now == Block.Air && Blocks.NeedsFloor(world.Get(c.Up))) world.Set(c.Up, Block.Air);
-                        wounds.Remove(c);
-                        changed++;
-                    }
-                });
+                    var (c, was, now) = changes[i];
+                    // The player may have come here meanwhile.
+                    if (world.Get(c) != was || Generator.Between(c, player.Feet) < LeftAlone) continue;
+                    world.Set(c, now);
+                    if (now == Block.Air && Blocks.NeedsFloor(world.Get(c.Up))) world.Set(c.Up, Block.Air);
+                    wounds.Remove(c);
+                    changed++;
+                }
                 yield return true;
             }
             if (changed == 0) yield break;

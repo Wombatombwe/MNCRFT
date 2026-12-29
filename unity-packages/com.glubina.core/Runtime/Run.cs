@@ -19,17 +19,14 @@ namespace Glubina.Core
         public const int DarkBelow = 4;
         public const float DarkGrace = 6f;
         public const float DarkDamage = 6f;
-        public const float HitDamage = 30f;
         /// <summary>What it costs each second to stand on magma.</summary>
         public const float MagmaDamage = 9f;
 
         public readonly World World;
         public readonly LightMap Light;
         public readonly Fluids Fluids;
-        public readonly CaveIn CaveIn;
 
-        readonly int[] items = new int[Blocks.Count];
-        readonly List<Fall> falls = new List<Fall>();
+        readonly Bag items = new Bag();
         Cell mining;
         bool isMining;
         float mined;
@@ -69,8 +66,8 @@ namespace Glubina.Core
         internal float Sturdiness => Difficulty == Difficulty.Easy ? 0.6f : Difficulty == Difficulty.Hard ? 1.4f : 1f;
         /// <summary>Seconds spent without enough light.</summary>
         public float InDark { get; private set; }
-        /// <summary>Blocks that fell during the last tick.</summary>
-        public IReadOnlyList<Fall> Falls => falls;
+        /// <summary>Everything carried, and what is in the hand.</summary>
+        public Bag Bag => items;
         /// <summary>0..1 progress on the block being mined.</summary>
         public float MiningProgress => isMining ? Math.Min(1f, mined / MineTime(World.Get(mining))) : 0f;
 
@@ -78,10 +75,12 @@ namespace Glubina.Core
         {
             World = world;
             Light = new LightMap(world);
-            CaveIn = new CaveIn(world);
             Fluids = new Fluids(world, Light);
-            items[(int)Block.Support] = 6;
+            items[(int)Block.Weapon] = 1;
+            items[(int)Block.Pick] = 1;
             items[(int)Block.Torch] = 8;
+            items[(int)Block.Support] = 6;
+            items.Chosen = 1;
         }
 
         /// <summary>Picks the class. Meant for the very start of a run.</summary>
@@ -128,8 +127,9 @@ namespace Glubina.Core
 
         internal void Write(BinaryWriter to)
         {
-            to.Write(items.Length);
-            foreach (int count in items) to.Write(count);
+            to.Write(Blocks.Count);
+            for (int i = 0; i < Blocks.Count; i++) to.Write(items[i]);
+            items.Write(to);
             to.Write((byte)State);
             to.Write(Health);
             to.Write(Oil);
@@ -137,7 +137,6 @@ namespace Glubina.Core
             to.Write(PickTier);
             to.Write(WeaponTier);
             to.Write(InDark);
-            CaveIn.Write(to);
             to.Write((byte)Hero);
             to.Write(perks.Length);
             foreach (int count in perks) to.Write(count);
@@ -158,8 +157,9 @@ namespace Glubina.Core
         {
             var run = new Run(world);
             int known = from.ReadInt32();
-            if (known < 0 || known > run.items.Length) throw new InvalidDataException("Unknown items.");
-            for (int i = 0; i < run.items.Length; i++) run.items[i] = i < known ? from.ReadInt32() : 0;
+            if (known < 0 || known > Blocks.Count) throw new InvalidDataException("Unknown items.");
+            for (int i = 0; i < known; i++) run.items[i] = from.ReadInt32();
+            if (version >= 15) run.items.Read(from, known);
             run.State = (RunState)from.ReadByte();
             run.Health = from.ReadSingle();
             run.Oil = from.ReadSingle();
@@ -167,7 +167,9 @@ namespace Glubina.Core
             run.PickTier = from.ReadInt32();
             run.WeaponTier = from.ReadInt32();
             run.InDark = from.ReadSingle();
-            run.CaveIn.Read(from);
+            // Until version 15 ceilings could fall in, and those about to were kept here: four numbers each.
+            if (version < 15)
+                for (int left = 4 * from.ReadInt32(); left > 0; left--) from.ReadInt32();
             // Before version 3 everyone was a warrior without perks.
             if (version < 3) return run;
             byte hero = from.ReadByte();
@@ -194,7 +196,14 @@ namespace Glubina.Core
 
         public int Count(Block item) => items[(int)item];
         public bool CanMine(Block block) => Blocks.Info(block).Tier >= 0 && PickTier >= Blocks.Info(block).Tier;
-        float MineTime(Block block) => Blocks.Info(block).Hardness / ((1f + 0.6f * PickTier) * More(Perk.Digger, 0.3f));
+        /// <summary>Whether the thing in the hand can break a block. Without the pickaxe only what is soft enough for the first one gives way.</summary>
+        public bool CanBreak(Block block) => CanMine(block) && (items.Held == Block.Pick || Blocks.Info(block).Tier == 0);
+        const float ByHand = 2.5f, Soft = 0.3f;
+        float MineTime(Block block)
+        {
+            float hardness = Blocks.Info(block).Hardness;
+            return hardness * (items.Held == Block.Pick ? 1f / (1f + 0.6f * PickTier) : hardness > Soft ? ByHand : 1f) / More(Perk.Digger, 0.3f);
+        }
 
         public int LightAt(Cell feet)
         {
@@ -208,7 +217,7 @@ namespace Glubina.Core
         public bool Mine(Cell c, float seconds)
         {
             Block block = World.Get(c);
-            if (State != RunState.Playing || !CanMine(block) || (block == Block.Heart && !HeartFree))
+            if (State != RunState.Playing || !CanBreak(block) || (block == Block.Heart && !HeartFree))
             {
                 StopMining();
                 return false;
@@ -304,7 +313,7 @@ namespace Glubina.Core
         /// <summary>Places a carried block. The player's own two cells are never filled.</summary>
         public bool Place(Cell c, Block block, Cell feet)
         {
-            if (State != RunState.Playing || block == Block.Air || block == Block.Heart || Blocks.IsItem(block)) return false;
+            if (State != RunState.Playing || block == Block.Air || block == Block.Heart || block == Block.Vault || Blocks.IsItem(block)) return false;
             if (!World.Contains(c) || World.Get(c) != Block.Air || Count(block) == 0) return false;
             if (Blocks.IsSolid(block) && (c.Equals(feet) || c.Equals(feet.Up))) return false;
             // Aimed at the wall, a door still stands on the ground.
@@ -328,135 +337,70 @@ namespace Glubina.Core
             return false;
         }
 
-        public bool CanCraft(Recipe recipe)
+        static (Block, int)[] Of(params (Block, int)[] things) => things;
+
+        /// <summary>What a recipe takes, what comes of it and how many. Oil and better tools leave no new thing, so there made is 0.</summary>
+        static readonly ((Block item, int count)[] cost, Block thing, int made)[] Recipes =
         {
-            if (State != RunState.Playing) return false;
+            (Of((Block.Timber, 1)), Block.Support, 3),
+            (Of((Block.Timber, 1), (Block.Coal, 1)), Block.Torch, 4),
+            (Of((Block.Coal, 1)), Block.Air, 0),
+            (Of((Block.Iron, 3), (Block.Timber, 1)), Block.Pick, 0),
+            (Of((Block.Crystal, 3), (Block.Timber, 1)), Block.Pick, 0),
+            (Of((Block.Iron, 4), (Block.Timber, 1)), Block.Weapon, 0),
+            (Of((Block.Crystal, 4), (Block.Timber, 1)), Block.Weapon, 0),
+            (Of((Block.Iron, 1), (Block.Timber, 1)), Block.Spikes, 3),
+            (Of((Block.Coal, 3), (Block.Timber, 1)), Block.Keg, 2),
+            (Of((Block.Iron, 4), (Block.Timber, 2)), Block.Turret, 1),
+            (Of((Block.Timber, 1)), Block.Planks, 4),
+            (Of((Block.Mushroom, 2), (Block.Berries, 2)), Block.Stew, 1),
+            (Of((Block.Iron, 3), (Block.Timber, 2)), Block.Pump, 1),
+            (Of((Block.Timber, 2)), Block.Door, 1),
+            (Of((Block.Timber, 2), (Block.Iron, 1)), Block.Hatch, 2),
+            (Of((Block.Timber, 1), (Block.Stone, 1)), Block.Lever, 1),
+            (Of((Block.Stone, 2), (Block.Iron, 1)), Block.Plate, 2),
+            (Of((Block.Iron, 1)), Block.Cord, 12),
+            (Of((Block.Iron, 2), (Block.Timber, 1)), Block.Rail, 16),
+            (Of((Block.Iron, 4), (Block.Timber, 1)), Block.Cart, 1)
+        };
+
+        public static IReadOnlyList<(Block item, int count)> Cost(Recipe recipe) => Recipes[(int)recipe].cost;
+        public static (Block thing, int made) Made(Recipe recipe) => (Recipes[(int)recipe].thing, Recipes[(int)recipe].made);
+
+        /// <summary>Whether a recipe makes sense now, apart from what it takes.</summary>
+        public bool Useful(Recipe recipe)
+        {
             switch (recipe)
             {
-                case Recipe.Supports: return Has(Block.Timber, 1);
-                case Recipe.Torches: return Has(Block.Timber, 1) && Has(Block.Coal, 1);
-                case Recipe.LampOil: return Has(Block.Coal, 1) && Oil < OilLimit;
-                case Recipe.IronPick: return PickTier == 0 && Has(Block.Iron, 3) && Has(Block.Timber, 1);
-                case Recipe.CrystalPick: return PickTier == 1 && Has(Block.Crystal, 3) && Has(Block.Timber, 1);
-                case Recipe.IronWeapon: return WeaponTier == 0 && Has(Block.Iron, 4) && Has(Block.Timber, 1);
-                case Recipe.CrystalWeapon: return WeaponTier == 1 && Has(Block.Crystal, 4) && Has(Block.Timber, 1);
-                case Recipe.Spikes: return Has(Block.Iron, 1) && Has(Block.Timber, 1);
-                case Recipe.Kegs: return Has(Block.Coal, 3) && Has(Block.Timber, 1);
-                case Recipe.Turret: return Has(Block.Iron, 4) && Has(Block.Timber, 2);
-                case Recipe.Planks: return Has(Block.Timber, 1);
-                case Recipe.Stew: return ByFire && Has(Block.Mushroom, 2) && Has(Block.Berries, 2);
-                case Recipe.Pump: return Has(Block.Iron, 3) && Has(Block.Timber, 2);
-                case Recipe.Door: return Has(Block.Timber, 2);
-                case Recipe.Hatches: return Has(Block.Timber, 2) && Has(Block.Iron, 1);
-                case Recipe.Lever: return Has(Block.Timber, 1) && Has(Block.Stone, 1);
-                case Recipe.Plates: return Has(Block.Stone, 2) && Has(Block.Iron, 1);
-                case Recipe.Cord: return Has(Block.Iron, 1);
-                case Recipe.Rails: return Has(Block.Iron, 2) && Has(Block.Timber, 1);
-                case Recipe.Cart: return Has(Block.Iron, 4) && Has(Block.Timber, 1);
-                default: return false;
+                case Recipe.LampOil: return Oil < OilLimit;
+                case Recipe.IronPick: return PickTier == 0;
+                case Recipe.CrystalPick: return PickTier == 1;
+                case Recipe.IronWeapon: return WeaponTier == 0;
+                case Recipe.CrystalWeapon: return WeaponTier == 1;
+                case Recipe.Stew: return ByFire;
+                default: return true;
             }
+        }
+
+        public bool CanCraft(Recipe recipe)
+        {
+            if (State != RunState.Playing || !Useful(recipe)) return false;
+            foreach (var (item, count) in Recipes[(int)recipe].cost)
+                if (Count(item) < count) return false;
+            return true;
         }
 
         public bool Craft(Recipe recipe)
         {
             if (!CanCraft(recipe)) return false;
-            switch (recipe)
-            {
-                case Recipe.Supports:
-                    items[(int)Block.Timber]--;
-                    items[(int)Block.Support] += 3;
-                    break;
-                case Recipe.Torches:
-                    items[(int)Block.Timber]--;
-                    items[(int)Block.Coal]--;
-                    items[(int)Block.Torch] += 4;
-                    break;
-                case Recipe.LampOil:
-                    items[(int)Block.Coal]--;
-                    Oil = Math.Min(OilLimit, Oil + OilPerCoal);
-                    break;
-                case Recipe.IronPick:
-                    items[(int)Block.Iron] -= 3;
-                    items[(int)Block.Timber]--;
-                    PickTier = 1;
-                    break;
-                case Recipe.CrystalPick:
-                    items[(int)Block.Crystal] -= 3;
-                    items[(int)Block.Timber]--;
-                    PickTier = 2;
-                    break;
-                case Recipe.IronWeapon:
-                    items[(int)Block.Iron] -= 4;
-                    items[(int)Block.Timber]--;
-                    WeaponTier = 1;
-                    break;
-                case Recipe.CrystalWeapon:
-                    items[(int)Block.Crystal] -= 4;
-                    items[(int)Block.Timber]--;
-                    WeaponTier = 2;
-                    break;
-                case Recipe.Spikes:
-                    items[(int)Block.Iron]--;
-                    items[(int)Block.Timber]--;
-                    items[(int)Block.Spikes] += 3;
-                    break;
-                case Recipe.Kegs:
-                    items[(int)Block.Coal] -= 3;
-                    items[(int)Block.Timber]--;
-                    items[(int)Block.Keg] += 2;
-                    break;
-                case Recipe.Turret:
-                    items[(int)Block.Iron] -= 4;
-                    items[(int)Block.Timber] -= 2;
-                    items[(int)Block.Turret]++;
-                    break;
-                case Recipe.Planks:
-                    items[(int)Block.Timber]--;
-                    items[(int)Block.Planks] += 4;
-                    break;
-                case Recipe.Stew:
-                    items[(int)Block.Mushroom] -= 2;
-                    items[(int)Block.Berries] -= 2;
-                    items[(int)Block.Stew]++;
-                    break;
-                case Recipe.Pump:
-                    items[(int)Block.Iron] -= 3;
-                    items[(int)Block.Timber] -= 2;
-                    items[(int)Block.Pump]++;
-                    break;
-                case Recipe.Door:
-                    Pay(Block.Timber, 2, Block.Air, 0, Block.Door, 1);
-                    break;
-                case Recipe.Hatches:
-                    Pay(Block.Timber, 2, Block.Iron, 1, Block.Hatch, 2);
-                    break;
-                case Recipe.Lever:
-                    Pay(Block.Timber, 1, Block.Stone, 1, Block.Lever, 1);
-                    break;
-                case Recipe.Plates:
-                    Pay(Block.Stone, 2, Block.Iron, 1, Block.Plate, 2);
-                    break;
-                case Recipe.Cord:
-                    Pay(Block.Iron, 1, Block.Air, 0, Block.Cord, 12);
-                    break;
-                case Recipe.Rails:
-                    Pay(Block.Iron, 2, Block.Timber, 1, Block.Rail, 16);
-                    break;
-                case Recipe.Cart:
-                    Pay(Block.Iron, 4, Block.Timber, 1, Block.Cart, 1);
-                    break;
-            }
+            var (cost, thing, made) = Recipes[(int)recipe];
+            foreach (var (item, count) in cost) items[(int)item] -= count;
+            if (made > 0) items[(int)thing] += made;
+            else if (recipe == Recipe.LampOil) Oil = Math.Min(OilLimit, Oil + OilPerCoal);
+            else if (thing == Block.Pick) PickTier++;
+            else WeaponTier++;
             return true;
         }
-
-        void Pay(Block first, int firstCount, Block second, int secondCount, Block made, int count)
-        {
-            items[(int)first] -= firstCount;
-            items[(int)second] -= secondCount;
-            items[(int)made] += count;
-        }
-
-        bool Has(Block block, int count) => items[(int)block] >= count;
 
         /// <summary>Rest by the fire.</summary>
         public void Rest(float health, float oil)
@@ -481,18 +425,10 @@ namespace Glubina.Core
 
         public void Tick(float seconds, Cell feet)
         {
-            falls.Clear();
             if (State != RunState.Playing) return;
 
             Live(seconds);
-            CaveIn.Tick(seconds, falls);
             Fluids.Tick(seconds);
-            foreach (Fall fall in falls)
-            {
-                Cell head = feet.Up;
-                bool sameColumn = fall.From.X == feet.X && fall.From.Z == feet.Z;
-                if (sameColumn && fall.From.Y > feet.Y && fall.To.Y <= head.Y) Damage(HitDamage);
-            }
 
             if (LampOn)
             {

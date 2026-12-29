@@ -186,6 +186,8 @@ namespace Glubina.Core
         public IReadOnlyList<(SiegeEvent what, float x, float y, float z)> Events => events;
         /// <summary>Seconds until the special blow is ready.</summary>
         public float SpecialRest => specialRest;
+        /// <summary>How much of the rest is over, from 0 to 1.</summary>
+        public float SpecialReady => Math.Max(0f, 1f - specialRest / (SpecialEvery * run.Less(Perk.Focus, 0.2f)));
         /// <summary>0..1 while the horn is being blown.</summary>
         public float Recalling => recall / RecallTime;
         public bool CanReturn => marker.HasValue && !Attacked && world.HasHearth;
@@ -708,19 +710,6 @@ namespace Glubina.Core
             }
         }
 
-        /// <summary>
-        /// Whether pressing attack should use the weapon rather than the pickaxe. A bow or staff is used on anyone
-        /// near the line of sight, and also into the open while a siege is on, to lead a running target.
-        /// </summary>
-        public bool WantsWeapon(float x, float y, float z, float dx, float dy, float dz, bool blockAhead)
-        {
-            if (run.Hero != Hero.Warrior && (Attacked || Keeper != null || fighting != null) && !blockAhead) return true;
-            foreach (Enemy enemy in enemies)
-                if (run.Hero == Hero.Warrior ? InFront(enemy, x, y, z, dx, dy, dz, Blade, 0.62f) : InFront(enemy, x, y, z, dx, dy, dz, ShootAway, 0.985f)
-                    || InFront(enemy, x, y, z, dx, dy, dz, 2.5f, 0.6f)) return true;
-            return false;
-        }
-
         bool InFront(Enemy enemy, float x, float y, float z, float dx, float dy, float dz, float reach, float least)
         {
             float ex = enemy.Body.X - x, ey = enemy.MiddleY - y, ez = enemy.Body.Z - z;
@@ -766,13 +755,38 @@ namespace Glubina.Core
                         run.Rest(1.5f * run.Has(Perk.Bloodthirst), 0f);
                     }
                     foreach (Animal animal in animals)
-                    {
-                        float ax = animal.Body.X - x, ay = animal.MiddleY - y, az = animal.Body.Z - z, far = (float)Math.Sqrt(ax * ax + ay * ay + az * az);
-                        if (far < Blade + 0.6f && (ax * dx + ay * dy + az * dz) / Math.Max(0.01f, far) > 0.62f) Strike(animal, damage, x, z);
-                    }
+                        if (Before(animal, x, y, z, dx, dy, dz, Blade + 0.6f, 0.62f)) Strike(animal, damage, x, z);
                     break;
             }
             return true;
+        }
+
+        const float PunchReach = 2.6f, PunchEvery = 0.5f, HandDamage = 2f, PickDamage = 5f;
+
+        /// <summary>
+        /// A blow with whatever is in the hand but the weapon: weak, and better than nothing. True while there is someone
+        /// before the player to hit, also when the arm still rests.
+        /// </summary>
+        public bool Punch(float x, float y, float z, float dx, float dy, float dz, out bool struck)
+        {
+            struck = false;
+            if (run.State != RunState.Playing) return false;
+            Enemy enemy = enemies.Find(e => e.Health > 0f && InFront(e, x, y, z, dx, dy, dz, PunchReach, 0.85f));
+            Animal animal = enemy != null ? null : animals.Find(a => a.Health > 0f && Before(a, x, y, z, dx, dy, dz, PunchReach, 0.9f));
+            if (enemy == null && animal == null) return false;
+            if (weaponRest > 0f) return true;
+            struck = true;
+            weaponRest = PunchEvery;
+            float damage = (run.Bag.Held == Block.Pick ? PickDamage * (1f + 0.5f * run.PickTier) : HandDamage) * Force;
+            if (enemy != null) Hurt(enemy, damage, x, z, 4f, Way.Blade);
+            else Strike(animal, damage, x, z);
+            return true;
+        }
+
+        static bool Before(Animal animal, float x, float y, float z, float dx, float dy, float dz, float reach, float least)
+        {
+            float ax = animal.Body.X - x, ay = animal.MiddleY - y, az = animal.Body.Z - z, far = (float)Math.Sqrt(ax * ax + ay * ay + az * az);
+            return far < reach && (ax * dx + ay * dy + az * dz) / Math.Max(0.01f, far) > least;
         }
 
         /// <summary>

@@ -1,0 +1,351 @@
+using Glubina.Core;
+using UnityEngine;
+
+namespace Glubina
+{
+    /// <summary>What everything is called and how it is explained.</summary>
+    public sealed partial class Hud
+    {
+        /// <summary>A number of shards in words: 1 осколок, 2 осколка, 5 осколков.</summary>
+        public static string Shards(int count)
+        {
+            int last = count % 10, teen = count % 100;
+            return count + (teen > 10 && teen < 15 ? " осколков" : last == 1 ? " осколок" : last > 1 && last < 5 ? " осколка" : " осколков");
+        }
+
+        public static string Name(Difficulty difficulty) => difficulty == Difficulty.Easy ? "Лёгкая" : difficulty == Difficulty.Hard ? "Тяжёлая" : "Обычная";
+        public static string Name(Hero hero) => hero == Hero.Archer ? "Лучник" : hero == Hero.Mage ? "Маг" : hero == Hero.Sapper ? "Сапёр" : "Воин";
+
+        /// <summary>The weapon with a gap for its material, as it appears in the recipes.</summary>
+        static string Weapon(Hero hero, bool second)
+        {
+            switch (hero)
+            {
+                case Hero.Archer: return second ? "арбалет" : "лук";
+                case Hero.Mage: return second ? "жезл" : "посох";
+                case Hero.Sapper: return "корпус бомб";
+                default: return second ? "молот" : "меч";
+            }
+        }
+
+        /// <summary>The two weapons of a class, for the choice at the start.</summary>
+        public static (string title, string text)[] Weapons(Hero hero)
+        {
+            switch (hero)
+            {
+                case Hero.Archer: return new[] { ("Лук", "Стреляет часто, стрела летит по дуге"), Describe(Unlock.Crossbow) };
+                case Hero.Mage: return new[] { ("Посох", "Заряды бьют всех рядом с целью"), Describe(Unlock.Wand) };
+                default: return new[] { ("Меч", "Быстрые удары по всем впереди"), Describe(Unlock.Hammer) };
+            }
+        }
+
+        public static (string title, string text) Describe(Unlock unlock)
+        {
+            switch (unlock)
+            {
+                case Unlock.Sapper: return ("Сапёр", "Новый герой: кидает бомбы, а большим зарядом прорывает породу");
+                case Unlock.Hammer: return ("Молот", "Для воина: бьёт реже, но больнее и далеко отбрасывает");
+                case Unlock.Crossbow: return ("Арбалет", "Для лучника: редкий мощный выстрел, пробивает врага насквозь");
+                case Unlock.Wand: return ("Жезл", "Для мага: частые искры точно в цель, почти без взрыва");
+                case Unlock.Toughness: return ("Крепкое тело", "+10 к здоровью");
+                case Unlock.Satchel: return ("Полная сумка", "+3 опоры и +4 факела в начале");
+                case Unlock.DeepLamp: return ("Большая лампа", "+30 секунд масла");
+                case Unlock.Pantry: return ("Запас еды", "+2 похлёбки в начале");
+                case Unlock.IronPick: return ("Железная кирка", "Кирка железная с самого начала");
+                case Unlock.IronWeapon: return ("Железное оружие", "Оружие железное с самого начала");
+                default: return ("Наследие", "Одно усиление на выбор в начале мира");
+            }
+        }
+
+        public static string SpecialName(Hero hero) => hero == Hero.Archer ? "Огненная стрела" : hero == Hero.Mage ? "Ледяная волна" : hero == Hero.Sapper ? "Большой заряд" : "Удар оземь";
+
+        public static string About(Hero hero)
+        {
+            switch (hero)
+            {
+                case Hero.Archer: return "Бьёт издалека, быстро бегает.\n\nQ — огненная стрела: взрыв, а на месте падения встаёт факел из запаса";
+                case Hero.Mage: return "Заряды бьют всех рядом с целью, но тратят масло лампы.\n\nQ — ледяная волна: враги вокруг замедляются";
+                case Hero.Sapper: return "Бомбы бьют всех рядом с местом взрыва.\n\nQ — большой заряд: прорывает породу и собирает её. Когда идёт орда, стены не ломает";
+                default: return "Меч задевает всех впереди. Враги ранят его на четверть слабее.\n\nQ — удар оземь: отбрасывает врагов вокруг";
+            }
+        }
+
+        public static (string title, string text) Describe(Perk perk)
+        {
+            switch (perk)
+            {
+                case Perk.Vigour: return ("Закалка", "+25 к здоровью");
+                case Perk.Armour: return ("Броня", "Враги ранят на 15% слабее");
+                case Perk.Stomach: return ("Выносливость", "Голодаешь на 25% медленнее");
+                case Perk.Strength: return ("Сила", "+20% к урону оружия и особого удара");
+                case Perk.Haste: return ("Сноровка", "Оружие бьёт на 16% чаще");
+                case Perk.Focus: return ("Сосредоточенность", "Особый удар готов на 20% быстрее");
+                case Perk.Digger: return ("Проходчик", "Копаешь на 30% быстрее");
+                case Perk.ThriftyLamp: return ("Бережливость", "Лампа тратит на 25% меньше масла");
+                case Perk.LongBlade: return ("Длинный клинок", "Меч достаёт на 0,7 м дальше");
+                case Perk.Bloodthirst: return ("Жажда битвы", "Каждый раненный мечом враг лечит на 1,5");
+                case Perk.TwinArrows: return ("Вторая стрела", "Ещё одна стрела за выстрел, 60% урона");
+                case Perk.Piercing: return ("Насквозь", "Стрела пробивает ещё одного врага");
+                case Perk.WideBlast: return ("Широкий взрыв", "Заряды задевают врагов на 35% дальше");
+                case Perk.Frostbite: return ("Стужа", "Заряды ненадолго замедляют врагов");
+                case Perk.Powder: return ("Больше пороха", "Взрывы задевают врагов на 25% дальше");
+                default: return ("Горняк", "Большой заряд роет на 1 м шире и бьёт на 30% сильнее");
+            }
+        }
+
+        static readonly string[] Names = { "Брун", "Хольм", "Юкка", "Ворчун", "Медун", "Тилль", "Оскар", "Гросс" };
+        public static string Name(Helper helper) => Names[helper.Number % Names.Length];
+        public static string Name(Job job) => job == Job.Miner ? "Рудокоп" : job == Job.Cook ? "Повар" : job == Job.Lamplighter ? "Фонарщик" : "Страж";
+
+        public static string About(Job job)
+        {
+            switch (job)
+            {
+                case Job.Miner: return "Роет свою шахту и носит руду, корни и камень.\nБерёт то, что под силу твоей кирке";
+                case Job.Cook: return "Собирает ягоды и грибы, варит похлёбку для всех: одна из трёх";
+                case Job.Lamplighter: return "Ставит факелы в твоих ходах, чтобы не зарастали.\nНужны корни и уголь из кладовой";
+                default: return "Следит за домом и метко стреляет во врагов у Горна";
+            }
+        }
+
+        /// <summary>What a settler says when he is spoken to.</summary>
+        public static string Says(Helper helper)
+        {
+            if (helper.Hungry) return "«Есть хочется, руки едва двигаются. Оставь ягод или грибов в кладовой»";
+            switch (helper.Lack)
+            {
+                case Lack.Way: return "«Негде начать шахту. Освободи место в трёх шагах от Горна»";
+                case Lack.Torches: return "«Факелы кончились. Нужны корень и уголь в кладовой»";
+                case Lack.Food: return "«Котёл пуст, и рядом ничего не растёт»";
+                case Lack.Work: return helper.Job == Job.Cook ? "«Похлёбки полный котёл!»" : "«Во всех ходах, куда дошёл, светло»";
+                default: return helper.Job == Job.Guard ? "«Пока я здесь, дом цел»" : "«Работа идёт»";
+            }
+        }
+
+        static Color Colour(SiteKind kind) =>
+            kind == SiteKind.Trader ? new Color(0.55f, 0.9f, 0.5f) : kind == SiteKind.Gnome ? new Color(0.5f, 0.8f, 1f) : kind == SiteKind.Pack ? Color.white : new Color(0.8f, 0.5f, 1f);
+
+        public static string Name(SiteKind kind) => kind == SiteKind.Trader ? "Торговец" : kind == SiteKind.Gnome ? "Заваленный гном" : kind == SiteKind.Pack ? "Твои вещи" : "Проклятый сундук";
+
+        public static string Name(Block ore, int count)
+        {
+            switch (ore)
+            {
+                case Block.Iron: return $"{count} железа";
+                case Block.Crystal: return $"{count} {Plural(count, "кристалл", "кристалла", "кристаллов")}";
+                case Block.Coal: return $"{count} угля";
+                case Block.Stone: return $"{count} камня";
+                case Block.Slate: return $"{count} сланца";
+                case Block.Basalt: return $"{count} базальта";
+                case Block.Torch: return $"{count} {Plural(count, "факел", "факела", "факелов")}";
+                case Block.Berries: return $"{count} {Plural(count, "ягода", "ягоды", "ягод")}";
+                case Block.Mushroom: return $"{count} {Plural(count, "гриб", "гриба", "грибов")}";
+                default: return $"{count} {Plural(count, "корень", "корня", "корней")}";
+            }
+        }
+
+        static string Plural(int count, string one, string few, string many)
+        {
+            int last = count % 10, two = count % 100;
+            return two >= 11 && two <= 14 ? many : last == 1 ? one : last >= 2 && last <= 4 ? few : many;
+        }
+
+        public static (string title, string text) Describe(Deal deal)
+        {
+            switch (deal)
+            {
+                case Deal.Secret: return ("Тайна мастера", "Ещё одно усиление навсегда");
+                case Deal.Healing: return ("Горячая похлёбка", "Полное здоровье");
+                case Deal.Supplies: return ("Припасы", "8 факелов, 6 опор и полная лампа масла");
+                case Deal.Iron: return ("Железо", "4 железа");
+                default: return ("Кристаллы", "3 кристалла");
+            }
+        }
+
+        static string Sky(Weather weather) => weather == Weather.Rain ? ", дождь" : weather == Weather.Fog ? ", туман" : weather == Weather.Snow ? ", снег" : "";
+
+        public static string Name(Beauty graphic) => graphic == Beauty.Low ? "Простая" : graphic == Beauty.Middle ? "Средняя" : "Высокая";
+
+        public static string Name(Biome land)
+        {
+            switch (land)
+            {
+                case Biome.Meadow: return "Луга";
+                case Biome.Forest: return "Лес";
+                case Biome.Gold: return "Золотая роща";
+                case Biome.Blossom: return "Вишнёвые холмы";
+                case Biome.Taiga: return "Тайга";
+                case Biome.Snow: return "Снега";
+                case Biome.Peaks: return "Горы";
+                case Biome.Desert: return "Пустыня";
+                case Biome.Canyon: return "Каньоны";
+                case Biome.Swamp: return "Болото";
+                case Biome.RootGarden: return "Корневой сад";
+                case Biome.Grotto: return "Сумрачный грот";
+                case Biome.MushroomWood: return "Грибной лес";
+                case Biome.MossHalls: return "Моховые чертоги";
+                case Biome.Geode: return "Аметистовая жеода";
+                case Biome.IceCaves: return "Ледяные пещеры";
+                case Biome.EmberFields: return "Огненные поля";
+                case Biome.AshWood: return "Пепельный лес";
+                default: return "Камень";
+            }
+        }
+
+        public static string Name(Layer layer)
+        {
+            switch (layer)
+            {
+                case Layer.Surface: return "Поверхность";
+                case Layer.Roots: return "Корни";
+                case Layer.Stone: return "Камень";
+                case Layer.Crystal: return "Кристаллы";
+                default: return "Жар";
+            }
+        }
+
+        /// <summary>What the horde has learnt, in short.</summary>
+        static string Memory(Siege siege)
+        {
+            string known = "";
+            for (int i = 0; i < Siege.Ways; i++)
+            {
+                int level = siege.Knows((Way)i);
+                if (level > 0) known += (known == "" ? "" : ", ") + Name((Way)i) + " " + new string('I', level);
+            }
+            return known == "" ? "" : "Орда помнит: " + known;
+        }
+
+        /// <summary>What a horde remembers, as "remembers ...".</summary>
+        public static string Name(Way way) => way switch
+        {
+            Way.Blade => "ближний бой", Way.Missiles => "выстрелы", Way.Powder => "взрывы", Way.Spikes => "шипы",
+            Way.Turrets => "самострелы", Way.Walls => "стены", _ => "высоту"
+        };
+
+        /// <summary>How it answers, and what helps against that.</summary>
+        public static string Answer(Way way) => way switch
+        {
+            Way.Blade => "больше плевунов, они бьют издалека",
+            Way.Missiles => "часть придёт со щитами: бей сзади, вблизи или взрывом",
+            Way.Powder => "идут врассыпную",
+            Way.Spikes => "обходят шипы, если есть щель",
+            Way.Turrets => "плевуны издали бьют по самострелам и бочкам",
+            Way.Walls => "больше подрывников",
+            _ => "больше летунов"
+        };
+
+        public static (string title, string text) Describe(Lesson lesson, Hero hero, Bag bag = null)
+        {
+            switch (lesson)
+            {
+                case Lesson.Walk: return ("Осмотрись", "Мышь — смотреть, WASD — идти, Пробел — прыжок, Shift — бег.\nПодсказки можно выключить: Esc, затем N.");
+                case Lesson.Dig: return ("Копай", Take(Block.Pick, "кирку", bag) + ", наведи прицел на землю и держи левую кнопку мыши. Всё выкопанное попадает в сумку: Tab.");
+                case Lesson.Food: return ("Найди еду", "На лугу растут кусты с красными ягодами. Держи левую кнопку, чтобы собрать, и нажми G, когда проголодаешься. Куст потом даст новые.\nСытый герой понемногу лечится сам.");
+                case Lesson.Torch: return ("Поставь факел", Take(Block.Torch, "факелы", bag) + " и щёлкни правой кнопкой по земле. Факелы светят всегда, а масло в лампе кончается.\nЕщё факелы делают в сумке, раздел «Свет и еда»: нужны корень и уголь.");
+                case Lesson.Descend: return ("Спускайся", "Копай вниз ступеньками, а не колодцем: по ним легко вернуться, и не упадёшь в пещеру.");
+                case Lesson.Support: return ("Закрепи ход", Take(Block.Support, "опоры", bag) + " и поставь одну в своём ходе правой кнопкой.\nГлубина живая: ходы без факелов, опор и досок со временем зарастают.");
+                case Lesson.Iron: return ("Найди железо", "Рыжие точки в камне, глубже 20 м. Ещё нужен корень: он темнее земли и похож на дерево.\nПещеры и старые шахты сберегут время.");
+                case Lesson.Pick: return ("Сделай железную кирку", "Открой сумку: Tab. Справа, в разделе «Снаряжение», щёлкни по железной кирке. Ею можно копать сланец и кристаллы.");
+                case Lesson.Horn: return ("Вернись по рогу", "Держи H три секунды: рог перенесёт к Горну. Там лечишься и пополняешь масло. Ещё раз H у Горна — обратно в шахту.");
+                case Lesson.Wall: return ("Построй укрытие", "На четвёртый день за тобой придёт орда, где бы ты ни был. Поставь у Горна стены из земли, камня или досок: стена врагов задержит.\nЛовушки делают в сумке: Tab. Они работают сами.");
+                case Lesson.Siege: return ("Отбейся от орды", "Они идут за тобой, а не к дому. " + Take(Block.Weapon, "оружие", bag) + " и бей левой кнопкой, Q — " + SpecialName(hero).ToLowerInvariant() + ". Черепа вверху показывают, откуда идут враги.\nПока орды нет, копай дальше: из железа делается оружие.");
+                default: return ("Дальше сам", "Кристаллы дадут кирку и оружие получше. Сердце лежит на самом дне, его стережёт Хранитель. Горн можно выкопать и поставить в новом месте. За орды и глубину дают осколки: на них открывают новое.");
+            }
+        }
+
+        /// <summary>How to get a thing into the hand, wherever it lies now.</summary>
+        static string Take(Block item, string what, Bag bag)
+        {
+            int place = bag?.Find(item) ?? -1;
+            return place >= 0 && place < Bag.Quick ? $"Возьми {what}: клавиша {place + 1}" : $"Открой сумку (Tab), перетащи {what} на нижнюю полосу и выбери";
+        }
+
+        /// <summary>What a thing is called and what it is for.</summary>
+        public static (string title, string text) Describe(Block item, Run run)
+        {
+            switch (item)
+            {
+                case Block.Pick: return (Tier(run.PickTier, false) + " кирка", run.PickTier == 0 ? "Копает землю, камень, уголь и железо" : run.PickTier == 1 ? "Копает и сланец с кристаллами" : "Возьмёт любую породу, даже базальт");
+                case Block.Weapon: return (Weapon(run, run.WeaponTier), "Левая кнопка — удар. " + (run.Hero == Hero.Sapper ? "Бомбы бьют всех рядом с местом взрыва" : Weapons(run.Hero)[run.Second ? 1 : 0].text.Trim().Replace("Для воина: ", "").Replace("Для лучника: ", "").Replace("Для мага: ", "")));
+                case Block.Support: return ("Опора", "Ход с опорами не зарастает");
+                case Block.Torch: return ("Факел", "Светит всегда и отгоняет теневиков. Ход рядом с ним не зарастает");
+                case Block.Dirt: return ("Земля", "Быстро ставится, быстро ломается");
+                case Block.Stone: return ("Камень", "Крепкая стена. Идёт на рычаги и плиты");
+                case Block.Gravel: return ("Гравий", "Сойдёт, чтобы засыпать яму");
+                case Block.Rubble: return ("Щебень", "Сойдёт, чтобы засыпать яму");
+                case Block.Timber: return ("Корень", "Дерево: нужно почти для всего, что делают руками");
+                case Block.Coal: return ("Уголь", "Для факелов, пороха и масла в лампу");
+                case Block.Iron: return ("Железо", "Для кирки, оружия, ловушек и механизмов");
+                case Block.Crystal: return ("Кристалл", "Для лучших кирки и оружия. Любим торговцами");
+                case Block.Slate: return ("Сланец", "Крепче камня");
+                case Block.Basalt: return ("Базальт", "Самая крепкая стена");
+                case Block.Vault: return ("Плита чертога", "Из дома Хранителя");
+                case Block.Heart: return ("Сердце", "То, за чем ты спускался на самое дно");
+                case Block.Hearth: return ("Горн", "Твой дом: лечит, наполняет лампу, сюда возвращает рог. Поставь там, где хочешь жить");
+                case Block.Planks: return ("Доски", "Для стен и мостов. Ход с досками не зарастает");
+                case Block.Spikes: return ("Шипы", "Ранят тех, кто наступит");
+                case Block.Keg: return ("Бочка с порохом", "Взорвётся рядом с врагом: отойди подальше");
+                case Block.Turret: return ("Самострел", "Стреляет сам, хватает на 40 выстрелов");
+                case Block.Pump: return ("Насос", "Выпьет воду или газ вокруг. Гудит, и это слышно внизу");
+                case Block.Mushroom: return ("Гриб", "Съешь или посади на землю в темноте: разрастётся");
+                case Block.Bush: return ("Куст", "Посади на землю, со временем даст ягоды");
+                case Block.Berries: return ("Ягоды", "Немного еды. С грибами выйдет похлёбка");
+                case Block.Meat: return ("Мясо", "Сытная добыча с охоты");
+                case Block.Stew: return ("Похлёбка", "Очень сытно, и раны затягиваются");
+                case Block.Door: return ("Дверь", "E — открыть. На шнуре слушается сигнала");
+                case Block.Hatch: return ("Люк", "Крышка вровень с полом, E — открыть");
+                case Block.Lever: return ("Рычаг", "E — подать сигнал и убрать его");
+                case Block.Plate: return ("Нажимная плита", "Подаёт сигнал, пока на ней стоят. E — только от врагов");
+                case Block.Cord: return ("Шнур", "Ведёт сигнал к дверям, люкам, ловушкам, насосам и рельсам");
+                case Block.Rail: return ("Рельсы", "Сами поворачивают и взбираются на ступеньку");
+                case Block.Cart: return ("Вагонетка", "Ставится на рельсы. Возит тебя или бочку");
+                default: return ("", "");
+            }
+        }
+
+        /// <summary>What the mouse does with a thing in the hand.</summary>
+        public static string Use(Block item) =>
+            item == Block.Pick ? "Левая кнопка — копать" : item == Block.Weapon ? "Левая кнопка — бить" : item == Block.Mushroom ? "Правая кнопка — посадить или съесть"
+            : Run.Meal(item).food > 0f ? "Правая кнопка — съесть" : Blocks.IsItem(item) && item != Block.Cart || item == Block.Heart || item == Block.Vault ? "" : "Правая кнопка — поставить";
+
+        public static string Kind(Block item) =>
+            item == Block.Pick ? "Инструмент" : item == Block.Weapon ? "Оружие" : Run.Meal(item).food > 0f ? "Еда" : Blocks.IsTrap(item) ? "Ловушка"
+            : Blocks.IsMachine(item) || item == Block.Pump || item == Block.Cart ? "Механизм" : item == Block.Hearth || item == Block.Heart ? "Особое" : Bag.IsStuff(item) ? "Припас" : "Постройка";
+
+        static string Tier(int tier, bool he) => tier == 0 ? he ? "Простой" : "Простая" : tier == 1 ? he ? "Железный" : "Железная" : he ? "Кристальный" : "Кристальная";
+
+        /// <summary>The weapon of the class, made of this or that.</summary>
+        public static string Weapon(Run run, int tier) => run.Hero == Hero.Sapper ? tier == 0 ? "Простые бомбы" : tier == 1 ? "Железные бомбы" : "Кристальные бомбы" : Tier(tier, true) + " " + Weapon(run.Hero, run.Second);
+
+        public static (string title, string text) Describe(Recipe recipe, Run run)
+        {
+            switch (recipe)
+            {
+                case Recipe.LampOil: return ("Масло в лампу", "Уголь продлевает свет лампы");
+                case Recipe.IronPick: return ("Железная кирка", "Возьмёт сланец и кристаллы");
+                case Recipe.CrystalPick: return ("Кристальная кирка", "Возьмёт любую породу, даже базальт");
+                case Recipe.IronWeapon: return (Weapon(run, 1), "Бьёт заметно больнее");
+                case Recipe.CrystalWeapon: return (Weapon(run, 2), "Лучшее, что можно сделать");
+                case Recipe.Stew: return ("Похлёбка", "Варится только у Горна. Очень сытно, и раны затягиваются");
+                case Recipe.Supports: return ("Опоры", "Ход с опорами не зарастает");
+                case Recipe.Torches: return ("Факелы", "Светят всегда и отгоняют теневиков");
+                case Recipe.Kegs: return ("Бочки с порохом", "Взрываются рядом с врагом: отойди подальше");
+                case Recipe.Hatches: return ("Люки", "Крышка вровень с полом");
+                case Recipe.Plates: return ("Нажимные плиты", "Подают сигнал, пока на них стоят");
+                default: return Describe(Run.Made(recipe).thing, run);
+            }
+        }
+
+        public static string Glyph(Hero hero) => hero == Hero.Archer ? "archer" : hero == Hero.Mage ? "mage" : hero == Hero.Sapper ? "sapper" : "warrior";
+        public static string PowerGlyph(Hero hero) => hero == Hero.Archer ? "firearrow" : hero == Hero.Mage ? "frost" : hero == Hero.Sapper ? "charge" : "slam";
+        public static string Glyph(Job job) => job == Job.Miner ? "miner" : job == Job.Cook ? "cook" : job == Job.Lamplighter ? "lamp" : "guard";
+        public static string Glyph(Unlock unlock) => unlock.ToString().ToLowerInvariant();
+        public static string Glyph(Deal deal) => deal.ToString().ToLowerInvariant();
+        static string Glyph(SiteKind kind) => kind == SiteKind.Trader ? "trader" : kind == SiteKind.Gnome ? "gnome" : kind == SiteKind.Pack ? "pack" : "cursed";
+        public static string Glyph(Perk perk) => perk switch
+        {
+            Perk.ThriftyLamp => "thrift", Perk.LongBlade => "longblade", Perk.TwinArrows => "twin", Perk.WideBlast => "wide", _ => perk.ToString().ToLowerInvariant()
+        };
+    }
+}

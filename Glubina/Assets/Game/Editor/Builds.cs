@@ -20,6 +20,7 @@ namespace Glubina.Editor
                 targetGroup = BuildTargetGroup.Standalone
             });
             if (report.summary.result != BuildResult.Succeeded) throw new Exception("Build failed: " + report.summary.totalErrors + " errors");
+            File.Copy("CREDITS.txt", Path.Combine(folder, "CREDITS.txt"), true);
         }
     }
 }

@@ -137,9 +137,9 @@ namespace Glubina.Core
         internal void Drop(Cell at)
         {
             Pack = at;
-            for (int i = 0; i < items.Length; i++)
+            for (int i = 0; i < Blocks.Count; i++)
             {
-                if (i == (int)Block.Heart || i == (int)Block.Hearth) continue;
+                if (i == (int)Block.Heart || i == (int)Block.Hearth || i == (int)Block.Pick || i == (int)Block.Weapon) continue;
                 packed[i] += items[i];
                 items[i] = 0;
             }
@@ -148,7 +148,7 @@ namespace Glubina.Core
         internal void PickUp()
         {
             Pack = null;
-            for (int i = 0; i < items.Length; i++)
+            for (int i = 0; i < Blocks.Count; i++)
             {
                 items[i] += packed[i];
                 packed[i] = 0;

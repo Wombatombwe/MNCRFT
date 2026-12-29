@@ -15,12 +15,6 @@ namespace Glubina
     /// <summary>Owns one world: builds it, advances it, and shows the title, pause and end screens.</summary>
     public sealed class Game : MonoBehaviour
     {
-        const string Controls =
-            "WASD — идти    Пробел — прыжок    Shift — бег\n" +
-            "ЛКМ — копать    ПКМ — поставить    Колесо или 1–0 — выбрать    X — механизмы\n" +
-            "Tab — сделать предмет    F — лампа    Esc — пауза    E — поговорить, открыть, включить\n" +
-            "ЛКМ по врагу — оружие    Q — особый удар    H (держать) — рог: домой и обратно    G — поесть";
-
         const float SaveEvery = 30f;
 
         [Tooltip("0 picks a new mine every time.")]
@@ -49,14 +43,18 @@ namespace Glubina
         SkyView skyView;
         Look look;
         bool sureAboutNew;
-        float creakIn, deepest, time, saveIn = SaveEvery;
+        float deepest, time, saveIn = SaveEvery;
         SaveSlot slot;
         LegacySlot legacySlot;
         Legacy legacy;
         bool shopping, setting, legacyKept = true;
         int row;
         string trouble = "";
-        string pauseText, shownHeading, shownText;
+        string shownHeading, shownText;
+        Press[] shownPresses;
+        bool shownControls;
+        /// <summary>The key whose button on the screen has just been clicked.</summary>
+        Key clicked;
         /// <summary>How long new land may hold up one picture.</summary>
         const float LoadMilliseconds = 2f;
         Camera eye;
@@ -127,6 +125,7 @@ namespace Glubina
             hud = new GameObject("Hud").AddComponent<Hud>();
             player = new GameObject("Player").AddComponent<Player>();
             view.Show(run);
+            hud.Show(run, sounds);
             settings = new SettingsScreen(hud);
             Settings.Now.Apply(eye);
             Teach();
@@ -139,19 +138,20 @@ namespace Glubina
             player.Begin(run, siege, view, sounds, hud, eye, body, save?.Yaw ?? 0f, save?.Pitch ?? 0f);
             deepest = save?.Deepest ?? player.Feet.Y;
             time = save?.Time ?? 0f;
-            if (save != null) hud.Select(save.Slot);
-            string choice = $"Enter — продолжить ({Progress()})    R — новый мир    N — настройки";
-            pauseText = "Выживай: ищи еду, копай, строй дом. Каждый четвёртый день тебя находит орда.\n" +
-                "Горн — твой дом: лечит, наполняет лампу, возвращает после смерти. Его можно забрать с собой и поставить где угодно.\n\n" + Controls + "\n\n" + choice;
             Pause(true);
             if (save != null)
             {
-                ShowScreen("Глубина", pauseText);
+                ShowScreen("Глубина", "Выживай: ищи еду, копай, строй дом. Каждый четвёртый день тебя находит орда.\n" +
+                    "Горн — твой дом: лечит, наполняет лампу, возвращает после смерти. Его можно забрать с собой и поставить где угодно.\n\n" +
+                    $"<color=#edc275>{Hud.Name(run.Hero)}: {Progress()}</color>", true, Resume, Anew, Tune, Leave);
                 return;
             }
             if (problem != null) trouble += "Прошлое сохранение не открылось: оно от старой версии или повреждено.\n";
             OfferHero();
         }
+
+        static readonly Press Resume = new Press(Key.Enter, "Enter", "Продолжить"), Anew = new Press(Key.R, "R", "Новый мир"), Tune = new Press(Key.N, "N", "Настройки"),
+            Leave = new Press(Key.Q, "Q", "Выйти из игры");
 
         void ReadLegacy()
         {
@@ -190,41 +190,45 @@ namespace Glubina
         void OfferHero()
         {
             Pause(true);
-            var heroes = new (string, string)[4];
+            var heroes = new Choice[4];
             for (int i = 0; i < heroes.Length; i++)
             {
                 var hero = (Hero)i;
-                heroes[i] = legacy.Open(hero) ? (Hud.Name(hero), Hud.About(hero))
-                    : (Hud.Name(hero), $"Закрыт: {Hud.Shards(legacy.Price(Unlock.Sapper) ?? 0)}\n\n" + Hud.Describe(Unlock.Sapper).text);
+                heroes[i] = legacy.Open(hero) ? new Choice(Hud.Glyph(hero), Hud.Name(hero), Hud.About(hero))
+                    : new Choice("locked", Hud.Name(hero), $"Закрыт: {Hud.Shards(legacy.Price(Unlock.Sapper) ?? 0)}\n\n" + Hud.Describe(Unlock.Sapper).text, true);
             }
             Offer("Глубина", trouble + "Выживай: ищи еду, копай, строй дом. Каждый четвёртый день тебя находит орда.\nНа самом дне лежит Сердце, его стережёт Хранитель. Выбери героя:",
-                heroes, $"<color=#ffcc66>O — открытия: у тебя {Hud.Shards(legacy.Shards)}</color>    N — настройки, сложность: {Hud.Name(Settings.Now.Level).ToLowerInvariant()}\n\n" + Controls, chosen =>
+                heroes, "", chosen =>
                 {
                     var hero = (Hero)chosen;
                     if (!legacy.Open(hero)) OpenShop((int)Unlock.Sapper);
                     else if (legacy.HasSecond(hero)) OfferWeapon(hero);
                     else Begin(hero, false);
-                });
+                }, presses: new[] { new Press(Key.O, "O", $"Открытия: {Hud.Shards(legacy.Shards)}"), new Press(Key.N, "N", $"Настройки, сложность: {Hud.Name(Settings.Now.Level).ToLowerInvariant()}") }, controls: true);
         }
 
         void OfferWeapon(Hero hero)
         {
             Pause(true);
-            Offer(Hud.Name(hero), "Выбери оружие:", Hud.Weapons(hero), "", chosen => Begin(hero, chosen == 1));
+            var weapons = Hud.Weapons(hero);
+            string second = hero == Hero.Archer ? "crossbow" : hero == Hero.Mage ? "wand" : "hammer";
+            Offer(Hud.Name(hero), "Выбери оружие:", new[] { new Choice(hero == Hero.Warrior ? "longblade" : Hud.Glyph(hero), weapons[0].title, weapons[0].text), new Choice(second, weapons[1].title, weapons[1].text) }, "",
+                chosen => Begin(hero, chosen == 1));
         }
 
-        void Begin(Hero hero, bool second)
-        {
-            run.Begin(hero, second, legacy);
-            player.Arm();
-        }
+        void Begin(Hero hero, bool second) => run.Begin(hero, second, legacy);
 
-        void ShowScreen(string heading, string text)
+        void ShowScreen(string heading, string text, bool controls, params Press[] presses)
         {
             shownHeading = heading;
             shownText = text;
-            hud.ShowScreen(heading, text);
+            shownControls = controls;
+            shownPresses = presses;
+            hud.ShowScreen(heading, text, presses, controls);
         }
+
+        /// <summary>A key has been pressed, or the button on the screen that stands for it.</summary>
+        bool Pressed(Keyboard keys, Key key) => keys[key].wasPressedThisFrame || clicked == key;
 
         void Teach()
         {
@@ -249,14 +253,14 @@ namespace Glubina
 
         void Set(Keyboard keys)
         {
-            if (keys.nKey.wasPressedThisFrame || keys.escapeKey.wasPressedThisFrame)
+            if (keys.nKey.wasPressedThisFrame || Pressed(keys, Key.Escape))
             {
                 setting = false;
                 if (pick != null) OfferHero();
-                else hud.ShowScreen(shownHeading, shownText);
+                else hud.ShowScreen(shownHeading, shownText, shownPresses, shownControls);
                 return;
             }
-            if (!settings.Use(keys, Mouse.current)) return;
+            if (!settings.Use(keys, Mouse.current, clicked == Key.Backspace)) return;
             Settings.Now.Apply(eye);
             if (Settings.Now.lesson != (lessons?.Learned ?? Lessons.Count)) Teach();
             view.Adjust();
@@ -275,11 +279,11 @@ namespace Glubina
             ShowShop("");
         }
 
-        void ShowShop(string note) => hud.ShowShop(legacy, row, (note != "" ? note + "\n" : "") + "Стрелки и Enter или мышь — открыть    O или Esc — к выбору героя");
+        void ShowShop(string note) => hud.ShowShop(legacy, row, note);
 
         void Shop(Keyboard keys)
         {
-            if (keys.oKey.wasPressedThisFrame || keys.escapeKey.wasPressedThisFrame)
+            if (keys.oKey.wasPressedThisFrame || Pressed(keys, Key.Escape))
             {
                 shopping = false;
                 OfferHero();
@@ -288,7 +292,7 @@ namespace Glubina
             int before = row;
             if (keys.downArrowKey.wasPressedThisFrame) row = (row + 1) % Legacy.Count;
             if (keys.upArrowKey.wasPressedThisFrame) row = (row + Legacy.Count - 1) % Legacy.Count;
-            bool buy = keys.enterKey.wasPressedThisFrame;
+            bool buy = Pressed(keys, Key.Enter);
             Mouse mouse = Mouse.current;
             int under = mouse != null ? hud.RowAt(mouse.position.ReadValue()) : -1;
             if (under >= 0 && mouse.delta.ReadValue() != Vector2.zero) row = under;
@@ -429,7 +433,7 @@ namespace Glubina
         }
 
         /// <summary>Shows cards and waits. The game goes on after a choice.</summary>
-        void Offer(string heading, string text, (string, string)[] cards, string below, Action<int> chosen, bool leave = false, int away = int.MaxValue)
+        void Offer(string heading, string text, Choice[] cards, string below, Action<int> chosen, bool leave = false, int away = int.MaxValue, Press[] presses = null, bool controls = false)
         {
             leaving = away == int.MaxValue ? cards.Length - 1 : away;
             pick = chosen;
@@ -438,7 +442,7 @@ namespace Glubina
             choices = cards.Length;
             marked = 0;
             cardsShown = Time.unscaledTime;
-            hud.ShowCards(heading, text, cards, $"Клавиши 1–{cards.Length}, мышь или стрелки и Enter\n\n" + below);
+            hud.ShowCards(heading, text, cards, below, presses ?? (leave ? new[] { new Press(Key.Escape, "Esc", away == int.MaxValue ? "Уйти" : "Ничего не менять") } : Array.Empty<Press>()), controls);
             hud.MarkCard(marked);
         }
 
@@ -456,15 +460,15 @@ namespace Glubina
             if (under >= 0 && mouse.delta.ReadValue() != Vector2.zero) marked = under;
             if (under >= 0 && mouse.leftButton.wasPressedThisFrame) chosen = under;
             if (keys.enterKey.wasPressedThisFrame) chosen = marked;
-            bool left = canLeave && keys.escapeKey.wasPressedThisFrame;
+            bool left = canLeave && Pressed(keys, Key.Escape);
             hud.MarkCard(marked);
             // Shards are spent before a run begins, never during one.
-            if (time == 0f && keys.oKey.wasPressedThisFrame)
+            if (time == 0f && Pressed(keys, Key.O))
             {
                 OpenShop(0);
                 return;
             }
-            if (time == 0f && keys.nKey.wasPressedThisFrame)
+            if (time == 0f && Pressed(keys, Key.N))
             {
                 OpenSettings();
                 return;
@@ -484,12 +488,12 @@ namespace Glubina
             if (perkIn < 2f) return;
             perkIn = 0f;
             List<Perk> perks = Perks.Offer(run);
-            var cards = new (string, string)[perks.Count];
+            var cards = new Choice[perks.Count];
             for (int i = 0; i < cards.Length; i++)
             {
                 var (heading, text) = Hud.Describe(perks[i]);
                 int has = run.Has(perks[i]);
-                cards[i] = (heading, "\n" + text + (has > 0 ? $"\n\nУже взято: {has}" : ""));
+                cards[i] = new Choice(Hud.Glyph(perks[i]), heading, text + (has > 0 ? $"\n\n<color=#a5db80>Уже взято: {has}</color>" : ""));
             }
             Pause(true);
             string occasion = perkTitle ?? (siege.Beaten > 0 ? "Орда разбита" : "Наследие");
@@ -510,7 +514,7 @@ namespace Glubina
                 if (helper != null) return $"E — {Hud.Name(helper)}, {Hud.Name(helper.Job).ToLowerInvariant()}";
                 if (playing && siege.Helpers.Count > 0 && player.Target is Cell fire && run.World.Get(fire) == Block.Hearth) return "E — кладовая";
                 if (playing && Ride() is Cart cart)
-                    return hud.Selected == Block.Keg && (cart.Powder || run.Count(Block.Keg) > 0) ? cart.Powder ? "E — забрать бочку" : "E — загрузить бочку" : cart.Powder ? "E — толкнуть. Рванёт у первого врага" : "E — сесть. Чтобы забрать, сними рельс под ней";
+                    return run.Bag.Held == Block.Keg && (cart.Powder || run.Count(Block.Keg) > 0) ? cart.Powder ? "E — забрать бочку" : "E — загрузить бочку" : cart.Powder ? "E — толкнуть. Рванёт у первого врага" : "E — сесть. Чтобы забрать, сними рельс под ней";
                 if (playing && player.Target is Cell thing && About(thing) is string about) return about;
                 Trap trap = playing && player.Target is Cell c ? siege.TrapAt(c) : null;
                 if (trap != null && siege.IsLinked(trap.Cell) && !siege.IsLive(trap.Cell)) return trap.Kind == Block.Spikes ? "Шипы спрятаны и ждут сигнала" : trap.Kind == Block.Keg ? "Бочка ждёт сигнала" : "Самострел ждёт сигнала";
@@ -553,7 +557,7 @@ namespace Glubina
         void Use(Cart cart)
         {
             Vector3 along = Quaternion.Euler(0f, player.Yaw, 0f) * Vector3.forward;
-            if (hud.Selected == Block.Keg && siege.Load(cart)) return;
+            if (run.Bag.Held == Block.Keg && siege.Load(cart)) return;
             if (cart.Powder) siege.Shove(cart, along.x, along.z);
             else if (siege.Board(cart, player.Body)) player.Stop();
         }
@@ -568,10 +572,10 @@ namespace Glubina
 
         void TalkTo(Helper helper)
         {
-            var cards = new (string, string)[4];
-            for (int i = 0; i < 4; i++) cards[i] = (Hud.Name((Job)i), (helper.Job == (Job)i ? "<color=#a8d98a>Сейчас занят этим</color>\n" : "\n") + Hud.About((Job)i));
+            var cards = new Choice[4];
+            for (int i = 0; i < 4; i++) cards[i] = new Choice(Hud.Glyph((Job)i), Hud.Name((Job)i), Hud.About((Job)i) + (helper.Job == (Job)i ? "\n\n<color=#a5db80>Сейчас занят этим</color>" : ""));
             Pause(true);
-            Offer(Hud.Name(helper), Hud.Says(helper) + "\nКаким делом ему заняться?", cards, "Esc — ничего не менять", chosen =>
+            Offer(Hud.Name(helper), Hud.Says(helper) + "\nКаким делом ему заняться?", cards, "", chosen =>
             {
                 if (chosen < 0 || helper.Job == (Job)chosen) return;
                 siege.Assign(helper, (Job)chosen);
@@ -594,11 +598,11 @@ namespace Glubina
             Pause(true);
             Offer("Кладовая", note != "" ? note : "Сюда поселенцы приносят добычу и отсюда едят", new[]
             {
-                ("Взять добычу", "\n" + (goods.Count > 0 ? string.Join(", ", goods) : "Пока пусто")),
-                ("Взять похлёбку", $"\nПохлёбка: {stew}\nЯгоды: {siege.Stored(Block.Berries)}, грибы: {siege.Stored(Block.Mushroom)}\n\nПоселенцы едят то же самое"),
-                ("Оставить припасы", "\n" + (left.Count > 0 ? string.Join(", ", left) : "У тебя нет ни еды, ни угля с корнями, которые им нужны")),
-                ("Уйти", "")
-            }, "Esc — уйти", chosen =>
+                new Choice("stock", "Взять добычу", (goods.Count > 0 ? string.Join(", ", goods) : "Пока пусто")),
+                new Choice("cook", "Взять похлёбку", $"Похлёбка: {stew}\nЯгоды: {siege.Stored(Block.Berries)}, грибы: {siege.Stored(Block.Mushroom)}\n\nПоселенцы едят то же самое"),
+                new Choice("supplies", "Оставить припасы", (left.Count > 0 ? string.Join(", ", left) : "У тебя нет ни еды, ни угля с корнями, которые им нужны")),
+                new Choice("leave", "Уйти", "")
+            }, "", chosen =>
             {
                 if (chosen == 3) return;
                 bool done = chosen == 0 ? siege.TakeGoods() : chosen == 1 ? siege.TakeStew() : siege.LeaveSupplies();
@@ -644,18 +648,18 @@ namespace Glubina
         void Trade(Site site, string note)
         {
             List<Deal> deals = siege.Deals(site);
-            var cards = new (string, string)[deals.Count + 1];
+            var cards = new Choice[deals.Count + 1];
             for (int i = 0; i < deals.Count; i++)
             {
                 var (heading, text) = Hud.Describe(deals[i]);
                 var (what, count) = siege.Price(site, deals[i]);
                 bool can = siege.CanBuy(site, deals[i]);
                 string price = $"Цена: {Hud.Name(what, count)}\nУ тебя: {run.Count(what)}";
-                cards[i] = (heading, "\n" + text + "\n\n" + (can ? price : $"<color=#ffb49a>{price}</color>"));
+                cards[i] = new Choice(Hud.Glyph(deals[i]), heading, text + "\n\n" + (can ? $"<color=#edc275>{price}</color>" : $"<color=#ff8f6e>{price}</color>"));
             }
-            cards[deals.Count] = ("Уйти", "\nТорговец подождёт здесь");
+            cards[deals.Count] = new Choice("leave", "Уйти", "Торговец подождёт здесь");
             Pause(true);
-            Offer("Торговец", note != "" ? note : "Каждый товар у него один. Что возьмёшь?", cards, "Esc — уйти", chosen =>
+            Offer("Торговец", note != "" ? note : "Каждый товар у него один. Что возьмёшь?", cards, "", chosen =>
             {
                 if (chosen >= deals.Count) return;
                 Deal deal = deals[chosen];
@@ -682,14 +686,14 @@ namespace Glubina
             var (iron, crystals, coal, shards) = siege.Loot(site);
             string ores = Hud.Name(Block.Iron, iron) + (crystals > 0 ? ", " + Hud.Name(Block.Crystal, crystals) : "") + ", " + Hud.Name(Block.Coal, coal);
             int guests = Siege.Guests(Generator.LayerAt(run.World, site.Cell.Y)).Count;
-            string blood = $"\nБез боя: {ores}\n\nЦена: {Siege.BloodPrice:0} здоровья";
+            string blood = $"Без боя: {ores}\n\nЦена: {Siege.BloodPrice:0} здоровья";
             Pause(true);
             Offer("Проклятый сундук", "Он шепчет и просит плату.", new[]
             {
-                ("Сломать печать", $"\n{ores} и {Hud.Shards(shards)}\n\nНо сбегутся враги: {guests}"),
-                ("Отдать кровь", siege.CanBleed ? blood : $"<color=#ffb49a>{blood}\nСейчас это убьёт</color>"),
-                ("Уйти", "\nСундук останется здесь")
-            }, "Esc — уйти", chosen =>
+                new Choice("seal", "Сломать печать", $"{ores} и {Hud.Shards(shards)}\n\nНо сбегутся враги: {guests}"),
+                new Choice("blood", "Отдать кровь", siege.CanBleed ? blood : $"<color=#ff8f6e>{blood}\nСейчас это убьёт</color>"),
+                new Choice("leave", "Уйти", "Сундук останется здесь")
+            }, "", chosen =>
             {
                 if (chosen == 0 && siege.Challenge(site, player.Body))
                 {
@@ -734,6 +738,7 @@ namespace Glubina
             Cursor.lockState = on ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = on;
             player.ShowHands(!on);
+            if (on) hud.Bags.Close();
             if (!on) hud.HideScreen();
         }
 
@@ -743,14 +748,16 @@ namespace Glubina
             if (keys == null) return;
             // A long hitch must not turn into a long jump of the simulation.
             float seconds = Mathf.Min(Time.deltaTime, 0.1f);
+            Mouse mouse = Mouse.current;
+            clicked = !playing && mouse != null && mouse.leftButton.wasPressedThisFrame ? hud.PressAt(mouse.position.ReadValue()) : Key.None;
 
             if (run.World.Endless)
                 run.World.Streaming.Tick(player.Feet, Mathf.CeilToInt(Settings.Now.Sight / World.ChunkSize) + 1, view.Lands.Snap ? 250f : playing ? LoadMilliseconds : 3f * LoadMilliseconds);
             if (playing)
             {
                 time += seconds;
-                Choose(keys);
-                player.Play(seconds);
+                Choose(keys, mouse);
+                player.Play(seconds, hud.Bags.IsOpen);
                 float before = run.Health;
                 run.Difficulty = Settings.Now.Level;
                 run.Tick(seconds, player.Feet);
@@ -758,17 +765,19 @@ namespace Glubina
                 if (siege.Riding != null) player.Ride();
                 if (run.Health < before - 5f) sounds.Play("hurt");
                 React(seconds);
-                if (keys.eKey.wasPressedThisFrame && run.State == RunState.Playing) Meet(Ahead());
+                if (keys.eKey.wasPressedThisFrame && !hud.Bags.IsOpen && run.State == RunState.Playing) Meet(Ahead());
                 Learn(seconds);
                 OfferPerk(seconds);
                 saveIn -= seconds;
                 if (saveIn <= 0f && run.State == RunState.Playing) StoreAside();
                 if (keys.escapeKey.wasPressedThisFrame && run.State == RunState.Playing)
                 {
-                    Pause(true);
-                    pauseText = Build() + Memory() + "\n\n" + Controls + "\n\n" + (Store() ? "Игра сохранена" : "Не удалось сохранить игру") +
-                        "\nEnter — продолжить    R — новый мир    N — настройки    Q — выйти";
-                    ShowScreen("Пауза", pauseText);
+                    if (hud.Bags.IsOpen) CloseBag();
+                    else
+                    {
+                        Pause(true);
+                        ShowScreen("Пауза", Build() + Memory() + "\n\n" + (Store() ? "Игра сохранена" : "Не удалось сохранить игру"), true, Resume, Tune, Anew, Leave);
+                    }
                 }
             }
             else if (shopping)
@@ -783,16 +792,16 @@ namespace Glubina
             {
                 ChooseCard(keys);
             }
-            else if (keys.nKey.wasPressedThisFrame && !sureAboutNew)
+            else if (Pressed(keys, Key.N) && !sureAboutNew)
             {
                 OpenSettings();
             }
-            else if (keys.rKey.wasPressedThisFrame && time > 0f)
+            else if (Pressed(keys, Key.R) && time > 0f)
             {
                 if (run.State == RunState.Playing && !sureAboutNew)
                 {
                     sureAboutNew = true;
-                    ShowScreen("Новый мир?", $"Этот пропадёт: {Progress()}.\nЗа него получишь {Hud.Shards(Worth())}.\n\nR — да, начать новый    Enter — вернуться");
+                    ShowScreen("Новый мир?", $"Этот пропадёт: {Progress()}.\nЗа него получишь {Hud.Shards(Worth())}.", false, new Press(Key.Enter, "Enter", "Вернуться"), new Press(Key.R, "R", "Да, начать новый"));
                     return;
                 }
                 Finish();
@@ -802,15 +811,16 @@ namespace Glubina
                 SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
                 return;
             }
-            else if (keys.enterKey.wasPressedThisFrame && run.State == RunState.Playing)
+            else if (Pressed(keys, Key.Enter) && run.State == RunState.Playing)
             {
                 Pause(false);
             }
-            else if (keys.qKey.wasPressedThisFrame && time > 0f)
+            else if (Pressed(keys, Key.Q) && time > 0f)
             {
                 Application.Quit();
             }
 
+            look.Blur(!playing || hud.Bags.IsOpen, Time.unscaledDeltaTime);
             Layer layer = Around();
             Biome land = Around(layer);
             sounds.Follow(Scene(land, layer));
@@ -826,19 +836,35 @@ namespace Glubina
             hud.Refresh(run, siege, player.Body, player.Yaw, seconds, Around(layer));
         }
 
-        void Choose(Keyboard keys)
+        void Choose(Keyboard keys, Mouse mouse)
         {
-            if (keys.tabKey.wasPressedThisFrame) hud.ToggleCraft();
-            if (keys.xKey.wasPressedThisFrame) hud.ToMachines();
-            for (int i = 0; i < 13; i++)
+            Bag bag = run.Bag;
+            if (keys.tabKey.wasPressedThisFrame || keys.iKey.wasPressedThisFrame)
             {
-                KeyControl digit = i == 10 ? keys.minusKey : i == 11 ? keys.equalsKey : i == 12 ? keys.backspaceKey : keys[(Key)((int)Key.Digit1 + i)];
-                if (!digit.wasPressedThisFrame) continue;
-                if (!hud.CraftOpen) hud.Select(i);
-                else if (hud.RecipeAt(i) is Recipe recipe) sounds.Play(run.Craft(recipe) ? "craft" : "deny");
+                if (hud.Bags.IsOpen) CloseBag();
+                else
+                {
+                    hud.Bags.Open();
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                }
             }
-            float wheel = Mouse.current != null ? Mouse.current.scroll.ReadValue().y : 0f;
-            if (wheel != 0f) hud.Scroll(wheel > 0f ? -1 : 1);
+            if (hud.Bags.IsOpen)
+            {
+                hud.Bags.Use(keys, mouse);
+                return;
+            }
+            for (int i = 0; i < Bag.Quick; i++)
+                if (keys[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame) bag.Chosen = i;
+            float wheel = mouse != null ? mouse.scroll.ReadValue().y : 0f;
+            if (wheel != 0f) bag.Chosen += wheel > 0f ? -1 : 1;
+        }
+
+        void CloseBag()
+        {
+            hud.Bags.Close();
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
         }
 
         void React(float seconds)
@@ -854,41 +880,11 @@ namespace Glubina
                 later = null;
             }
 
-            creakIn -= seconds;
-            if (run.CaveIn.CrackingCount > 0 && creakIn <= 0f)
-            {
-                foreach (Cell cell in run.CaveIn.Cracking)
-                {
-                    sounds.Play("creak", WorldView.Centre(cell));
-                    break;
-                }
-                creakIn = 1.1f;
-            }
-
-            if (run.Falls.Count > 0)
-            {
-                float nearest = float.MaxValue;
-                Vector3 where = Vector3.zero;
-                int bursts = 0;
-                foreach (Fall fall in run.Falls)
-                {
-                    Vector3 at = WorldView.Centre(fall.To);
-                    float away = Vector3.Distance(at, player.LampPosition);
-                    if (away < nearest)
-                    {
-                        nearest = away;
-                        where = at;
-                    }
-                    if (++bursts <= 40) view.Burst(fall.To.Up, fall.Was, 10);
-                }
-                sounds.Play("collapse", where, Mathf.Clamp01(0.35f + run.Falls.Count * 0.06f));
-            }
-
             bool lowOil = run.Oil < 30f;
             if (lowOil && !warnedOil)
             {
                 sounds.Play("lamp_low");
-                hud.Say(run.Oil > 0f ? "Масло кончается: добавь уголь (Tab, 3)" : "Лампа погасла");
+                hud.Say(run.Oil > 0f ? "Масло кончается: сделай ещё из угля (Tab)" : "Лампа погасла");
             }
             warnedOil = lowOil;
             bool dark = run.InDark > 1f;
@@ -926,9 +922,8 @@ namespace Glubina
             int earned = Pay();
             Store();
             Pause(true);
-            pauseText = text + "\n\nИтог: " + Progress() + (earned > 0 ? $"\n\n<color=#ffcc66>Добыто: {Hud.Shards(earned)}. Всего: {legacy.Shards}</color>" : "") + (legacyKept ? "" : "\nНе удалось сохранить осколки") +
-                "\n\nEnter — жить дальше    R — новый мир    N — настройки    Q — выйти";
-            ShowScreen(heading, pauseText);
+            text += "\n\nИтог: " + Progress() + (earned > 0 ? $"\n\n<color=#edc275>Добыто: {Hud.Shards(earned)}. Всего: {legacy.Shards}</color>" : "") + (legacyKept ? "" : "\nНе удалось сохранить осколки");
+            ShowScreen(heading, text, false, new Press(Key.Enter, "Enter", "Жить дальше"), Anew, Tune, Leave);
         }
 
         /// <summary>Says something once the message before it has been read.</summary>
@@ -954,7 +949,7 @@ namespace Glubina
             string text = "";
             for (int i = 0; i < Siege.Ways; i++)
                 if (siege.Knows((Way)i) > 0) text += $"\n{Hud.Name((Way)i)} — {Hud.Answer((Way)i)}";
-            return text == "" ? "" : "\n\n<color=#ffcc66>Орда помнит:</color>" + text;
+            return text == "" ? "" : "\n\n<color=#edc275>Орда помнит:</color>" + text;
         }
 
         void Swim(float seconds)
@@ -1284,7 +1279,7 @@ namespace Glubina
         Save Current() => new Save
         {
             Run = run, Siege = siege, Body = player.Body, Yaw = player.Yaw, Pitch = player.Pitch,
-            Time = time, Deepest = deepest, Slot = hud.Slot
+            Time = time, Deepest = deepest, Slot = run.Bag.Chosen
         };
 
         /// <summary>Saves without holding up the game: only the copy is made here, the rest on another thread.</summary>

@@ -101,6 +101,8 @@ namespace Glubina.Tests
         {
             string folder = Environment.GetEnvironmentVariable("GLUBINA_SHOTS");
             if (string.IsNullOrEmpty(folder)) yield break;
+            // Screens come in with a movement.
+            if (Time.timeScale == 0f) yield return new WaitForSecondsRealtime(1f);
             yield return null;
             yield return new WaitForEndOfFrame();
             Texture2D picture = ScreenCapture.CaptureScreenshotAsTexture();
@@ -137,14 +139,15 @@ namespace Glubina.Tests
 
             yield return new WaitForSeconds(0.5f);
             game.Player.Stand(start, 0f, 50f);
-            yield return Tap(Key.Digit2);
+            yield return Tap(Key.Digit3);
             yield return HoldMouse(MouseButton.Right, () => Run.Count(Block.Torch) == 7, 1f);
             Assert.That(Run.Count(Block.Torch), Is.EqualTo(7));
             yield return new WaitForSeconds(0.2f);
             yield return Shot("3_torch");
 
             yield return Tap(Key.Tab);
-            yield return Shot("4_craft");
+            yield return Tap(Key.Escape);
+            Assert.That(Time.timeScale, Is.EqualTo(1f), "the first press only closes the bag");
             yield return Tap(Key.Escape);
             Assert.That(Time.timeScale, Is.Zero);
             yield return Tap(Key.Enter);
@@ -192,7 +195,7 @@ namespace Glubina.Tests
         }
 
         [UnityTest]
-        public IEnumerator CavesAndACaveIn()
+        public IEnumerator WideCavesHold()
         {
             yield return Tap(Key.Enter);
             var stone = new Cell(20, 85, 20);
@@ -208,14 +211,130 @@ namespace Glubina.Tests
             World.Set(deep + new Cell(2, 0, 8), Block.Torch);
             game.Player.Stand(deep + new Cell(0, 0, 0), 45f, -12f);
             yield return new WaitForSeconds(0.8f);
-            Assert.That(Run.CaveIn.CrackingCount, Is.GreaterThan(0));
-            yield return Shot("6_cracking");
-            yield return new WaitForSeconds(1.2f);
-            yield return Shot("7_collapse");
-            yield return new WaitForSeconds(6f);
-            Assert.That(Run.CaveIn.CrackingCount, Is.Zero);
-            game.Player.Stand(deep, 45f, 10f);
-            yield return Shot("8_rubble");
+            int air = Air();
+            yield return new WaitForSeconds(5f);
+            Assert.That(Air(), Is.EqualTo(air), "nothing falls");
+            yield return Shot("6_cave");
+
+            int Air()
+            {
+                int count = 0;
+                for (int x = 0; x < 11; x++) for (int y = 0; y < 8; y++) for (int z = 0; z < 11; z++)
+                    if (World.Get(deep + new Cell(x, y, z)) == Block.Air) count++;
+                return count;
+            }
+        }
+
+        Hud Hud => UnityEngine.Object.FindFirstObjectByType<Hud>();
+
+        /// <summary>Takes something into the hand, from wherever it lies in the bag.</summary>
+        void Hold(Block item)
+        {
+            int place = Run.Bag.Find(item);
+            Assert.That(place, Is.GreaterThanOrEqualTo(0), "no " + item);
+            if (place >= Bag.Quick) Run.Bag.Swap(place, place = Bag.Quick - 1);
+            Run.Bag.Chosen = place;
+        }
+
+        IEnumerator Click(Vector2 at, MouseButton button = MouseButton.Left)
+        {
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = at }.WithButton(button));
+            yield return null;
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = at });
+            yield return null;
+        }
+
+        /// <summary>Makes something with the mouse. The bag has to be open.</summary>
+        IEnumerator Make(Recipe recipe, int times = 1)
+        {
+            yield return Click(Hud.Bags.PointOfTrade(recipe));
+            for (int i = 0; i < times; i++) yield return Click(Hud.Bags.PointOf(recipe));
+        }
+
+        [UnityTest]
+        public IEnumerator TheBagIsSortedByHand()
+        {
+            yield return Tap(Key.Enter);
+            Bag bag = Run.Bag;
+            Assert.That((bag.Held, bag.Chosen), Is.EqualTo((Block.Pick, 1)));
+            InputSystem.QueueStateEvent(mouse, new MouseState { scroll = new Vector2(0f, -120f) });
+            yield return null;
+            InputSystem.QueueStateEvent(mouse, new MouseState());
+            yield return null;
+            Assert.That(bag.Held, Is.EqualTo(Block.Torch), "the wheel goes on to the next");
+            yield return new WaitForSeconds(0.4f);
+            yield return Shot("150_torch_in_hand");
+            foreach (var (item, count) in new[] { (Block.Iron, 7), (Block.Timber, 23), (Block.Coal, 12), (Block.Crystal, 3), (Block.Stone, 148), (Block.Dirt, 64), (Block.Mushroom, 4), (Block.Berries, 9),
+                (Block.Slate, 31), (Block.Meat, 2), (Block.Planks, 16), (Block.Keg, 2), (Block.Spikes, 6), (Block.Hearth, 1), (Block.Lever, 2), (Block.Rail, 32), (Block.Cart, 1) }) Run.Give(item, count);
+            foreach (Perk perk in new[] { Perk.Vigour, Perk.Digger, Perk.LongBlade, Perk.Armour }) Run.Take(perk);
+            Run.Damage(38f);
+            yield return new WaitForSeconds(0.5f);
+            yield return Shot("151_gained");
+            Hold(Block.Stone);
+            yield return new WaitForSeconds(0.4f);
+            yield return Shot("152_stone_in_hand");
+            Hold(Block.Keg);
+            yield return new WaitForSeconds(0.4f);
+            yield return Shot("153_keg_in_hand");
+
+            yield return Tap(Key.Tab);
+            Assert.That((Hud.Bags.IsOpen, Time.timeScale, Cursor.visible), Is.EqualTo((true, 1f, true)));
+            float yaw = game.Player.Yaw;
+            // Dragged from place to place, the two change over.
+            int from = bag.Find(Block.Iron);
+            Block other = bag.At(4);
+            Vector2 start = Hud.Bags.PointOf(from), end = Hud.Bags.PointOf(4);
+            for (int i = 0; i <= 6; i++)
+            {
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = Vector2.Lerp(start, end, i / 6f), delta = new Vector2(9f, 0f) }.WithButton(MouseButton.Left));
+                yield return null;
+                if (i == 3) yield return Shot("154_dragging");
+            }
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = end });
+            yield return null;
+            Assert.That((bag.At(4), bag.At(from)), Is.EqualTo((Block.Iron, other)));
+            Assert.That(game.Player.Yaw, Is.EqualTo(yaw), "the mouse does not turn the head now");
+            // One click takes, another puts down.
+            yield return Click(end);
+            yield return Click(start);
+            Assert.That((bag.At(4), bag.At(from)), Is.EqualTo((other, Block.Iron)));
+            // A digit over a thing sends it to that place of the bar.
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = start });
+            yield return null;
+            yield return new WaitForSeconds(0.3f);
+            yield return Shot("155_tip");
+            yield return Tap(Key.Digit7);
+            Assert.That(bag.At(6), Is.EqualTo(Block.Iron));
+            // The right button eats food and moves the rest.
+            for (int i = 0; i < 40; i++) Run.Tick(5f, game.Player.Feet);
+            float food = Run.Food;
+            yield return Click(Hud.Bags.PointOf(bag.Find(Block.Berries)), MouseButton.Right);
+            Assert.That((Run.Count(Block.Berries), Run.Food > food), Is.EqualTo((8, true)));
+            yield return Click(Hud.Bags.PointOf(6), MouseButton.Right);
+            Assert.That(bag.Find(Block.Iron), Is.GreaterThanOrEqualTo(Bag.Quick));
+            yield return Make(Recipe.IronPick);
+            Assert.That((Run.PickTier, Run.Count(Block.Iron)), Is.EqualTo((1, 4)));
+            yield return new WaitForSeconds(0.3f);
+            yield return Shot("156_made");
+            foreach (Recipe recipe in new[] { Recipe.Stew, Recipe.Door, Recipe.Kegs, Recipe.Pump })
+            {
+                yield return Click(Hud.Bags.PointOfTrade(recipe));
+                yield return new WaitForSeconds(0.4f);
+                yield return Shot("157_" + recipe);
+            }
+            yield return Tap(Key.Tab);
+            Assert.That(Hud.Bags.IsOpen, Is.False);
+
+            // The weapon does not dig, and the pick is only used when it is in the hand.
+            Cell under = game.Player.Feet.Down;
+            game.Player.Look(0f, 89f);
+            Hold(Block.Weapon);
+            yield return HoldMouse(MouseButton.Left, () => false, 1.5f);
+            Assert.That(World.Get(under), Is.Not.EqualTo(Block.Air));
+            Assert.That(bag.Held, Is.EqualTo(Block.Weapon), "nothing changes the hand but the player");
+            Hold(Block.Pick);
+            yield return HoldMouse(MouseButton.Left, () => World.Get(under) == Block.Air, 3f);
+            Assert.That(World.Get(under), Is.EqualTo(Block.Air));
         }
 
         void LookAt(Enemy enemy)
@@ -264,6 +383,8 @@ namespace Glubina.Tests
             while (game.Siege.Enemies.Count < 3 && Time.time < end) yield return null;
             Assert.That(game.Siege.Enemies.Count, Is.GreaterThanOrEqualTo(3));
             bool shown = false;
+            yield return Tap(Key.Digit1);
+            Assert.That(Run.Bag.Held, Is.EqualTo(Block.Weapon));
             InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left));
             end = Time.time + 120f;
             while (game.Siege.Attacked && Run.State == RunState.Playing && Time.time < end)
@@ -317,6 +438,7 @@ namespace Glubina.Tests
             yield return Tap(choice);
             Assert.That(Run.Hero, Is.EqualTo(hero));
             Assert.That(Time.timeScale, Is.EqualTo(1f));
+            Hold(Block.Weapon);
             game.Siege.Begin();
             for (int i = 0; i < 900 && game.Siege.Enemies.Count < 2; i++) game.Siege.Tick(1f / 30f, game.Player.Body);
             Cell stand = World.Hearth + new Cell(4, 0, -8);
@@ -425,7 +547,7 @@ namespace Glubina.Tests
             yield return HoldMouse(MouseButton.Left, () => !World.HasHearth, 6f);
             Assert.That((World.HasHearth, Run.Count(Block.Hearth)), Is.EqualTo((false, 1)));
             game.Player.Stand(room + new Cell(3, 0, 2), 0f, 42f);
-            UnityEngine.Object.FindFirstObjectByType<Hud>().Select(15);
+            Hold(Block.Hearth);
             yield return HoldMouse(MouseButton.Right, () => World.HasHearth, 2f);
             Assert.That(World.HasHearth, Is.True);
             Run.Give(Block.Mushroom, 2);
@@ -433,7 +555,7 @@ namespace Glubina.Tests
             yield return new WaitForSeconds(1f);
             yield return Tap(Key.Tab);
             yield return Shot("81_recipes");
-            yield return Tap(Key.Equals);
+            yield return Make(Recipe.Stew);
             Assert.That(Run.Count(Block.Stew), Is.EqualTo(1));
             yield return Tap(Key.Tab);
             game.Player.Stand(room + new Cell(3, 0, 1), 0f, 8f);
@@ -547,10 +669,10 @@ namespace Glubina.Tests
         }
 
         // The shown button of a card, by its place.
-        static string Card(int i) => UnityEngine.Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Where(t => t.transform.parent.name == "Card" && t.name == "Title")
+        static string Card(int i) => $"{i + 1}. " + UnityEngine.Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Where(t => t.transform.parent.name == "Card" && t.name == "Title")
             .OrderBy(t => t.transform.position.x).ElementAt(i).text;
 
-        static string Shown(string label) => GameObject.Find(label) is GameObject found ? found.GetComponent<Text>().text : "";
+        string Shown(string label) => label == "Prompt" ? Hud.Asked : GameObject.Find(label) is GameObject found ? found.GetComponent<Text>().text : "";
 
         [UnityTest]
         public IEnumerator TraderGnomeAndCursedChest()
@@ -608,6 +730,7 @@ namespace Glubina.Tests
             yield return Shot("66_choice");
             yield return new WaitForSecondsRealtime(0.8f);
             yield return Tap(Key.Digit1);
+            Hold(Block.Weapon);
             Assert.That(siege.Ambush, Is.SameAs(chest));
             Assert.That(Shown("Message"), Is.EqualTo("Печать сломана: они идут!"));
             Assert.That(siege.Enemies.Count, Is.GreaterThan(3));
@@ -840,17 +963,13 @@ namespace Glubina.Tests
             for (int y = -4; y <= 12; y++) World.Set(yard + new Cell(x, y, z), y < -1 ? Block.Dirt : y < 0 ? Block.Grass : Block.Air);
             Time.captureDeltaTime = 1f / 30f;
 
-            // Made with the keys of the second page.
             foreach (Block item in new[] { Block.Iron, Block.Timber, Block.Stone }) Run.Give(item, 20);
-            Assert.That(GameObject.Find("Machines"), Is.Null, "no second row yet");
             yield return Tap(Key.Tab);
-            yield return Tap(Key.X);
-            foreach (Key key in new[] { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7 }) yield return Tap(key);
+            foreach (Recipe recipe in new[] { Recipe.Door, Recipe.Hatches, Recipe.Lever, Recipe.Plates, Recipe.Cord, Recipe.Rails, Recipe.Cart }) yield return Make(recipe);
             yield return Shot("120_machines");
             yield return Tap(Key.Tab);
             Assert.That((Run.Count(Block.Door), Run.Count(Block.Cord), Run.Count(Block.Rail), Run.Count(Block.Cart)), Is.EqualTo((1, 12, 16, 1)));
             foreach (Block item in new[] { Block.Door, Block.Hatch, Block.Lever, Block.Plate, Block.Cord, Block.Rail, Block.Cart, Block.Spikes, Block.Keg }) Run.Give(item, 60);
-            yield return Tap(Key.X);
 
             // A wall with a gate of two doors, a lever behind it and hidden spikes before it.
             for (int x = -7; x <= 7; x++)
@@ -914,8 +1033,7 @@ namespace Glubina.Tests
             for (int z = -5; z <= 2; z++) Lay(Block.Rail, (-12, z));
             for (int x = 6; x <= 12; x++) Assert.That(Run.Place(yard + new Cell(x, 1, -6), Block.Rail, game.Player.Feet), Is.True);
             game.Player.Stand(yard + new Cell(-10, 0, 1), -110f, 40f);
-            yield return Tap(Key.X);
-            yield return Tap(Key.X);
+            Hold(Block.Rail);
             Assert.That(siege.PutCart(yard + new Cell(-12, 0, 0), 0f, -1f), Is.True);
             Look(yard + new Cell(-9, 0, -2), WorldView.Centre(yard + new Cell(-12, 0, -4)));
             yield return new WaitForSeconds(0.5f);
@@ -1082,9 +1200,9 @@ namespace Glubina.Tests
             Run.Give(Block.Coal, 9);
             yield return Tap(Key.Tab);
             yield return Shot("70_recipes");
-            for (int i = 0; i < 4; i++) yield return Tap(Key.Digit8);
-            for (int i = 0; i < 2; i++) yield return Tap(Key.Digit9);
-            for (int i = 0; i < 3; i++) yield return Tap(Key.Digit0);
+            yield return Make(Recipe.Spikes, 4);
+            yield return Make(Recipe.Kegs, 2);
+            yield return Make(Recipe.Turret, 3);
             yield return Tap(Key.Tab);
             Assert.That((Run.Count(Block.Spikes), Run.Count(Block.Keg), Run.Count(Block.Turret)), Is.EqualTo((12, 4, 3)));
 
@@ -1092,11 +1210,11 @@ namespace Glubina.Tests
             Cell h = World.Hearth;
             game.Player.Stand(h + new Cell(0, 0, -6), 180f, 40f);
             yield return null;
-            foreach (var (key, block) in new[] { (Key.Digit9, Block.Spikes), (Key.Digit0, Block.Keg), (Key.Minus, Block.Turret) })
+            foreach (Block block in new[] { Block.Spikes, Block.Keg, Block.Turret })
             {
                 int had = Run.Count(block);
                 game.Player.Look(180f + (int)block * 40f, 40f);
-                yield return Tap(key);
+                yield return Tap((Key)((int)Key.Digit1 + Run.Bag.Find(block)));
                 yield return HoldMouse(MouseButton.Right, () => Run.Count(block) < had, 1f);
                 Assert.That(Run.Count(block), Is.EqualTo(had - 1), block.ToString());
             }
@@ -1444,6 +1562,7 @@ namespace Glubina.Tests
                 if (hero == Hero.Warrior) yield return Shot("36_weapons");
                 yield return Tap(Key.Digit2);
                 Assert.That((Run.Hero, Run.Second, Run.WeaponTier), Is.EqualTo((hero, true, 1)));
+                Hold(Block.Weapon);
                 game.Siege.Begin();
                 for (int i = 0; i < 900 && game.Siege.Enemies.Count < 1; i++) game.Siege.Tick(1f / 30f, game.Player.Body);
                 Cell stand = World.Hearth + new Cell(4, 0, -8);
