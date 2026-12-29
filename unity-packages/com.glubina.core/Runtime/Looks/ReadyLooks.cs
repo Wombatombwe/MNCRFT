@@ -13,7 +13,7 @@ namespace Glubina.Core
         static readonly string[] looks =
         {
             // Warrior
-            "Skin=#dfa479 EyeColour=#3a6ad0 Brows=1 Hair=2 HairColour=#5c4028 Beard=2 Mouth=6 Bulk=6 Shoulders=7 Shirt=1 ShirtColour=#7a3030 ShirtSecond=#4a2222 Coat=8 CoatColour=#a8b0bc CoatSecond=#d8a838 Trousers=1 TrousersColour=#4a3a30 Boots=3 BootsColour=#4a3222 Gloves=2 GlovesColour=#5a3c28 Belt=2 BeltColour=#4a3222 Pauldrons=2 PauldronsColour=#a8b0bc Cloak=1 CloakColour=#a02828 CloakSecond=#e0b040 CloakEmblem=10 Stance=1",
+            "Skin=#dfa479 EyeColour=#3a6ad0 Brows=1 Hair=2 HairColour=#5c4028 Beard=2 Mouth=6 Bulk=6 Shoulders=7 Shirt=1 ShirtColour=#a33939 ShirtSecond=#4a2222 Coat=8 CoatColour=#a8b0bc CoatSecond=#d8a838 Trousers=1 TrousersColour=#46444a Boots=3 BootsColour=#4a3222 Gloves=2 GlovesColour=#5a3c28 Belt=2 BeltColour=#4a3222 Pauldrons=2 PauldronsColour=#a8b0bc Cloak=1 CloakColour=#a02828 CloakSecond=#e0b040 CloakEmblem=10 Stance=1",
             // Archer
             "Skin=#f0c4a4 EyeColour=#3a9a50 Brows=1 Hair=10 HairColour=#983e1c Mouth=1 Bulk=4 Shirt=1 ShirtColour=#d8cca8 ShirtSecond=#8a7a50 Coat=10 CoatColour=#6a5030 CoatSecond=#3a5a30 Trousers=1 TrousersColour=#4a5a34 Boots=3 BootsColour=#5a4028 Gloves=3 GlovesColour=#5a4028 Belt=5 BeltColour=#5a4028 Hat=19 HatColour=#3a6a38 HatSecond=#8ab050 Cloak=2 CloakColour=#3a6a38 CloakSecond=#8ab050 CloakEmblem=9 Back=3 BackColour=#6a4a2c Ears=3",
             // Mage
