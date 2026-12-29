@@ -15,7 +15,7 @@ namespace Glubina
     {
         const float Size = 72f, Step = 78f, DragFrom = 8f;
         const int Across = 9, Down = (Bag.Size - Bag.Quick) / Across, MostRecipes = 7, PerkPlaces = Perks.Count + Relics.Count;
-        const float High = 830f;
+        const float High = 840f;
 
         static readonly (string glyph, string name, Recipe[] recipes)[] Trades =
         {
@@ -176,7 +176,7 @@ namespace Glubina
             for (int i = 0; i < recipes.Length; i++)
             {
                 var view = recipes[i] = new RecipeView();
-                view.Area = Ui.Picture(right, "Recipe", "button", Ui.Top, new Vector2(0f, -180f - i * 92f), new Vector2(480f, 86f), Color.white).rectTransform;
+                view.Area = Ui.Picture(right, "Recipe", "button", Ui.Top, new Vector2(0f, -172f - i * 90f), new Vector2(480f, 86f), Color.white).rectTransform;
                 view.Group = Ui.Group(view.Area);
                 view.On = Ui.Picture(view.Area, "On", "button_on", Ui.Half, Vector2.zero, Vector2.zero, Color.clear);
                 Ui.Spread(view.On.rectTransform);

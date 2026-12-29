@@ -154,6 +154,9 @@ namespace Glubina.Tests
             yield return Shot("altar_relic");
             yield return Tap(Key.Tab);
             yield return Shot("altar_bag");
+            RectTransform build = Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(t => t.name == "Tab").OrderBy(t => t.position.x).ElementAt(2);
+            yield return Click(RectTransformUtility.WorldToScreenPoint(null, build.TransformPoint(build.rect.center)));
+            yield return Shot("altar_build");
             yield return Tap(Key.Tab);
         }
     }
