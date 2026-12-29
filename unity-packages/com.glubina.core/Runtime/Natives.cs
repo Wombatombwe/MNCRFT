@@ -147,7 +147,7 @@ namespace Glubina.Core
             {
                 land = world.Land.DeepAt(c);
                 if (land == Biome.Rock) return false;
-                for (int down = 0; down < 40 && !world.IsSolid(c.Down); down++) c = c.Down;
+                for (int down = 0; down < 40 && !world.Bears(c); down++) c = c.Down;
             }
             else
             {
@@ -174,8 +174,8 @@ namespace Glubina.Core
         {
             EnemyInfo info = EnemyInfo.Of(kind);
             for (int up = 0; up < 3 && world.IsSolid(c); up++) c = c.Up;
-            for (int down = 0; down < 3 && !world.IsSolid(c.Down); down++) c = c.Down;
-            if (!world.IsSolid(c.Down)) return null;
+            for (int down = 0; down < 3 && !world.Bears(c); down++) c = c.Down;
+            if (!world.Bears(c)) return null;
             if (kind == EnemyKind.Hornet) c = c.Up.Up;
             if (world.IsSolid(c) || (world.Water(c) > 0 && kind != EnemyKind.Bogling)) return null;
             var body = new Body(world, c, info.HalfWidth, info.Height);
@@ -263,13 +263,13 @@ namespace Glubina.Core
                 Cell ahead = CellAt(body.X + enemy.FaceX * (info.HalfWidth + 0.45f), body.Y + 0.1f, body.Z + enemy.FaceZ * (info.HalfWidth + 0.45f));
                 bool wall = world.IsSolid(ahead);
                 int drop = 0;
-                while (!wall && drop < 3 && !world.IsSolid(ahead + new Cell(0, -1 - drop, 0))) drop++;
+                while (!wall && drop < 3 && !world.Bears(ahead + new Cell(0, -drop, 0))) drop++;
                 if ((wall && (world.IsSolid(ahead.Up) || world.IsSolid(ahead.Up.Up))) || drop > 1 || (enemy.Kind != EnemyKind.Bogling && world.Water(ahead + new Cell(0, -drop, 0)) > 0 && body.Depth <= 0f))
                 {
                     Turn(enemy, 1.3f + (float)random.NextDouble());
                     speed = 0f;
                 }
-                else jump = wall;
+                else jump = wall || body.Bumped;
             }
             body.Step(enemy.FaceX * speed + enemy.PushX, enemy.FaceZ * speed + enemy.PushZ, jump || body.Swimming, seconds);
         }
@@ -293,7 +293,7 @@ namespace Glubina.Core
             if (toPlayer < 0.7f) goX = goZ = 0f;
             float fromX = body.X, fromZ = body.Z, speed = info.Speed * pace;
             Cell ahead = CellAt(body.X + goX * (info.HalfWidth + 0.45f), body.Y + 0.1f, body.Z + goZ * (info.HalfWidth + 0.45f));
-            bool jump = world.IsSolid(ahead) && !world.IsSolid(ahead.Up);
+            bool jump = body.Bumped || (world.IsSolid(ahead) && !world.IsSolid(ahead.Up));
             body.Step(goX * speed + enemy.PushX, goZ * speed + enemy.PushZ, jump || body.Swimming, seconds);
             float moved = Math.Abs(body.X - fromX) + Math.Abs(body.Z - fromZ);
             enemy.Stuck = speed > 0f && (goX != 0f || goZ != 0f) && moved < speed * seconds * 0.2f ? enemy.Stuck + seconds : 0f;

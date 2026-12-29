@@ -52,7 +52,7 @@ namespace Glubina.Core
             world.Changed += (c, old, now) =>
             {
                 bool spikes = wary > 0 && (old == Block.Spikes || now == Block.Spikes);
-                if ((spikes || Blocks.IsSolid(old) != Blocks.IsSolid(now)) && IndexOf(c, buildingCorner) >= 0) stale = true;
+                if ((spikes || Blocks.IsSolid(old) != Blocks.IsSolid(now) || Blocks.IsShape(old) || Blocks.IsShape(now)) && IndexOf(c, buildingCorner) >= 0) stale = true;
             };
         }
 
@@ -69,15 +69,15 @@ namespace Glubina.Core
         int Wall(Cell c)
         {
             Block block = world.Get(c);
-            if (!Blocks.IsSolid(block)) return 0;
+            if (!world.IsSolid(c)) return 0;
             if (block == Block.Hearth || block == Block.Bedrock || block == Block.Vault || block == Block.Heart || block == Block.Site) return Never;
-            return 40 + (int)(Blocks.Info(block).Hardness * 60f);
+            return 40 + (int)(world.Hardness(c) * 60f);
         }
 
         /// <summary>Cost of moving one step, or <see cref="Never"/>.</summary>
         int Cost(Cell from, Cell to)
         {
-            if (!world.IsSolid(to.Down)) return Never;
+            if (!world.Bears(to)) return Never;
             int rise = to.Y - from.Y;
             int a = Wall(to), b = Wall(to.Up), c = rise > 0 ? Wall(from.Up.Up) : 0;
             if (a == Never || b == Never || c == Never) return Never;
@@ -114,7 +114,7 @@ namespace Glubina.Core
                     {
                         Cell from = to + side + new Cell(0, rise, 0);
                         int fi = IndexOf(from, buildingCorner);
-                        if (fi < 0 || !world.IsSolid(from.Down)) continue;
+                        if (fi < 0 || !world.Bears(from)) continue;
                         int cost = Cost(from, to);
                         if (cost == Never || current + cost > Dearest || building[fi] <= current + cost) continue;
                         Offer(fi, current + cost);
@@ -133,20 +133,20 @@ namespace Glubina.Core
             current = waiting = 0;
             for (int i = 0; i < building.Length; i++) building[i] = Never;
             buildingCorner = target + new Cell(-Radius, -Below, -Radius);
-            if (world.IsSolid(target.Down)) Offer(IndexOf(target, buildingCorner), 0);
+            if (world.Bears(target)) Offer(IndexOf(target, buildingCorner), 0);
             foreach (Cell side in Cell.Sideways)
                 for (int rise = -1; rise <= 1; rise++)
                 {
                     Cell c = target + side + new Cell(0, rise, 0);
-                    if (world.IsSolid(c.Down) && Wall(c) == 0 && Wall(c.Up) == 0) Offer(IndexOf(c, buildingCorner), 0);
+                    if (world.Bears(c) && Wall(c) == 0 && Wall(c.Up) == 0) Offer(IndexOf(c, buildingCorner), 0);
                 }
             // On top of a pillar: the way leads to its foot.
             foreach (Cell side in Cell.Sideways)
             {
                 Cell c = target + side;
                 if (Wall(c) != 0) continue;
-                while (c.Y > target.Y - Below + 1 && !world.IsSolid(c.Down)) c = c.Down;
-                if (c.Y < target.Y - 1 && world.IsSolid(c.Down)) Offer(IndexOf(c, buildingCorner), 30);
+                while (c.Y > target.Y - Below + 1 && !world.Bears(c)) c = c.Down;
+                if (c.Y < target.Y - 1 && world.Bears(c)) Offer(IndexOf(c, buildingCorner), 30);
             }
         }
 

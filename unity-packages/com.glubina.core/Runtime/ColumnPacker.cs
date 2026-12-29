@@ -14,6 +14,7 @@ namespace Glubina.Core
             {
                 copy.Blocks[i] = (byte[])column.Blocks[i]?.Clone();
                 copy.Damp[i] = (byte[])column.Damp[i]?.Clone();
+                copy.Looks[i] = (byte[])column.Looks[i]?.Clone();
             }
             return copy;
         }
@@ -23,7 +24,7 @@ namespace Glubina.Core
             if (column.Packed != null) return column.Packed;
             var bytes = new MemoryStream();
             using (var packed = new DeflateStream(bytes, CompressionLevel.Fastest, true))
-                foreach (byte[][] cubes in new[] { column.Blocks, column.Damp })
+                foreach (byte[][] cubes in new[] { column.Blocks, column.Damp, column.Looks })
                 {
                     foreach (byte[] cube in cubes) packed.WriteByte(cube == null ? (byte)0 : (byte)1);
                     foreach (byte[] cube in cubes)
@@ -37,21 +38,34 @@ namespace Glubina.Core
         {
             var column = new Column(x, z, height) { Changed = true, Packed = bytes };
             using var packed = new DeflateStream(new MemoryStream(bytes), CompressionMode.Decompress);
-            foreach (byte[][] cubes in new[] { column.Blocks, column.Damp })
+            foreach (byte[][] cubes in new[] { column.Blocks, column.Damp, column.Looks })
             {
                 var there = new byte[cubes.Length];
-                Fill(packed, there);
+                // Before there were shapes, nothing was written about them.
+                if (cubes == column.Looks && !Begins(packed, there)) break;
+                if (cubes != column.Looks) Fill(packed, there);
                 for (int i = 0; i < cubes.Length; i++)
                 {
                     if (there[i] == 0) continue;
                     cubes[i] = new byte[Column.Whole];
                     Fill(packed, cubes[i]);
                     foreach (byte value in cubes[i])
-                        if (cubes == column.Blocks ? value >= Blocks.Count : (value & 15) > World.Full || value >> 4 > World.Full)
+                        if (cubes == column.Blocks ? value >= Blocks.Count : cubes == column.Looks ? (value & 31) >= Stuffs.Count : (value & 15) > World.Full || value >> 4 > World.Full)
                             throw new InvalidDataException("Unknown block or bad water.");
                 }
             }
             return column;
+        }
+
+        static bool Begins(Stream from, byte[] all)
+        {
+            int first = from.ReadByte();
+            if (first < 0) return false;
+            all[0] = (byte)first;
+            var rest = new byte[all.Length - 1];
+            Fill(from, rest);
+            rest.CopyTo(all, 1);
+            return true;
         }
 
         internal static void Fill(Stream from, byte[] all)

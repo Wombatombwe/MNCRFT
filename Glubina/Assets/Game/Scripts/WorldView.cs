@@ -52,6 +52,7 @@ namespace Glubina
         readonly List<Vector4> uvs = new List<Vector4>();
         readonly List<Vector4> shades = new List<Vector4>();
         readonly List<int> triangles = new List<int>();
+        readonly List<int> panes = new List<int>();
 
         Run run;
         readonly HashSet<Cell> shown = new HashSet<Cell>();
@@ -61,7 +62,9 @@ namespace Glubina
         float blue;
         /// <summary>How blue gas has turned the flame of the lamp, 0 to 1.</summary>
         public float Blue => blue;
-        Material blocks, colours, cracks, plantLook, sparkLook;
+        Material blocks, glass, colours, cracks, plantLook, sparkLook;
+        /// <summary>What chunks are drawn with: without glass and with it.</summary>
+        Material[] plainLook, paneLook;
         Texture2DArray tileLooks, tileReliefs;
         Beauty built;
         bool sculpted;
@@ -73,6 +76,7 @@ namespace Glubina
         AudioClip torchSound;
         Color fog;
         Color32[] tileColours;
+        Things things;
 
         public Material ColourMaterial => colours;
 
@@ -80,7 +84,11 @@ namespace Glubina
         {
             run = newRun;
             blocks = new Material(Load("Blocks"));
+            glass = new Material(Load("Glass"));
+            plainLook = new[] { blocks };
+            paneLook = new[] { blocks, glass };
             plantLook = new Material(Load("Plants"));
+            things = new Things(Load("Icon"), (thing, mesh) => Fill(mesh, Shaped(thing)));
             Dress();
             sparkLook = new Material(Load("Sky")) { renderQueue = 3100 };
             colours = new Material(Load("VertexColour"));
@@ -110,7 +118,7 @@ namespace Glubina
             Lands = new GameObject("Land").AddComponent<LandView>();
             Lands.transform.SetParent(transform, false);
             Lands.Show(run, tileColours);
-            run.World.Follow(block => block == Block.Torch || Blocks.IsPlant(block), Appear, Vanish);
+            run.World.Follow(block => block == Block.Torch || IsFlame(block) || Blocks.IsPlant(block), Appear, Vanish);
             run.World.Came += OnCame;
             run.World.Goes += OnGoes;
             run.World.Changed += OnChanged;
@@ -127,11 +135,14 @@ namespace Glubina
             tileLooks = Cut(false, flat[0], flat[1]);
             tileReliefs = Cut(true, flat[2], flat[3]);
             // The land in the distance has these colours too.
-            tileColours ??= new Color32[Blocks.Count];
+            tileColours ??= new Color32[TilesAtMost];
             AverageTiles(tileColours, flat[0], flat[1]);
             foreach (Texture2D sheet in flat) Resources.UnloadAsset(sheet);
             blocks.SetTexture("_Colours", tileLooks);
             blocks.SetTexture("_Reliefs", tileReliefs);
+            glass.SetTexture("_Colours", tileLooks);
+            glass.SetTexture("_Reliefs", tileReliefs);
+            things.Dress(tileLooks, tileReliefs);
             blocks.SetFloat("_Sculpted", sculpted ? 1f : 0f);
             plantLook.SetTexture("_BaseMap", Art.Load<Texture2D>(sculpted ? "Textures/sculpt_plants" : "Textures/plants"));
         }
@@ -205,7 +216,11 @@ namespace Glubina
             foreach (MeshRenderer green in plants.Values)
                 if (green) Destroy(green.GetComponent<MeshFilter>().sharedMesh);
             DropShells();
+            things?.Dispose();
             Destroy(blocks);
+            Destroy(glass);
+            Destroy(pieceLook);
+            Destroy(pieceGlass);
             Destroy(plantLook);
             Destroy(sparkLook);
             Destroy(tileLooks);
@@ -225,8 +240,12 @@ namespace Glubina
         {
             if (this == null) return;
             if (block == Block.Torch) AddTorch(c);
+            else if (IsFlame(block)) flames.Add(c);
             else grown.Add(c);
         }
+
+        static bool IsFlame(Block block) => block == Block.Lantern || block == Block.Brazier;
+        readonly HashSet<Cell> flames = new HashSet<Cell>();
 
         /// <summary>The land with these cells goes away.</summary>
         void Vanish(Predicate<Cell> there)
@@ -241,6 +260,7 @@ namespace Glubina
                 torches.Remove(c);
             }
             grown.RemoveWhere(there);
+            flames.RemoveWhere(there);
             gone.Clear();
             foreach (Cell c in greens.Keys)
                 if (there(c)) gone.Add(c);
@@ -403,7 +423,8 @@ namespace Glubina
             if (!mesh && shape != null && shape.VertexCount > 0) mesh = AddChunk(chunk);
             if (mesh)
             {
-                Fill(mesh, shape ?? data);
+                bool panes = Fill(mesh, shape ?? data);
+                holders[chunk].GetComponent<MeshRenderer>().sharedMaterials = panes ? paneLook : plainLook;
                 Grow(chunk);
             }
             bool first = !chunks.ContainsKey(chunk);
@@ -445,7 +466,8 @@ namespace Glubina
             return mesh;
         }
 
-        void Fill(Mesh mesh, MeshData data)
+        /// <summary>True when a part of it is glass: that is a second piece of the mesh.</summary>
+        bool Fill(Mesh mesh, MeshData data)
         {
             positions.Clear();
             normals.Clear();
@@ -459,12 +481,14 @@ namespace Glubina
                 normals.Add(normal);
                 shades.Add(new Vector4(data.Shade[i * 3], data.Shade[i * 3 + 1], data.Shade[i * 3 + 2], data.Uvs[i * 2 + 1]));
                 int tile = data.Tiles[i];
-                int side = data.Sides[i], axis = side < 2 ? 0 : side < 4 ? 1 : 2;
+                int side = data.Sides[i] & 7, flags = data.Sides[i] >> 3, axis = side < 2 ? 0 : side < 4 ? 1 : 2;
                 if (tile == (int)Block.Timber && axis == 1) tile = EndOfTimber;
                 // The picture lies along the world, so it runs on from block to block. A chunk is an even number of blocks.
                 float perMetre = Crafted(tile) ? 1f : 0.5f;
                 float along = axis == 0 ? at.z : at.x, up = axis == 1 ? at.z : at.y;
-                uvs.Add(new Vector4(along * perMetre, up * perMetre, tile + axis * TilesAtMost, sculpted && Sculpted.Cells(tile) ? perMetre + 2f : perMetre));
+                // A shape has laid its picture out itself.
+                if (flags != 0) (along, up) = (data.Uvs[i * 2], data.Uvs[i * 2 + 1]);
+                uvs.Add(new Vector4(along * perMetre, up * perMetre, tile + axis * TilesAtMost, (sculpted && Sculpted.Cells(tile) ? perMetre + 2f : perMetre) + (flags >> 1) * 8f));
             }
             triangles.Clear();
             triangles.AddRange(data.Triangles);
@@ -474,13 +498,18 @@ namespace Glubina
             mesh.SetNormals(normals);
             mesh.SetUVs(0, uvs);
             mesh.SetUVs(1, shades);
+            panes.Clear();
+            panes.AddRange(data.Glass);
+            mesh.subMeshCount = panes.Count > 0 ? 2 : 1;
             mesh.SetTriangles(triangles, 0);
+            if (panes.Count > 0) mesh.SetTriangles(panes, 1);
+            return panes.Count > 0;
         }
 
         /// <summary>One picture for one block; the others spread over two by two.</summary>
         static bool Crafted(int tile) => tile == (int)Block.Support || tile == (int)Block.Hearth || tile == (int)Block.Chest || tile == (int)Block.Vault || tile == (int)Block.Planks
             || tile == (int)Block.Heart || tile == Mesher.RuneTile || tile == EndOfTimber
-            || tile == (int)Block.Lamp || tile == (int)Block.Carved || tile == (int)Block.Shelf || tile == (int)Block.Crate || tile == (int)Block.Cloth;
+            || tile == (int)Block.Lamp || tile == (int)Block.Carved || tile == (int)Block.Shelf || tile == (int)Block.Crate || tile == (int)Block.Cloth || (tile >= 94 && tile <= 106) || tile == 108;
 
         /// <summary>Where a tile sits in the atlas, pulled in slightly so neighbours never bleed.</summary>
         public static Rect TileArea(int tile)
@@ -507,6 +536,8 @@ namespace Glubina
                 torches.Remove(c);
             }
             if (now == Block.Torch) AddTorch(c);
+            if (IsFlame(now)) flames.Add(c);
+            else if (IsFlame(old)) flames.Remove(c);
         }
 
         /// <summary>Shows the bushes and mushrooms around, with the light that falls on them.</summary>
@@ -559,30 +590,92 @@ namespace Glubina
         public string Style => sculpted ? "new" : "old";
 
         /// <summary>One block by itself, to hold in the hand.</summary>
-        public void Carve(Block block, Transform parent)
+        public void Carve(Block item, Transform parent)
+        {
+            if (!piece) piece = new Mesh { name = "Piece" };
+            var part = new GameObject("Piece");
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = Vector3.one * -0.5f;
+            Show(part, piece, Shaped(item));
+        }
+
+        /// <summary>A thing by itself, put together as it is known best, in a cell from 0 to 1.</summary>
+        static MeshData Shaped(Block item)
+        {
+            var shape = new MeshData();
+            Block block = Blocks.Base(item);
+            Stuff stuff = Blocks.StuffOf(item);
+            if (Blocks.IsDoor(block) || Blocks.IsHatch(block))
+            {
+                List<Box> leaf = Shapes.Leaf(block, stuff == Stuff.None ? Stuff.Oak : stuff);
+                for (int i = 0; i < leaf.Count; i++)
+                {
+                    Box b = leaf[i];
+                    (b.Z0, b.Z1) = block == Block.Door ? (b.Z0 + 8f, b.Z1 + 8f) : (b.Z0, b.Z1);
+                    if (block == Block.Hatch) (b.Y0, b.Y1) = (b.Y0 + 7f, b.Y1 + 7f);
+                    leaf[i] = b;
+                }
+                Mesher.BuildBoxes(leaf, shape);
+                // Two blocks high, a door has to shrink.
+                if (block == Block.Door)
+                    for (int i = 0; i < shape.Positions.Count; i++) shape.Positions[i] = (shape.Positions[i] - (i % 3 == 1 ? 1f : 0.5f)) * 0.62f + 0.5f;
+                return shape;
+            }
+            var one = new World(3, 3, 3);
+            int side = block == Block.Chair || block == Block.Bench || block == Block.Rack ? 0 : block == Block.Stairs ? 2 : 0;
+            one.Set(new Cell(1, 1, 1), block, stuff == Stuff.None ? (byte)0 : Shapes.Look(stuff, side));
+            if (block == Block.Fence || block == Block.Wall)
+            {
+                // A piece of a row says more than a lonely post.
+                one.Set(new Cell(1, 1, 0), block, Shapes.Look(stuff));
+                one.Set(new Cell(1, 1, 2), block, Shapes.Look(stuff));
+            }
+            Mesher.Build(one, new LightMap(one), new Cell(0, 0, 0), shape);
+            Crop(shape);
+            return shape;
+        }
+
+        /// <summary>Leaves only what belongs to the middle cell of three and moves it to the corner.</summary>
+        static void Crop(MeshData shape)
+        {
+            foreach (List<int> triangles in new[] { shape.Triangles, shape.Glass })
+                for (int i = triangles.Count - 3; i >= 0; i -= 3)
+                {
+                    float z = 0f;
+                    for (int k = 0; k < 3; k++) z += shape.Positions[triangles[i + k] * 3 + 2] / 3f;
+                    if (z < 0.999f || z > 2.001f) triangles.RemoveRange(i, 3);
+                }
+            for (int i = 0; i < shape.Positions.Count; i++) shape.Positions[i] -= 1f;
+        }
+
+        /// <summary>Boxes of a door or a hatch, painted like the blocks.</summary>
+        internal Mesh Panel(List<Box> boxes, GameObject holder)
+        {
+            var shape = new MeshData();
+            Mesher.BuildBoxes(boxes, shape);
+            var mesh = new Mesh { name = "Panel" };
+            Show(holder, mesh, shape);
+            return mesh;
+        }
+
+        void Show(GameObject part, Mesh mesh, MeshData shape)
         {
             if (!pieceLook)
             {
                 pieceLook = new Material(blocks);
-                pieceLook.SetFloat("_Held", 1f);
+                pieceGlass = new Material(glass);
             }
             pieceLook.CopyPropertiesFromMaterial(blocks);
+            pieceGlass.CopyPropertiesFromMaterial(glass);
             pieceLook.SetFloat("_Held", 1f);
-            var one = new World(3, 3, 3);
-            one.Set(new Cell(1, 1, 1), block);
-            var shape = new MeshData();
-            Mesher.Build(one, new LightMap(one), new Cell(0, 0, 0), shape);
-            if (!piece) piece = new Mesh { name = "Piece" };
-            Fill(piece, shape);
-            piece.RecalculateBounds();
-            var part = new GameObject("Piece");
-            part.transform.SetParent(parent, false);
-            part.transform.localPosition = Vector3.one * -1.5f;
-            part.AddComponent<MeshFilter>().sharedMesh = piece;
-            part.AddComponent<MeshRenderer>().sharedMaterial = pieceLook;
+            pieceGlass.SetFloat("_Held", 1f);
+            bool panes = Fill(mesh, shape);
+            mesh.RecalculateBounds();
+            part.AddComponent<MeshFilter>().sharedMesh = mesh;
+            part.AddComponent<MeshRenderer>().sharedMaterials = panes ? new[] { pieceLook, pieceGlass } : new[] { pieceLook };
         }
 
-        Material pieceLook;
+        Material pieceLook, pieceGlass;
         Mesh piece;
 
         public void Paint(GameObject model, float sky, float lamp, float glow, float cold = 0f)
@@ -599,10 +692,10 @@ namespace Glubina
 
         public void Burst(Cell at, Block block, int count)
         {
-            Cell air = run.World.IsSolid(at) ? at.Up : at;
+            Cell air = Blocks.IsOpaque(run.World.Get(at)) ? at.Up : at;
             debrisProperties.SetVector(LocalId, new Vector4(run.Light.Sky(air) / 15f, run.Light.Lamp(air) / 15f, 0f, 0f));
             debris.GetComponent<ParticleSystemRenderer>().SetPropertyBlock(debrisProperties);
-            Color32 colour = tileColours[(int)block];
+            Color32 colour = tileColours[Blocks.HasStuff(Blocks.Base(block)) ? Stuffs.Info(Blocks.StuffOf(block) == Stuff.None ? Stuff.Oak : Blocks.StuffOf(block)).Side : (int)block];
             for (int i = 0; i < count; i++)
             {
                 float shade = Random.Range(0.75f, 1.2f);
@@ -715,6 +808,7 @@ namespace Glubina
             // Going under and coming up happen at once.
             fog = under != wasUnder || Lands.Snap ? air : Color.Lerp(fog, air, 1f - Mathf.Exp(-seconds * (under ? 5f : 1.2f)));
             wasUnder = under;
+            things.Tick();
             Kindle(lampPosition, lampPower, layer, seconds);
             Shader.SetGlobalVector(FogId, new Vector4(fog.r, fog.g, fog.b, fog.a));
             Camera.main.backgroundColor = new Color(fog.r, fog.g, fog.b).gamma;
@@ -732,6 +826,7 @@ namespace Glubina
                 near.Clear();
                 Cell h = run.World.Hearth;
                 if (run.World.HasHearth) Add(new Vector3(h.X + 0.5f, h.Y + 1.25f, h.Z + 0.5f));
+                foreach (Cell c in flames) Add(new Vector3(c.X + 0.5f, c.Y + (run.World.Get(c) == Block.Brazier ? 0.9f : 0.4f), c.Z + 0.5f));
                 foreach (Cell c in torches.Keys) Add(new Vector3(c.X + 0.5f, c.Y + 0.7f, c.Z + 0.5f));
                 near.Sort((a, b) => a.away.CompareTo(b.away));
                 for (int i = 0; i < Fires; i++) fires[i] = i < near.Count ? new Vector4(near[i].at.x, near[i].at.y, near[i].at.z, 1f) : Vector4.zero;

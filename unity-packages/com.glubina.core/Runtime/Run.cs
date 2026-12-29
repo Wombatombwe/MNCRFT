@@ -69,7 +69,7 @@ namespace Glubina.Core
         /// <summary>Everything carried, and what is in the hand.</summary>
         public Bag Bag => items;
         /// <summary>0..1 progress on the block being mined.</summary>
-        public float MiningProgress => isMining ? Math.Min(1f, mined / MineTime(World.Get(mining))) : 0f;
+        public float MiningProgress => isMining ? Math.Min(1f, mined / MineTime(mining)) : 0f;
 
         public Run(World world)
         {
@@ -127,8 +127,8 @@ namespace Glubina.Core
 
         internal void Write(BinaryWriter to)
         {
-            to.Write(Blocks.Count);
-            for (int i = 0; i < Blocks.Count; i++) to.Write(items[i]);
+            to.Write(Blocks.Kinds);
+            for (int i = 0; i < Blocks.Kinds; i++) to.Write(items[i]);
             items.Write(to);
             to.Write((byte)State);
             to.Write(Health);
@@ -158,7 +158,7 @@ namespace Glubina.Core
         {
             var run = new Run(world);
             int known = from.ReadInt32();
-            if (known < 0 || known > Blocks.Count) throw new InvalidDataException("Unknown items.");
+            if (known < 0 || known > Blocks.Kinds) throw new InvalidDataException("Unknown items.");
             for (int i = 0; i < known; i++) run.items[i] = from.ReadInt32();
             if (version >= 15) run.items.Read(from, known, version);
             run.State = (RunState)from.ReadByte();
@@ -201,9 +201,9 @@ namespace Glubina.Core
         /// <summary>Whether the thing in the hand can break a block. Without the pickaxe only what is soft enough for the first one gives way.</summary>
         public bool CanBreak(Block block) => CanMine(block) && (items.Held == Block.Pick || Blocks.Info(block).Tier == 0);
         const float ByHand = 2.5f, Soft = 0.3f;
-        float MineTime(Block block)
+        float MineTime(Cell c)
         {
-            float hardness = Blocks.Info(block).Hardness;
+            float hardness = World.Hardness(c);
             return hardness * (items.Held == Block.Pick ? 1f / (1f + 0.6f * PickTier) : hardness > Soft ? ByHand : 1f) / More(Perk.Digger, 0.3f);
         }
 
@@ -231,7 +231,7 @@ namespace Glubina.Core
                 mined = 0f;
             }
             mined += seconds;
-            if (mined < MineTime(block)) return false;
+            if (mined < MineTime(c)) return false;
 
             StopMining();
             Break(c, block);
@@ -261,6 +261,13 @@ namespace Glubina.Core
             // The first pull takes only the berries.
             if (Pick(c)) return;
             Taking?.Invoke(c);
+            Block thing = World.Thing(c);
+            if (block == Block.Bed || block == Block.BedHead)
+            {
+                int way = Shapes.Pose(World.Look(c)) & 3;
+                Cell half = c + Cell.Sideways[block == Block.Bed ? way : Shapes.Behind(way)];
+                if (World.Get(half) == (block == Block.Bed ? Block.BedHead : Block.Bed)) World.Set(half, Block.Air);
+            }
             World.Set(c, Block.Air);
             if (Blocks.IsDoor(block))
             {
@@ -273,9 +280,10 @@ namespace Glubina.Core
             {
                 if (Pick(c.Up)) above = Block.Bush;
                 Taking?.Invoke(c.Up);
+                Block loose = World.Thing(c.Up);
                 World.Set(c.Up, Block.Air);
                 if (Blocks.IsDoor(above) && Blocks.IsDoor(World.Get(c.Up.Up))) World.Set(c.Up.Up, Block.Air);
-                items[(int)Blocks.Item(above)]++;
+                items[(int)(above == Block.Bush ? above : loose)]++;
             }
             if (block == Block.Chest) Loot(c);
             else if (block == Block.Crate) Unpack(c);
@@ -284,7 +292,7 @@ namespace Glubina.Core
                 // Some of it is good wood.
                 if ((c.GetHashCode() & 3) == 0) items[(int)Block.Timber]++;
             }
-            else if (!Blocks.IsLeaves(block)) items[(int)Blocks.Item(block)]++;
+            else if (!Blocks.IsLeaves(block)) items[(int)thing]++;
             if (block == Block.Heart) State = RunState.Won;
         }
 
@@ -320,11 +328,69 @@ namespace Glubina.Core
             mined = 0f;
         }
 
-        /// <summary>Places a carried block. The player's own two cells are never filled.</summary>
-        public bool Place(Cell c, Block block, Cell feet)
+        /// <summary>Places a carried thing as it stands most often. The player's own two cells are never filled.</summary>
+        public bool Place(Cell c, Block item, Cell feet) => Put(c, item, 0, feet);
+
+        /// <summary>
+        /// Places a carried thing where the player looks, turned as it is wanted there: stairs rise away from him, ladders and
+        /// lanterns hang on the wall that was aimed at, and half a block on another half makes a whole one.
+        /// </summary>
+        public bool Build(Aim aim, Block item, Cell feet, float lookX, float lookZ)
         {
+            Block shape = Blocks.Base(item);
+            Stuff stuff = Blocks.StuffOf(item);
+            int side = aim.Side == 2 || aim.Side == 3 ? -1 : aim.Side < 2 ? aim.Side : aim.Side - 2;
+            if (shape == Block.Slab && State == RunState.Playing && Count(item) > 0)
+            {
+                bool upper = Shapes.Pose(World.Look(aim.Hit)) == 1;
+                if (World.Get(aim.Hit) == Block.Slab && aim.Side == (upper ? 3 : 2) && Whole(aim.Hit)) return true;
+                if (World.Get(aim.Before) == Block.Slab) return Whole(aim.Before);
+            }
+            return Put(aim.Before, item, PoseOf(aim, shape, lookX, lookZ), feet);
+
+            bool Whole(Cell c)
+            {
+                if (World.Thing(c) != item || c.Equals(feet) || c.Equals(feet.Up)) return false;
+                items[(int)item]--;
+                World.SetThing(c, Blocks.Of(Block.Cube, stuff));
+                return true;
+            }
+        }
+
+        /// <summary>How a shape stands when it is put where the player looks.</summary>
+        public static int PoseOf(Aim aim, Block shape, float lookX, float lookZ)
+        {
+            int ahead = Math.Abs(lookX) > Math.Abs(lookZ) ? lookX > 0f ? 0 : 1 : lookZ > 0f ? 2 : 3;
+            bool level = aim.Side != 2 && aim.Side != 3;
+            // The side of the new cell at which it touches what was aimed at.
+            int wall = level ? Shapes.Behind(aim.Side < 2 ? aim.Side : aim.Side - 2) : ahead;
+            bool high = aim.Side == 3 || (level && aim.Y - (float)Math.Floor(aim.Y) > 0.5f);
+            switch (shape)
+            {
+                case Block.Slab: return high ? 1 : 0;
+                case Block.Stairs: return ahead + (high ? 4 : 0);
+                case Block.Arch: return (level ? wall : ahead) + (high ? 0 : 4);
+                case Block.Panel:
+                case Block.Ladder:
+                case Block.Rack:
+                case Block.Banner: return wall;
+                case Block.Gate:
+                case Block.Window:
+                case Block.Bars:
+                case Block.Chair:
+                case Block.Bench:
+                case Block.Bed: return ahead;
+                case Block.Beam: return !level ? 0 : aim.Side < 2 ? 1 : 2;
+                case Block.Lantern: return level ? 4 + wall : aim.Side == 3 ? 1 : 0;
+                default: return 0;
+            }
+        }
+
+        bool Put(Cell c, Block item, int pose, Cell feet)
+        {
+            Block block = Blocks.Base(item);
             if (State != RunState.Playing || block == Block.Air || block == Block.Heart || block == Block.Vault || Blocks.IsItem(block)) return false;
-            if (!World.Contains(c) || World.Get(c) != Block.Air || Count(block) == 0) return false;
+            if (!World.Contains(c) || World.Get(c) != Block.Air || Count(item) == 0) return false;
             if (Blocks.IsSolid(block) && (c.Equals(feet) || c.Equals(feet.Up))) return false;
             // Aimed at the wall, a door still stands on the ground.
             if (block == Block.Door && !World.IsSolid(c.Down)) c = c.Down;
@@ -333,18 +399,70 @@ namespace Glubina.Core
             if (Blocks.NeedsFloor(block) && (!World.IsSolid(c.Down) || World.Water(c) > 1)) return false;
             if (Blocks.IsPlant(block) && !Generator.IsSoil(World.Get(c.Down))) return false;
             if (!TouchesSolid(c)) return false;
-            items[(int)block]--;
+            Cell head = c + Cell.Sideways[pose & 3];
+            if (block == Block.Bed && (!World.Contains(head) || World.Get(head) != Block.Air || head.Equals(feet) || head.Equals(feet.Up))) return false;
+            items[(int)item]--;
             if (block == Block.Hearth) World.Hearth = c;
-            World.Set(c, block);
-            if (block == Block.Door) World.Set(c.Up, Block.DoorTop);
+            World.SetThing(c, item, pose);
+            if (block == Block.Door) World.Set(c.Up, Block.DoorTop, World.Look(c));
+            if (block == Block.Bed) World.Set(head, Block.BedHead, World.Look(c));
             return true;
         }
 
         bool TouchesSolid(Cell c)
         {
             foreach (Cell step in Cell.Neighbours)
-                if (World.IsSolid(c + step)) return true;
+                if (Blocks.IsSolid(World.Get(c + step)) || Blocks.IsShape(World.Get(c + step))) return true;
             return false;
+        }
+
+        /// <summary>Any wood does where wood is asked for, and any rock where stone is.</summary>
+        static readonly Block[] Woods = { Block.Timber, Block.Birch, Block.Spruce, Block.Cherry, Block.Charwood, Block.Stalk },
+            Rocks = { Block.Stone, Block.MossStone, Block.Sandstone, Block.Clay, Block.PaleClay };
+
+        static Block[] Instead(Block item) => item == Block.Timber ? Woods : item == Block.Stone ? Rocks : null;
+
+        /// <summary>How much there is that a recipe will take for a thing.</summary>
+        public int Have(Block item)
+        {
+            Block[] all = Instead(item);
+            if (all == null) return Count(item);
+            int have = 0;
+            foreach (Block each in all) have += Count(each);
+            return have;
+        }
+
+        void Pay(Block item, int count)
+        {
+            foreach (Block each in Instead(item) ?? new[] { item })
+            {
+                int part = Math.Min(count, Count(each));
+                if (part <= 0) continue;
+                items[(int)each] -= part;
+                count -= part;
+            }
+        }
+
+        /// <summary>Whether there is enough for a shape of a stuff. Here only the very thing it is made of counts.</summary>
+        public bool CanMake(Block shape, Stuff stuff)
+        {
+            if (State != RunState.Playing || !Stuffs.Fits(shape, stuff)) return false;
+            var (item, count, more, _) = Stuffs.Price(shape, stuff);
+            return Raw(item) >= count && (more == Block.Air || Have(more) >= 1);
+        }
+
+        /// <summary>How much there is of what a stuff is made of: any rock for stone, but only oak for oak.</summary>
+        public int Raw(Block item) => item == Block.Stone ? Have(item) : Count(item);
+
+        public bool Make(Block shape, Stuff stuff)
+        {
+            if (!CanMake(shape, stuff)) return false;
+            var (item, count, more, made) = Stuffs.Price(shape, stuff);
+            if (item == Block.Stone) Pay(item, count);
+            else items[(int)item] -= count;
+            if (more != Block.Air) Pay(more, 1);
+            items[(int)Blocks.Of(shape, stuff)] += made;
+            return true;
         }
 
         static (Block, int)[] Of(params (Block, int)[] things) => things;
@@ -399,7 +517,7 @@ namespace Glubina.Core
         {
             if (State != RunState.Playing || !Useful(recipe)) return false;
             foreach (var (item, count) in Recipes[(int)recipe].cost)
-                if (Count(item) < count) return false;
+                if (Have(item) < count) return false;
             return true;
         }
 
@@ -407,7 +525,7 @@ namespace Glubina.Core
         {
             if (!CanCraft(recipe)) return false;
             var (cost, thing, made) = Recipes[(int)recipe];
-            foreach (var (item, count) in cost) items[(int)item] -= count;
+            foreach (var (item, count) in cost) Pay(item, count);
             if (made > 0) items[(int)thing] += made;
             else if (recipe == Recipe.LampOil) Oil = Math.Min(OilLimit, Oil + OilPerCoal);
             else if (thing == Block.Pick) PickTier++;

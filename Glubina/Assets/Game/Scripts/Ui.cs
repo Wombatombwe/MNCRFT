@@ -158,7 +158,15 @@ namespace Glubina
 
         public static int Of(Block item, Run run, int better = 0) => item == Block.Pick ? Tools + Mathf.Min(2, run.PickTier + better) : item == Block.Weapon ? Tools + 3 * Kind(run) + Mathf.Min(2, run.WeaponTier + better) : (int)item;
 
-        public static Rect Area(int picture) => new Rect((float)(picture % Columns) / Columns, 1f - (picture / Columns + 1f) / Rows, 1f / Columns, 1f / Rows);
+        /// <summary>Shapes made of a stuff have a sheet of their own, see <see cref="Things"/>.</summary>
+        public static void Put(RawImage image, int picture)
+        {
+            bool thing = Blocks.IsThing((Block)picture) && Things.Now != null;
+            image.texture = thing ? Things.Now.Sheet : Sheet;
+            image.uvRect = thing ? Things.Now.Area((Block)picture) : Area(picture);
+        }
+
+        static Rect Area(int picture) => new Rect((float)(picture % Columns) / Columns, 1f - (picture / Columns + 1f) / Rows, 1f / Columns, 1f / Rows);
 
         /// <summary>The model to hold, or null when the thing is a plain block.</summary>
         public static string Model(Block item, Run run)
@@ -198,7 +206,7 @@ namespace Glubina
             if (tier >= 0) return tier == 0 ? new Color(0.62f, 0.6f, 0.56f, 0.34f) : tier == 1 ? new Color(0.95f, 0.68f, 0.3f, 0.45f) : new Color(0.25f, 0.85f, 1f, 0.5f);
             if (Run.Meal(item).food > 0f) return new Color(0.5f, 0.85f, 0.3f, 0.3f);
             if (Blocks.IsTrap(item)) return new Color(1f, 0.34f, 0.2f, 0.32f);
-            if (Blocks.IsMachine(item) || item == Block.Pump || item == Block.Cart) return new Color(0.45f, 0.62f, 1f, 0.3f);
+            if (Blocks.IsMachine(item) && !Blocks.Opens(item) || item == Block.Pump || item == Block.Cart) return new Color(0.45f, 0.62f, 1f, 0.3f);
             if (item == Block.Torch || item == Block.Hearth) return new Color(1f, 0.7f, 0.25f, 0.34f);
             if (item == Block.Heart) return new Color(1f, 0.15f, 0.2f, 0.55f);
             if (item == Block.Iron || item == Block.Coal) return new Color(0.85f, 0.75f, 0.6f, 0.2f);
@@ -244,7 +252,7 @@ namespace Glubina
             if (wanted != shownPicture)
             {
                 picture.enabled = wanted > 0;
-                picture.uvRect = Pictures.Area(wanted);
+                Pictures.Put(picture, wanted);
             }
             if (number != shownCount) count.text = number > 1 ? Ui.Short(number) : "";
             shownPicture = wanted;
@@ -256,7 +264,11 @@ namespace Glubina
         public void Show(Block item, Run run, bool dim = false) =>
             Show(item == Block.Air ? 0 : Pictures.Of(item, run), item == Block.Air ? 0 : run.Count(item), Pictures.Glow(item, run), dim);
 
-        public void Redraw(Texture sheet) => picture.texture = sheet;
+        /// <summary>The sheets of pictures have changed.</summary>
+        public void Redraw()
+        {
+            if (shownPicture > 0) Pictures.Put(picture, shownPicture);
+        }
 
         public void Tick(float seconds, bool under, bool marked, float lift = 0f)
         {

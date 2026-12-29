@@ -52,7 +52,7 @@ namespace Glubina.Core
             return s > l ? s : l;
         }
 
-        static readonly bool[] Dense = World.Wanted(Blocks.IsOpaque);
+        static readonly bool[] Dense = World.Wanted(Blocks.IsOpaque), Shading = World.Wanted(Blocks.Shades);
 
         /// <summary>The light inside one column, as if there were walls around it. Several threads may do this at once.</summary>
         internal static void First(Column column, World world)
@@ -62,7 +62,9 @@ namespace Glubina.Core
             int deep = world.Endless ? Column.Size : System.Math.Min(Column.Size, world.SizeZ - column.Z * Column.Size);
             var sky = new byte[column.Blocks.Length * Column.Whole];
             var lamp = new byte[sky.Length];
+            // A shading cell takes light but gives none away.
             var solid = new bool[sky.Length];
+            bool[] shading = null;
             var next = new Queue<int>();
             for (int cube = 0; cube < column.Blocks.Length; cube++)
             {
@@ -73,6 +75,7 @@ namespace Glubina.Core
                     if (all[i] == 0) continue;
                     int at = cube * Column.Whole + i;
                     solid[at] = Dense[all[i]];
+                    if (Shading[all[i]]) (shading ??= new bool[sky.Length])[at] = true;
                     byte light = Blocks.Info((Block)all[i]).Light;
                     if (light == 0) continue;
                     lamp[at] = light;
@@ -87,7 +90,11 @@ namespace Glubina.Core
             {
                 if ((i & 15) >= wide || i >> 4 >= deep) continue;
                 int y = height;
-                while (y > 0 && !solid[i + (y - 1) * layer]) sky[i + --y * layer] = Max;
+                while (y > 0 && !solid[i + (y - 1) * layer])
+                {
+                    sky[i + --y * layer] = Max;
+                    if (shading != null && shading[i + y * layer]) break;
+                }
                 open[i] = y;
             }
             // Full sky only spreads sideways where a neighbour is covered at that height.
@@ -117,7 +124,7 @@ namespace Glubina.Core
                 while (next.Count > 0)
                 {
                     int i = next.Dequeue(), level = map[i];
-                    if (level <= 1) continue;
+                    if (level <= 1 || (shading != null && shading[i])) continue;
                     int x = i & 15, z = i >> 4 & 15, y = i >> 8;
                     if (x > 0) Reach(i - 1, level - 1);
                     if (x < wide - 1) Reach(i + 1, level - 1);
@@ -275,7 +282,7 @@ namespace Glubina.Core
             {
                 Cell c = spread.Dequeue();
                 int level = Level(isSky, c);
-                if (level <= 1) continue;
+                if (level <= 1 || Blocks.Shades(world.Get(c))) continue;
                 foreach (Cell step in Cell.Neighbours)
                 {
                     Cell n = c + step;

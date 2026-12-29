@@ -80,7 +80,7 @@ namespace Glubina.Core
                 case Lesson.Walk: return walked >= WalkMetres;
                 case Lesson.Torch: return torch;
                 case Lesson.Support: return support;
-                case Lesson.Iron: return run.PickTier > 0 || (run.Count(Block.Iron) >= IronNeeded && run.Count(Block.Timber) > 0);
+                case Lesson.Iron: return run.PickTier > 0 || (run.Count(Block.Iron) >= IronNeeded && run.Have(Block.Timber) > 0);
                 case Lesson.Pick: return run.PickTier > 0;
                 case Lesson.Horn: return horn;
                 case Lesson.Siege: return siege.Beaten > 0;

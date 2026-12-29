@@ -102,6 +102,18 @@ namespace Glubina
         /// <summary>Which family of dig and step sounds a block uses.</summary>
         public static string Material(Block block)
         {
+            if (Blocks.IsThing(block))
+                switch (Stuffs.Info(Blocks.StuffOf(block)).Kind)
+                {
+                    case StuffKind.Wood: return "wood";
+                    case StuffKind.Straw:
+                    case StuffKind.Cloth:
+                    case StuffKind.Hedge: return "soft";
+                    case StuffKind.Crystal:
+                    case StuffKind.Glass: return "crystal";
+                    case StuffKind.Metal: return "metal";
+                    default: return "stone";
+                }
             switch (block)
             {
                 case Block.Grass:

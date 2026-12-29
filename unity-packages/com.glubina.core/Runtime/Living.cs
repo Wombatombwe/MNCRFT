@@ -210,7 +210,7 @@ namespace Glubina.Core
         }
 
         static bool Kept(Block block) => block == Block.Bedrock || block == Block.Vault || block == Block.Heart || block == Block.Hearth || block == Block.Site
-            || block == Block.Chest || block == Block.Torch || block == Block.Support || block == Block.Planks || block == Block.Pump || block >= Block.Bricks || Blocks.IsTrap(block) || Blocks.IsMachine(block);
+            || block == Block.Chest || block == Block.Torch || block == Block.Support || block == Block.Planks || block == Block.Pump || (block >= Block.Bricks && block != Block.CopperOre && block != Block.GoldOre) || Blocks.IsTrap(block) || Blocks.IsMachine(block);
 
         /// <summary>For tests: all at once.</summary>
         internal void Reshape(Cell middle, bool fresh, Body player)

@@ -300,8 +300,32 @@ namespace Glubina
         /// <summary>What a thing is called and what it is for.</summary>
         public static (string title, string text) Describe(Block item, Run run)
         {
+            if (Blocks.IsThing(item)) return (Shape(Blocks.Base(item)).title + " " + From(Blocks.StuffOf(item)), Shape(Blocks.Base(item)).text);
             switch (item)
             {
+                case Block.Sand: return ("Песок", "Из песка с углём выходит стекло");
+                case Block.Sandstone: return ("Песчаник", "Тёплый камень пустыни. Из него делают песчаный кирпич");
+                case Block.Clay: return ("Обожжённая глина", "Рыжая и крепкая");
+                case Block.PaleClay: return ("Белая глина", "Из неё делают побелку");
+                case Block.Snow: return ("Снег", "Мягкий, быстро ломается");
+                case Block.Ice: return ("Лёд", "Прозрачный и хрупкий");
+                case Block.Moss: return ("Мох", "Мягкий зелёный ковёр");
+                case Block.Birch: return ("Берёза", "Светлое дерево. Из него выходят светлые доски");
+                case Block.Spruce: return ("Ель", "Тёмное дерево. Из него выходят тёмные доски");
+                case Block.Cherry: return ("Вишня", "Розовое дерево. Из него выходят розовые доски");
+                case Block.Charwood: return ("Огнедрево", "Обугленное дерево Недр. Из него выходят чёрные доски");
+                case Block.Stalk: return ("Ножка гриба", "Из неё выходят бледные грибные доски");
+                case Block.Amethyst: return ("Аметист", "Лиловый кристалл. Идёт на кладку и мебель");
+                case Block.Frost: return ("Вечный лёд", "Светится сам");
+                case Block.MossStone: return ("Мшистый камень", "Из него делают мшистый кирпич");
+                case Block.MossBricks: return ("Мшистый кирпич", "Старая кладка, поросшая мхом");
+                case Block.CopperOre: return ("Медь", "Идёт на медные листы, решётки и фонари");
+                case Block.GoldOre: return ("Золото", "Идёт на самое нарядное: золотые листы, ворота, мебель");
+                case Block.Leaves: return ("Листва", "Живая зелень");
+                case Block.GoldLeaves: return ("Золотая листва", "Осень круглый год");
+                case Block.Needles: return ("Хвоя", "Тёмная зелень");
+                case Block.Blossom: return ("Цветущая ветвь", "Розовые лепестки");
+                case Block.Growth: return ("Поросль", "Ею глубина затягивает раны");
                 case Block.Pick: return (Tier(run.PickTier, false) + " кирка", run.PickTier == 0 ? "Копает землю, камень, уголь и железо" : run.PickTier == 1 ? "Копает и сланец с кристаллами" : "Возьмёт любую породу, даже базальт");
                 case Block.Weapon: return (Weapon(run, run.WeaponTier), "Левая кнопка — удар. " + (run.Hero == Hero.Sapper ? "Бомбы бьют всех рядом с местом взрыва" : Weapons(run.Hero)[run.Second ? 1 : 0].text.Trim().Replace("Для воина: ", "").Replace("Для лучника: ", "").Replace("Для мага: ", "")));
                 case Block.Support: return ("Опора", "Ход с опорами не зарастает");
@@ -349,6 +373,68 @@ namespace Glubina
                 default: return ("", "");
             }
         }
+
+        /// <summary>What a shape is called when it does not matter what it is made of, and what it is for.</summary>
+        public static (string title, string text) Shape(Block shape)
+        {
+            switch (shape)
+            {
+                case Block.Cube: return ("Блок", "Целый блок для стен");
+                case Block.Clear: return ("Прозрачный блок", "Сквозь него видно и проходит свет");
+                case Block.Slab: return ("Полублок", "Пол, крыша или низкая ступень. Два сложатся в целый блок");
+                case Block.Panel: return ("Половинка стены", "Тонкая стена, стоит вдоль края блока");
+                case Block.Stairs: return ("Ступени", "Поднимаешься без прыжка. Из них же выходят скаты крыш, сами стыкуются на углах");
+                case Block.Fence: return ("Забор", "Не перепрыгнуть. Секции соединяются сами");
+                case Block.Wall: return ("Ограда", "Низкая и толстая. Секции соединяются сами");
+                case Block.Gate: return ("Ворота", "E — открыть. Поставь несколько рядом и друг на друга: откроются все вместе");
+                case Block.Window: return ("Окно", "Рама со стеклом. Стоит посередине стены");
+                case Block.Bars: return ("Решётка", "Видно насквозь, но не пройти");
+                case Block.Ladder: return ("Лестница", "Приставь к стене и лезь: вперёд — вверх");
+                case Block.Pillar: return ("Колонна", "Поставь одну на другую: верх и низ украсятся сами");
+                case Block.Beam: return ("Балка", "Ложится вдоль того, к чему приставлена");
+                case Block.Arch: return ("Свод", "Две половинки сходятся аркой. Внизу стены — откос");
+                case Block.Door: return ("Дверь", "E — открыть. На шнуре слушается сигнала");
+                case Block.Hatch: return ("Люк", "Крышка вровень с полом, E — открыть");
+                case Block.Table: return ("Стол", "Сдвинь несколько — выйдет один длинный");
+                case Block.Chair: return ("Стул", "Смотрит на тебя, когда ставишь");
+                case Block.Bench: return ("Скамья", "Для дома и для двора");
+                case Block.Rack: return ("Полка", "С книгами и мелочами, вешается на стену");
+                case Block.Bed: return ("Кровать", "Длиной в два блока");
+                case Block.Carpet: return ("Настил", "Тонкий слой поверх пола");
+                case Block.Lantern: return ("Фонарик", "Стоит на полу или висит под потолком, светит ярко");
+                case Block.Chain: return ("Цепь", "Для фонарей и мостов");
+                case Block.Planter: return ("Клумба", "Ящик с землёй и цветами");
+                case Block.Banner: return ("Знамя", "Висит на стене");
+                case Block.Vase: return ("Ваза", "Стоит на полу или на столе");
+                case Block.Brazier: return ("Жаровня", "Открытый огонь в чаше, светит далеко");
+                case Block.Barrel: return ("Бочка", "Для кладовой и двора");
+                default: return ("", "");
+            }
+        }
+
+        /// <summary>"Of" a stuff.</summary>
+        static string From(Stuff stuff)
+        {
+            switch (stuff)
+            {
+                case Stuff.Red: return "из красной ткани";
+                case Stuff.Blue: return "из синей ткани";
+                case Stuff.Green: return "из зелёной ткани";
+                case Stuff.White: return "из белой ткани";
+                default: return "из " + StuffNames[(int)stuff].of;
+            }
+        }
+
+        static readonly (string name, string of)[] StuffNames =
+        {
+            ("", ""), ("Дуб", "дуба"), ("Берёза", "берёзы"), ("Ель", "ели"), ("Вишня", "вишни"), ("Огнедрево", "огнедрева"), ("Грибное дерево", "грибного дерева"),
+            ("Тёсаный камень", "тёсаного камня"), ("Кирпич", "кирпича"), ("Мшистый кирпич", "мшистого кирпича"), ("Тёмный кирпич", "тёмного кирпича"), ("Песчаный кирпич", "песчаного кирпича"),
+            ("Черепица", "черепицы"), ("Базальт", "базальта"), ("Глина", "глины"), ("Побелка", "белёного камня"), ("Солома", "соломы"),
+            ("Кристалл", "кристалла"), ("Аметист", "аметиста"), ("Лёд", "льда"), ("Стекло", "стекла"), ("Железо", "железа"), ("Медь", "меди"), ("Золото", "золота"),
+            ("Красная ткань", ""), ("Синяя ткань", ""), ("Зелёная ткань", ""), ("Белая ткань", ""), ("Живая изгородь", "живой изгороди")
+        };
+
+        public static string Name(Stuff stuff) => StuffNames[(int)stuff].name;
 
         /// <summary>What the mouse does with a thing in the hand.</summary>
         public static string Use(Block item) =>

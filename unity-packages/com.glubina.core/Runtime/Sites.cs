@@ -294,7 +294,7 @@ namespace Glubina.Core
             {
                 Cell c = site.Cell + new Cell(x, 0, z);
                 float px = c.X + 0.5f - player.X, pz = c.Z + 0.5f - player.Z;
-                if (world.IsSolid(c.Down) && !world.IsSolid(c) && !world.IsSolid(c.Up) && px * px + pz * pz > 5f && (!altar || free.Count == 0)) free.Add(c);
+                if (world.Bears(c) && !world.IsSolid(c) && !world.IsSolid(c.Up) && px * px + pz * pz > 5f && (!altar || free.Count == 0)) free.Add(c);
             }
             foreach (EnemyKind kind in altar ? Guardians(site) : Guests(Generator.LayerAt(world, site.Cell.Y)))
             {
@@ -329,7 +329,7 @@ namespace Glubina.Core
                         continue;
                     }
                     int fall = 0;
-                    for (; fall < 4 && !world.IsSolid(at.Down); fall++) at = at.Down;
+                    for (; fall < 4 && !world.Bears(at); fall++) at = at.Down;
                     if (fall < 4) Come(at);
                 }
             }

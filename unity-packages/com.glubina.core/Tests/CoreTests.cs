@@ -418,7 +418,7 @@ namespace Glubina.Core.Tests
                 Assert.That(after.Run.World.Get(c), Is.EqualTo(before.Run.World.Get(c)));
                 Assert.That(after.Run.Light.Level(c), Is.EqualTo(before.Run.Light.Level(c)));
             }
-            for (int i = 0; i < Blocks.Count; i++)
+            for (int i = 0; i < Blocks.Kinds; i++)
                 Assert.That(after.Run.Count((Block)i), Is.EqualTo(before.Run.Count((Block)i)));
             Assert.That(after.Run.Health, Is.EqualTo(87.5f));
             Assert.That(after.Run.Oil, Is.EqualTo(before.Run.Oil));

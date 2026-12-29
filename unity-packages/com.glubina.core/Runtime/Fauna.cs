@@ -63,6 +63,7 @@ namespace Glubina.Core
         {
             Kind = kind;
             Body = body;
+            body.Climbs = false;
             Yaw = yaw;
             Health = Info.Health;
         }
@@ -146,7 +147,7 @@ namespace Glubina.Core
             {
                 biome = world.Land.DeepAt(c);
                 if (biome == Biome.Rock) return;
-                for (int down = 0; down < 40 && !world.IsSolid(c.Down); down++) c = c.Down;
+                for (int down = 0; down < 40 && !world.Bears(c); down++) c = c.Down;
             }
             else
             {
@@ -215,7 +216,7 @@ namespace Glubina.Core
                 bool wall = world.IsSolid(ahead);
                 bool high = wall && (world.IsSolid(ahead.Up) || (info.Height > 1f && world.IsSolid(ahead.Up.Up)) || info.Speed < 1f);
                 int drop = 0;
-                while (!wall && drop < 4 && !world.IsSolid(ahead + new Cell(0, -1 - drop, 0))) drop++;
+                while (!wall && drop < 4 && !world.Bears(ahead + new Cell(0, -drop, 0))) drop++;
                 bool deepWater = animal.Kind != AnimalKind.Frog && !wall && world.Water(ahead + new Cell(0, -drop, 0)) > 0 && body.Depth <= 0f;
                 if (high || drop > (animal.Kind == AnimalKind.Goat ? 3 : scared ? 2 : 1) || deepWater)
                 {

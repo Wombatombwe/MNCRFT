@@ -10,7 +10,7 @@ namespace Glubina.Core
         public readonly List<float> Positions = new List<float>();
         /// <summary>x, y, z per vertex.</summary>
         public readonly List<float> Normals = new List<float>();
-        /// <summary>u, v per vertex, 0..1 inside one tile.</summary>
+        /// <summary>u, v per vertex, 0..1 inside one tile; of a shape in metres, see <see cref="Shape"/>.</summary>
         public readonly List<float> Uvs = new List<float>();
         /// <summary>Atlas tile per vertex.</summary>
         public readonly List<int> Tiles = new List<int>();
@@ -19,6 +19,11 @@ namespace Glubina.Core
         /// <summary>sky light, lamp light, ambient occlusion per vertex, each 0..1.</summary>
         public readonly List<float> Shade = new List<float>();
         public readonly List<int> Triangles = new List<int>();
+        /// <summary>Those one sees through.</summary>
+        public readonly List<int> Glass = new List<int>();
+
+        /// <summary>Added to a side: part of a shape, which knows itself how its picture lies; too thin for hollows; the picture lies on its side.</summary>
+        public const int Shape = 8, Thin = 16, Turned = 32;
 
         public int VertexCount => Tiles.Count;
 
@@ -31,6 +36,7 @@ namespace Glubina.Core
             Sides.Clear();
             Shade.Clear();
             Triangles.Clear();
+            Glass.Clear();
         }
     }
 
@@ -70,7 +76,13 @@ namespace Glubina.Core
                 var local = new Cell(x, y, z);
                 var c = new Cell(chunk.X * size + x, chunk.Y * size + y, chunk.Z * size + z);
                 Block block = world.Get(c);
-                if (!world.Contains(c) || !Blocks.IsOpaque(block)) continue;
+                if (!world.Contains(c)) continue;
+                if (Blocks.IsShape(block) && block != Block.Cube)
+                {
+                    AddShape(world, light, mesh, local, c, block, false);
+                    continue;
+                }
+                if (!Blocks.IsOpaque(block)) continue;
                 bool seen = false;
                 for (int side = 0; side < 6; side++)
                 {
@@ -78,9 +90,152 @@ namespace Glubina.Core
                     if (Blocks.IsOpaque(world.Get(front))) continue;
                     if (!seen) around.Look(world, c);
                     seen = true;
-                    AddFace(world, light, mesh, local, front, side, block == Block.Vault && Rune(world, c, side) ? RuneTile : Tile(block, side));
+                    AddFace(world, light, mesh, local, front, side, block == Block.Vault && Rune(world, c, side) ? RuneTile : block == Block.Cube ? CubeTile(world.Look(c), side) : Tile(block, side));
                 }
             }
+        }
+
+        static int CubeTile(byte look, int side)
+        {
+            StuffInfo info = Stuffs.Info(Shapes.StuffOf(look));
+            return side == 2 || side == 3 ? info.Top : info.Side;
+        }
+
+        static void AddShape(World world, LightMap light, MeshData mesh, Cell local, Cell c, Block block, bool cracks) =>
+            AddBoxes(world, light, mesh, local, c, Shapes.Draw(world, c, block), cracks);
+
+        /// <summary>Boxes by themselves in full light, for a door that swings or a thing in the hand. The middle of the cell is at 0.5.</summary>
+        public static void BuildBoxes(List<Box> boxes, MeshData mesh)
+        {
+            mesh.Clear();
+            AddBoxes(null, null, mesh, new Cell(0, 0, 0), default, boxes, false);
+        }
+
+        static void AddBoxes(World world, LightMap light, MeshData mesh, Cell local, Cell c, List<Box> boxes, bool cracks)
+        {
+            Block block = world == null ? Block.Air : world.Get(c);
+            byte look = world == null ? (byte)0 : world.Look(c);
+            for (int k = 0; k < boxes.Count; k++)
+            {
+                Box b = boxes[k];
+                float wide = b.X1 - b.X0, high = b.Y1 - b.Y0, deep = b.Z1 - b.Z0;
+                int longest = high >= wide && high >= deep ? 1 : wide >= deep ? 0 : 2;
+                for (int side = 0; side < 6; side++)
+                {
+                    Cell n = Cell.Neighbours[side];
+                    float plane = side == 0 ? b.X1 : side == 1 ? b.X0 : side == 2 ? b.Y1 : side == 3 ? b.Y0 : side == 4 ? b.Z1 : b.Z0;
+                    bool edge = plane == ((side & 1) == 0 ? 16f : 0f);
+                    if (edge && world != null)
+                    {
+                        Cell front = c + n;
+                        Block next = world.Get(front);
+                        if (Blocks.IsOpaque(next) || (b.Glass && next == block && world.Look(front) == look)) continue;
+                    }
+                    if (Inside(boxes, k, side, plane)) continue;
+                    int axis = side >> 1, first = mesh.VertexCount;
+                    // The grain runs along the picture; a board that stands or lies across has it turned.
+                    bool turned = b.Along && longest == (axis == 1 ? 2 : 1) && axis != longest;
+                    int flags = side | MeshData.Shape | (b.Fine ? MeshData.Thin : 0) | (turned ? MeshData.Turned : 0);
+                    float shift = 0f;
+                    if (b.Along)
+                    {
+                        // A thin piece is cut out of the middle of one board, each out of another.
+                        float low = turned ? axis == 0 ? b.Z0 : b.X0 : axis == 1 ? b.Z0 : b.Y0, size = turned ? axis == 0 ? deep : wide : axis == 1 ? deep : high;
+                        if (size < 4f) shift = ((k * 5 + side) % 4 * 4f + (4f - size) * 0.5f - low) / 16f;
+                    }
+                    for (int corner = 0; corner < 4; corner++)
+                    {
+                        int cr = corner == 1 || corner == 2 ? 1 : -1, cu = corner >= 2 ? 1 : -1;
+                        Cell r = Right[side], u = Up[side];
+                        float x = Pick(n.X + cr * r.X + cu * u.X, b.X0, b.X1), y = Pick(n.Y + cr * r.Y + cu * u.Y, b.Y0, b.Y1), z = Pick(n.Z + cr * r.Z + cu * u.Z, b.Z0, b.Z1);
+                        mesh.Positions.Add(local.X + x);
+                        mesh.Positions.Add(local.Y + y);
+                        mesh.Positions.Add(local.Z + z);
+                        mesh.Normals.Add(n.X);
+                        mesh.Normals.Add(n.Y);
+                        mesh.Normals.Add(n.Z);
+                        float across = axis == 0 ? z : x, up = axis == 1 ? z : y;
+                        if (!cracks && !b.Along)
+                        {
+                            across += axis == 0 ? local.Z : local.X;
+                            up += axis == 1 ? local.Z : local.Y;
+                        }
+                        if (turned) (across, up) = (up, across);
+                        mesh.Uvs.Add(across);
+                        mesh.Uvs.Add(cracks ? up : up + shift);
+                        mesh.Tiles.Add(cracks ? 0 : axis == 1 ? b.Top : b.Side);
+                        mesh.Sides.Add(flags);
+                        if (world == null)
+                        {
+                            mesh.Shade.Add(1f);
+                            mesh.Shade.Add(0f);
+                            mesh.Shade.Add(1f);
+                        }
+                        else Shine(world, light, mesh, c, x, y, z, n);
+                    }
+                    List<int> triangles = b.Glass && !cracks ? mesh.Glass : mesh.Triangles;
+                    triangles.Add(first);
+                    triangles.Add(first + 2);
+                    triangles.Add(first + 1);
+                    triangles.Add(first);
+                    triangles.Add(first + 3);
+                    triangles.Add(first + 2);
+                }
+            }
+
+            float Pick(int sign, float low, float high) => (sign > 0 ? high : low) / 16f;
+        }
+
+        /// <summary>Whether another box of the same shape lies flat against the whole of a side, so that nobody will ever see it.</summary>
+        static bool Inside(List<Box> boxes, int k, int side, float plane)
+        {
+            Box b = boxes[k];
+            for (int i = 0; i < boxes.Count; i++)
+            {
+                if (i == k) continue;
+                Box o = boxes[i];
+                if (o.Glass) continue;
+                bool x = o.X0 <= b.X0 && o.X1 >= b.X1, y = o.Y0 <= b.Y0 && o.Y1 >= b.Y1, z = o.Z0 <= b.Z0 && o.Z1 >= b.Z1;
+                bool over = side < 2 ? y && z && Holds(o.X0, o.X1) : side < 4 ? x && z && Holds(o.Y0, o.Y1) : x && y && Holds(o.Z0, o.Z1);
+                if (over) return true;
+            }
+            return false;
+
+            bool Holds(float low, float high) => (side & 1) == 0 ? low <= plane && high > plane : high >= plane && low < plane;
+        }
+
+        /// <summary>Light and shade at any point: what the eight cells around it have, the filled ones left out.</summary>
+        static void Shine(World world, LightMap light, MeshData mesh, Cell c, float x, float y, float z, Cell n)
+        {
+            // A little out of the face, so that its own side counts more than what is behind it.
+            x += n.X * 0.12f - 0.5f;
+            y += n.Y * 0.12f - 0.5f;
+            z += n.Z * 0.12f - 0.5f;
+            int ix = (int)Math.Floor(x), iy = (int)Math.Floor(y), iz = (int)Math.Floor(z);
+            float fx = x - ix, fy = y - iy, fz = z - iz, sky = 0f, lamp = 0f, open = 0f, filled = 0f;
+            for (int i = 0; i < 8; i++)
+            {
+                float part = ((i & 1) == 0 ? 1f - fx : fx) * ((i & 2) == 0 ? 1f - fy : fy) * ((i & 4) == 0 ? 1f - fz : fz);
+                if (part <= 0f) continue;
+                var at = new Cell(c.X + ix + (i & 1), c.Y + iy + (i >> 1 & 1), c.Z + iz + (i >> 2));
+                if (Blocks.IsOpaque(world.Get(at)))
+                {
+                    filled += part;
+                    continue;
+                }
+                sky += light.Sky(at) * part;
+                lamp += light.Lamp(at) * part;
+                open += part;
+            }
+            if (open < 0.001f)
+            {
+                sky = light.Sky(c);
+                lamp = light.Lamp(c);
+                open = 1f;
+            }
+            mesh.Shade.Add(sky / (open * LightMap.Max));
+            mesh.Shade.Add(lamp / (open * LightMap.Max));
+            mesh.Shade.Add(Math.Max(0f, 1f - filled * 1.1f));
         }
 
         // A ring on the floor and a belt along the wall.
@@ -115,7 +270,7 @@ namespace Glubina.Core
         // By the number of filled cells out of eight around a point: how far it moves towards them, in units of Round.
         static readonly float[] Pull = { 0f, 1.05f, 0.68f, 0.34f, 0f, -0.26f, -0.52f, -0.85f, 0f };
 
-        static bool Natural(Block block) => block <= Block.Bedrock && block != Block.Heart || block == Block.Leaves || block == Block.Growth || (block >= Block.Sand && block < Block.Bricks && block != Block.Cactus && block != Block.Lightfruit);
+        static bool Natural(Block block) => block == Block.CopperOre || block == Block.GoldOre || block <= Block.Bedrock && block != Block.Heart || block == Block.Leaves || block == Block.Growth || (block >= Block.Sand && block < Block.Bricks && block != Block.Cactus && block != Block.Lightfruit);
 
         /// <summary>
         /// The cells around the one that is being drawn. Where a point of the surface goes depends only on the place and on
@@ -193,6 +348,12 @@ namespace Glubina.Core
         public static void BuildOne(World world, LightMap light, Cell c, MeshData mesh)
         {
             mesh.Clear();
+            Block block = world.Get(c);
+            if (Blocks.IsShape(block) && block != Block.Cube)
+            {
+                AddShape(world, light, mesh, new Cell(0, 0, 0), c, block, true);
+                return;
+            }
             around ??= new Around();
             around.Look(world, c);
             for (int side = 0; side < 6; side++)
@@ -221,7 +382,7 @@ namespace Glubina.Core
                 Cell a = front + new Cell(cr * r.X, cr * r.Y, cr * r.Z);
                 Cell b = front + new Cell(cu * u.X, cu * u.Y, cu * u.Z);
                 Cell d = a + new Cell(cu * u.X, cu * u.Y, cu * u.Z);
-                bool sa = world.IsSolid(a), sb = world.IsSolid(b), sd = world.IsSolid(d);
+                bool sa = Closed(world, a), sb = Closed(world, b), sd = Closed(world, d);
                 bool useD = !sd && !(sa && sb);
                 int open = 1 + (sa ? 0 : 1) + (sb ? 0 : 1) + (useD ? 1 : 0);
                 float sky = light.Sky(front) + (sa ? 0 : light.Sky(a)) + (sb ? 0 : light.Sky(b)) + (useD ? light.Sky(d) : 0);
@@ -322,6 +483,13 @@ namespace Glubina.Core
                 for (int k = 0; k < 3; k++) mesh.Shade.Add(lights[k] * w0 + lights[3 + k] * w1 + lights[6 + k] * w2 + lights[9 + k] * w3);
                 return mesh.VertexCount - 1;
             }
+        }
+
+        /// <summary>Whether a cell throws a shade into the corners beside it.</summary>
+        static bool Closed(World world, Cell c)
+        {
+            Block block = world.Get(c);
+            return Blocks.IsSolid(block) && (!Blocks.IsShape(block) || block == Block.Cube);
         }
 
         static float Exact(float value) => (float)Math.Floor(value * 2048f + 0.5f) / 2048f;

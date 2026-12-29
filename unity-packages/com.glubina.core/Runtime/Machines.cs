@@ -59,9 +59,9 @@ namespace Glubina.Core
         }
 
         static bool Carries(Block block) => block == Block.Cord || block == Block.Lever || block == Block.LeverOn || block == Block.Plate || block == Block.FoePlate;
-        static bool Obeys(Block block) => Blocks.IsDoor(block) || Blocks.IsHatch(block) || Blocks.IsTrap(block) || block == Block.Pump || block == Block.Rail;
+        static bool Obeys(Block block) => Blocks.Opens(block) || Blocks.IsTrap(block) || block == Block.Pump || block == Block.Rail;
         /// <summary>Things of these kinds that stand side by side act as one.</summary>
-        static bool ActsTogether(Block block) => Blocks.IsDoor(block) || Blocks.IsHatch(block) || block == Block.Spikes;
+        static bool ActsTogether(Block block) => Blocks.Opens(block) || block == Block.Spikes;
 
         /// <summary>Where a signal gets from a cell: beside it, also one step up or down, and right above and below.</summary>
         static readonly Cell[] Reaches = MakeReaches();
@@ -165,8 +165,9 @@ namespace Glubina.Core
             var all = new List<Cell> { from };
             Block kind = Blocks.Item(world.Get(from));
             if (!ActsTogether(kind)) return all;
+            // A gate may be several blocks high.
             for (int i = 0; i < all.Count && all.Count < MostGates; i++)
-                foreach (Cell side in Cell.Sideways)
+                foreach (Cell side in kind == Block.Gate ? Cell.Neighbours : Cell.Sideways)
                 {
                     Cell n = all[i] + side;
                     Block block = world.Get(n);
@@ -202,7 +203,7 @@ namespace Glubina.Core
         void Signal(Cell c, bool on)
         {
             Block block = world.Get(c);
-            if (Blocks.IsDoor(block) || Blocks.IsHatch(block))
+            if (Blocks.Opens(block))
             {
                 if (on) Open(c);
                 else closing[c] = 0f;
@@ -233,11 +234,13 @@ namespace Glubina.Core
         {
             closing.Remove(gate);
             Block block = world.Get(gate);
-            if (block == Block.Hatch) world.Set(gate, Block.OpenHatch);
+            byte look = world.Look(gate);
+            if (block == Block.Hatch) world.Set(gate, Block.OpenHatch, look);
+            else if (block == Block.Gate) world.Set(gate, Block.OpenGate, look);
             else if (block == Block.Door)
             {
-                world.Set(gate, Block.OpenDoor);
-                world.Set(gate.Up, Block.OpenDoorTop);
+                world.Set(gate, Block.OpenDoor, look);
+                world.Set(gate.Up, Block.OpenDoorTop, look);
             }
             else return;
             Note(block == Block.Hatch ? SiegeEvent.HatchOpens : SiegeEvent.DoorOpens, gate);
@@ -251,18 +254,20 @@ namespace Glubina.Core
             foreach (Cell c in some)
             {
                 Block block = world.Get(c);
-                if (block != Block.OpenDoor && block != Block.OpenHatch)
+                if (block != Block.OpenDoor && block != Block.OpenHatch && block != Block.OpenGate)
                 {
                     closing.Remove(c);
                     continue;
                 }
                 if ((closing[c] -= seconds) > 0f || InTheWay(player, c, block == Block.OpenDoor ? 2f : 1f)) continue;
                 closing.Remove(c);
-                if (block == Block.OpenHatch) world.Set(c, Block.Hatch);
+                byte look = world.Look(c);
+                if (block == Block.OpenHatch) world.Set(c, Block.Hatch, look);
+                else if (block == Block.OpenGate) world.Set(c, Block.Gate, look);
                 else
                 {
-                    world.Set(c, Block.Door);
-                    world.Set(c.Up, Block.DoorTop);
+                    world.Set(c, Block.Door, look);
+                    world.Set(c.Up, Block.DoorTop, look);
                 }
                 Note(block == Block.OpenHatch ? SiegeEvent.HatchCloses : SiegeEvent.DoorCloses, c);
             }
@@ -302,9 +307,9 @@ namespace Glubina.Core
                     Note(SiegeEvent.LeverTurns, c);
                     return true;
             }
-            if (!Blocks.IsDoor(block) && !Blocks.IsHatch(block)) return false;
+            if (!Blocks.Opens(block)) return false;
             Cell gate = Blocks.LowerDoor(c, block);
-            bool open = block == Block.OpenDoor || block == Block.OpenDoorTop || block == Block.OpenHatch;
+            bool open = block == Block.OpenDoor || block == Block.OpenDoorTop || block == Block.OpenHatch || block == Block.OpenGate;
             foreach (Cell each in Together(gate))
             {
                 if (open) closing[each] = 0f;
@@ -318,6 +323,15 @@ namespace Glubina.Core
         {
             Block block = world.Get(c);
             Cell gate = Blocks.LowerDoor(c, block);
+            if (Blocks.IsGate(block))
+            {
+                foreach (Cell each in Together(gate))
+                {
+                    if (block == Block.Gate) Open(each);
+                    if (block == Block.Gate || closing.ContainsKey(each)) closing[each] = DoorWaits;
+                }
+                return;
+            }
             if (block != Block.Door && block != Block.DoorTop)
             {
                 if (closing.ContainsKey(gate)) closing[gate] = DoorWaits;

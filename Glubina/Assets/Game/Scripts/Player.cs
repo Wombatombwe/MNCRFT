@@ -170,7 +170,7 @@ namespace Glubina
                 stepAt = walked + 1.9f;
                 if (walked > 0.1f)
                 {
-                    string ground = Sounds.Material(run.World.Get(body.Feet.Down));
+                    string ground = Sounds.Material(run.World.Thing(run.World.IsLow(body.Feet) ? body.Feet : body.Feet.Down));
                     if (body.Depth > 0.15f) sounds.Play("wade", null, 0.5f);
                     else sounds.Play(ground == "soft" ? "step_soft" : "step_stone", null, 0.8f);
                 }
@@ -202,12 +202,14 @@ namespace Glubina
         void Aim()
         {
             Vector3 from = eye.transform.position, along = eye.transform.forward;
-            found = Sight.Find(run.World, from.x, from.y, from.z, along.x, along.y, along.z, Reach, out hit, out before);
+            found = Sight.Find(run.World, from.x, from.y, from.z, along.x, along.y, along.z, Reach, out aim);
+            (hit, before) = (aim.Hit, aim.Before);
             Target = found ? hit : (Cell?)null;
         }
 
         bool found;
         Cell hit, before;
+        Aim aim;
 
         /// <summary>The weapon strikes whenever it is in the hand. Anything else hits only who stands in the way.</summary>
         bool Fight(Mouse mouse)
@@ -304,20 +306,20 @@ namespace Glubina
                 digSoundIn = 0f;
                 return;
             }
-            Block block = run.World.Get(hit);
+            Block block = run.World.Get(hit), thing = run.World.Thing(hit);
             bool free = block != Block.Heart || run.HeartFree, can = run.CanBreak(block) && free;
             if (swing ? !swing.isPlaying : thrust <= 0f) Swing();
             digSoundIn -= seconds;
             if (digSoundIn <= 0f)
             {
                 digSoundIn = 0.4f;
-                sounds.Play(can ? "dig_" + Sounds.Material(block) : "deny", WorldView.Centre(hit), 0.8f);
-                if (can) view.Burst(before, block, 4);
+                sounds.Play(can ? "dig_" + Sounds.Material(thing) : "deny", WorldView.Centre(hit), 0.8f);
+                if (can) view.Burst(before, thing, 4);
                 else hud.Say(!free ? "Сердце не отдать, пока жив Хранитель" : block == Block.Site ? "Нажми E" : block == Block.Bedrock ? "Это не пробить" : run.CanMine(block) ? "Возьми в руку кирку" : "Нужна кирка получше");
             }
             if (!run.Mine(hit, seconds)) return;
             sounds.Play("break", WorldView.Centre(hit));
-            view.Burst(hit, block, 18);
+            view.Burst(hit, thing, 18);
             if (block == Block.Chest) hud.Say("В сундуке припасы: руда, факелы и опоры");
             else if (block == Block.Hearth) hud.Say("Горн в сумке. Поставь его там, где будет дом", 5f);
             else if (block == Block.BerryBush) hud.Say("Ягоды можно съесть: G", 3f);
@@ -336,7 +338,7 @@ namespace Glubina
                 sounds.Play("deny", null, 0.5f);
                 hud.Say(run.World.Get(hit) == Block.Rail ? "Здесь уже стоит вагонетка" : "Вагонетку ставят на рельсы");
             }
-            else if (found && run.Place(before, held, body.Feet))
+            else if (found && run.Build(aim, held, body.Feet, eye.transform.forward.x, eye.transform.forward.z))
             {
                 thrust = 1f;
                 sounds.Play("place", WorldView.Centre(before));
@@ -358,9 +360,9 @@ namespace Glubina
         void Place()
         {
             ShowTool();
-            // Steps up are smoothed, falls are not.
+            // Steps are smoothed, falls are not.
             sitting = Mathf.MoveTowards(sitting, siege.Riding != null ? 0.5f : 0f, Time.deltaTime * 2.5f);
-            smoothY = siege.Riding == null && body.Y > smoothY && body.Y < smoothY + 1.6f ? Mathf.Lerp(smoothY, body.Y, 1f - Mathf.Exp(-Time.deltaTime * 18f)) : body.Y;
+            smoothY = siege.Riding == null && (body.Y > smoothY && body.Y < smoothY + 1.6f || body.Grounded && body.Y < smoothY && body.Y > smoothY - 0.7f) ? Mathf.Lerp(smoothY, body.Y, 1f - Mathf.Exp(-Time.deltaTime * 18f)) : body.Y;
             // The camera itself never sways or shakes, only the hands do.
             float bob = Mathf.Sin(walked * 3.3f) * 0.035f * Mathf.Clamp01(velocity.magnitude / WalkSpeed);
             eye.transform.SetPositionAndRotation(

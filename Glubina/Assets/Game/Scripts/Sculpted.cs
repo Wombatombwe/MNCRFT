@@ -21,6 +21,8 @@ namespace Glubina
                 case (int)Block.Crystal: return 22;
                 case (int)Block.Amethyst: return 23;
                 case (int)Block.Frost: return 24;
+                case (int)Block.CopperOre: return 25;
+                case (int)Block.GoldOre: return 26;
                 default: return tile;
             }
         }
@@ -44,6 +46,8 @@ namespace Glubina
                 case (int)Block.PaleClay:
                 case (int)Block.Amethyst:
                 case (int)Block.Frost:
+                case (int)Block.CopperOre:
+                case (int)Block.GoldOre:
                 case 76:
                 case 77:
                 case 78: return true;
@@ -87,7 +91,7 @@ namespace Glubina
             Dictionary<int, List<Vector3>[]> all = Gems();
             for (int i = 0; i + 3 < data.VertexCount; i++)
             {
-                if (data.Uvs[i * 2] != 0f || data.Uvs[i * 2 + 1] != 0f || !all.TryGetValue(data.Tiles[i], out List<Vector3>[] four)) continue;
+                if (data.Sides[i] >= MeshData.Shape || data.Uvs[i * 2] != 0f || data.Uvs[i * 2 + 1] != 0f || !all.TryGetValue(data.Tiles[i], out List<Vector3>[] four)) continue;
                 int side = data.Sides[i], axis = side < 2 ? 0 : side < 4 ? 1 : 2, whole = Whole(data.Tiles[i]) + axis * 128;
                 Vector3 middle = (positions[i] + positions[i + 1] + positions[i + 2] + positions[i + 3]) / 4f;
                 Cell facing = Cell.Neighbours[side];

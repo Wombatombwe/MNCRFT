@@ -13,7 +13,7 @@ namespace Glubina.Core
 
         /// <summary>In chunks.</summary>
         public readonly int X, Z;
-        public readonly byte[][] Blocks, Damp, Sky, Lamp;
+        public readonly byte[][] Blocks, Damp, Looks, Sky, Lamp;
         /// <summary>The sky light of a cube that has no light of its own.</summary>
         public readonly byte[] Open;
         /// <summary>Something here is not as it was made, so it has to be kept.</summary>
@@ -34,6 +34,7 @@ namespace Glubina.Core
             int cubes = (height + Size - 1) / Size;
             Blocks = new byte[cubes][];
             Damp = new byte[cubes][];
+            Looks = new byte[cubes][];
             Sky = new byte[cubes][];
             Lamp = new byte[cubes][];
             Open = new byte[cubes];
@@ -48,7 +49,14 @@ namespace Glubina.Core
             return cube == null ? Block.Air : (Block)cube[At(x, y, z)];
         }
 
-        public void Put(int x, int y, int z, Block block) => Write(Blocks, x, y, z, (byte)block);
+        /// <summary>Puts a block; of a shape also the stuff and the pose, see <see cref="Shapes"/>.</summary>
+        public void Put(int x, int y, int z, Block block, byte look = 0)
+        {
+            Write(Blocks, x, y, z, (byte)block);
+            if (look != 0 || Looks[y >> 4] != null) Write(Looks, x, y, z, look);
+        }
+
+        public byte LookAt(int x, int y, int z) => Looks[y >> 4] == null ? (byte)0 : Looks[y >> 4][At(x, y, z)];
         public int DampAt(int x, int y, int z) => Damp[y >> 4] == null ? 0 : Damp[y >> 4][At(x, y, z)];
 
         public static void Write(byte[][] cubes, int x, int y, int z, byte value)
@@ -333,7 +341,56 @@ namespace Glubina.Core
         }
 
         public Block Get(int x, int y, int z) => Get(new Cell(x, y, z));
-        public bool IsSolid(Cell c) => Blocks.IsSolid(Get(c));
+
+        /// <summary>The stuff and the pose of a shape, see <see cref="Shapes"/>. Plain blocks have 0.</summary>
+        public byte Look(Cell c)
+        {
+            Column column = Holding(c);
+            return column == null ? (byte)0 : column.LookAt(c.X, c.Y, c.Z);
+        }
+
+        /// <summary>What a cell holds, as it is carried.</summary>
+        public Block Thing(Cell c)
+        {
+            Block block = Get(c), item = Blocks.Item(block);
+            return Blocks.HasStuff(block) ? Blocks.Of(item, Shapes.StuffOf(Look(c))) : item;
+        }
+
+        /// <summary>Whether nobody can walk into a cell. A step or a carpet is no hindrance.</summary>
+        public bool IsSolid(Cell c)
+        {
+            Block block = Get(c);
+            return Blocks.IsSolid(block) && !(Blocks.IsShape(block) && Shapes.IsLow(block, Look(c)));
+        }
+
+        /// <summary>Whether there is something low in a cell to stand on: half a block, a stair, a bench.</summary>
+        public bool IsLow(Cell c)
+        {
+            Block block = Get(c);
+            return Blocks.IsShape(block) && Shapes.IsLow(block, Look(c));
+        }
+
+        /// <summary>Whether someone with his feet in this cell has something below them.</summary>
+        public bool Bears(Cell feet) => IsSolid(feet.Down) || IsLow(feet) || Get(feet.Down) == Block.Stairs;
+
+        /// <summary>Whether a cell keeps the rain off what is below it.</summary>
+        public bool Covers(Cell c) => Blocks.IsSolid(Get(c));
+
+        /// <summary>Whether water and gas cannot get into a cell.</summary>
+        internal bool Dams(Cell c)
+        {
+            Block block = Get(c);
+            return Blocks.IsSolid(block) && !Shapes.IsLoose(block);
+        }
+
+        /// <summary>How long what stands in a cell holds.</summary>
+        internal float Hardness(Cell c)
+        {
+            Block block = Get(c);
+            float hardness = Blocks.Info(block).Hardness;
+            Stuff stuff = Blocks.HasStuff(block) ? Shapes.StuffOf(Look(c)) : Stuff.None;
+            return stuff == Stuff.None ? hardness : hardness * Stuffs.Info(stuff).Hard;
+        }
 
         /// <summary>First row above everything solid at a place, 0 where there is no land.</summary>
         internal int Top(int x, int z)
@@ -447,16 +504,19 @@ namespace Glubina.Core
         /// <summary>How high the water stands in a full cell under open air.</summary>
         public const float Surface = 0.9f;
 
-        public bool Set(Cell c, Block block)
+        /// <summary>Puts down a thing as it is carried, in some pose.</summary>
+        internal bool SetThing(Cell c, Block item, int pose = 0) => Set(c, Blocks.Base(item), Blocks.IsThing(item) ? Shapes.Look(Blocks.StuffOf(item), pose) : (byte)0);
+
+        public bool Set(Cell c, Block block, byte look = 0)
         {
             Column column = Holding(c);
             if (column == null) return false;
             Block old = column.Get(c.X, c.Y, c.Z);
-            if (old == block) return false;
-            column.Put(c.X, c.Y, c.Z, block);
+            if (old == block && column.LookAt(c.X, c.Y, c.Z) == look) return false;
+            column.Put(c.X, c.Y, c.Z, block, look);
             column.Changed = true;
             column.Packed = null;
-            if (column.DampAt(c.X, c.Y, c.Z) != 0 && Blocks.IsSolid(block))
+            if (column.DampAt(c.X, c.Y, c.Z) != 0 && Dams(c))
             {
                 Column.Write(column.Damp, c.X, c.Y, c.Z, 0);
                 Flowed?.Invoke(c);

@@ -154,7 +154,7 @@ namespace Glubina.Core
                 for (int y = 0; y <= 1; y++)
                 {
                     Cell c = at + side + new Cell(0, y, 0);
-                    if (world.IsSolid(c) || world.IsSolid(c.Up) || !world.IsSolid(c.Down) || CartOn(c) != null) continue;
+                    if (world.IsSolid(c) || world.IsSolid(c.Up) || !world.Bears(c) || CartOn(c) != null) continue;
                     player.MoveTo(c);
                     return;
                 }

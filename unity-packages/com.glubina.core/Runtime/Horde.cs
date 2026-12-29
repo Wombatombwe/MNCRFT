@@ -199,7 +199,7 @@ namespace Glubina.Core
             {
                 double turn = random.NextDouble() * Math.PI * 2, away = 11 + random.NextDouble() * 15;
                 Cell c = player.Feet + new Cell((int)(Math.Cos(turn) * away), random.Next(-5, 6), (int)(Math.Sin(turn) * away));
-                if (!world.Contains(c) || world.IsSolid(c) || world.IsSolid(c.Up) || !world.IsSolid(c.Down) || world.Water(c) > 0 || Generator.Between(c, world.Heart) < Generator.HallRadius + 2) continue;
+                if (!world.Contains(c) || world.IsSolid(c) || world.IsSolid(c.Up) || !world.Bears(c) || world.Water(c) > 0 || Generator.Between(c, world.Heart) < Generator.HallRadius + 2) continue;
                 if (!Free(c.X + 0.5f, c.Y + 0.8f, c.Z + 0.5f, player.X, player.Y + 1.5f, player.Z)) return c;
             }
             return null;
@@ -230,7 +230,7 @@ namespace Glubina.Core
                     if (scout.Watch >= ScoutWatch) Report(player);
                     return;
                 }
-                if (body.Grounded && world.IsSolid(body.Feet.Down)) scout.Goal = paths.Away(body.Feet, out Cell next) ? next : (Cell?)null;
+                if (body.Grounded && world.Bears(body.Feet)) scout.Goal = paths.Away(body.Feet, out Cell next) ? next : (Cell?)null;
                 if (scout.Goal is Cell to)
                 {
                     Toward(body, to, out goX, out goZ);

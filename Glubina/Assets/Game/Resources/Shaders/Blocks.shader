@@ -45,7 +45,7 @@ Shader "Glubina/Blocks"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
-                float4 uv : TEXCOORD0;      // along the face, tile, tiles per metre; 2 more: each block takes one of the four in its picture; 4 more: a gem
+                float4 uv : TEXCOORD0;      // along the face, tile, tiles per metre; 2 more: each block takes one of the four in its picture; 4 more: a gem; 8 more: too thin for hollows; 16 more: the picture lies on its side
                 float4 shade : TEXCOORD1;   // sky, lamp, occlusion, height within the block
             };
 
@@ -110,6 +110,16 @@ Shader "Glubina/Blocks"
                 float3 right = axis < 0.5 ? float3(0, 0, 1) : float3(1, 0, 0);
                 float3 up = axis > 0.5 && axis < 1.5 ? float3(0, 0, 1) : float3(0, 1, 0);
                 float tile = round(i.kind.x - axis * 128.0), perMetre = i.kind.y;
+                bool turned = perMetre > 15.9;
+                if (turned)
+                {
+                    perMetre -= 16.0;
+                    float3 other = right;
+                    right = up;
+                    up = other;
+                }
+                bool thin = perMetre > 7.9;
+                if (thin) perMetre -= 8.0;
                 bool gem = perMetre > 3.9;
                 if (gem) perMetre -= 4.0;
                 bool cells = perMetre > 1.9;
@@ -132,7 +142,7 @@ Shader "Glubina/Blocks"
 
 #if !defined(GLUBINA_PLAIN)
                 UNITY_BRANCH
-                if (_Depth > 0.0 && away < SEEN_DEEP && !gem)
+                if (_Depth > 0.0 && away < SEEN_DEEP && !gem && !thin)
                 {
                     // The cut through a meadow has an upper and a lower end.
                     float row = floor(uv.y * 2.0) * 0.5;

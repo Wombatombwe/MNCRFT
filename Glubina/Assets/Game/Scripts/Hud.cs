@@ -257,10 +257,9 @@ namespace Glubina
         /// <summary>The things in the bag look like those in the world. Call after the settings have changed.</summary>
         public void Adjust()
         {
-            Texture sheet = Pictures.Sheet;
-            foreach (Tile tile in tiles) tile.Redraw(sheet);
-            foreach (Gain gain in gains) gain.Icon.texture = sheet;
-            Bags.Redraw(sheet);
+            foreach (Tile tile in tiles) tile.Redraw();
+            foreach (Gain gain in gains) Pictures.Put(gain.Icon, Pictures.Of(gain.Item, run));
+            Bags.Redraw();
         }
 
         void OnGained(Block item, int count)
@@ -276,7 +275,7 @@ namespace Glubina
                 gain.Count = 0;
                 gain.Shown = 0f;
                 gain.Y = 0f;
-                gain.Icon.uvRect = Pictures.Area(Pictures.Of(item, run));
+                Pictures.Put(gain.Icon, Pictures.Of(item, run));
             }
             gain.Count += count;
             gain.Left = 3.2f;

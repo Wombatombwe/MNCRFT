@@ -27,7 +27,7 @@ namespace Glubina.Core
             {
                 var c = new Cell(random.Next(3, width - 3), random.Next(8, ground - 9), random.Next(3, width - 3));
                 if (world.Get(c) != Block.Air || world.Water(c) > 0 || world.Gas(c) > 0 || Between(c, world.Heart) < HallRadius + 5) continue;
-                while (!world.IsSolid(c.Down)) c = c.Down;
+                while (!world.Bears(c)) c = c.Down;
                 for (int k = random.Next(1, 4); k > 0; k--)
                 {
                     Cell at = c + new Cell(random.Next(-1, 2), 0, random.Next(-1, 2));
@@ -47,7 +47,7 @@ namespace Glubina.Core
             for (int x = -reach; x <= reach; x++)
             {
                 Cell c = middle + new Cell(x, y, z);
-                if ((x == 0 && z == 0) || !world.Contains(c) || !world.IsSolid(c.Down) || world.IsSolid(c) || world.IsSolid(c.Up)) continue;
+                if ((x == 0 && z == 0) || !world.Contains(c) || !world.Bears(c) || world.IsSolid(c) || world.IsSolid(c.Up)) continue;
                 float away = Between(c, wish) + 2f * Math.Abs(y);
                 if (away >= least) continue;
                 least = away;
@@ -70,7 +70,7 @@ namespace Glubina.Core
         public bool ByFire { get; internal set; }
         /// <summary>Where the things of the dead player lie, or null.</summary>
         public Cell? Pack { get; private set; }
-        readonly int[] packed = new int[Blocks.Count];
+        readonly int[] packed = new int[Blocks.Kinds];
 
         /// <summary>The Heart has been taken: the great aim is reached, and life goes on.</summary>
         public bool HasHeart => items[(int)Block.Heart] > 0;
@@ -137,7 +137,7 @@ namespace Glubina.Core
         internal void Drop(Cell at)
         {
             Pack = at;
-            for (int i = 0; i < Blocks.Count; i++)
+            for (int i = 0; i < Blocks.Kinds; i++)
             {
                 if (i == (int)Block.Heart || i == (int)Block.Hearth || i == (int)Block.Pick || i == (int)Block.Weapon) continue;
                 packed[i] += items[i];
@@ -148,7 +148,7 @@ namespace Glubina.Core
         internal void PickUp()
         {
             Pack = null;
-            for (int i = 0; i < Blocks.Count; i++)
+            for (int i = 0; i < Blocks.Kinds; i++)
             {
                 items[i] += packed[i];
                 packed[i] = 0;
@@ -215,7 +215,7 @@ namespace Glubina.Core
 
         void LiveOn(Body player, float seconds)
         {
-            if (player.Grounded || world.IsSolid(player.Feet.Down)) prey = player.Feet;
+            if (player.Grounded || world.Bears(player.Feet)) prey = player.Feet;
             run.ByFire = Near(player, WarmReach);
             if (Noise >= 1f && !Attacked && Keeper == null && fighting == null && UntilSiege > Calm) Prowl(player);
             Noise = Math.Max(0f, Noise - seconds * NoiseFades);
@@ -297,13 +297,13 @@ namespace Glubina.Core
             {
                 double turn = random.NextDouble() * Math.PI * 2, away = 11 + random.NextDouble() * 13;
                 Cell c = at + new Cell((int)(Math.Cos(turn) * away), random.Next(-6, 7), (int)(Math.Sin(turn) * away));
-                if (!world.Contains(c) || world.IsSolid(c) || world.IsSolid(c.Up) || !world.IsSolid(c.Down) || Generator.Between(c, world.Heart) < Generator.HallRadius + 2 || paths.Far(c) == int.MaxValue) continue;
+                if (!world.Contains(c) || world.IsSolid(c) || world.IsSolid(c.Up) || !world.Bears(c) || Generator.Between(c, world.Heart) < Generator.HallRadius + 2 || paths.Far(c) == int.MaxValue) continue;
                 if (!Free(c.X + 0.5f, c.Y + 0.8f, c.Z + 0.5f, player.X, player.Y + 1.5f, player.Z)) return c;
             }
             for (int attempt = 0; attempt < 12; attempt++, angle += 0.7)
             {
                 Cell c = at + new Cell((int)(Math.Cos(angle) * 8), 0, (int)(Math.Sin(angle) * 8));
-                if (!Burrow(c) || !Burrow(c.Up) || !world.IsSolid(c.Down)) continue;
+                if (!Burrow(c) || !Burrow(c.Up) || !world.Bears(c)) continue;
                 world.Set(c, Block.Air);
                 world.Set(c.Up, Block.Air);
                 Wound(c);
@@ -354,7 +354,7 @@ namespace Glubina.Core
                 world.Set(old.Cell, Block.Air);
                 world.Sites.Remove(old);
             }
-            while (at.Y > 1 && world.Contains(at) && !world.IsSolid(at.Down)) at = at.Down;
+            while (at.Y > 1 && world.Contains(at) && !world.Bears(at)) at = at.Down;
             if (!world.Contains(at) || world.Get(at) != Block.Air) at = Generator.Beside(world, player.Feet, player.Feet, 4) ?? Generator.TopCell(world, Inside(at.X), Inside(at.Z));
             run.Drop(at);
             world.Set(at, Block.Site);

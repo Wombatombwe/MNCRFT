@@ -25,9 +25,9 @@ namespace Glubina.Core.Tests
         {
             Run run = Start();
             foreach (Block item in Enum.GetValues(typeof(Block)).Cast<Block>().Where(b => b != Block.Air).Select(Blocks.Item).Distinct()) run.Give(item, 3);
-            for (int i = 1; i < Blocks.Count; i++) Assert.That(run.Bag.Find((Block)i) >= 0, Is.EqualTo(run.Count((Block)i) > 0), ((Block)i).ToString());
+            for (int i = 1; i < Blocks.Kinds; i++) Assert.That(run.Bag.Find((Block)i) >= 0, Is.EqualTo(run.Count((Block)i) > 0), ((Block)i).ToString());
             run.Bag.Sort();
-            for (int i = 1; i < Blocks.Count; i++) Assert.That(run.Bag.Find((Block)i) >= 0, Is.EqualTo(run.Count((Block)i) > 0), ((Block)i).ToString());
+            for (int i = 1; i < Blocks.Kinds; i++) Assert.That(run.Bag.Find((Block)i) >= 0, Is.EqualTo(run.Count((Block)i) > 0), ((Block)i).ToString());
         }
 
         [Test]
@@ -67,11 +67,11 @@ namespace Glubina.Core.Tests
         {
             Run run = Start();
             run.Give(Block.Iron, 5);
-            Block[] before = Enumerable.Range(0, Bag.Size).Select(run.Bag.At).ToArray();
+            Block[] before = Enumerable.Range(0, Bag.Least).Select(run.Bag.At).ToArray();
             run.Drop(new Cell(5, 90, 5));
-            Assert.That(Enumerable.Range(0, Bag.Size).Select(run.Bag.At).Where(b => b != Block.Air), Is.EqualTo(new[] { Block.Weapon, Block.Pick }));
+            Assert.That(Enumerable.Range(0, Bag.Least).Select(run.Bag.At).Where(b => b != Block.Air), Is.EqualTo(new[] { Block.Weapon, Block.Pick }));
             run.PickUp();
-            Assert.That(Enumerable.Range(0, Bag.Size).Select(run.Bag.At), Is.EqualTo(before));
+            Assert.That(Enumerable.Range(0, Bag.Least).Select(run.Bag.At), Is.EqualTo(before));
         }
 
         [Test]
@@ -84,7 +84,7 @@ namespace Glubina.Core.Tests
             run.Bag.Chosen = 5;
             var save = new Save { Run = run, Body = new Body(run.World, Generator.SpawnCell(run.World)), Siege = new Siege(run), Slot = run.Bag.Chosen };
             Bag after = Save.FromBytes(save.ToBytes()).Run.Bag;
-            Assert.That(Enumerable.Range(0, Bag.Size).Select(after.At), Is.EqualTo(Enumerable.Range(0, Bag.Size).Select(run.Bag.At)));
+            Assert.That(Enumerable.Range(0, Bag.Least).Select(after.At), Is.EqualTo(Enumerable.Range(0, Bag.Least).Select(run.Bag.At)));
             Assert.That(after.Held, Is.EqualTo(Block.Rail));
         }
 

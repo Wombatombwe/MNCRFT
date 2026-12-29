@@ -1,0 +1,167 @@
+using System.Collections;
+using System.Linq;
+using Glubina.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.TestTools;
+
+namespace Glubina.Tests
+{
+    /// <summary>Shapes and stuffs as a player sees and builds them.</summary>
+    public sealed partial class PlayTests
+    {
+        void Set(Cell c, Block shape, Stuff stuff, int pose = 0) => World.Set(c, shape, Shapes.Look(stuff, pose));
+
+        /// <summary>A wide floor under the open sky, with everything above it gone.</summary>
+        Cell Yard(int x, int z)
+        {
+            Cell from = game.Player.Feet + new Cell(3, 0, 3);
+            for (int i = -6; i < x + 2; i++)
+            for (int k = -6; k < z + 2; k++)
+            {
+                for (int j = 0; j < 14; j++) World.Set(from + new Cell(i, j, k), Block.Air);
+                World.Set(from + new Cell(i, -1, k), Block.Grass);
+                World.Set(from + new Cell(i, -2, k), Block.Dirt);
+            }
+            return from;
+        }
+
+        [UnityTest, Timeout(300000)]
+        public IEnumerator EveryShapeIsSeen()
+        {
+            yield return Tap(Key.Enter);
+            Cell yard = Yard(20, 22);
+            foreach (Stuff stuff in new[] { Stuff.Cherry, Stuff.Charwood, Stuff.SandBricks, Stuff.Slate, Stuff.Crystal, Stuff.Amethyst, Stuff.Copper, Stuff.Gold })
+            {
+                for (int x = 0; x < 14; x++) for (int z = 0; z < 10; z++) for (int y = 0; y < 3; y++) World.Set(yard + new Cell(x, y, z), Block.Air);
+                int at = 0;
+                foreach (Block shape in Stuffs.All)
+                {
+                    if (!Stuffs.Fits(shape, stuff) || shape == Block.Door || shape == Block.Hatch) continue;
+                    Cell c = yard + new Cell(at % 7 * 2, 0, at / 7 * 2);
+                    bool back = shape == Block.Stairs || shape == Block.Chair || shape == Block.Bench || shape == Block.Rack || shape == Block.Panel || shape == Block.Gate || shape == Block.Window || shape == Block.Bars || shape == Block.Ladder;
+                    Set(c, shape, stuff, back ? 2 : shape == Block.Beam ? 1 : 0);
+                    if (shape == Block.Fence || shape == Block.Wall) Set(c + new Cell(1, 0, 0), shape, stuff);
+                    at++;
+                }
+                Cell seat = yard + new Cell(6, 2, -4);
+                World.Set(seat.Down, Block.Planks);
+                game.Player.Stand(seat, 0f, 28f);
+                yield return new WaitForSeconds(1f);
+                yield return Shot($"200_shapes_{stuff}");
+            }
+        }
+
+        [UnityTest, Timeout(300000)]
+        public IEnumerator AHouseIsBuiltOfShapes()
+        {
+            yield return Tap(Key.Enter);
+            Cell yard = Yard(24, 20), at = yard + new Cell(8, 0, 6);
+            // Walls of plaster between beams, a gable of stairs, glass, a door of cherry.
+            for (int y = 0; y < 4; y++)
+            for (int z = 0; z < 7; z++)
+            for (int x = 0; x < 9; x++)
+            {
+                bool edgeX = x == 0 || x == 8, edgeZ = z == 0 || z == 6;
+                if (!edgeX && !edgeZ) continue;
+                Cell c = at + new Cell(x, y, z);
+                if (edgeX && edgeZ) Set(c, Block.Pillar, Stuff.Spruce);
+                else if (y == 0) World.Set(c, Block.Bricks);
+                else if (y < 3 && (x == 2 || x == 6 || z == 3)) Set(c, Block.Window, Stuff.Spruce, edgeZ ? 2 : 0);
+                else World.Set(c, Block.Plaster);
+            }
+            for (int k = -1; k < 5; k++)
+            for (int x = -1; x < 10; x++)
+            {
+                if (k == 4) continue;
+                Set(at + new Cell(x, 4 + k, k), Block.Stairs, Stuff.Slate, 2);
+                Set(at + new Cell(x, 4 + k, 6 - k), Block.Stairs, Stuff.Slate, 3);
+                if (x == 0 || x == 8) for (int z = k + 1; z < 6 - k; z++) Set(at + new Cell(x, 4 + k, z), Block.Cube, Stuff.Spruce);
+            }
+            for (int x = -1; x < 10; x++) Set(at + new Cell(x, 7, 3), Block.Slab, Stuff.Slate, 0);
+            Cell door = at + new Cell(4, 0, 0);
+            World.Set(door.Up, Block.Air);
+            World.Set(door, Block.Air);
+            Run.Give(Blocks.Of(Block.Door, Stuff.Cherry), 1);
+            Assert.That(Run.Place(door, Blocks.Of(Block.Door, Stuff.Cherry), game.Player.Feet));
+            for (int x = -4; x < 13; x++)
+            {
+                if (x == 4 || x == 3 || x == 5) Set(at + new Cell(x, 0, -4), Block.Gate, Stuff.Iron, 2);
+                else Set(at + new Cell(x, 0, -4), x == 2 || x == 6 ? Block.Wall : Block.Fence, x == 2 || x == 6 ? Stuff.Stone : Stuff.Spruce);
+            }
+            Set(at + new Cell(2, 1, -4), Block.Lantern, Stuff.Copper);
+            Set(at + new Cell(6, 1, -4), Block.Lantern, Stuff.Copper);
+            for (int z = -3; z < 0; z++) Set(at + new Cell(4, 0, z), Block.Carpet, Stuff.Stone);
+            foreach (int x in new[] { 1, 2, 6, 7 }) Set(at + new Cell(x, 0, -1), Block.Planter, Stuff.Clay);
+            Set(at + new Cell(-2, 0, -1), Block.Bench, Stuff.Oak, 2);
+            Set(at + new Cell(10, 0, -2), Block.Brazier, Stuff.Iron);
+            Set(at + new Cell(10, 0, 0), Block.Barrel, Stuff.Oak);
+            // Inside.
+            for (int x = 1; x < 8; x++) for (int z = 1; z < 6; z++) World.Set(at + new Cell(x, -1, z), Block.Planks);
+            Set(at + new Cell(3, 0, 3), Block.Table, Stuff.Cherry);
+            Set(at + new Cell(4, 0, 3), Block.Table, Stuff.Cherry);
+            Set(at + new Cell(3, 1, 3), Block.Vase, Stuff.Gold);
+            Set(at + new Cell(2, 0, 3), Block.Chair, Stuff.Cherry, 1);
+            Set(at + new Cell(5, 0, 3), Block.Chair, Stuff.Cherry, 0);
+            Set(at + new Cell(1, 0, 5), Block.Bed, Stuff.Birch, 0);
+            Set(at + new Cell(2, 0, 5), Block.BedHead, Stuff.Birch, 0);
+            Set(at + new Cell(6, 1, 5), Block.Rack, Stuff.Birch, 2);
+            Set(at + new Cell(7, 1, 5), Block.Rack, Stuff.Birch, 2);
+            Set(at + new Cell(5, 0, 5), Block.Barrel, Stuff.Oak);
+            for (int x = 3; x < 6; x++) for (int z = 1; z < 3; z++) Set(at + new Cell(x, 0, z), Block.Carpet, Stuff.Blue);
+            Set(at + new Cell(4, 3, 3), Block.Lantern, Stuff.Gold);
+            Set(at + new Cell(4, 4, 3), Block.Chain, Stuff.Gold);
+            Set(at + new Cell(4, 2, 5), Block.Banner, Stuff.Red, 2);
+            game.Player.Stand(at + new Cell(-3, 0, -9), 35f, -2f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("201_house");
+            game.Player.Stand(at + new Cell(4, 0, -3), 0f, 5f);
+            yield return new WaitForSeconds(0.8f);
+            yield return Shot("202_door");
+            Assert.That(game.Siege.Turn(door));
+            game.Player.Stand(at + new Cell(6, 0, 1), -35f, 12f);
+            yield return new WaitForSeconds(0.8f);
+            yield return Shot("203_inside");
+
+            // Everything in the bag, and more of it than there is room for.
+            foreach (Block raw in new[] { Block.Timber, Block.Birch, Block.Spruce, Block.Cherry, Block.Stone, Block.Coal, Block.Crystal, Block.Iron, Block.CopperOre, Block.GoldOre, Block.Sand }) Run.Give(raw, 40);
+            Run.Give(Block.Birch, 24);
+            Stuff[] of = { Stuff.Oak, Stuff.Cherry, Stuff.Gold, Stuff.Crystal };
+            foreach (Stuff stuff in of)
+                foreach (Block shape in Stuffs.All.Where(s => Stuffs.Fits(s, stuff))) Run.Give(Blocks.Of(shape, stuff), 3);
+            yield return Tap(Key.Tab);
+            yield return Click(Hud.Bags.PointOfWorks);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("204_works");
+            yield return Click(Hud.Bags.PointOf(Stuff.Birch));
+            int before = Run.Count(Blocks.Of(Block.Stairs, Stuff.Birch)), birch = Run.Count(Block.Birch);
+            yield return Click(Hud.Bags.PointOfShape(Block.Stairs));
+            Assert.That(Run.Count(Blocks.Of(Block.Stairs, Stuff.Birch)), Is.EqualTo(before + Stuffs.Price(Block.Stairs, Stuff.Birch).made));
+            Assert.That(Run.Count(Block.Birch), Is.EqualTo(birch - 1));
+            yield return new WaitForSeconds(1f);
+            yield return Shot("205_birch");
+            Assert.That(Run.Bag.Size, Is.GreaterThan(Bag.Least));
+            for (int i = 0; i < 4; i++)
+            {
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = Hud.Bags.PointOf(Stuff.Gold), scroll = new Vector2(0f, -120f) });
+                yield return null;
+            }
+            yield return Click(Hud.Bags.PointOf(Stuff.Gold));
+            yield return new WaitForSeconds(1.2f);
+            yield return Shot("206_gold");
+            yield return Tap(Key.Tab);
+
+            // Built by hand: a stair goes where one looks.
+            Hold(Blocks.Of(Block.Stairs, Stuff.Birch));
+            game.Player.Stand(yard + new Cell(2, 0, 0), 180f, 50f);
+            yield return new WaitForSeconds(0.6f);
+            Cell aimed = game.Player.Target.Value.Up;
+            yield return Click(Vector2.zero, MouseButton.Right);
+            yield return new WaitForSeconds(0.4f);
+            Assert.That(World.Thing(aimed), Is.EqualTo(Blocks.Of(Block.Stairs, Stuff.Birch)));
+            yield return Shot("207_stair_in_hand");
+        }
+    }
+}

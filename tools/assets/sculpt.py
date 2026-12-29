@@ -19,7 +19,7 @@ from scipy.spatial import ConvexHull, cKDTree
 
 SIZE, FINE, GRID = 512, 2, 8
 # Rows of the second sheet, for the numbers from 64 on.
-MORE = 4
+MORE = 6
 N = SIZE * FINE
 # The relief goes this deep, in blocks. The shader has the same number.
 DEEP = 0.14
@@ -1092,22 +1092,22 @@ def crate():
     return finish(s, "fff0d0", 0.5, sink=0.7)
 
 
-def cloth():
-    """Heavy red weave with a woven border."""
+def cloth(colours=("5a0f14", "8c1c1e", "b8322a", "d85a42"), trim=("b07a24", "e6b84c", "ffe49a"), white="ffd8c8"):
+    """Heavy weave with a woven border."""
     s = Sheet(1, 0)
     threads = 26
     a, b = np.sin(s.u * threads * 2 * np.pi), np.sin(s.v * threads * 2 * np.pi)
     over = (np.floor(s.u * threads * 2) + np.floor(s.v * threads * 2)) % 2
     fold = noise(3, 2, 3)
     s.h = -0.03 + (np.where(over > 0, a, b) ** 2 - 0.5) * 0.01 + (fold - 0.5) * 0.03
-    s.colour = ramp(np.clip(0.4 + (fold - 0.5) * 0.7 + (noise(26, octaves=2) - 0.5) * 0.35, 0, 1), ["5a0f14", "8c1c1e", "b8322a", "d85a42"])
+    s.colour = ramp(np.clip(0.4 + (fold - 0.5) * 0.7 + (noise(26, octaves=2) - 0.5) * 0.35, 0, 1), list(colours))
     strip = np.abs(s.v - 0.5)
     gold = smooth(np.abs(strip - 0.36), 0.035, 0.028)
     step = np.abs((s.u * 4) % 1 - 0.5) * 2
     diamond = smooth(np.abs(step - strip * 5), 0.24, 0.16) * (strip < 0.24)
-    s.colour = mix(s.colour, ramp(np.clip(noise(26, octaves=2), 0, 1), ["b07a24", "e6b84c", "ffe49a"]), np.clip(gold + diamond, 0, 1))
+    s.colour = mix(s.colour, ramp(np.clip(noise(26, octaves=2), 0, 1), list(trim)), np.clip(gold + diamond, 0, 1))
     s.gloss[:] = 0.08
-    return finish(s, "ffd8c8", 0.3)
+    return finish(s, white, 0.3)
 
 
 def hearth():
@@ -1160,6 +1160,67 @@ def fruit():
     return finish(s, "ffffff", 0.35, 0.4)
 
 
+def plates(colours, nail, dent=0.4, white="ffffff"):
+    """Four hammered plates to a block, each held by its nails."""
+    s = Sheet(1, 0)
+    i, j = np.minimum((s.u * 2).astype(int), 1), np.minimum((s.v * 2).astype(int), 1)
+    which = i + 2 * j
+    f, g = s.u * 2 - i, s.v * 2 - j
+    edge = np.minimum(np.minimum(f, 1 - f), np.minimum(g, 1 - g)) / 2
+    beaten, brushed = noise(13, octaves=3), noise(3, 70, 4)
+    top = -rng.uniform(0, 0.006, 4)[which] + (f - 0.5) * rng.uniform(-0.012, 0.012, 4)[which] + (beaten - 0.5) * 0.02 * dent
+    s.h = np.minimum(top, -0.045 + np.maximum(edge - 0.004, 0) * 3.4)
+    # The middle of each plate lies a little deeper than its border.
+    s.h -= smooth(edge, 0.052, 0.06) * 0.012
+    s.colour = ramp(np.clip(0.46 + rng.uniform(-0.1, 0.1, 4)[which] + (brushed - 0.5) * 0.35 + (beaten - 0.5) * 0.35 * dent + (g - 0.5) * 0.16, 0, 1), colours)
+    s.colour = mix(s.colour, s.colour * 0.55, 1 - smooth(edge, 0.002, 0.012))
+    s.gloss[:] = 0.78 - 0.25 * smooth(beaten, 0.4, 0.8)
+    for a in (0.056, 0.444, 0.556, 0.944):
+        for b in (0.056, 0.444, 0.556, 0.944):
+            away = np.hypot(s.u - a, s.v - b)
+            s.h = np.where(away < 0.019, np.sqrt(np.clip(0.019 ** 2 - away ** 2, 0, 1)) * 0.8 - 0.012, s.h)
+            s.colour = np.where((away < 0.019)[..., None], rgb(nail), s.colour * (1 - 0.35 * np.exp(-((away - 0.022) / 0.007) ** 2))[..., None])
+    return finish(s, white, 0.6, sink=0.7)
+
+
+def cut_gems(colours, floor, glow, white):
+    """Bricks sawn out of crystal: clear, with slanted faces and a light deep inside."""
+    s = Sheet(1, 0)
+    rows = 4
+    row = np.minimum((s.v * rows).astype(int), rows - 1)
+    along = s.u * 2 + 0.5 * (row % 2)
+    which = row * 2 + along.astype(int) % 2
+    f, g = along % 1, s.v * rows - row
+    p, q = (f - 0.5) / 2, (g - 0.5) / rows
+    edge = np.minimum(0.25 - np.abs(p), 0.5 / rows - np.abs(q))
+    s.h = np.minimum(-0.008, -0.05 + np.maximum(edge - 0.003, 0) * 1.7)
+    # Which of the slanted sides one looks at decides the tone.
+    slope = edge < 0.028
+    way = np.where(0.25 - np.abs(p) < 0.5 / rows - np.abs(q), np.where(p > 0, 0.1, -0.12), np.where(q > 0, 0.24, -0.22))
+    inside = np.abs(noise(5, 7, 4) - 0.5)
+    tone = 0.5 + rng.uniform(-0.1, 0.1, 8)[which] + np.where(slope, way, (p - q) * 0.9) - smooth(inside, 0.05, 0.0) * 0.14 + smooth(noise(9, octaves=3), 0.66, 0.8) * 0.2
+    s.colour = mix(ramp(np.clip(tone, 0, 1), colours), rgb(floor), 1 - smooth(edge, 0.002, 0.007))
+    s.glow = np.clip(tone, 0, 1) * smooth(edge, 0.004, 0.02) * glow
+    s.gloss[:] = 0.95
+    return finish(s, white, 0.6, sink=0.6)
+
+
+def glass():
+    """Almost nothing: a hint of blue, a few streaks. The relief tells the shader how much is to be seen."""
+    s = Sheet(1, 0)
+    across = (s.u + s.v) / np.sqrt(2)
+    streak = np.zeros_like(s.u)
+    for at, wide, strong in ((0.44, 0.045, 1.0), (0.56, 0.016, 0.8), (0.98, 0.03, 0.7)):
+        streak = np.maximum(streak, smooth(np.abs(across - at), wide, wide * 0.7) * strong)
+    border = np.minimum(np.minimum(s.u, 1 - s.u), np.minimum(s.v, 1 - s.v))
+    rim = smooth(border, 0.035, 0.02) * 0.8
+    seen = np.maximum(streak * smooth(border, 0.05, 0.09), rim)
+    look = np.concatenate([mix(ramp(0.5 + (noise(3) - 0.5) * 0.4, ["a8d4dc", "c4e6ea", "def4f4"]), rgb("ffffff"), seen * 0.6), np.ones((N, N, 1))], -1)
+    relief = np.stack([np.full((N, N), 0.5), np.full((N, N), 0.5), np.full((N, N), 0.97), seen], -1)
+    few = lambda a: a.reshape(SIZE, FINE, SIZE, FINE, -1).mean((1, 3))
+    return few(look), few(relief), []
+
+
 COAL, COPPER = ["050508", "0e0f16", "1b1d29", "343a50", "7f8bb4"], ["5e2410", "a04a22", "d97b42", "ffb27a", "ffe6c4"]
 CYAN, VIOLET = ["0b4a78", "1489bd", "35c3ea", "86eeff", "f0ffff"], ["35108a", "6a2bd2", "9a58ff", "cfa6ff", "fbf0ff"]
 
@@ -1201,6 +1262,23 @@ TILES = {
     88: lambda: wall(["1e1c24", "302d38", "46424f", "5e5968", "807a8a"], "0c0b10", 3, 2, 0, "c8c0d8", 0.35),
     89: lambda: wall(["b0844c", "cda266", "e2be84", "f2d8a4", "fdeccb"], "8a5e36", 2, 1, 0, "fffae8"),
     90: plaster, 91: cloth,
+    92: lambda: ore(["0a3a36", "17766a", "38b898", "e88a4a", "ffd8a8"], STONE, 0.12, "2a9a80", 3, blunt=0.45, small=8, long=(0.24, 0.36), wide=(0.09, 0.13), out=(0.04, 0.09), gloss=0.8),
+    93: lambda: ore(["7a4a08", "c88a14", "f6c330", "ffe678", "fffbd8"], DARK, 0.2, "e0a020", 3, blunt=0.4, small=8, long=(0.24, 0.36), wide=(0.085, 0.12), out=(0.04, 0.1), gloss=0.95),
+    94: lambda: finish(carpentry(4, ["a88a5c", "c8ac7a", "e2ca9a", "f2e0b8", "fdf4da"], True), "ffffff", 0.45, sink=0.5),
+    95: lambda: finish(carpentry(4, ["2c1a10", "452c1c", "5f412b", "7a5940", "9a7859"], True), "ffe8d0", 0.45, sink=0.5),
+    96: lambda: finish(carpentry(4, ["7a3038", "a04c50", "c26c6a", "dc9088", "f2bcae"], True), "fff0ea", 0.45, sink=0.5),
+    97: lambda: finish(carpentry(4, ["131113", "221e20", "332d2f", "484042", "655b5b"], True), "e8dcd8", 0.45, sink=0.5),
+    98: lambda: finish(carpentry(4, ["9aa88c", "b8c4a4", "d0d8bc", "e6ead4", "f8faec"], True), "ffffff", 0.45, sink=0.5),
+    99: lambda: plates(["4a505c", "69717f", "8d96a4", "b0b8c4", "d6dce4"], "5a616d"),
+    100: lambda: plates(["6a2c18", "9a4a28", "c56c3e", "e4945e", "ffc898"], "7a3c22", 0.8, "ffe8d8"),
+    101: lambda: plates(["8a5a0c", "c08a1c", "e8b838", "fbd868", "fff4b0"], "a06c10", 0.55, "ffffe0"),
+    102: lambda: cut_gems(["0b4a78", "1684b4", "38b8dc", "84e4f8", "e4feff"], "062a44", 0.35, "f0ffff"),
+    103: lambda: cut_gems(["35108a", "5e2ab8", "8c52e4", "c096fb", "f4e6ff"], "1c0838", 0.35, "fbf0ff"),
+    104: lambda: cloth(("0f1f4a", "1c3a7c", "2c5cac", "5088d0"), ("a8b4c4", "d4dce6", "ffffff"), "d8e4ff"),
+    105: lambda: cloth(("12301a", "20502a", "347a3c", "5aa458"), ("b07a24", "e6b84c", "ffe49a"), "e0ffd8"),
+    106: lambda: cloth(("a89c88", "cabfa8", "e4dcc8", "f8f4e6"), ("8c1c1e", "b8322a", "d85a42"), "ffffff"),
+    107: lambda: wall(["5a5f69", "777d88", "969ca6", "b2b8c0", "d2d6dc"], "343840", 2, 1),
+    108: glass,
     77: lambda: baked(["8a3620", "ac4c2c", "c8643c", "dc8258", "f0a880"], "5a2010", "ffe0c8"),
     78: lambda: baked(["b47e54", "cc9a6e", "e0b48a", "f0d0ac", "fce8d0"], "84583a", "fff6e8"),
 }
@@ -1357,8 +1435,8 @@ def preview(done, path):
 
 
 # Tiles no block has, for the pictures with all their gems. Sculpted.Whole has the same numbers.
-WHOLE = {7: 20, 8: 21, 10: 22, 67: 23, 68: 24}
-CRAFTED = {12, 14, 16, 18, 19, 29, 61, 62, 83, 84, 85, 86, 91}
+WHOLE = {7: 20, 8: 21, 10: 22, 67: 23, 68: 24, 92: 25, 93: 26}
+CRAFTED = {12, 14, 16, 18, 19, 29, 61, 62, 83, 84, 85, 86, 91, *range(94, 107), 108}
 LAST = {}
 
 

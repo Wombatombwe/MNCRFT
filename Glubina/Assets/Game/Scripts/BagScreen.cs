@@ -14,7 +14,7 @@ namespace Glubina
     public sealed class BagScreen : MonoBehaviour
     {
         const float Size = 72f, Step = 78f, DragFrom = 8f;
-        const int Across = 9, Down = (Bag.Size - Bag.Quick) / Across, MostRecipes = 7, PerkPlaces = Perks.Count + Relics.Count;
+        const int Across = 9, Down = (Bag.Least - Bag.Quick) / Across, StuffsAcross = 10, ShapesAcross = 6, MostRecipes = 7, PerkPlaces = Perks.Count + Relics.Count;
         const float High = 840f;
 
         static readonly (string glyph, string name, Recipe[] recipes)[] Trades =
@@ -23,7 +23,8 @@ namespace Glubina
             ("home", "Свет и еда", new[] { Recipe.Torches, Recipe.LampOil, Recipe.Stew }),
             ("build", "Постройки", new[] { Recipe.Supports, Recipe.Planks, Recipe.Door, Recipe.Hatches, Recipe.Bricks, Recipe.Shingles, Recipe.Lamps }),
             ("traps", "Ловушки", new[] { Recipe.Spikes, Recipe.Kegs, Recipe.Turret }),
-            ("machines", "Механизмы", new[] { Recipe.Lever, Recipe.Plates, Recipe.Cord, Recipe.Rails, Recipe.Cart, Recipe.Pump })
+            ("machines", "Механизмы", new[] { Recipe.Lever, Recipe.Plates, Recipe.Cord, Recipe.Rails, Recipe.Cart, Recipe.Pump }),
+            ("stairs", "Стройка", Array.Empty<Recipe>())
         };
 
         sealed class RecipeView
@@ -42,7 +43,18 @@ namespace Glubina
         Sounds sounds;
         CanvasGroup group;
         RectTransform frame, left, middle, right;
-        readonly Tile[] tiles = new Tile[Bag.Size];
+        readonly Tile[] tiles = new Tile[Bag.Least];
+        /// <summary>Rows of the bag that have gone up out of sight.</summary>
+        int scrolled;
+        Image slide;
+        readonly Tile[] stuffs = new Tile[Stuffs.Count - 1], shapes = new Tile[30];
+        readonly List<Block> fitting = new List<Block>();
+        readonly RawImage[] priceIcons = new RawImage[2];
+        readonly Text[] priceCounts = new Text[2];
+        RectTransform works;
+        Text stuffName, shapeName, shapeText;
+        Stuff stuff = Stuff.Oak;
+        int picked;
         readonly RecipeView[] recipes = new RecipeView[MostRecipes];
         readonly RectTransform[] tabs = new RectTransform[Trades.Length];
         readonly Image[] tabLights = new Image[Trades.Length];
@@ -66,7 +78,6 @@ namespace Glubina
         Vector2 takenAt;
         string shownTip = "";
         float shown, tipShown, tradeShown;
-        Texture sheet;
 
         public bool IsOpen { get; private set; }
 
@@ -146,11 +157,12 @@ namespace Glubina
         void MakeThings()
         {
             Headline(middle, "Сумка");
-            for (int i = Bag.Quick; i < Bag.Size; i++)
+            for (int i = Bag.Quick; i < Bag.Least; i++)
             {
                 int n = i - Bag.Quick;
                 tiles[i] = new Tile(middle, "Place", Ui.Top, new Vector2((n % Across - (Across - 1) / 2f) * Step, -106f - n / Across * Step), Size);
             }
+            slide = Ui.Picture(middle, "Slide", null, Ui.Top, Vector2.zero, new Vector2(4f, 60f), Ui.Gold);
             float below = -106f - Down * Step;
             Text words = Ui.Words(middle, "QuickHead", Ui.Top, new Vector2(0f, below - 34f), new Vector2(600f, 30f), Ui.Usual, TextAnchor.MiddleCenter, Ui.Gold, "Strong");
             words.text = "Под рукой";
@@ -173,6 +185,7 @@ namespace Glubina
                 Ui.Spread(tabLights[i].rectTransform, 12f);
                 tabGlyphs[i] = Ui.Glyph(tabs[i], Trades[i].glyph, Ui.Half, Vector2.zero, 42f, Ui.Soft);
             }
+            MakeWorks();
             for (int i = 0; i < recipes.Length; i++)
             {
                 var view = recipes[i] = new RecipeView();
@@ -192,23 +205,44 @@ namespace Glubina
             }
         }
 
+        /// <summary>Building: a stuff is chosen above, a shape below.</summary>
+        void MakeWorks()
+        {
+            works = Ui.Node(right, "Works", Ui.Top, new Vector2(0f, -166f), new Vector2(500f, High - 180f));
+            for (int i = 0; i < stuffs.Length; i++)
+                stuffs[i] = new Tile(works, "Stuff", Ui.Top, new Vector2((i % StuffsAcross - (StuffsAcross - 1) / 2f) * 48f, -i / StuffsAcross * 48f), 46f);
+            stuffName = Ui.Words(works, "StuffName", Ui.Top, new Vector2(0f, -148f), new Vector2(480f, 30f), Ui.Usual, TextAnchor.MiddleCenter, Ui.Gold, "Strong");
+            for (int i = 0; i < shapes.Length; i++)
+                shapes[i] = new Tile(works, "Shape", Ui.Top, new Vector2((i % ShapesAcross - (ShapesAcross - 1) / 2f) * 74f, -182f - i / ShapesAcross * 74f), 70f);
+            shapeName = Ui.Words(works, "ShapeName", Ui.Top, new Vector2(0f, -558f), new Vector2(480f, 30f), Ui.Usual, TextAnchor.MiddleLeft, Ui.Bright, "Strong");
+            shapeText = Ui.Words(works, "ShapeText", Ui.Top, new Vector2(0f, -622f), new Vector2(480f, 28f), Ui.Small - 1, TextAnchor.MiddleLeft, Ui.Faint);
+            for (int k = 0; k < 2; k++)
+            {
+                priceIcons[k] = Ui.Node(works, "Cost", Ui.TopLeft, new Vector2(8f + k * 130f, -586f), Vector2.one * 36f).gameObject.AddComponent<RawImage>();
+                priceIcons[k].raycastTarget = false;
+                priceCounts[k] = Ui.Words(works, "Have", Ui.TopLeft, new Vector2(48f + k * 130f, -589f), new Vector2(90f, 30f), Ui.Small + 1, TextAnchor.MiddleLeft, Ui.Bright, "Strong");
+            }
+        }
+
+        bool Building => Trades[trade].recipes.Length == 0;
+
+        /// <summary>What shows a stuff best: the whole block.</summary>
+        static Block Sample(Stuff of) => Blocks.Of(Stuffs.Fits(Block.Cube, of) || Stuffs.Info(of).Whole != Block.Air ? Block.Cube : Block.Clear, of);
+
         internal void Show(Run shownRun, Sounds with)
         {
+            scrolled = 0;
             run = shownRun;
             sounds = with;
         }
 
-        internal void Redraw(Texture picture)
+        internal void Redraw()
         {
-            sheet = picture;
-            foreach (Tile tile in tiles) tile.Redraw(picture);
-            foreach (Tile tile in gear) tile.Redraw(picture);
-            carried.texture = picture;
-            foreach (RecipeView view in recipes)
-            {
-                view.Tile.Redraw(picture);
-                foreach (RawImage icon in view.Icons) icon.texture = picture;
-            }
+            foreach (Tile tile in tiles) tile.Redraw();
+            foreach (Tile tile in gear) tile.Redraw();
+            foreach (Tile tile in stuffs) tile.Redraw();
+            foreach (Tile tile in shapes) tile.Redraw();
+            foreach (RecipeView view in recipes) view.Tile.Redraw();
         }
 
         public void Open()
@@ -234,7 +268,10 @@ namespace Glubina
             carriedArea.gameObject.SetActive(false);
         }
 
-        int PlaceAt(Vector2 point) => Array.FindIndex(tiles, t => Ui.Over(t.Area, point));
+        int PlaceAt(Vector2 point) => PlaceOf(Array.FindIndex(tiles, t => Ui.Over(t.Area, point)));
+
+        /// <summary>The place of the bag a tile shows now. The bar below never moves.</summary>
+        int PlaceOf(int tile) => tile < Bag.Quick ? tile : tile + scrolled * Across;
 
         static Vector2 Centre(RectTransform area)
         {
@@ -244,7 +281,20 @@ namespace Glubina
         }
 
         /// <summary>For tests: where a place is on the screen.</summary>
-        internal Vector2 PointOf(int place) => Centre(tiles[place].Area);
+        internal Vector2 PointOf(int place)
+        {
+            if (place >= Bag.Quick) scrolled = Mathf.Clamp(scrolled, (place - Bag.Least) / Across + (place >= Bag.Least ? 1 : 0), (place - Bag.Quick) / Across);
+            return Centre(tiles[place < Bag.Quick ? place : place - scrolled * Across].Area);
+        }
+
+        internal Vector2 PointOfWorks => Centre(tabs[tabs.Length - 1]);
+        internal Vector2 PointOf(Stuff of) => Centre(stuffs[(int)of - 1].Area);
+        internal Vector2 PointOfShape(Block shape)
+        {
+            Fit();
+            return Centre(shapes[fitting.IndexOf(shape)].Area);
+        }
+
         internal Vector2 PointOfTrade(Recipe recipe) => Centre(tabs[Array.FindIndex(Trades, t => Array.IndexOf(t.recipes, recipe) >= 0)]);
         internal Vector2 PointOf(Recipe recipe) => Centre(recipes[Array.IndexOf(Trades[trade].recipes, recipe)].Area);
 
@@ -253,6 +303,9 @@ namespace Glubina
         {
             Vector2 point = mouse != null ? mouse.position.ReadValue() : Vector2.one * -1f;
             int over = PlaceAt(point);
+            float wheel = mouse != null ? mouse.scroll.ReadValue().y : 0f;
+            if (wheel != 0f) scrolled -= (int)Mathf.Sign(wheel);
+            scrolled = Mathf.Clamp(scrolled, 0, (run.Bag.Size - Bag.Least) / Across);
             if (mouse != null) Handle(mouse, point, over, keys.shiftKey.isPressed);
             for (int i = 0; i < Bag.Quick; i++)
             {
@@ -280,11 +333,11 @@ namespace Glubina
                     carriedFrom = over;
                     dragging = false;
                     takenAt = point;
-                    carried.uvRect = Pictures.Area(Pictures.Of(run.Bag.At(over), run));
+                    Pictures.Put(carried, Pictures.Of(run.Bag.At(over), run));
                     carriedArea.gameObject.SetActive(true);
                     sounds.Play("place", null, 0.35f);
                 }
-                else Click(point);
+                else Click(point, shift);
             }
             else if (carriedFrom >= 0)
             {
@@ -317,7 +370,7 @@ namespace Glubina
             sounds.Play(run.Bag.Move(from) ? "place" : "deny", null, 0.6f);
         }
 
-        void Click(Vector2 point)
+        void Click(Vector2 point, bool many)
         {
             for (int i = 0; i < tabs.Length; i++)
             {
@@ -333,6 +386,11 @@ namespace Glubina
                 sounds.Play("place", null, 0.6f);
                 return;
             }
+            if (Building)
+            {
+                Work(point, many);
+                return;
+            }
             int made = RecipeAt(point);
             if (made < 0) return;
             bool done = run.Craft(Trades[trade].recipes[made]);
@@ -340,7 +398,39 @@ namespace Glubina
             sounds.Play(done ? "craft" : "deny");
         }
 
-        int RecipeAt(Vector2 point) => Array.FindIndex(recipes, r => Ui.Over(r.Area, point));
+        void Work(Vector2 point, bool many)
+        {
+            int chosen = Array.FindIndex(stuffs, t => Ui.Over(t.Area, point));
+            if (chosen >= 0)
+            {
+                stuff = (Stuff)(chosen + 1);
+                sounds.Play("place", null, 0.35f);
+                return;
+            }
+            int shape = ShapeAt(point);
+            if (shape < 0) return;
+            picked = shape;
+            bool made = false;
+            for (int i = 0; i < (many ? 10 : 1) && run.Make(fitting[shape], stuff); i++) made = true;
+            sounds.Play(made ? "craft" : "deny");
+        }
+
+        /// <summary>The shapes that can be made of the chosen stuff.</summary>
+        void Fit()
+        {
+            fitting.Clear();
+            foreach (Block shape in Stuffs.All)
+                if (Stuffs.Fits(shape, stuff)) fitting.Add(shape);
+        }
+
+        int ShapeAt(Vector2 point)
+        {
+            Fit();
+            int at = Array.FindIndex(shapes, t => Ui.Over(t.Area, point));
+            return at < fitting.Count ? at : -1;
+        }
+
+        int RecipeAt(Vector2 point) => Building ? -1 : Array.FindIndex(recipes, r => Ui.Over(r.Area, point));
 
         /// <summary>Draws the bag, also while it closes.</summary>
         void Tick(Vector2 point, float seconds)
@@ -362,9 +452,14 @@ namespace Glubina
             int over = PlaceAt(point);
             for (int i = 0; i < tiles.Length; i++)
             {
-                tiles[i].Show(run.Bag.At(i), run, i == carriedFrom);
-                tiles[i].Tick(seconds, i == over, i == run.Bag.Chosen);
+                int place = PlaceOf(i);
+                tiles[i].Show(place < run.Bag.Size ? run.Bag.At(place) : Block.Air, run, place == carriedFrom);
+                tiles[i].Tick(seconds, place == over, place == run.Bag.Chosen);
             }
+            int rows = (run.Bag.Size - Bag.Quick) / Across;
+            slide.enabled = rows > Down;
+            slide.rectTransform.sizeDelta = new Vector2(4f, Down * Step * Down / rows - 6f);
+            slide.rectTransform.anchoredPosition = new Vector2(Across * Step / 2f + 6f, -106f - scrolled * Down * Step / rows);
             RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)transform, point, null, out Vector2 local);
             carriedArea.anchoredPosition = local;
             carriedArea.localScale = Vector3.one * fit;
@@ -423,6 +518,8 @@ namespace Glubina
                 tabLights[i].color = new Color(1f, 1f, 1f, Ui.Near(tabLights[i].color.a, i == trade ? 1f : under ? 0.4f : 0f, seconds, 18f));
                 tabGlyphs[i].color = i == trade ? Ui.Gold : under ? Ui.Bright : Ui.Soft;
             }
+            works.gameObject.SetActive(Building);
+            if (Building) DrawWorks(point, seconds);
             for (int i = 0; i < recipes.Length; i++)
             {
                 RecipeView view = recipes[i];
@@ -449,8 +546,8 @@ namespace Glubina
                     bool needed = costs && k < cost.Count;
                     view.Icons[k].enabled = view.Counts[k].enabled = needed;
                     if (!needed) continue;
-                    view.Icons[k].uvRect = Pictures.Area(Pictures.Of(cost[k].item, run));
-                    int have = run.Count(cost[k].item);
+                    Pictures.Put(view.Icons[k], Pictures.Of(cost[k].item, run));
+                    int have = run.Have(cost[k].item);
                     view.Counts[k].text = $"{Ui.Short(have)} / {cost[k].count}";
                     view.Counts[k].color = have >= cost[k].count ? Ui.Good : Ui.Bad;
                 }
@@ -458,6 +555,43 @@ namespace Glubina
                 view.Mark = Ui.Near(view.Mark, Ui.Over(view.Area, point) && carriedFrom < 0 ? 1f : 0f, seconds, 18f);
                 view.On.color = new Color(1f, 1f, 1f, Mathf.Max(view.Flash, view.Mark * (can ? 0.8f : 0.3f)));
                 view.Group.alpha = Ui.Ease((tradeShown - i * 0.03f) / 0.18f);
+            }
+        }
+
+        void DrawWorks(Vector2 point, float seconds)
+        {
+            int under = ShapeAt(point);
+            for (int i = 0; i < stuffs.Length; i++)
+            {
+                var of = (Stuff)(i + 1);
+                bool there = run.Raw(Stuffs.Info(of).Raw) > 0;
+                stuffs[i].Show((int)Sample(of), 0, Color.clear, !there);
+                stuffs[i].Tick(seconds, Ui.Over(stuffs[i].Area, point), of == stuff);
+            }
+            if (under >= 0) picked = under;
+            picked = Mathf.Min(picked, fitting.Count - 1);
+            for (int i = 0; i < shapes.Length; i++)
+            {
+                bool there = i < fitting.Count;
+                shapes[i].Area.gameObject.SetActive(there);
+                if (!there) continue;
+                Block thing = Blocks.Of(fitting[i], stuff);
+                shapes[i].Show(Pictures.Of(thing, run), Stuffs.Price(fitting[i], stuff).made, Color.clear, !run.CanMake(fitting[i], stuff));
+                shapes[i].Tick(seconds, i == under, i == picked);
+            }
+            stuffName.text = Hud.Name(stuff);
+            var (item, count, more, made) = Stuffs.Price(fitting[picked], stuff);
+            shapeName.text = Hud.Shape(fitting[picked]).title + (made > 1 ? $" ×{made}" : "");
+            shapeText.text = "Щелчок — сделать    Shift — сразу десять";
+            for (int k = 0; k < 2; k++)
+            {
+                Block cost = k == 0 ? item : more;
+                priceIcons[k].enabled = priceCounts[k].enabled = cost != Block.Air;
+                if (cost == Block.Air) continue;
+                Pictures.Put(priceIcons[k], Pictures.Of(cost, run));
+                int have = k == 0 ? run.Raw(cost) : run.Have(cost), needed = k == 0 ? count : 1;
+                priceCounts[k].text = $"{Ui.Short(have)} / {needed}";
+                priceCounts[k].color = have >= needed ? Ui.Good : Ui.Bad;
             }
         }
 
@@ -471,6 +605,20 @@ namespace Glubina
                 var (food, health) = Run.Meal(item);
                 if (food > 0f) text += $"\n+{food:0} еды" + (health > 0f ? $", +{health:0} здоровья" : "");
                 return (title, Hud.Kind(item) + (run.Count(item) > 1 ? $", {run.Count(item)} шт." : ""), text, Hud.Use(item));
+            }
+            if (Building)
+            {
+                int of = Array.FindIndex(stuffs, t => Ui.Over(t.Area, point)), shape = ShapeAt(point);
+                if (of >= 0)
+                {
+                    Block raw = Stuffs.Info((Stuff)(of + 1)).Raw;
+                    return (Hud.Name((Stuff)(of + 1)), "Материал", $"Делается из: {Hud.Describe(raw, run).title.ToLowerInvariant()}. У тебя: {run.Raw(raw)}", "Щёлкни, чтобы выбрать");
+                }
+                if (shape >= 0)
+                {
+                    int already = run.Count(Blocks.Of(fitting[shape], stuff));
+                    return (Hud.Describe(Blocks.Of(fitting[shape], stuff), run).title, already > 0 ? $"В сумке: {already}" : "", Hud.Shape(fitting[shape]).text, "");
+                }
             }
             int made = RecipeAt(point);
             if (made >= 0)

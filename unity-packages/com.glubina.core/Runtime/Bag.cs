@@ -5,19 +5,22 @@ namespace Glubina.Core
 {
     /// <summary>
     /// Everything carried, each kind in a place of its own: the first nine are the quick bar, one of them is in the hand.
-    /// There is a place for every kind, so nothing is ever left behind for want of room.
+    /// When all places are taken the bag grows by a row, so nothing is ever left behind for want of room.
     /// </summary>
     public sealed class Bag
     {
-        public const int Quick = 9, Size = 54;
+        public const int Quick = 9, Least = 54;
         // Before version 16 there was a row less.
         const int OldSize = 45;
 
-        readonly int[] counts = new int[Blocks.Count];
-        readonly Block[] places = new Block[Size];
+        readonly int[] counts = new int[Blocks.Kinds];
+        Block[] places = new Block[Least];
         /// <summary>Where a kind lay last. What was used up and is found again goes back there.</summary>
-        readonly int[] homes = new int[Blocks.Count];
+        readonly int[] homes = new int[Blocks.Kinds];
         int chosen;
+
+        /// <summary>How many places there are now.</summary>
+        public int Size => places.Length;
 
         /// <summary>Raised when something has come in: what, and how many.</summary>
         public event Action<Block, int> Gained;
@@ -73,7 +76,8 @@ namespace Glubina.Core
                 if (places[i] == Block.Air) return i;
             for (int i = 0; i < Quick; i++)
                 if (places[i] == Block.Air) return i;
-            throw new InvalidOperationException("There are more kinds of things than places.");
+            Array.Resize(ref places, places.Length + Quick);
+            return places.Length - Quick;
         }
 
         /// <summary>Raw stuff, which is rarely wanted in the hand.</summary>
@@ -93,6 +97,14 @@ namespace Glubina.Core
                 case Block.Vault:
                 case Block.Meat:
                 case Block.Berries:
+                case Block.CopperOre:
+                case Block.GoldOre:
+                case Block.Amethyst:
+                case Block.Birch:
+                case Block.Spruce:
+                case Block.Cherry:
+                case Block.Charwood:
+                case Block.Stalk:
                 case Block.Bush: return true;
                 default: return false;
             }
@@ -129,27 +141,39 @@ namespace Glubina.Core
             for (int i = Quick; i < Size; i++) Put(i - Quick < things.Count ? things[i - Quick] : Block.Air, i);
         }
 
-        static int Order(Block item) => (item == Block.Pick || item == Block.Weapon ? 0 : Run.Meal(item).food > 0f ? 1 : IsStuff(item) ? 2 : Blocks.IsTrap(item) || Blocks.IsMachine(item) || item == Block.Cart || item == Block.Pump ? 4 : 3) * 1000 + (int)item;
+        static int Order(Block item) => (item == Block.Pick || item == Block.Weapon ? 0 : Run.Meal(item).food > 0f ? 1 : IsStuff(item) ? 2 : Blocks.IsTrap(item) || Blocks.IsMachine(item) || item == Block.Cart || item == Block.Pump ? 4 : 3) * 10000 + (int)item;
 
         internal void Write(BinaryWriter to)
         {
-            foreach (Block item in places) to.Write((byte)item);
-            foreach (int home in homes) to.Write((sbyte)home);
+            to.Write(places.Length);
+            foreach (Block item in places) to.Write((ushort)item);
+            foreach (int home in homes) to.Write((short)home);
         }
 
         /// <summary>Reads where everything lies. How much there is has been read before.</summary>
         internal void Read(BinaryReader from, int known, int version)
         {
-            for (int i = 0; i < (version < 16 ? OldSize : Size); i++) places[i] = (Block)from.ReadByte();
+            int size = version < 16 ? OldSize : version < 17 ? Least : from.ReadInt32();
+            if (size > Least)
+            {
+                if (size > Blocks.Kinds + Quick || size % Quick != 0) throw new InvalidDataException("Bad bag.");
+                places = new Block[size];
+            }
+            else if (size < 0) throw new InvalidDataException("Bad bag.");
+            for (int i = 0; i < size; i++) places[i] = (Block)(version < 17 ? from.ReadByte() : from.ReadUInt16());
             for (int i = 0; i < known; i++)
             {
-                int home = from.ReadSByte();
+                int home = version < 17 ? from.ReadSByte() : from.ReadInt16();
                 homes[i] = home < Size ? home : -1;
             }
-            for (int i = 1; i < counts.Length; i++)
-                if (Array.FindAll(places, p => p == (Block)i).Length != (counts[i] > 0 ? 1 : 0)) throw new InvalidDataException("The bag is in disorder.");
+            var lies = new int[counts.Length];
             foreach (Block item in places)
+            {
                 if ((int)item >= counts.Length) throw new InvalidDataException("Unknown things in the bag.");
+                lies[(int)item]++;
+            }
+            for (int i = 1; i < counts.Length; i++)
+                if (lies[i] != (counts[i] > 0 ? 1 : 0)) throw new InvalidDataException("The bag is in disorder.");
         }
     }
 }

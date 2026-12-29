@@ -408,8 +408,8 @@ def hearth():
     return tile(whole[0], whole[1], whole[2], inside * smooth(fire.max(-1), 90, 240), depth=1.3, wrap=False)
 
 
-def boards():
-    height, colour = planks(4, ["6f4c2c", "8d6540", "a87d50", "c49a68"])
+def boards(colours=("6f4c2c", "8d6540", "a87d50", "c49a68")):
+    height, colour = planks(4, list(colours))
     whole = (height, colour, np.full((SIZE, SIZE), 0.18))
     nails = bolts([(x, y) for x in (14, 241) for y in (32, 96, 160, 224)], 5)
     whole = lay(whole, (nails > 0).astype(float), 0.9 + nails * 0.1, metal("6f727a", "34363c"), 0.6)
@@ -797,11 +797,40 @@ def plaster():
     return tile(np.clip(0.75 + (coat - 0.5) * 0.3 + rough * 0.1, 0, 1), paint(np.clip(coat * 0.7 + rough * 0.3, 0, 1), ["cbb892", "e2d4b4", "f0e6cc", "fbf6e8"]), 0.08)
 
 
-def cloth():
+def cloth(colours=("5a0f14", "8c1c1e", "b8322a", "d85a42"), trim=("b07a24", "ffe49a")):
     weave = 0.5 + 0.25 * np.sin(X * np.pi / 4) + 0.25 * np.sin(Y * np.pi / 4)
-    colour = paint(np.clip(cloudy(4, octaves=4) * 0.6 + weave * 0.35, 0, 1), ["5a0f14", "8c1c1e", "b8322a", "d85a42"])
+    colour = paint(np.clip(cloudy(4, octaves=4) * 0.6 + weave * 0.35, 0, 1), list(colours))
     strip = (np.abs(np.abs(Y - 127.5) - 92) < 9) | (np.abs(np.abs(X % 64 - 32) * 1.2 + np.abs(Y - 127.5) - 40) < 8)
-    return tile(0.5 + weave * 0.3, np.where(strip[..., None], paint(weave, ["b07a24", "ffe49a"]), colour), 0.05, wrap=False)
+    return tile(0.5 + weave * 0.3, np.where(strip[..., None], paint(weave, list(trim)), colour), 0.05, wrap=False)
+
+
+def plates(colours):
+    """Four plates to a block with a nail in each corner."""
+    x, y = X % HALF, Y % HALF
+    edge = np.minimum(np.minimum(x, HALF - 1 - x), np.minimum(y, HALF - 1 - y))
+    scratch = cloudy(4, 50, 4, 0.7) * 0.5 + cloudy(9, octaves=5) * 0.5
+    whole = (smooth(edge, 0, 5) * 0.6, paint(np.clip(scratch, 0, 1), colours) * (0.5 + 0.5 * smooth(edge, 0, 4))[..., None], np.full((SIZE, SIZE), 0.7))
+    nails = bolts([(a, b) for a in (14, 113, 142, 241) for b in (14, 113, 142, 241)], 6)
+    whole = lay(whole, (nails > 0).astype(float), 0.8 + nails * 0.2, paint(nails * 0.6 + 0.1, colours), 0.8)
+    return tile(whole[0], whole[1], whole[2], wrap=False)
+
+
+def gem_bricks(colours, gap):
+    height, colour = masonry(4, 2, colours, gap)
+    shine = smooth(cloudy(6, octaves=4), 0.6, 0.75)
+    colour = np.clip(colour * (1 + shine * 0.5)[..., None], 0, 255)
+    return tile(height, colour, 0.95, smooth(height, 0.6, 0.9) * 0.3, depth=1.1)
+
+
+def glass():
+    """How much of it is seen stands in the height, see Glass.shader."""
+    across = X + Y
+    seen = np.maximum(smooth(np.abs(across - 160), 16, 11), smooth(np.abs(across - 206), 7, 4) * 0.8)
+    border = np.minimum(np.minimum(X, SIZE - 1 - X), np.minimum(Y, SIZE - 1 - Y))
+    seen = np.maximum(seen * (border > 14), smooth(border, 9, 6) * 0.8)
+    colour = paint(np.clip(0.4 + seen * 0.6, 0, 1), ["b4dce2", "d0ecee", "ffffff"])
+    relief = np.stack([np.full((SIZE, SIZE), v) for v in (0.5, 0.5, 0.97)] + [seen], -1)
+    return colour, np.zeros((SIZE, SIZE)), relief
 
 
 MORE = {
@@ -830,6 +859,23 @@ MORE = {
     88: lambda: brick_wall(6, 4, ["221f28", "37333f", "4e4957", "6b6575"], "0c0b10"),
     89: lambda: brick_wall(4, 2, ["b0844c", "cda266", "e2be84", "f2d8a4"], "8a5e36"),
     90: plaster, 91: cloth,
+    92: lambda: nuggets(rock(), ["12564c", "2c9a84", "5cc8a8", "e08a50"], 0.6),
+    93: lambda: nuggets(rock(), ["9a6a10", "d8a020", "f6cc40", "fff0a0"], 0.9),
+    94: lambda: boards(("b0946a", "cbb084", "e0caa0", "f2e2c2")),
+    95: lambda: boards(("3a2416", "523622", "6c4a32", "886448")),
+    96: lambda: boards(("8a3e44", "ab5a5a", "c87c76", "e2a49a")),
+    97: lambda: boards(("161315", "272224", "3a3335", "524a4b")),
+    98: lambda: boards(("a4b094", "bfc8ac", "d6dcc4", "ecefdc")),
+    99: lambda: plates(["4e5460", "7a828f", "a2aab6", "d0d6de"]),
+    100: lambda: plates(["743420", "a85632", "d07c4a", "f4b080"]),
+    101: lambda: plates(["946410", "cc9824", "eec444", "fff090"]),
+    102: lambda: gem_bricks(["1470a0", "2ca4cc", "6cd4ee", "ccf8ff"], "0a3450"),
+    103: lambda: gem_bricks(["4a1c98", "7440c8", "a874f0", "e0c4ff"], "220c44"),
+    104: lambda: cloth(("0f1f4a", "1c3a7c", "2c5cac", "5088d0"), ("a8b4c4", "ffffff")),
+    105: lambda: cloth(("12301a", "20502a", "347a3c", "5aa458")),
+    106: lambda: cloth(("a89c88", "cabfa8", "e4dcc8", "f8f4e6"), ("8c1c1e", "d85a42")),
+    107: lambda: brick_wall(4, 2, ["6a6f79", "858b95", "a0a6af", "bcc1c8"], "3a3e46"),
+    108: glass,
     76: lambda: baked(["b08e58", "cbab71", "dfc288", "ecd6a4"]),
     77: lambda: baked(["8f4022", "ab5530", "c26a40", "d58659"]),
     78: lambda: baked(["bd8a60", "d3a67a", "e2bc94", "efd6b6"]),
@@ -1001,7 +1047,7 @@ def main(out):
     colours = np.zeros((SIZE * GRID, SIZE * GRID, 4), np.uint8)
     reliefs = np.zeros((SIZE * GRID, SIZE * GRID, 4), np.uint8)
     # A second sheet for the numbers from 64 on.
-    rows = 4
+    rows = 6
     more, bent = np.zeros((SIZE * rows, SIZE * GRID, 4), np.uint8), np.zeros((SIZE * rows, SIZE * GRID, 4), np.uint8)
 
     def put(n, draw):

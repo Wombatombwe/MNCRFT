@@ -534,9 +534,11 @@ namespace Glubina
             {
                 case Block.Door:
                 case Block.DoorTop:
+                case Block.Gate:
                 case Block.Hatch: return "E — открыть" + signal;
                 case Block.OpenDoor:
                 case Block.OpenDoorTop:
+                case Block.OpenGate:
                 case Block.OpenHatch: return "E — закрыть" + signal;
                 case Block.Lever: return "E — включить";
                 case Block.LeverOn: return "E — выключить";
@@ -1110,7 +1112,7 @@ namespace Glubina
                         break;
                     case SiegeEvent.WallHit:
                         sounds.Play("dig_stone", at, 0.7f);
-                        view.Burst(cell, run.World.Get(cell), 5);
+                        view.Burst(cell, run.World.Thing(cell), 5);
                         break;
                     case SiegeEvent.SiteHeard:
                         Site site = siege.SiteAt(cell);
@@ -1124,8 +1126,8 @@ namespace Glubina
                         break;
                     case SiegeEvent.SettlerDigs:
                         if ((at - Eye).sqrMagnitude > 24f * 24f) break;
-                        sounds.Play("dig_" + Sounds.Material(run.World.Get(cell)), at, 0.5f);
-                        view.Burst(cell, run.World.Get(cell), 4);
+                        sounds.Play("dig_" + Sounds.Material(run.World.Thing(cell)), at, 0.5f);
+                        view.Burst(cell, run.World.Thing(cell), 4);
                         break;
                     case SiegeEvent.SettlerBrings:
                         if ((at - Eye).sqrMagnitude < 24f * 24f) sounds.Play("place", at, 0.7f);

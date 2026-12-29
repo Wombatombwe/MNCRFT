@@ -13,7 +13,7 @@ from PIL import Image
 SIZE, GRID = 160, 8
 # The sheet: blocks by their number, then tools. Pictures.cs knows it as well.
 COLUMNS, ROWS, TOOLS, PARTS = 12, 11, 96, 4
-BLOCKS = [2, 3, 4, 5, 6, 9, 11, 12, 14, 16, 19, 29, 80, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91]
+BLOCKS = [2, 3, 4, 5, 6, 9, 11, 12, 14, 16, 17, 19, 29, 30, 45, 46, 47, 48, 49, 50, 52, 53, 54, 55, 56, 57, 58, 66, 67, 68, 71, 73, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93]
 MODELS = {7: "CoalLump", 8: "IronLump", 10: "CrystalShard", 15: "Torch", 21: "Spikes", 22: "Keg", 23: "Turret", 24: "Bush", 26: "Mushroom", 27: "Berries", 28: "Stew", 31: "Pump",
           32: "Door", 36: "Hatch", 38: "Lever", 40: "Plate", 42: "CordCoil", 43: "Rail", 44: "Cart", 74: "Meat"}
 KINDS = ["Pick", "Sword", "Bow", "Staff", "Bomb", "Hammer", "Crossbow", "Wand"]

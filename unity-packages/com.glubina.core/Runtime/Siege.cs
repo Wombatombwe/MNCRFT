@@ -126,6 +126,7 @@ namespace Glubina.Core
         {
             Kind = kind;
             Body = body;
+            body.Climbs = false;
             Health = Info.Health;
         }
     }
@@ -538,8 +539,11 @@ namespace Glubina.Core
             if (enemy.Stuck > 1.2f)
             {
                 Cell ahead = Ahead(enemy);
-                if (!Break(enemy, ahead.Up)) Break(enemy, ahead);
+                // The seat of a chair stops nobody, its back may.
+                if (!Break(enemy, ahead.Up) && !Break(enemy, ahead)) Break(enemy, ahead, true);
             }
+            // A low thing in the way is jumped over.
+            jump |= body.Bumped && wants && body.Grounded;
             body.Step(goX * info.Speed * pace + enemy.PushX, goZ * info.Speed * pace + enemy.PushZ, jump, seconds);
         }
 
@@ -555,7 +559,7 @@ namespace Glubina.Core
                 enemy.Nearest = far;
                 enemy.Idle = 0f;
             }
-            if (!body.Grounded || !world.IsSolid(feet.Down))
+            if (!body.Grounded || !world.Bears(feet))
             {
                 // In the air or on the very edge: finish the step already begun, or at least get off the edge.
                 Toward(body, enemy.Goal ?? feet, out goX, out goZ);
@@ -603,7 +607,7 @@ namespace Glubina.Core
             enemy.Idle = Patience - 1f;
             enemy.Goal = null;
             Cell from = enemy.Body.Feet;
-            while (from.Y > 1 && !world.IsSolid(from.Down)) from = from.Down;
+            while (from.Y > 1 && !world.Bears(from)) from = from.Down;
             if (paths.Next(from, out Cell next))
             {
                 if (!world.IsSolid(next) && !world.IsSolid(next.Up)) enemy.Body.MoveTo(next);
@@ -623,11 +627,11 @@ namespace Glubina.Core
         bool Blocked(Enemy enemy) => world.IsSolid(Ahead(enemy));
 
         /// <summary>Works on a block in the way. True while something is still there.</summary>
-        bool Break(Enemy enemy, Cell c)
+        bool Break(Enemy enemy, Cell c, bool low = false)
         {
             if (enemy.Wild) return false;
             Block block = world.Get(c);
-            if (!Blocks.IsSolid(block) || block == Block.Bedrock || block == Block.Hearth || block == Block.Site || block == Block.Heart || block == Block.Vault) return false;
+            if (!(low ? Blocks.IsSolid(block) : world.IsSolid(c)) || block == Block.Bedrock || block == Block.Hearth || block == Block.Site || block == Block.Heart || block == Block.Vault) return false;
             if (enemy.Kind == EnemyKind.Blaster)
             {
                 LightFuse(enemy);
@@ -644,7 +648,7 @@ namespace Glubina.Core
             wallDamage.TryGetValue(c, out float done);
             // Below they are at home and dig faster.
             done += enemy.Info.Breaking * (c.Y < Generator.Ground(world) - 6 ? 2f : 1f);
-            if (done < 1f + Blocks.Info(block).Hardness * 4f)
+            if (done < 1f + world.Hardness(c) * 4f)
             {
                 wallDamage[c] = done;
                 Note(SiegeEvent.WallHit, c);
@@ -976,7 +980,7 @@ namespace Glubina.Core
             if (m.Kind == MissileKind.Charge) Quarry(CellAt(m.X, m.Y, m.Z));
             if (!fire) return;
             Cell c = CellAt(m.X, m.Y, m.Z);
-            for (int down = 0; down < 12 && !world.IsSolid(c.Down); down++) c = c.Down;
+            for (int down = 0; down < 12 && !world.Bears(c); down++) c = c.Down;
             run.Place(c, Block.Torch, player.Feet);
         }
 

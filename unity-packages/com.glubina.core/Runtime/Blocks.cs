@@ -1,7 +1,8 @@
 namespace Glubina.Core
 {
-    // Values are saved in worlds and index the texture atlas: append only.
-    public enum Block : byte
+    // Values are saved in worlds and, below 128, index the texture atlas: append only. A cell of the world keeps one byte
+    // of this and one more with stuff and pose, see Shapes. From 256 on there are things for the bag: a shape made of a stuff.
+    public enum Block : ushort
     {
         Air = 0,
         Grass = 1,
@@ -114,7 +115,46 @@ namespace Glubina.Core
         DarkBricks = 88,
         SandBricks = 89,
         Plaster = 90,
-        Cloth = 91
+        Cloth = 91,
+
+        CopperOre = 92,
+        GoldOre = 93,
+        // 94 to 127 are tiles of the atlas that are no blocks.
+
+        // Shapes. What they are made of and how they stand is in the second byte of the cell.
+        /// <summary>A whole block of a stuff that has no block of its own.</summary>
+        Cube = 128,
+        /// <summary>A whole block one sees through.</summary>
+        Clear = 129,
+        Slab = 130,
+        /// <summary>Half a block that stands upright.</summary>
+        Panel = 131,
+        Stairs = 132,
+        Fence = 133,
+        Wall = 134,
+        Gate = 135,
+        OpenGate = 136,
+        Window = 137,
+        Bars = 138,
+        Ladder = 139,
+        Pillar = 140,
+        Beam = 141,
+        Arch = 142,
+        Table = 143,
+        Chair = 144,
+        Bench = 145,
+        Rack = 146,
+        /// <summary>A bed is two cells long. Only the foot is ever carried.</summary>
+        Bed = 147,
+        BedHead = 148,
+        Carpet = 149,
+        Lantern = 150,
+        Chain = 151,
+        Planter = 152,
+        Banner = 153,
+        Vase = 154,
+        Brazier = 155,
+        Barrel = 156
     }
 
     public readonly struct BlockInfo
@@ -137,7 +177,13 @@ namespace Glubina.Core
 
     public static class Blocks
     {
-        public const int Count = 92;
+        /// <summary>Kinds a cell of the world can hold.</summary>
+        public const int Count = 157;
+        /// <summary>Kinds a bag can hold.</summary>
+        public const int Kinds = FirstThing + 32 * Stuffs.Most;
+        internal const int FirstThing = 256;
+        // Doors and hatches are older than the other shapes.
+        const int DoorThing = 30, HatchThing = 31;
 
         static readonly BlockInfo[] Infos =
         {
@@ -232,24 +278,97 @@ namespace Glubina.Core
             new BlockInfo(true, 1.6f, 1),        // DarkBricks
             new BlockInfo(true, 1.1f, 0),        // SandBricks
             new BlockInfo(true, 0.8f, 0),        // Plaster
-            new BlockInfo(true, 0.25f, 0)        // Cloth
+            new BlockInfo(true, 0.25f, 0),       // Cloth
+            new BlockInfo(true, 1.3f, 0),        // CopperOre
+            new BlockInfo(true, 1.6f, 1)         // GoldOre
         };
 
-        public static BlockInfo Info(Block block) => Infos[(int)block];
-        public static bool IsSolid(Block block) => Infos[(int)block].Solid;
+        static readonly BlockInfo[] ShapeInfos =
+        {
+            new BlockInfo(true, 1.0f, 0),        // Cube
+            new BlockInfo(true, 0.5f, 0),        // Clear
+            new BlockInfo(true, 0.6f, 0),        // Slab
+            new BlockInfo(true, 0.6f, 0),        // Panel
+            new BlockInfo(true, 0.8f, 0),        // Stairs
+            new BlockInfo(true, 0.6f, 0),        // Fence
+            new BlockInfo(true, 0.9f, 0),        // Wall
+            new BlockInfo(true, 0.7f, 0),        // Gate
+            new BlockInfo(false, 0.7f, 0),       // OpenGate
+            new BlockInfo(true, 0.35f, 0),       // Window
+            new BlockInfo(true, 0.7f, 0),        // Bars
+            new BlockInfo(false, 0.3f, 0),       // Ladder
+            new BlockInfo(true, 0.9f, 0),        // Pillar
+            new BlockInfo(true, 0.6f, 0),        // Beam
+            new BlockInfo(true, 0.7f, 0),        // Arch
+            new BlockInfo(true, 0.5f, 0),        // Table
+            new BlockInfo(true, 0.4f, 0),        // Chair
+            new BlockInfo(true, 0.4f, 0),        // Bench
+            new BlockInfo(false, 0.3f, 0),       // Rack
+            new BlockInfo(true, 0.4f, 0),        // Bed
+            new BlockInfo(true, 0.4f, 0),        // BedHead
+            new BlockInfo(true, 0.2f, 0),        // Carpet
+            new BlockInfo(false, 0.25f, 0, 14),  // Lantern
+            new BlockInfo(false, 0.25f, 0),      // Chain
+            new BlockInfo(true, 0.35f, 0),       // Planter
+            new BlockInfo(false, 0.2f, 0),       // Banner
+            new BlockInfo(true, 0.25f, 0),       // Vase
+            new BlockInfo(true, 0.6f, 0, 13),    // Brazier
+            new BlockInfo(true, 0.5f, 0)         // Barrel
+        };
+
+        public static BlockInfo Info(Block block)
+        {
+            int i = (int)Base(block);
+            return i < Infos.Length ? Infos[i] : i >= (int)Block.Cube && i < Count ? ShapeInfos[i - (int)Block.Cube] : default;
+        }
+
+        /// <summary>Whether it stops who walks into it. For some shapes that depends on how they stand: ask the world.</summary>
+        public static bool IsSolid(Block block) => Info(block).Solid;
+
+        /// <summary>One of the shapes that can be made of many stuffs, in a cell of the world.</summary>
+        public static bool IsShape(Block block) => block >= Block.Cube && (int)block < Count;
+        /// <summary>A shape of some stuff, as it is carried.</summary>
+        public static bool IsThing(Block block) => (int)block >= FirstThing;
+        public static bool IsGate(Block block) => block == Block.Gate || block == Block.OpenGate;
+
+        /// <summary>The block that stands in the world when a thing has been put down.</summary>
+        public static Block Base(Block item)
+        {
+            int i = (int)item;
+            if (i < FirstThing) return item;
+            int shape = (i - FirstThing) / Stuffs.Most;
+            return shape == DoorThing ? Block.Door : shape == HatchThing ? Block.Hatch : (Block)((int)Block.Cube + shape);
+        }
+
+        /// <summary>What a thing is made of, or None for plain blocks.</summary>
+        public static Stuff StuffOf(Block item) => IsThing(item) ? (Stuff)((int)item % Stuffs.Most) : Stuff.None;
+
+        /// <summary>The thing for the bag: a shape made of a stuff. Many a whole block, and the door of oak, are plain blocks.</summary>
+        public static Block Of(Block shape, Stuff stuff)
+        {
+            if (stuff == Stuff.None) return shape;
+            if (shape == Block.Cube && Stuffs.Info(stuff).Whole != Block.Air) return Stuffs.Info(stuff).Whole;
+            if (stuff == Stuff.Oak && (shape == Block.Door || shape == Block.Hatch)) return shape;
+            int number = shape == Block.Door ? DoorThing : shape == Block.Hatch ? HatchThing : (int)shape - (int)Block.Cube;
+            return (Block)(FirstThing + number * Stuffs.Most + (int)stuff);
+        }
         public static bool IsTrap(Block block) => block == Block.Spikes || block == Block.Keg || block == Block.Turret;
         public static bool IsPlant(Block block) => block == Block.Bush || block == Block.BerryBush || block == Block.Mushroom;
         /// <summary>Stands on the block below and comes off with it.</summary>
         public static bool NeedsFloor(Block block) => block == Block.Torch || block == Block.Spikes || IsPlant(block) || block == Block.Door || block == Block.OpenDoor || (block >= Block.Lever && block <= Block.Rail);
         /// <summary>Only for the bag.</summary>
-        public static bool IsItem(Block block) => block == Block.Berries || block == Block.Stew || block == Block.Cart || block == Block.Coal || block == Block.Iron || block == Block.Crystal || (block >= Block.Meat && block <= Block.Weapon);
-        public static bool IsMachine(Block block) => block >= Block.Door && block <= Block.Rail;
+        public static bool IsItem(Block block) => block == Block.Berries || block == Block.Stew || block == Block.Cart || block == Block.Coal || block == Block.Iron || block == Block.Crystal || block == Block.CopperOre || block == Block.GoldOre || (block >= Block.Meat && block <= Block.Weapon);
+        public static bool IsMachine(Block block) => (block >= Block.Door && block <= Block.Rail) || IsGate(block);
+        /// <summary>Opens and closes, by hand or by a signal.</summary>
+        public static bool Opens(Block block) => IsDoor(block) || IsHatch(block) || IsGate(block);
+        /// <summary>Whether what it is made of stands in the second byte of its cell.</summary>
+        public static bool HasStuff(Block block) => IsShape(block) || IsDoor(block) || IsHatch(block);
         public static bool IsDoor(Block block) => block >= Block.Door && block <= Block.OpenDoorTop;
         public static bool IsHatch(Block block) => block == Block.Hatch || block == Block.OpenHatch;
         /// <summary>Comes down with the axe and leaves nothing.</summary>
         public static bool IsLeaves(Block block) => block == Block.Leaves || (block >= Block.GoldLeaves && block <= Block.Blossom);
 
-        /// <summary>What a block is in the bag. The land of the biomes comes down to a few plain things to build with.</summary>
+        /// <summary>What a block is in the bag. Of a shape this tells only the kind: what it is made of the world knows.</summary>
         public static Block Item(Block block)
         {
             if (IsDoor(block)) return Block.Door;
@@ -258,27 +377,13 @@ namespace Glubina.Core
             {
                 case Block.LeverOn: return Block.Lever;
                 case Block.FoePlate: return Block.Plate;
+                case Block.OpenGate: return Block.Gate;
+                case Block.BedHead: return Block.Bed;
                 case Block.Grass:
-                case Block.Sand:
-                case Block.Snow:
                 case Block.Mud:
-                case Block.Moss:
                 case Block.Mycelium:
                 case Block.Ash:
                 case Block.Cactus: return Block.Dirt;
-                case Block.Sandstone:
-                case Block.Clay:
-                case Block.PaleClay:
-                case Block.Ice:
-                case Block.Frost:
-                case Block.Amethyst:
-                case Block.MossStone: return Block.Stone;
-                case Block.MossBricks: return Block.Bricks;
-                case Block.Birch:
-                case Block.Spruce:
-                case Block.Cherry:
-                case Block.Stalk:
-                case Block.Charwood: return Block.Timber;
                 case Block.RedCap:
                 case Block.BlueCap: return Block.Mushroom;
                 case Block.Magma: return Block.Coal;
@@ -289,7 +394,9 @@ namespace Glubina.Core
         /// <summary>The lower half of the door a cell belongs to, or the cell itself.</summary>
         public static Cell LowerDoor(Cell c, Block block) => block == Block.DoorTop || block == Block.OpenDoorTop ? c.Down : c;
         /// <summary>Fills its cell, so that it hides what is behind it and stops light. Things drawn as models do not.</summary>
-        public static bool IsOpaque(Block block) => IsSolid(block) && block != Block.Site && block != Block.Pump && !IsTrap(block) && !IsMachine(block);
+        public static bool IsOpaque(Block block) => IsSolid(block) && block != Block.Site && block != Block.Pump && !IsTrap(block) && !IsMachine(block) && (!IsShape(block) || block == Block.Cube);
+        /// <summary>Light falls on it but goes no further. Of the shapes only those a roof is made of do that.</summary>
+        internal static bool Shades(Block block) => block == Block.Slab || block == Block.Stairs;
     }
 
     public readonly struct Cell : System.IEquatable<Cell>

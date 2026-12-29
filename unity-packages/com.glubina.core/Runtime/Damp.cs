@@ -86,7 +86,7 @@ namespace Glubina.Core
         {
             int most = Math.Max(world.Gas(feet), world.Gas(feet.Up));
             foreach (Cell side in Cell.Sideways)
-                if (!world.IsSolid(feet.Up + side)) most = Math.Max(most, world.Gas(feet.Up + side));
+                if (!world.Dams(feet.Up + side)) most = Math.Max(most, world.Gas(feet.Up + side));
             return most;
         }
 

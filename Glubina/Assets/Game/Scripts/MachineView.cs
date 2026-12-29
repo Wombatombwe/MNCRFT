@@ -19,7 +19,8 @@ namespace Glubina
             public Vector3 FirstPlace;
             /// <summary>0..1: open, thrown over or pressed down.</summary>
             public float Part = -1f, Way = 1f, Glow;
-            public bool Seen;
+            public bool Seen, Built;
+            public Mesh Mesh;
         }
 
         const float MachineShown = 44f;
@@ -38,7 +39,7 @@ namespace Glubina
             foreach (Cell c in siege.Machines)
             {
                 Block block = run.World.Get(c);
-                if (block == Block.DoorTop || block == Block.OpenDoorTop) continue;
+                if (block == Block.DoorTop || block == Block.OpenDoorTop || Blocks.IsGate(block)) continue;
                 var at = new Vector3(c.X + 0.5f, c.Y, c.Z + 0.5f);
                 if ((at - eye).sqrMagnitude > MachineShown * MachineShown) continue;
                 int shape = Shape(c, block);
@@ -47,6 +48,7 @@ namespace Glubina
                     float part = -1f;
                     if (gear != null)
                     {
+                        Destroy(gear.Mesh);
                         Destroy(gear.Figure.Root);
                         if (gear.Shape >> 16 == shape >> 16) part = gear.Part;
                     }
@@ -61,6 +63,7 @@ namespace Glubina
                 if (!pair.Value.Seen) spare.Add(pair.Key);
             foreach (Cell c in spare)
             {
+                Destroy(gears[c].Mesh);
                 Destroy(gears[c].Figure.Root);
                 gears.Remove(c);
             }
@@ -68,7 +71,7 @@ namespace Glubina
         }
 
         static bool Carries(Block block) => block == Block.Cord || block == Block.Lever || block == Block.LeverOn || block == Block.Plate || block == Block.FoePlate;
-        static bool Joins(Block block) => Carries(block) || Blocks.IsDoor(block) || Blocks.IsHatch(block) || Blocks.IsTrap(block) || block == Block.Pump || block == Block.Rail;
+        static bool Joins(Block block) => Carries(block) || Blocks.Opens(block) || Blocks.IsTrap(block) || block == Block.Pump || block == Block.Rail;
 
         int Shape(Cell c, Block block)
         {
@@ -78,8 +81,9 @@ namespace Glubina
             {
                 // It stands across the way: between walls, or in line with other doors.
                 int x = Side(new Cell(1, 0, 0)) + Side(new Cell(-1, 0, 0)), z = Side(new Cell(0, 0, 1)) + Side(new Cell(0, 0, -1));
-                joins = z > x ? 1 : 0;
+                joins = (z > x ? 1 : 0) | (int)Shapes.StuffOf(world.Look(c)) << 8;
             }
+            else if (Blocks.IsHatch(block)) joins = (int)Shapes.StuffOf(world.Look(c)) << 8;
             else if (block == Block.Cord)
             {
                 for (int i = 0; i < 4; i++)
@@ -153,6 +157,20 @@ namespace Glubina
                 }
                 gear.Figure.Parts = gear.Figure.Root.GetComponentsInChildren<Renderer>();
             }
+            else if (joins >> 8 > (int)Stuff.Oak && (Blocks.IsDoor(block) || Blocks.IsHatch(block)))
+            {
+                // Of any other stuff they are put together from the same boxes as the shapes.
+                gear = new Gear { Figure = Empty(block.ToString()), Built = true };
+                bool door = Blocks.IsDoor(block);
+                var hinge = new GameObject("Leaf");
+                hinge.transform.SetParent(gear.Figure.Root.transform, false);
+                hinge.transform.localPosition = new Vector3(-0.5f, door ? 0f : 0.85f, door ? 0f : -0.5f);
+                gear.Mesh = view.Panel(Shapes.Leaf(door ? Block.Door : Block.Hatch, (Stuff)(joins >> 8)), hinge);
+                gear.First = hinge.transform;
+                gear.FirstRest = Quaternion.identity;
+                gear.Figure.Turn = (joins & 1) * 90f;
+                gear.Figure.Parts = gear.Figure.Root.GetComponentsInChildren<Renderer>();
+            }
             else
             {
                 string model = Blocks.IsDoor(block) ? "Door" : Blocks.IsHatch(block) ? "Hatch" : block == Block.Plate ? "Plate" : block == Block.FoePlate ? "FoePlate" : "Lever";
@@ -165,7 +183,7 @@ namespace Glubina
                 gear.FirstRest = gear.First.rotation;
                 gear.FirstPlace = gear.First.position;
                 if (gear.Second) gear.SecondRest = gear.Second.rotation;
-                if (model == "Door") gear.Figure.Turn = joins * 90f;
+                if (model == "Door") gear.Figure.Turn = (joins & 1) * 90f;
             }
             gear.Shape = shape;
             return gear;
@@ -219,12 +237,12 @@ namespace Glubina
             if (door)
             {
                 gear.First.rotation = turn * Quaternion.Euler(0f, -88f * part * gear.Way, 0f) * gear.FirstRest;
-                gear.Second.rotation = turn * Quaternion.Euler(0f, 88f * part * gear.Way, 0f) * gear.SecondRest;
+                if (gear.Second) gear.Second.rotation = turn * Quaternion.Euler(0f, 88f * part * gear.Way, 0f) * gear.SecondRest;
             }
             else if (hatch)
             {
                 gear.First.rotation = Quaternion.Euler(0f, 0f, -88f * gear.Part * gear.Part) * gear.FirstRest;
-                gear.Second.rotation = Quaternion.Euler(0f, 0f, 88f * gear.Part * gear.Part) * gear.SecondRest;
+                if (gear.Second) gear.Second.rotation = Quaternion.Euler(0f, 0f, 88f * gear.Part * gear.Part) * gear.SecondRest;
             }
             else if (block == Block.Lever || block == Block.LeverOn) gear.First.rotation = Quaternion.Euler(-38f + 76f * part, 0f, 0f) * gear.FirstRest;
             else if (gear.First) gear.First.position = at + gear.FirstPlace + Vector3.down * (0.055f * gear.Part);

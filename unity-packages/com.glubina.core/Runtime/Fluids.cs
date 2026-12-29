@@ -110,12 +110,12 @@ namespace Glubina.Core
             foreach (Pump pump in pumps) Drink(pump);
         }
 
-        bool Open(Cell c) => world.Contains(c) && !world.IsSolid(c);
+        bool Open(Cell c) => world.Contains(c) && !world.Dams(c);
 
         void Run(Cell c)
         {
             int level = world.Water(c);
-            if (level == 0 || world.IsSolid(c)) return;
+            if (level == 0 || world.Dams(c)) return;
             Cell down = c.Down;
             if (Open(down))
             {
@@ -161,7 +161,7 @@ namespace Glubina.Core
                     break;
                 }
             }
-            if (level != 1 || !world.IsSolid(down)) return;
+            if (level != 1 || !world.Dams(down)) return;
             bool deeper = false;
             Cell? dry = null;
             foreach (Cell side in Cell.Sideways)
@@ -194,7 +194,7 @@ namespace Glubina.Core
         void Rise(Cell c)
         {
             int level = world.Gas(c);
-            if (level == 0 || world.IsSolid(c)) return;
+            if (level == 0 || world.Dams(c)) return;
             if (level >= Burns && Flame(c))
             {
                 Ignite(c);
@@ -431,8 +431,8 @@ namespace Glubina.Core
             for (int attempt = 0; attempt < 9000 * share && pools > 0; attempt++)
             {
                 var c = new Cell(random.Next(6, world.SizeX - 6), random.Next(8, ground - 12), random.Next(6, world.SizeZ - 6));
-                if (world.IsSolid(c)) continue;
-                while (!world.IsSolid(c.Down)) c = c.Down;
+                if (world.Dams(c)) continue;
+                while (!world.Dams(c.Down)) c = c.Down;
                 if (places.Exists(p => Between(p, c) < 16) || !Basin(world, c, PoolCells, 12, 9, Bad)) continue;
                 places.Add(c);
                 pools--;
@@ -497,7 +497,7 @@ namespace Glubina.Core
                 foreach (Cell side in Cell.Neighbours)
                 {
                     Cell n = c + side;
-                    if (n.Y <= level && !world.IsSolid(n) && seen.Add(n)) cells.Add(n);
+                    if (n.Y <= level && !world.Dams(n) && seen.Add(n)) cells.Add(n);
                 }
             }
             return cells;

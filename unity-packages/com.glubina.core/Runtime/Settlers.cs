@@ -42,7 +42,7 @@ namespace Glubina.Core
         internal readonly List<Cell> Dug = new List<Cell>(), Todo = new List<Cell>();
         internal readonly Queue<Cell> Route = new Queue<Cell>();
         internal Cell? Next;
-        internal readonly int[] Load = new int[Blocks.Count];
+        internal readonly int[] Load = new int[Blocks.Kinds];
 
         internal void Stand(Cell c)
         {
@@ -81,10 +81,10 @@ namespace Glubina.Core
         };
 
         readonly List<Helper> helpers = new List<Helper>();
-        readonly int[] store = new int[Blocks.Count];
+        readonly int[] store = new int[Blocks.Kinds];
         readonly Dictionary<Cell, Cell> cameFrom = new Dictionary<Cell, Cell>();
         readonly Queue<Cell> open = new Queue<Cell>();
-        readonly int[] kept = new int[Blocks.Count];
+        readonly int[] kept = new int[Blocks.Kinds];
         Cell home;
         float hungerTold;
 
@@ -335,7 +335,7 @@ namespace Glubina.Core
         bool Passes(Cell c)
         {
             Block block = world.Get(c);
-            return !Blocks.IsSolid(block) || block == Block.Growth || block == Block.Door || block == Block.DoorTop || (reopens && scars.Contains(c) && May(c));
+            return !world.IsSolid(c) || block == Block.Gate || block == Block.Growth || block == Block.Door || block == Block.DoorTop || (reopens && scars.Contains(c) && May(c));
         }
 
         /// <summary>The way on foot to the nearest cell that will do, without the first cell, or null.</summary>
@@ -369,7 +369,7 @@ namespace Glubina.Core
                     {
                         // A step down may have grown over: then there are two ways to go on.
                         if (Passes(n.Down) && world.IsSolid(n.Down.Down)) Visit(n.Down, c);
-                        if (!world.IsSolid(n.Down)) continue;
+                        if (!world.Bears(n)) continue;
                     }
                     Visit(n, c);
                 }
@@ -417,13 +417,13 @@ namespace Glubina.Core
             Cell next = helper.Route.Peek(), from = helper.At;
             foreach (Cell c in new[] { next, next.Up, (next.Y < from.Y ? next : from).Up.Up })
             {
-                if (Blocks.IsDoor(world.Get(c))) LetThrough(c);
+                if (Blocks.IsDoor(world.Get(c)) || Blocks.IsGate(world.Get(c))) LetThrough(c);
                 if (!world.IsSolid(c) || (c.Equals(from.Up.Up) && next.Y <= from.Y)) continue;
                 if (May(c)) Hack(helper, c, seconds);
                 else GiveUp(helper);
                 return;
             }
-            if (!world.IsSolid(next.Down))
+            if (!world.Bears(next))
             {
                 if (!helper.Dug.Contains(next) || !Bridge(next.Down))
                 {
@@ -453,7 +453,7 @@ namespace Glubina.Core
         {
             bool homewards = helper.Task == Helper.Errand.Home;
             Cell floor = helper.At;
-            while (floor.Y > 1 && !world.IsSolid(floor.Down)) floor = floor.Down;
+            while (floor.Y > 1 && !world.Bears(floor)) floor = floor.Down;
             helper.At = floor;
             helper.Drop();
             helper.Task = Helper.Errand.Home;
@@ -470,7 +470,7 @@ namespace Glubina.Core
                 && Generator.Between(c, world.Heart) > Generator.HallRadius + 6;
         }
 
-        static bool IsOre(Block block) => block == Block.Coal || block == Block.Iron || block == Block.Crystal || block == Block.Timber;
+        static bool IsOre(Block block) => block == Block.Coal || block == Block.Iron || block == Block.Crystal || block == Block.CopperOre || block == Block.GoldOre || block == Block.Timber;
 
         /// <summary>Works on a block. True when it is gone.</summary>
         bool Hack(Helper helper, Cell c, float seconds)
@@ -582,7 +582,7 @@ namespace Glubina.Core
             {
                 Cell next = helper.Next.Value;
                 helper.Next = null;
-                if (!world.IsSolid(next.Down)) Bridge(next.Down);
+                if (!world.Bears(next)) Bridge(next.Down);
                 helper.Dug.Add(next);
                 helper.Route.Enqueue(next);
                 helper.Since++;
@@ -643,11 +643,11 @@ namespace Glubina.Core
             {
                 Cell c = at.Up + new Cell(side.X * way, 0, side.Z * way);
                 if (world.Get(c) == Block.Torch) return;
-                if (!world.IsSolid(c) || !May(c) || !world.IsSolid(c.Down) || !world.IsSolid(c.Up) || !Dry(c)) continue;
+                if (!world.IsSolid(c) || !May(c) || !world.Bears(c) || !world.IsSolid(c.Up) || !Dry(c)) continue;
                 world.Set(c, Block.Torch);
                 return;
             }
-            if (world.Get(at) == Block.Air && world.IsSolid(at.Down) && Lightable(at)) world.Set(at, Block.Torch);
+            if (world.Get(at) == Block.Air && world.Bears(at) && Lightable(at)) world.Set(at, Block.Torch);
         }
 
         // The kitchen.
@@ -721,7 +721,7 @@ namespace Glubina.Core
 
         void LightUp(Helper helper)
         {
-            if (helper.Task == Helper.Errand.Spot && world.Get(helper.At) == Block.Air && world.IsSolid(helper.At.Down) && Lightable(helper.At) && Stored(Block.Torch) > 0)
+            if (helper.Task == Helper.Errand.Spot && world.Get(helper.At) == Block.Air && world.Bears(helper.At) && Lightable(helper.At) && Stored(Block.Torch) > 0)
             {
                 store[(int)Block.Torch]--;
                 world.Set(helper.At, Block.Torch);
@@ -754,7 +754,7 @@ namespace Glubina.Core
         /// <summary>Whether a dug place is about to grow over. Looking closely takes time, so only a few are looked at.</summary>
         bool Darkens(Cell c, ref int left)
         {
-            if (!wounds.Contains(c) || !world.IsSolid(c.Down)) return false;
+            if (!wounds.Contains(c) || !world.Bears(c)) return false;
             Block block = world.Get(c);
             if ((block != Block.Air && block != Block.Growth) || !Lightable(c)) return false;
             foreach (Cell torch in torches)
