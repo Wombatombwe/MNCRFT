@@ -95,6 +95,18 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
+        public void APuddleBehindABendDriesUpToo()
+        {
+            Rock();
+            Dig(20, 20, 20, 21, 20, 20);
+            Dig(21, 20, 21, 21, 20, 28);
+            World.SetWater(new Cell(20, 20, 20), 2);
+            World.SetWater(new Cell(21, 20, 20), 1);
+            Pass(60f);
+            Assert.That(Sum(false), Is.Zero);
+        }
+
+        [Test]
         public void WaterPutsOutTorchesAndGivesThemBack()
         {
             Rock();

@@ -162,8 +162,21 @@ namespace Glubina.Core
                 }
             }
             if (level != 1 || !world.IsSolid(down)) return;
+            bool deeper = false;
+            Cell? dry = null;
             foreach (Cell side in Cell.Sideways)
-                if (world.Water(c + side) > 1) return;
+            {
+                if (world.Water(c + side) > 1) deeper = true;
+                else if (Open(c + side) && world.Water(c + side) == 0) dry = c + side;
+            }
+            if (deeper)
+            {
+                // The rim of a puddle makes way for what stands behind it, or the puddle would never spread and dry.
+                if (!dry.HasValue) return;
+                Pour(dry.Value, 1);
+                world.SetWater(c, 0);
+                return;
+            }
             if (random.NextDouble() < DriesUp) world.SetWater(c, 0);
             else water.Add(c);
         }

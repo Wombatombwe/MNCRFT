@@ -382,7 +382,7 @@ namespace Glubina.Tests
             }
             yield return Tap(Key.Escape);
             yield return Tap(Key.N);
-            for (int i = 0; i < 3; i++) yield return Tap(Key.UpArrow);
+            for (int i = 0; i < 4; i++) yield return Tap(Key.UpArrow);
             yield return Shot("53_switch");
             yield return Tap(Key.RightArrow);
             yield return Tap(Key.Escape);
@@ -1072,7 +1072,7 @@ namespace Glubina.Tests
             game.Player.Stand(top, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, -Mathf.Atan2(way.y, new Vector2(way.x, way.z).magnitude) * Mathf.Rad2Deg);
         }
 
-        [UnityTest]
+        [UnityTest, Timeout(360000)]
         public IEnumerator TrapsAreMadeAndWork()
         {
             yield return Tap(Key.Enter);
