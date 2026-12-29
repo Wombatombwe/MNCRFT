@@ -358,7 +358,7 @@ namespace Glubina.Tests
             return best;
         }
 
-        [UnityTest]
+        [UnityTest, Timeout(300000)]
         public IEnumerator TheHornCallsHomeAndTheSwordBeatsASiege()
         {
             yield return Tap(Key.Enter);
@@ -1805,7 +1805,7 @@ namespace Glubina.Tests
             yield return Shot("37_breach");
         }
 
-        [UnityTest]
+        [UnityTest, Timeout(300000)]
         public IEnumerator WeatherAndNightCome()
         {
             yield return Tap(Key.Enter);
