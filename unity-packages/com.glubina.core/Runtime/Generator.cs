@@ -127,6 +127,10 @@ namespace Glubina.Core
 
         internal static Block Rock(Layer layer, float vein, float other)
         {
+            // Where both kinds of veins come near, there is something rarer.
+            float both = Math.Min(vein, other);
+            if (layer == Layer.Stone && both > 0.63f && vein < 0.79f && other < 0.79f) return Block.CopperOre;
+            if (layer > Layer.Stone && both > 0.7f) return Block.GoldOre;
             switch (layer)
             {
                 case Layer.Surface:

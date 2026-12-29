@@ -60,17 +60,17 @@ namespace Glubina.Core
         {
             switch (kind)
             {
-                case RuinKind.Cottage: return (5, 5, 9);
-                case RuinKind.Mill: return (5, 6, 17);
-                case RuinKind.Tower: return (4, 4, 16);
+                case RuinKind.Cottage: return (8, 8, 9);
+                case RuinKind.Mill: return (7, 8, 17);
+                case RuinKind.Tower: return (6, 6, 16);
                 case RuinKind.Stones: return (8, 8, 6);
-                case RuinKind.Cabin: return (5, 5, 8);
-                case RuinKind.Pagoda: return (8, 8, 20);
-                case RuinKind.Temple: return (7, 10, 13);
+                case RuinKind.Cabin: return (7, 8, 8);
+                case RuinKind.Pagoda: return (10, 11, 20);
+                case RuinKind.Temple: return (8, 12, 15);
                 case RuinKind.Pyramid: return (13, 13, 14);
-                case RuinKind.CliffTown: return (8, 6, 11);
+                case RuinKind.CliffTown: return (9, 8, 11);
                 case RuinKind.WitchHut: return (5, 5, 13);
-                case RuinKind.RootShrine: return (5, 5, 6);
+                case RuinKind.RootShrine: return (7, 7, 7);
                 case RuinKind.Pier: return (4, 8, 7);
                 case RuinKind.MushroomHouses: return (11, 9, 9);
                 case RuinKind.MossTemple: return (9, 9, 12);

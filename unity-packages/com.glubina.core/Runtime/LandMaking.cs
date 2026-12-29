@@ -32,10 +32,10 @@ namespace Glubina.Core
 
             public Block Get(int x, int y, int z) => Column.Get(x, y, z);
 
-            public void Put(int x, int y, int z, Block block)
+            public void Put(int x, int y, int z, Block block, byte look = 0)
             {
                 if (!Holds(x, y, z)) return;
-                Column.Put(x, y, z, block);
+                Column.Put(x, y, z, block, look);
                 if (block != Block.Air) Column.Write(Column.Damp, x, y, z, 0);
             }
 

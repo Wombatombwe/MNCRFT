@@ -549,14 +549,11 @@ namespace Glubina.Core
                     Big(1, 13, 1, 15, 16, 15);
                 }
                 Big(4, low, 4, 12, high, 12);
-                // Ribs along all four sides.
-                foreach (float at in new[] { 5f, 9f })
-                {
-                    Big(at, low, 3.1f, at + 2, high, 4);
-                    Big(at, low, 12, at + 2, high, 12.9f);
-                    Big(3.1f, low, at, 4, high, at + 2);
-                    Big(12, low, at, 12.9f, high, at + 2);
-                }
+                // A flat rib along each of the four sides.
+                Big(5.5f, low, 3, 10.5f, high, 4);
+                Big(5.5f, low, 12, 10.5f, high, 13);
+                Big(3, low, 5.5f, 4, high, 10.5f);
+                Big(12, low, 5.5f, 13, high, 10.5f);
             }
 
             void Beam()

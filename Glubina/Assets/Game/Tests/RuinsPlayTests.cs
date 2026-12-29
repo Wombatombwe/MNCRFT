@@ -45,6 +45,10 @@ namespace Glubina.Tests
                     for (int up = 0; up < 12; up += 3)
                     for (int aside = -6; aside <= 6; aside += 3)
                         seen += Clear(c, new Vector3(ruin.Cell.X + 0.5f - Mathf.Sin(turn) * aside, ruin.Cell.Y + up, ruin.Cell.Z + 0.5f + Mathf.Cos(turn) * aside)) > 0.55f ? 1f : 0f;
+                    // Rather from the front, where the way leads in.
+                    var way = new Vector2(Mathf.Cos(turn), Mathf.Sin(turn));
+                    Vector2 front = ruin.Turn == 0 ? Vector2.down : ruin.Turn == 1 ? Vector2.right : ruin.Turn == 2 ? Vector2.up : Vector2.left;
+                    seen *= 1.6f + Vector2.Dot(way, front);
                     if (seen <= most) continue;
                     most = seen;
                     best = c;

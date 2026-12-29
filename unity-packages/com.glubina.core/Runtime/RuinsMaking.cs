@@ -54,6 +54,107 @@ namespace Glubina.Core
                 for (int x = x0; x <= x1; x++) Put(x, y, z, block);
             }
 
+            /// <summary>A side as it lies after the building has been turned.</summary>
+            int Side(int side)
+            {
+                switch (Ruin.Turn)
+                {
+                    case 0: return side;
+                    case 1: return side == 0 ? 2 : side == 1 ? 3 : side == 2 ? 1 : 0;
+                    case 2: return Shapes.Behind(side);
+                    default: return side == 0 ? 3 : side == 1 ? 2 : side == 2 ? 0 : 1;
+                }
+            }
+
+            /// <summary>A shape made of a stuff. Sides are 0 for +x, 1 for -x, 2 for +z and 3 for -z.</summary>
+            public void Set(int x, int y, int z, Block shape, Stuff stuff, int pose = 0)
+            {
+                if (shape == Block.Beam) pose = pose == 0 || Ruin.Turn % 2 == 0 ? pose : 3 - pose;
+                else if (shape == Block.Lantern) pose = pose < 4 ? pose : 4 + Side(pose - 4);
+                else if (shape != Block.Slab) pose = Side(pose & 3) + (pose & 4);
+                Cell c = At(x, y, z);
+                Block thing = Blocks.Of(shape, stuff);
+                if (Blocks.IsThing(thing)) draft.Put(c.X, c.Y, c.Z, shape, Shapes.Look(stuff, pose));
+                else draft.Put(c.X, c.Y, c.Z, thing);
+            }
+
+            public void Row(int x0, int y0, int z0, int x1, int y1, int z1, Block shape, Stuff stuff, int pose = 0, float gone = 0f)
+            {
+                for (int y = y0; y <= y1; y++)
+                for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                    if (gone == 0f || Luck(30, x, y, z) >= gone) Set(x, y, z, shape, stuff, pose);
+            }
+
+            /// <summary>Around a yard, with a gate in the middle of the front. Time has taken pieces of it.</summary>
+            public void Around(int x0, int z0, int x1, int z1, Block shape, Stuff stuff, Stuff gate, float gone)
+            {
+                for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    if (x != x0 && x != x1 && z != z0 && z != z1) continue;
+                    if (z == z0 && Math.Abs(x) <= 1)
+                    {
+                        if (gate != Stuff.None) Set(x, 0, z, Block.OpenGate, gate, 2);
+                    }
+                    else if (z == z0 && Math.Abs(x) == 2 || Luck(31, x, 0, z) >= gone) Set(x, 0, z, shape, stuff);
+                }
+            }
+
+            /// <summary>A trodden way.</summary>
+            public void Path(int x0, int z0, int x1, int z1, Stuff stuff, Block between = Block.Gravel)
+            {
+                for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                    if (Luck(32, x, 0, z) < 0.7f) Set(x, -1, z, Block.Cube, stuff);
+                    else Put(x, -1, z, between);
+            }
+
+            public void Light(int x, int z, Block post, Stuff of, Stuff lamp, int high = 2, int y = 0)
+            {
+                Row(x, y, z, x, y + high - 1, z, post, of);
+                Set(x, y + high, z, Block.Lantern, lamp);
+            }
+
+            /// <summary>A light on a chain. What holds it has to be there.</summary>
+            public void Hang(int x, int y, int z, Stuff stuff, int chain = 0)
+            {
+                for (int k = 0; k < chain; k++) Set(x, y - k, z, Block.Chain, stuff == Stuff.Gold || stuff == Stuff.Copper ? stuff : Stuff.Iron);
+                Set(x, y - chain, z, Block.Lantern, stuff, 1);
+            }
+
+            public void Bed(int x, int y, int z, Stuff stuff, int head)
+            {
+                Set(x, y, z, Block.Bed, stuff, head);
+                Cell to = Cell.Sideways[head];
+                Set(x + to.X, y, z + to.Z, Block.BedHead, stuff, head);
+            }
+
+            /// <summary>A roof of stairs with its ridge along x or along z. The rows of blocks go up by one with each step inwards.</summary>
+            public void Pitch(int x0, int z0, int x1, int z1, int y, Stuff roof, bool alongX, Func<int, int, bool> gone = null)
+            {
+                int from = alongX ? z0 : x0, to = alongX ? z1 : x1;
+                for (int i = 0; from + i <= to - i; i++)
+                    for (int k = alongX ? x0 : z0; k <= (alongX ? x1 : z1); k++)
+                    foreach (bool far in new[] { false, true })
+                    {
+                        int at = far ? to - i : from + i, x = alongX ? k : at, z = alongX ? at : k;
+                        bool ridge = from + i == to - i;
+                        if (ridge && far || gone != null && gone(x, z)) continue;
+                        if (ridge) Set(x, y + i, z, Block.Slab, roof);
+                        else Set(x, y + i, z, Block.Stairs, roof, (alongX ? 2 : 0) + (far ? 1 : 0));
+                    }
+            }
+
+            /// <summary>One ring of a roof that rises from all sides.</summary>
+            public void Eaves(int x0, int z0, int x1, int z1, int y, Stuff roof)
+            {
+                Row(x0, y, z0, x1, y, z0, Block.Stairs, roof, 2);
+                Row(x0, y, z1, x1, y, z1, Block.Stairs, roof, 3);
+                Row(x0, y, z0 + 1, x0, y, z1 - 1, Block.Stairs, roof, 0);
+                Row(x1, y, z0 + 1, x1, y, z1 - 1, Block.Stairs, roof, 1);
+            }
+
             public void Clear(int x0, int y0, int z0, int x1, int y1, int z1) => Box(x0, y0, z0, x1, y1, z1, Block.Air);
 
             /// <summary>Only where a wall has not fallen: the higher, the more is gone.</summary>
@@ -96,10 +197,12 @@ namespace Glubina.Core
                 }
             }
 
-            public void Door(int x, int y, int z)
+            public void Door(int x, int y, int z, Stuff stuff = Stuff.Oak)
             {
-                Put(x, y, z, Block.Door);
-                Put(x, y + 1, z, Block.DoorTop);
+                Cell c = At(x, y, z);
+                byte look = stuff == Stuff.Oak ? (byte)0 : Shapes.Look(stuff);
+                draft.Put(c.X, c.Y, c.Z, Block.Door, look);
+                draft.Put(c.X, c.Y + 1, c.Z, Block.DoorTop, look);
             }
 
             /// <summary>A roof with its ridge along z. The ends below it are closed with the stuff of the walls.</summary>
@@ -116,11 +219,11 @@ namespace Glubina.Core
             }
 
             /// <summary>A roof that rises from all four sides.</summary>
-            public void Hip(int x0, int z0, int x1, int z1, int y, Block roof, int step = 1)
+            public void Hip(int x0, int z0, int x1, int z1, int y, Stuff roof)
             {
-                for (; x0 <= x1 && z0 <= z1; x0 += step, z0 += step, x1 -= step, z1 -= step, y++)
-                    if (x1 - x0 < 2 || z1 - z0 < 2) Box(x0, y, z0, x1, y, z1, roof);
-                    else Walls(x0, y, z0, x1, y, z1, roof);
+                for (; x0 <= x1 && z0 <= z1; x0++, z0++, x1--, z1--, y++)
+                    if (x1 - x0 < 1 || z1 - z0 < 1) Row(x0, y, z0, x1, y, z1, Block.Slab, roof);
+                    else Eaves(x0, z0, x1, z1, y, roof);
             }
 
             /// <summary>Everything within a circle in one row, or only its rim.</summary>
@@ -135,13 +238,14 @@ namespace Glubina.Core
                 }
             }
 
-            /// <summary>Steps along the walls of a room five wide, one up with each.</summary>
-            public void Winding(int high, Block block)
+            /// <summary>Stairs along the walls of a room five wide, one up with each.</summary>
+            public void Winding(int high, Stuff stuff)
             {
                 for (int k = 0; k < high; k++)
                 {
                     var (x, z) = Spiral(k);
-                    Put(x, k, z, block);
+                    var (nx, nz) = Spiral(k + 1);
+                    Set(x, k, z, Block.Stairs, stuff, nx > x ? 0 : nx < x ? 1 : nz > z ? 2 : 3);
                 }
             }
 
@@ -209,6 +313,7 @@ namespace Glubina.Core
                     case RuinKind.Forge: Forge(stamp); break;
                     case RuinKind.BurntFort: BurntFort(stamp); break;
                 }
+                Furnish(stamp);
             }
         }
 
@@ -251,6 +356,9 @@ namespace Glubina.Core
                 if (!Blocks.IsSolid(skin)) skin = Plain(top);
                 if (!Blocks.IsSolid(under)) under = Plain(top);
                 for (int y = top - 1; y < wish; y++) draft.Put(x, y, z, y == wish - 1 ? skin : under);
+                // No hollow is left right under the yard.
+                for (int y = wish - 5; away == 0 && y < Math.Min(top - 1, wish); y++)
+                    if (!draft.Solid(x, y, z)) draft.Put(x, y, z, under);
                 int clear = away == 0 ? Math.Max(top, floor + high) : top;
                 for (int y = wish; y < clear; y++) draft.Put(x, y, z, Block.Air);
                 if (wish < top) draft.Put(x, wish - 1, z, skin);
@@ -272,9 +380,8 @@ namespace Glubina.Core
                 {
                     if (Math.Abs(x) == 4)
                         for (int z = -3 + i; z <= 3 - i; z++) s.Put(x, 4 + i, z, Block.Plaster);
-                    foreach (int z in new[] { -4 + i, 4 - i })
-                        if (s.Luck(5, x, i, z) > (x > 1 && z > 0 ? 0.55f : 0.04f)) s.Put(x, 4 + i, z, Block.Thatch);
                 }
+            s.Pitch(-5, -4, 5, 4, 4, Stuff.Thatch, true, (x, z) => s.Luck(5, x, 0, z) <= (x > 1 && z > 0 ? 0.4f : 0.02f));
             s.Door(0, 0, -3);
             foreach (int x in new[] { -3, 2, 3 }) s.Clear(x, 1, -3, x, 2, -3);
             s.Clear(-4, 1, 0, -4, 2, 1);
@@ -313,7 +420,7 @@ namespace Glubina.Core
             }
             for (int i = 0; i < 5; i++) s.Round(0, 12 + i, 0, 4.4f - i, Block.Thatch, i < 4);
             // The way up runs along the wall.
-            s.Winding(8, Block.Planks);
+            s.Winding(8, Stuff.Oak);
             s.Round(0, 8, 0, 3f, Block.Planks);
             s.Landing(8, Block.Planks);
             foreach (int y in new[] { 4, 10 })
@@ -333,8 +440,10 @@ namespace Glubina.Core
             for (int way = 0; way < 4; way++)
             {
                 int dx = way == 0 ? 1 : way == 1 ? -1 : 0, dy = way == 2 ? 1 : way == 3 ? -1 : 0;
-                s.Put(dx * k, 10 + dy * k, -6, Block.Timber);
-                if (k > 1 && s.Luck(7, dx * k, dy * k, 0) > (way == 1 ? 0.7f : 0.12f)) s.Put(dx * k - dy, 10 + dy * k + dx, -6, Block.Cloth);
+                s.Set(dx * k, 10 + dy * k, -6, Block.Beam, Stuff.Oak, dx != 0 ? 1 : 0);
+                for (int wide = 1; wide <= 2 && k > 1; wide++)
+                    if (s.Luck(7, dx * k, dy * k, wide) > (way == 1 ? 0.6f : 0.05f * wide))
+                        s.Set(dx * k - dy * wide, 10 + dy * k + dx * wide, -6, Block.Panel, k % 3 == 0 ? Stuff.Red : Stuff.White, 2);
             }
             // Millstones and sacks below, the find above.
             s.Box(-1, 0, 0, 0, 0, 1, Block.Bricks);
@@ -361,8 +470,9 @@ namespace Glubina.Core
             }
             for (int x = -4; x <= 4; x++)
             for (int z = -4; z <= 4; z++)
-                if (Math.Abs(x) == 4 && Math.Abs(z) < 4 && (z & 1) == 0 || Math.Abs(z) == 4 && Math.Abs(x) < 4 && (x & 1) == 0) s.Old(x, high, z, Block.Timber, Block.Timber, 0, x > 0 && z > 0 ? 0.05f : 0.01f);
-            s.Winding(high, Block.Planks);
+                if ((Math.Abs(x) == 4 ^ Math.Abs(z) == 4) && s.Luck(1, x, high, z) > (x > 0 && z > 0 ? 0.6f : 0.05f))
+                    s.Set(x, high, z, Block.Stairs, Stuff.Stone, 4 + (x == 4 ? 1 : x == -4 ? 0 : z == 4 ? 3 : 2));
+            s.Winding(high, Stuff.Oak);
             s.Landing(high, Block.Planks);
             foreach (int y in new[] { 4, 8 })
             {
@@ -415,16 +525,9 @@ namespace Glubina.Core
                 {
                     if (Math.Abs(x) == 4)
                         for (int z = -3 + i; z <= 3 - i; z++) s.Put(x, 3 + i, z, Block.Spruce);
-                    foreach (int z in new[] { -4 + i, 4 - i })
-                    {
-                        s.Put(x, 3 + i, z, Block.Shingles);
-                        if (s.Ruin.Storey == SkyStorey && s.Luck(10, x, i, z) < 0.6f && i > 0) s.Put(x, 4 + i, z, i == 4 || Math.Abs(z) < 4 - i ? Block.Snow : Block.Air);
-                    }
                 }
             s.Clear(-3, 3, -2, 3, 5, 2);
-            for (int i = 1; i <= 4; i++)
-                for (int x = -3; x <= 3; x++)
-                    foreach (int z in new[] { -4 + i, 4 - i }) s.Put(x, 3 + i, z, Block.Shingles);
+            s.Pitch(-5, -4, 5, 4, 3, Stuff.Slate, true);
             s.Door(1, 0, -3);
             s.Clear(-2, 1, -3, -1, 1, -3);
             s.Put(4, 1, 0, Block.Air);
@@ -469,14 +572,15 @@ namespace Glubina.Core
                     s.Clear(side, y + low, -2, side, y + 2, 2);
                 }
                 // A roof with corners that look up.
-                s.Walls(-h - 2, y + 4, -h - 2, h + 2, y + 4, h + 2, Block.Shingles);
+                s.Eaves(-h - 2, -h - 2, h + 2, h + 2, y + 4, Stuff.Slate);
                 s.Walls(-h - 1, y + 4, -h - 1, h + 1, y + 4, h + 1, Block.Shingles);
                 s.Box(-h, y + 4, -h, h, y + 4, h, Block.Planks);
                 foreach (int x in new[] { -h - 2, h + 2 })
                 foreach (int z in new[] { -h - 2, h + 2 })
                 {
-                    s.Put(x, y + 5, z, Block.Shingles);
-                    s.Put(x, y + 3, z, Block.Lamp);
+                    s.Set(x, y + 4, z, Block.Cube, Stuff.Slate);
+                    s.Set(x, y + 5, z, Block.Slab, Stuff.Gold);
+                    s.Hang(x, y + 3, z, Stuff.Gold);
                 }
                 if (storey == 2) break;
                 s.Walls(-h, y + 5, -h, h, y + 5, h, Block.Shingles);
@@ -489,9 +593,13 @@ namespace Glubina.Core
                 {
                     s.Clear(way * (k - 2), from + 4, z, way * (k - 2), from + 4, z);
                 }
-                for (int k = 0; k < 5; k++) s.Box(way * (k - 2), from, z, way * (k - 2), from + k, z, Block.Planks);
+                for (int k = 0; k < 5; k++)
+                {
+                    s.Box(way * (k - 2), from, z, way * (k - 2), from + k, z, Block.Planks);
+                    s.Set(way * (k - 2), from + k, z, Block.Stairs, Stuff.Cherry, way > 0 ? 0 : 1);
+                }
             }
-            s.Hip(-5, -5, 5, 5, 15, Block.Shingles);
+            s.Hip(-5, -5, 5, 5, 15, Stuff.Slate);
             s.Box(0, 20, 0, 0, 21, 0, Block.Lamp);
             s.Altar(0, 10, 1);
             s.Box(-1, 9, 0, 1, 9, 2, Block.Carved);
@@ -515,7 +623,8 @@ namespace Glubina.Core
             for (int y = 2; y <= 7; y++)
             {
                 foreach (int x in new[] { -5, 5 })
-                    for (int z = -5; z <= 9; z += 2) s.Old(x, y, z, y == 2 || y == 7 ? Block.Carved : Block.Bricks, Block.MossBricks, 5, x > 0 ? 0.08f : 0f);
+                    for (int z = -5; z <= 9; z += 2)
+                        if (y < 5 || x < 0 || s.Luck(1, x, 0, z) > 0.2f) s.Set(x, y, z, Block.Pillar, Stuff.Stone);
                 for (int x = -5; x <= 5; x++) s.Put(x, y, 9, Block.Bricks);
                 for (int z = 3; z <= 9; z++) foreach (int x in new[] { -5, 5 }) s.Put(x, y, z, Block.Bricks);
             }
@@ -524,9 +633,8 @@ namespace Glubina.Core
                 {
                     if (z == -5 || z == 9)
                         for (int x = -5 + i; x <= 5 - i; x++) s.Put(x, 8 + i, z, i == 1 && x == 0 ? Block.Carved : Block.Bricks);
-                    if (s.Luck(11, 0, i, z) > 0.1f) s.Put(-6 + i, 8 + i, z, Block.Shingles);
-                    if (s.Luck(12, 0, i, z) > (z < 2 && i < 4 ? 0.4f : 0.1f)) s.Put(6 - i, 8 + i, z, Block.Shingles);
                 }
+            s.Pitch(-6, -6, 6, 10, 8, Stuff.Slate, false, (x, z) => s.Luck(11, x, 0, z) < (x > 2 && z < 2 ? 0.4f : 0.06f));
             // The stone guard behind the altar.
             s.Box(-2, 2, 8, 2, 2, 8, Block.Carved);
             s.Box(-1, 3, 8, -1, 4, 8, Block.Stone);
@@ -559,7 +667,8 @@ namespace Glubina.Core
                     bool rim = Math.Abs(x) == h || Math.Abs(z) == h;
                     // Sand has taken an edge here and there.
                     if (rim && Math.Abs(x) == Math.Abs(z) && s.Luck(13, x, y, z) < 0.25f) continue;
-                    s.Put(x, y, z, y == 13 ? Block.Carved : Block.SandBricks);
+                    if (rim && y < 13) s.Set(x, y, z, Block.Stairs, Stuff.SandBricks, z == -h ? 2 : z == h ? 3 : x == -h ? 0 : 1);
+                    else s.Put(x, y, z, y == 13 ? Block.Carved : Block.SandBricks);
                 }
             }
             // A gate between two pillars, and a way straight to the middle.
@@ -631,7 +740,11 @@ namespace Glubina.Core
             s.Put(7, 1, 2, Block.Air);
             s.Put(-5, 6, 0, Block.Air);
             // Steps between the two houses, up to both roofs.
-            for (int k = 0; k < 5; k++) s.Box(0, 0, -4 + k, 0, k, -4 + k, Block.SandBricks);
+            for (int k = 0; k < 5; k++)
+            {
+                s.Box(0, 0, -4 + k, 0, k, -4 + k, Block.SandBricks);
+                s.Set(0, k, -4 + k, Block.Stairs, Stuff.SandBricks, 2);
+            }
             s.Box(0, 0, 1, 0, 3, 5, Block.SandBricks);
             for (int k = 0; k < 2; k++) s.Clear(-1, 5, -2 + k, -1, 6, -2 + k);
             s.Put(-6, 0, 3, Block.Chest);
@@ -674,7 +787,7 @@ namespace Glubina.Core
             // Down to the water.
             for (int k = 1; k <= 3; k++)
             {
-                s.Put(0, -1 - k, -4 - k, Block.Planks);
+                s.Set(0, -1 - k, -4 - k, Block.Stairs, Stuff.Spruce, 2);
                 s.Post(0, -4 - k, Block.Spruce, -2 - k);
             }
             s.Altar(0, 0, 2);
@@ -725,16 +838,14 @@ namespace Glubina.Core
                 {
                     if (z == 3 || z == 7)
                         for (int x = -3 + i; x <= 3 - i; x++) s.Put(x, 3 + i, z, Block.Planks);
-                    if (s.Luck(14, i, 0, z) > 0.12f) s.Put(-4 + i, 3 + i, z, Block.Shingles);
-                    if (s.Luck(15, i, 0, z) > 0.12f) s.Put(4 - i, 3 + i, z, Block.Shingles);
                 }
+            s.Pitch(-4, 2, 4, 8, 3, Stuff.Slate, false, (x, z) => s.Luck(14, x, 0, z) < 0.08f);
             s.Door(0, 0, 3);
             s.Clear(-3, 1, 5, -3, 1, 5);
             s.Clear(3, 1, 5, 3, 1, 5);
             foreach (int z in new[] { -8, -3 })
             {
-                s.Box(z == -8 ? -1 : 1, 0, z, z == -8 ? -1 : 1, 1, z, Block.Support);
-                s.Put(z == -8 ? -1 : 1, 2, z, Block.Lamp);
+                s.Light(z == -8 ? -1 : 1, z, Block.Fence, Stuff.Spruce, Stuff.Copper);
             }
             // A boat that never left.
             s.Box(3, -1, -6, 4, -1, -3, Block.Planks);
@@ -808,6 +919,7 @@ namespace Glubina.Core
             {
                 s.Clear(-2, k, -10 + k, 2, 6, -10 + k);
                 s.Box(-2, 0, -9 + k, 2, k, -9 + k, Block.Bricks);
+                s.Row(-2, k, -9 + k, 2, k, -9 + k, Block.Stairs, Stuff.MossBricks, 2);
                 foreach (int x in new[] { -3, 3 }) s.Box(x, 0, -9 + k, x, k, -9 + k, Block.MossBricks);
             }
             foreach (int x in new[] { -3, 3 }) s.Put(x, 1, -9, Block.Lamp);
@@ -816,12 +928,11 @@ namespace Glubina.Core
             foreach (int x in new[] { -3, 3 })
                 foreach (int z in new[] { -2, 4 })
                 {
-                    s.Box(x, 6, z, x, 9, z, Block.Bricks);
-                    s.Put(x, 8, z, Block.Carved);
+                    s.Row(x, 6, z, x, 9, z, Block.Pillar, Stuff.MossBricks);
                 }
             s.Box(-4, 10, -3, 4, 10, 5, Block.MossBricks);
             s.Walls(-4, 10, -3, 4, 10, 5, Block.Carved);
-            s.Hip(-3, -2, 3, 4, 11, Block.MossBricks);
+            s.Hip(-3, -2, 3, 4, 11, Stuff.MossBricks);
             foreach (int x in new[] { -4, 4 })
                 for (int down = 9; down > 9 - (int)(1 + s.Luck(17, x, 0, 0) * 3); down--) s.Put(x, down, 5, Block.Leaves);
             s.Box(-1, 5, 0, 1, 5, 2, Block.Carved);
@@ -877,7 +988,7 @@ namespace Glubina.Core
             }
             // A long glass on its stand.
             s.Box(4, 0, 0, 4, 1, 0, Block.Support);
-            for (int i = 0; i < 3; i++) s.Put(4 + i - 1, 2 + i, 0, Block.Iron);
+            for (int i = 0; i < 3; i++) s.Set(4 + i - 1, 2 + i, 0, Block.Beam, i == 2 ? Stuff.Gold : Stuff.Copper, 1);
             s.Put(-5, 0, 0, Block.Chest);
             s.Put(0, 0, 5, Block.Chest);
             s.Crates((-5, 0, 1), (1, 0, 5), (5, 0, -2));
@@ -901,9 +1012,7 @@ namespace Glubina.Core
             foreach (int x in new[] { -3, 3 })
                 for (int z = -6; z <= 6; z += 4)
                 {
-                    s.Box(x, 0, z, x, 6, z, Block.Ice);
-                    s.Put(x, 0, z, Block.Bricks);
-                    s.Put(x, 6, z, Block.Bricks);
+                    s.Row(x, 0, z, x, 6, z, Block.Pillar, Stuff.Ice);
                 }
             for (int z = -9; z <= 10; z++)
             for (int x = -6; x <= 6; x++)

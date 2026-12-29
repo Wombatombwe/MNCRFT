@@ -296,5 +296,26 @@ namespace Glubina.Core.Tests
             world.Set(new Cell(14, 4, 16), Block.Stairs, Shapes.Look(Stuff.Oak, 0));
             Assert.That(world.Bears(new Cell(14, 4, 16)) && world.Bears(new Cell(14, 5, 16)));
         }
+
+        [Test]
+        public void CopperAndGoldLieInTheRock([Values(1, 2)] int seed)
+        {
+            var world = new World(new Land(seed));
+            world.Ensure(new Cell(0, 100, 0), 2);
+            int copper = 0, gold = 0, iron = 0, rock = 0;
+            for (int y = 2; y < Generator.Ground(world) - 10; y++)
+            for (int z = -32; z < 32; z++)
+            for (int x = -32; x < 32; x++)
+            {
+                Block block = world.Get(new Cell(x, y, z));
+                if (Blocks.IsSolid(block)) rock++;
+                if (block == Block.CopperOre) copper++;
+                else if (block == Block.GoldOre) gold++;
+                else if (block == Block.Iron) iron++;
+            }
+            TestContext.WriteLine($"iron {iron}, copper {copper}, gold {gold} of {rock}");
+            Assert.That(copper, Is.InRange(iron / 3, iron * 3));
+            Assert.That(gold, Is.InRange(iron / 8, iron));
+        }
     }
 }

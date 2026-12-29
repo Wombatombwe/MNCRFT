@@ -55,8 +55,9 @@ namespace Glubina.Core.Tests
         /// <summary>Where a person can get to without breaking anything: a step up, any way down, through doors.</summary>
         static HashSet<Cell> Reached(World world, Ruin ruin)
         {
-            bool Free(Cell c) => !world.IsSolid(c) || Blocks.IsDoor(world.Get(c));
-            bool Holds(Cell c) => world.IsSolid(c) && !Blocks.IsDoor(world.Get(c)) || world.Water(c) > 0;
+            bool Free(Cell c) => !world.IsSolid(c) || Blocks.Opens(world.Get(c));
+            // Stairs and slabs bear whoever is in their cell.
+            bool Bears(Cell c) => world.Bears(c) && !Blocks.Opens(world.Get(c.Down)) || world.Water(c.Down) > 0;
             int reach = ruin.Reach + 5;
             var seen = new HashSet<Cell>();
             var next = new Queue<Cell>();
@@ -67,19 +68,21 @@ namespace Glubina.Core.Tests
                 for (int y = -8; y <= 12; y++)
                 {
                     Cell c = ruin.Cell + new Cell(x, y, z);
-                    if (Free(c) && Free(c.Up) && Holds(c.Down) && seen.Add(c)) next.Enqueue(c);
+                    if (Free(c) && Free(c.Up) && Bears(c) && seen.Add(c)) next.Enqueue(c);
                 }
             }
             while (next.Count > 0)
             {
                 Cell c = next.Dequeue();
+                // Up a stair one comes out a whole block higher.
+                if (world.Get(c) == Block.Stairs && Free(c.Up) && Free(c.Up.Up) && seen.Add(c.Up)) next.Enqueue(c.Up);
                 foreach (Cell side in Cell.Sideways)
                 {
                     Cell to = c + side;
                     if (Math.Abs(to.X - ruin.Cell.X) > reach || Math.Abs(to.Z - ruin.Cell.Z) > reach) continue;
                     if (!Free(to) && Free(c.Up.Up)) to = to.Up;
                     if (!Free(to) || !Free(to.Up)) continue;
-                    while (to.Y > 1 && !Holds(to.Down)) to = to.Down;
+                    while (to.Y > 1 && !Bears(to)) to = to.Down;
                     if (seen.Add(to)) next.Enqueue(to);
                 }
             }
