@@ -448,6 +448,9 @@ namespace Glubina.Core
         public int Water(Cell c) => DampAt(c) & 15;
         public int Gas(Cell c) => DampAt(c) >> 4;
 
+        /// <summary>A cell has become wet or dry.</summary>
+        public event Action<Cell> Soaked;
+
         internal void SetWater(Cell c, int level)
         {
             // Water drives the gas out.
@@ -461,11 +464,13 @@ namespace Glubina.Core
             Column column = Holding(c);
             if (column == null) return;
             var now = (byte)(water | gas << 4);
-            if (column.DampAt(c.X, c.Y, c.Z) == now) return;
+            int before = column.DampAt(c.X, c.Y, c.Z);
+            if (before == now) return;
             Column.Write(column.Damp, c.X, c.Y, c.Z, now);
             column.Changed = true;
             column.Packed = null;
             Flowed?.Invoke(c);
+            if ((before & 15) == 0 != (water == 0)) Soaked?.Invoke(c);
         }
 
         internal int Sky(Cell c)

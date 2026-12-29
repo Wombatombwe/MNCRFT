@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
+using UnityEngine;
 
 namespace Glubina.Editor
 {
@@ -11,6 +12,7 @@ namespace Glubina.Editor
         [MenuItem("Glubina/Build for Windows")]
         public static void Windows()
         {
+            SheetsMatch();
             string folder = Path.GetFullPath("Builds/Windows");
             BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
@@ -21,6 +23,18 @@ namespace Glubina.Editor
             });
             if (report.summary.result != BuildResult.Succeeded) throw new Exception("Build failed: " + report.summary.totalErrors + " errors");
             File.Copy("CREDITS.txt", Path.Combine(folder, "CREDITS.txt"), true);
+        }
+
+        /// <summary>The tiles of two sheets go into one stack, and that fails without a word when they are packed differently: they stay white.</summary>
+        static void SheetsMatch()
+        {
+            foreach (var (first, second) in new[] { ("sculpt", "sculpt_more"), ("sculpt_relief", "sculpt_more_relief"), ("blocks", "blocks_more"), ("relief", "more_relief") })
+            {
+                var a = AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Game/Resources/Textures/{first}.png");
+                var b = AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Game/Resources/Textures/{second}.png");
+                if (a.format != b.format || a.width != b.width) throw new Exception($"{first} is {a.format} {a.width}, {second} is {b.format} {b.width}");
+                Debug.Log($"Sheets {first} and {second}: {a.format} {a.width}x{a.height}, {b.width}x{b.height}");
+            }
         }
     }
 }

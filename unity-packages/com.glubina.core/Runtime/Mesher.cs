@@ -266,7 +266,7 @@ namespace Glubina.Core
         // Moves are whole parts of 2048 and places on a face whole parts of 16. Such numbers add up without any error,
         // so two chunks, or two faces that count from different corners, get the same point to the last bit.
         // How far from an edge the rounding begins, and how much of it crafted blocks get.
-        const float Round = 1f / 16f, Crisp = 0.6f;
+        const float Round = 1f / 16f, Crisp = 0.6f, Dip = 1f / 8f;
         // By the number of filled cells out of eight around a point: how far it moves towards them, in units of Round.
         static readonly float[] Pull = { 0f, 1.05f, 0.68f, 0.34f, 0f, -0.26f, -0.52f, -0.85f, 0f };
 
@@ -278,7 +278,7 @@ namespace Glubina.Core
         /// </summary>
         sealed class Around
         {
-            readonly bool[] filled = new bool[27], natural = new bool[27];
+            readonly bool[] filled = new bool[27], natural = new bool[27], wet = new bool[27];
             Cell at;
 
             static int Index(int x, int y, int z) => (x + 1) + 3 * (z + 1) + 9 * (y + 1);
@@ -294,6 +294,7 @@ namespace Glubina.Core
                     int i = Index(x, y, z);
                     filled[i] = Blocks.IsOpaque(block);
                     natural[i] = !filled[i] || Natural(block);
+                    wet[i] = y <= 0 && !filled[i] && world.Water(new Cell(c.X + x, c.Y + y, c.Z + z)) > 0;
                 }
             }
 
@@ -305,6 +306,7 @@ namespace Glubina.Core
             {
                 int count = 0;
                 float x = 0f, y = 0f, z = 0f;
+                bool hangs = false, swims = false, rests = false;
                 soft = true;
                 for (int i = 0; i < 8; i++)
                 {
@@ -312,6 +314,13 @@ namespace Glubina.Core
                     // Out of the corner of this cell into the eight around it; along an edge both halves are the same.
                     int cell = Index(sx == 0 ? 0 : (sx + ox) / 2, sy == 0 ? 0 : (sy + oy) / 2, sz == 0 ? 0 : (sz + oz) / 2);
                     if (!natural[cell]) soft = false;
+                    if (sy != 0 && oy < 0)
+                    {
+                        // The cell right above this one.
+                        if (filled[cell]) rests = true;
+                        else if (filled[cell + 9]) hangs = true;
+                        if (wet[cell]) swims = true;
+                    }
                     if (!filled[cell]) continue;
                     count++;
                     x += ox;
@@ -323,6 +332,15 @@ namespace Glubina.Core
                 if (length < 0.1f) return false;
                 outward = new Float3(-x / length, -y / length, -z / length);
                 bool flat = count == 4 && length > 3.9f;
+                if (hangs && swims && !flat)
+                {
+                    // Over water the lower edge is not round, or one could see under it: it dips in.
+                    if (rests) return false;
+                    float level = (float)Math.Sqrt(x * x + z * z);
+                    if (level > 0.1f) outward = new Float3(-x / level, 0f, -z / level);
+                    move = new Float3(0f, -Dip, 0f);
+                    return false;
+                }
                 float far = -Pull[count] * Round * (soft ? 1f : Crisp);
                 move = new Float3(Exact(outward.X * far), Exact(outward.Y * far), Exact(outward.Z * far));
                 return flat;

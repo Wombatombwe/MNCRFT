@@ -78,10 +78,25 @@ namespace Glubina.Core
         {
             int level = world.Water(c);
             Block block = world.Get(c);
-            if (level > 0 || !Blocks.IsSolid(block) || Blocks.IsOpaque(block) || (Blocks.IsMachine(block) && !Blocks.IsGate(block)) || (Blocks.IsShape(block) && !Shapes.IsLow(block, world.Look(c)) && world.Dams(c))) return level;
+            if (level > 0) return level;
+            if (IsThin(world, c, block))
+            {
+                // A wall or a window that stands in a lake, not one that keeps it out.
+                foreach (Cell side in Cell.Sideways)
+                {
+                    Block next = world.Get(c + side);
+                    int its = world.Water(c + side);
+                    if (its == 0 && !Blocks.IsOpaque(next) && next != Block.Clear && !IsThin(world, c + side, next)) return 0;
+                    level = Math.Max(level, its);
+                }
+                return level;
+            }
+            if (!Blocks.IsSolid(block) || Blocks.IsOpaque(block) || (Blocks.IsMachine(block) && !Blocks.IsGate(block)) || (Blocks.IsShape(block) && !Shapes.IsLow(block, world.Look(c)) && world.Dams(c))) return level;
             foreach (Cell side in Cell.Sideways) level = Math.Max(level, world.Water(c + side));
             return level;
         }
+
+        static bool IsThin(World world, Cell c, Block block) => Blocks.IsShape(block) && block != Block.Cube && block != Block.Clear && !Shapes.IsLow(block, world.Look(c)) && world.Dams(c);
 
         // More water above, or a ceiling right over a full cell.
         static bool Covered(World world, Cell c) => Level(world, c.Up) > 0 || (Level(world, c) == World.Full && Blocks.IsOpaque(world.Get(c.Up)));

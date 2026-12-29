@@ -339,23 +339,23 @@ namespace Glubina.Core
             while (t <= reach)
             {
                 Block block = world.Get(hit);
+                // What stands on half a block reaches down into its cell.
+                Block above = block == Block.Slab ? world.Get(hit.Up) : Block.Air;
+                if (Blocks.IsShape(above) && above != Block.Slab && (!solid || world.IsSolid(hit.Up) && world.IsSolid(hit)) && Closest(hit, block, out float here, out int hereAt) | Closest(hit.Up, above, out float there, out int thereAt) && Math.Min(here, there) <= reach)
+                {
+                    aim.Hit = here <= there ? hit : hit.Up;
+                    aim.Side = here <= there ? hereAt : thereAt;
+                    aim.Before = aim.Hit + Cell.Neighbours[aim.Side];
+                    float to = Math.Min(here, there);
+                    (aim.X, aim.Y, aim.Z) = (x + dx * to, y + dy * to, z + dz * to);
+                    return true;
+                }
                 if (Blocks.IsShape(block) && (!solid || world.IsSolid(hit)))
                 {
-                    parts ??= new List<Box>();
-                    parts.Clear();
-                    if (Blocks.IsSolid(block)) Shapes.Walls(world, hit, block, parts);
-                    else
-                        foreach (Box b in Shapes.Draw(world, hit, block))
-                            parts.Add(new Box(hit.X + b.X0 / 16f, hit.Y + b.Y0 / 16f, hit.Z + b.Z0 / 16f, hit.X + b.X1 / 16f, hit.Y + b.Y1 / 16f, hit.Z + b.Z1 / 16f));
-                    float nearest = float.MaxValue;
-                    foreach (Box b in parts)
-                        if (Meets(b, x, y, z, dx, dy, dz, out float away, out int side) && away < nearest)
-                        {
-                            nearest = away;
-                            aim.Side = side;
-                        }
+                    Closest(hit, block, out float nearest, out int at);
                     if (nearest <= reach)
                     {
+                        aim.Side = at;
                         aim.Hit = hit;
                         aim.Before = hit + Cell.Neighbours[aim.Side];
                         (aim.X, aim.Y, aim.Z) = (x + dx * nearest, y + dy * nearest, z + dz * nearest);
@@ -393,6 +393,25 @@ namespace Glubina.Core
             }
             aim.Hit = hit;
             return false;
+
+            bool Closest(Cell c, Block block, out float nearest, out int at)
+            {
+                parts ??= new List<Box>();
+                parts.Clear();
+                nearest = float.MaxValue;
+                at = 2;
+                if (Blocks.IsSolid(block)) Shapes.Walls(world, c, block, parts);
+                else
+                    foreach (Box b in Shapes.Draw(world, c, block))
+                        parts.Add(new Box(c.X + b.X0 / 16f, c.Y + b.Y0 / 16f, c.Z + b.Z0 / 16f, c.X + b.X1 / 16f, c.Y + b.Y1 / 16f, c.Z + b.Z1 / 16f));
+                foreach (Box b in parts)
+                    if (Meets(b, x, y, z, dx, dy, dz, out float away, out int side) && away < nearest)
+                    {
+                        nearest = away;
+                        at = side;
+                    }
+                return nearest < float.MaxValue;
+            }
         }
 
         static bool Meets(Box b, float x, float y, float z, float dx, float dy, float dz, out float away, out int side)

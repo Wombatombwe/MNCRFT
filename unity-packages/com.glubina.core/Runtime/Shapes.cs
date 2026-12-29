@@ -82,7 +82,7 @@ namespace Glubina.Core
             {
                 case Block.Slab: Add(0, pose == 1 ? 8 : 0, 0, 16, pose == 1 ? 16 : 8, 16); break;
                 case Block.Stairs: Steps(world, c, look, all); break;
-                case Block.Panel: Add(8, 0, 0, 16, 16, 16); break;
+                case Block.Panel: Boards(world, c, all); break;
                 case Block.Carpet: Add(0, 0, 0, 16, 1, 16); break;
                 case Block.Chair:
                 case Block.Bench: Add(1, 0, 1, 15, 8, 15); break;
@@ -94,7 +94,22 @@ namespace Glubina.Core
                 case Block.Barrel: Add(2, 0, 2, 14, 16, 14); break;
                 case Block.Pillar: Add(2, 0, 2, 14, 16, 14); break;
                 case Block.Window:
-                case Block.Bars: Add(6.5f, 0, 0, 9.5f, 16, 16); break;
+                case Block.Bars:
+                    int arms = Arms(world, c, block, look);
+                    if (arms == 3) Add(0, 0, 6.5f, 16, 16, 9.5f);
+                    else if (arms == 12) Add(6.5f, 0, 0, 9.5f, 16, 16);
+                    else
+                    {
+                        Add(6.5f, 0, 6.5f, 9.5f, 16, 9.5f);
+                        for (int side = 0; side < 4; side++)
+                        {
+                            if ((arms & 1 << side) == 0) continue;
+                            int first = all.Count;
+                            Add(9.5f, 0, 6.5f, 16, 16, 9.5f);
+                            Turn(all, first, side);
+                        }
+                    }
+                    break;
                 case Block.Gate: Add(6, 0, 0, 10, 16, 16); break;
                 case Block.Beam:
                     if (pose == 1) Add(0, 5, 5, 16, 11, 11);
@@ -120,6 +135,7 @@ namespace Glubina.Core
                 default: Add(0, 0, 0, 16, 16, 16); break;
             }
             if (Turns(block)) Turn(all, from, pose & 3);
+            Settle(world, c, block, all, from);
             for (int i = from; i < all.Count; i++)
             {
                 Box b = all[i];
@@ -133,11 +149,8 @@ namespace Glubina.Core
         {
             switch (block)
             {
-                case Block.Panel:
                 case Block.Gate:
                 case Block.OpenGate:
-                case Block.Window:
-                case Block.Bars:
                 case Block.Ladder:
                 case Block.Arch:
                 case Block.Chair:
@@ -183,19 +196,201 @@ namespace Glubina.Core
             all.Add(new Box(0, 14, 0, 4, 16, 16));
         }
 
+        /// <summary>Things that stand in a line in the middle of their cells and go on in the next.</summary>
+        static bool IsPane(Block block) => block == Block.Window || block == Block.Bars;
+        static bool IsLine(Block block) => IsPane(block) || block == Block.Fence || block == Block.Wall || Blocks.IsGate(block);
+
+        /// <summary>Whether what stands with this pose runs along a side. A pose names the side one looks at through it.</summary>
+        static bool Runs(byte look, int side) => (Pose(look) & 3) >> 1 != side >> 1;
+
+        /// <summary>A door stands across the way: between walls, or in line with other doors. True when it lies along z.</summary>
+        public static bool DoorAlongZ(World world, Cell c)
+        {
+            Block door = world.Get(c);
+            if (door == Block.DoorTop || door == Block.OpenDoorTop) c = c.Down;
+            return Weight(2) + Weight(3) > Weight(0) + Weight(1);
+
+            int Weight(int side)
+            {
+                Block next = world.Get(c + Cell.Sideways[side]);
+                return Blocks.IsDoor(next) ? 3 : Blocks.IsOpaque(next) ? 2 : Blocks.IsSolid(next) || Blocks.IsGate(next) ? 1 : 0;
+            }
+        }
+
+        /// <summary>
+        /// How far beyond the edge of a cell the thing beside it begins, in sixteenths, or less than 0 when there is nothing
+        /// to hold on to at that side. Whoever reaches for it grows that much longer.
+        /// </summary>
+        static float Gap(World world, Cell c, int side)
+        {
+            Cell n = c + Cell.Sideways[side];
+            Block next = world.Get(n);
+            if (Blocks.IsOpaque(next) || next == Block.Clear || next == Block.Fence || next == Block.Wall || next == Block.Bars) return 0;
+            if (Blocks.IsDoor(next)) return DoorAlongZ(world, n) == side >= 2 ? 0 : -1;
+            byte look = world.Look(n);
+            int pose = Pose(look);
+            switch (next)
+            {
+                case Block.Window: return Runs(look, side) ? 0 : 6.4f;
+                case Block.Gate:
+                case Block.OpenGate: return Runs(look, side) ? 0 : -1;
+                case Block.Pillar: return 3;
+                case Block.Beam: return pose == 0 ? 5 : pose - 1 == side >> 1 ? 0 : 5;
+                case Block.Panel: return (pose & 3) == side ? 8 : 0;
+                case Block.Stairs:
+                case Block.Arch: return (pose & 3) == Behind(side) ? 0 : -1;
+                default: return -1;
+            }
+        }
+
         /// <summary>Whether a fence or a wall goes on into the cells beside it, one bit for each side.</summary>
         static int Joins(World world, Cell c)
         {
             int joins = 0;
             for (int side = 0; side < 4; side++)
-            {
-                Block next = world.Get(c + Cell.Sideways[side]);
-                bool joined = Blocks.IsOpaque(next) || Blocks.IsDoor(next) || next == Block.Clear || next == Block.Fence || next == Block.Wall || next == Block.Window || next == Block.Bars
-                    || next == Block.Pillar || next == Block.Beam || (next == Block.Panel && Pose(world.Look(c + Cell.Sideways[side])) >> 1 == side >> 1)
-                    || (Blocks.IsGate(next) && Pose(world.Look(c + Cell.Sideways[side])) >> 1 != side >> 1);
-                if (joined) joins |= 1 << side;
-            }
+                if (Gap(world, c, side) >= 0) joins |= 1 << side;
             return joins;
+        }
+
+        /// <summary>
+        /// The sides a window or a lattice reaches to. By itself it runs straight on; what comes to it from the side makes it
+        /// a corner, a branch or a cross, and an end that leads nowhere goes away then.
+        /// </summary>
+        static int Arms(World world, Cell c, Block block, byte look)
+        {
+            int own = 0, held = 0, across = 0;
+            for (int side = 0; side < 4; side++)
+            {
+                if (Runs(look, side))
+                {
+                    own |= 1 << side;
+                    if (Gap(world, c, side) >= 0) held |= 1 << side;
+                    continue;
+                }
+                Cell n = c + Cell.Sideways[side];
+                Block next = world.Get(n);
+                if (IsPane(next) ? Runs(world.Look(n), side) : block == Block.Bars && (next == Block.Fence || next == Block.Wall || Blocks.IsGate(next) && Runs(world.Look(n), side))) across |= 1 << side;
+            }
+            if (across == 0) return own;
+            return held != 0 ? held | across : (across & across - 1) != 0 ? across : own | across;
+        }
+
+        /// <summary>What a thing in a line needs to go on in it: the pose for a new window, lattice or gate among what is there.</summary>
+        internal static int Fit(World world, Cell c, Block block, int pose)
+        {
+            if (!IsPane(block) && block != Block.Gate) return pose;
+            int along = 0, across = 0, like = -1;
+            for (int side = 0; side < 4; side++)
+            {
+                Cell n = c + Cell.Sideways[side];
+                Block next = world.Get(n);
+                byte look = world.Look(n);
+                int weight = Blocks.IsOpaque(next) || next == Block.Clear ? 1 : Gap(world, c, side) < 0 ? 0 : IsPane(next) && !Runs(look, side) ? 1 : 3;
+                if (next == block && Runs(look, side)) like = Pose(look);
+                if (side < 2) along += weight;
+                else across += weight;
+            }
+            int line = along > across && along > 1 ? 2 : across > along && across > 1 ? 0 : pose & 2;
+            return like >= 0 && (like & 2) == line ? like : line | pose & 1;
+        }
+
+        /// <summary>How far above a cell what hangs or lies there begins.</summary>
+        static float GapAbove(World world, Cell c)
+        {
+            Block above = world.Get(c.Up);
+            byte look = world.Look(c.Up);
+            return above == Block.Beam && Pose(look) != 0 ? 5 : IsUpper(above, look) ? 8 : 0;
+        }
+
+        static float GapBelow(World world, Cell c)
+        {
+            Block below = world.Get(c.Down);
+            byte look = world.Look(c.Down);
+            return below == Block.Slab && !IsUpper(below, look) ? 8 : below == Block.Beam && Pose(look) != 0 ? 5 : 0;
+        }
+
+        static bool IsFurniture(Block block, int pose)
+        {
+            switch (block)
+            {
+                case Block.Table:
+                case Block.Chair:
+                case Block.Bench:
+                case Block.Bed:
+                case Block.BedHead:
+                case Block.Carpet:
+                case Block.Planter:
+                case Block.Vase:
+                case Block.Brazier:
+                case Block.Barrel: return true;
+                case Block.Lantern: return pose == 0;
+                default: return false;
+            }
+        }
+
+        /// <summary>Closes what is left open above and below: posts grow up to a beam and down to half a block, furniture sinks onto it.</summary>
+        internal static void Settle(World world, Cell c, Block block, List<Box> all, int from)
+        {
+            int pose = Pose(world.Look(c));
+            bool line = IsLine(block) || block == Block.Pillar || block == Block.Beam && pose == 0 || block == Block.Panel;
+            float below = GapBelow(world, c), above = line || block == Block.Chain || block == Block.Lantern && pose == 1 ? GapAbove(world, c) : 0;
+            if (IsFurniture(block, pose))
+            {
+                if (below != 8) return;
+                for (int i = from; i < all.Count; i++)
+                {
+                    Box b = all[i];
+                    b.Y0 -= below;
+                    b.Y1 -= below;
+                    all[i] = b;
+                }
+                return;
+            }
+            if (!line && block != Block.Chain) below = 0;
+            if (below == 0 && above == 0) return;
+            for (int i = from; i < all.Count; i++)
+            {
+                Box b = all[i];
+                if (b.Y0 == 0) b.Y0 -= below;
+                if (b.Y1 == 16) b.Y1 += above;
+                all[i] = b;
+            }
+        }
+
+        /// <summary>Draws out whatever ends at a side of the cell.</summary>
+        static void Stretch(List<Box> all, int from, int side, float far)
+        {
+            if (far <= 0) return;
+            for (int i = from; i < all.Count; i++)
+            {
+                Box b = all[i];
+                if (side == 0 && b.X1 == 16) b.X1 += far;
+                else if (side == 1 && b.X0 == 0) b.X0 -= far;
+                else if (side == 2 && b.Z1 == 16) b.Z1 += far;
+                else if (side == 3 && b.Z0 == 0) b.Z0 -= far;
+                all[i] = b;
+            }
+        }
+
+        /// <summary>Whether something of the same kind comes to the open side of what stands against a wall, from the wall beside it.</summary>
+        static bool Corner(World world, Cell c, Block block, out int other)
+        {
+            int side = Pose(world.Look(c)) & 3;
+            Cell n = c + Cell.Sideways[Behind(side)];
+            other = Pose(world.Look(n)) & 3;
+            return world.Get(n) == block && other >> 1 != side >> 1;
+        }
+
+        /// <summary>Half a block against a wall, and the piece that closes a corner.</summary>
+        static void Boards(World world, Cell c, List<Box> all)
+        {
+            int side = Pose(world.Look(c)) & 3, first = all.Count;
+            all.Add(new Box(8, 0, 0, 16, 16, 16));
+            Turn(all, first, side);
+            if (!Corner(world, c, Block.Panel, out int other)) return;
+            Cell to = Cell.Sideways[Behind(side)] + Cell.Sideways[other];
+            float x = to.X > 0 ? 8 : 0, z = to.Z > 0 ? 8 : 0;
+            all.Add(new Box(x, 0, z, x + 8, 16, z + 8));
         }
 
         /// <summary>Stairs that meet others at a corner turn with them.</summary>
@@ -322,13 +517,23 @@ namespace Glubina.Core
 
             bool SameAt(int side) => Same(c + Cell.Sideways[Turned(side)]);
 
+            /// <summary>Whether a window or a lattice goes on at a side of the world.</summary>
+            bool GoesOn(int side)
+            {
+                Cell n = c + Cell.Sideways[side];
+                return world.Get(n) == block && (Arms(world, n, block, world.Look(n)) & 1 << Behind(side)) != 0;
+            }
+
             public void Draw()
             {
                 switch (block)
                 {
                     case Block.Clear: all.Add(new Box(0, 0, 0, 16, 16, 16) { Side = info.Side, Top = info.Side, Fine = true, Glass = true }); break;
                     case Block.Slab: Big(0, pose == 1 ? 8 : 0, 0, 16, pose == 1 ? 16 : 8, 16); break;
-                    case Block.Panel: Big(8, 0, 0, 16, 16, 16); break;
+                    case Block.Panel:
+                        Boards(world, c, all);
+                        Paint();
+                        break;
                     case Block.Stairs:
                         Steps(world, c, look, all);
                         Paint();
@@ -363,6 +568,16 @@ namespace Glubina.Core
                     case Block.Barrel: Barrel(); break;
                 }
                 if (Turns(block)) Turn(all, 0, pose & 3);
+                Settle(world, c, block, all, 0);
+                // What stands over water dips into it.
+                if (world.Water(c.Down) > 0 && !Blocks.IsOpaque(world.Get(c.Down)))
+                    for (int i = 0; i < all.Count; i++)
+                    {
+                        Box b = all[i];
+                        if (b.Y0 != 0) continue;
+                        b.Y0 = -2;
+                        all[i] = b;
+                    }
             }
 
             void Paint()
@@ -378,7 +593,12 @@ namespace Glubina.Core
             void Fence()
             {
                 int joins = Joins(world, c);
-                if (kind == StuffKind.Stone)
+                // One upon the other they are a single high fence, and what lies on a post lies on its full width.
+                Block over = world.Get(c.Up);
+                bool higher = over == Block.Fence, lower = world.Get(c.Down) == Block.Fence, plain = higher || over != Block.Air && (Blocks.IsSolid(over) || GapAbove(world, c) > 0);
+                if (plain && kind == StuffKind.Metal) Bar(6.8f, 0, 6.8f, 9.2f, 16, 9.2f);
+                else if (plain && kind != StuffKind.Stone) Bar(6, 0, 6, 10, 16, 10);
+                else if (kind == StuffKind.Stone)
                 {
                     // A balustrade.
                     Bar(5, 0, 5, 11, 16, 11);
@@ -407,24 +627,30 @@ namespace Glubina.Core
                     {
                         case StuffKind.Stone:
                             Bar(11, 0, 5.5f, 16, 3, 10.5f);
-                            Bar(11, 12.5f, 5.5f, 16, 15, 10.5f);
+                            Bar(11, 12.5f, 5.5f, 16, higher ? 16 : 15, 10.5f);
                             Bar(12.2f, 3, 6.7f, 14.8f, 12.5f, 9.3f);
                             break;
                         case StuffKind.Metal:
                             Bar(9.2f, 2.5f, 7.4f, 16, 3.6f, 8.6f);
                             Bar(9.2f, 11.5f, 7.4f, 16, 12.6f, 8.6f);
-                            Bar(11.2f, 0.5f, 7.5f, 12.2f, 14.5f, 8.5f);
-                            Bar(14.6f, 0.5f, 7.5f, 15.6f, 14.5f, 8.5f);
+                            Bar(11.2f, lower ? 0 : 0.5f, 7.5f, 12.2f, higher ? 16 : 14.5f, 8.5f);
+                            Bar(14.6f, lower ? 0 : 0.5f, 7.5f, 15.6f, higher ? 16 : 14.5f, 8.5f);
+                            if (higher) break;
                             Bar(10.9f, 13.4f, 7.2f, 12.5f, 14, 8.8f);
                             Bar(14.3f, 13.4f, 7.2f, 15.9f, 14, 8.8f);
                             break;
                         default:
                             Bar(10, 4, 7, 16, 6.5f, 9);
                             Bar(10, 10.5f, 7, 16, 13, 9);
-                            Bar(12, 1.5f, 6.4f, 14.4f, 14.5f, 7);
-                            Bar(12, 1.5f, 9, 14.4f, 14.5f, 9.6f);
+                            Bar(12, lower ? 0 : 1.5f, 6.4f, 14.4f, higher ? 16 : 14.5f, 7);
+                            Bar(12, lower ? 0 : 1.5f, 9, 14.4f, higher ? 16 : 14.5f, 9.6f);
                             break;
                     }
+                    // The end of a beam and the rails of a lattice lie between those of a fence: a post takes both.
+                    Cell n = c + Cell.Sideways[side];
+                    Block next = world.Get(n);
+                    if (next == Block.Beam && Pose(world.Look(n)) != 0 || next == Block.Bars && Stuffs.Info(StuffOf(world.Look(n))).Kind != StuffKind.Wood) Bar(14, 0, 6.8f, 16, 15, 9.2f);
+                    Stretch(all, first, 0, Gap(world, c, side));
                     Turn(all, first, side);
                 }
             }
@@ -433,7 +659,7 @@ namespace Glubina.Core
             {
                 int joins = Joins(world, c);
                 Block above = world.Get(c.Up);
-                bool straight = joins == 3 || joins == 12, tall = above == Block.Wall || Blocks.IsOpaque(above) || above == Block.Slab || above == Block.Stairs;
+                bool straight = joins == 3 || joins == 12, tall = above == Block.Wall || Blocks.IsOpaque(above) || above == Block.Slab || above == Block.Stairs || GapAbove(world, c) > 0;
                 bool post = !straight || (above != Block.Air && above != Block.Wall && !tall);
                 float high = tall ? 16 : 14;
                 if (post)
@@ -448,22 +674,36 @@ namespace Glubina.Core
                     Big(post ? 12.5f : 11, 0, 5, 16, high, 11);
                     if (!tall && kind != StuffKind.Hedge) Big(post ? 12.5f : 11, 12, 4.4f, 16, 14, 5);
                     if (!tall && kind != StuffKind.Hedge) Big(post ? 12.5f : 11, 12, 11, 16, 14, 11.6f);
+                    Stretch(all, first, 0, Gap(world, c, side));
                     Turn(all, first, side);
                 }
             }
 
             void Gate(bool open)
             {
-                bool low = world.Get(c.Down) != block, high = world.Get(c.Up) != block;
+                bool low = !Blocks.IsGate(world.Get(c.Down)), high = !Blocks.IsGate(world.Get(c.Up)) && !Blocks.IsSolid(world.Get(c.Up));
                 float bottom = low ? 1 : 0, top = high ? 15 : 16;
-                bool first = !Blocks.IsGate(Beside(Turned(3))), last = !Blocks.IsGate(Beside(Turned(2)));
+                bool first = !Goes(3), last = !Goes(2);
                 Post(0, first);
+                Stretch(all, 0, 3, Gap(world, c, Turned(3)));
                 Post(14, last);
+                Stretch(all, 0, 2, Gap(world, c, Turned(2)));
+
+                bool Goes(int side)
+                {
+                    Cell n = c + Cell.Sideways[Turned(side)];
+                    return Blocks.IsGate(world.Get(n)) && Runs(world.Look(n), Turned(side));
+                }
+
                 for (int half = 0; half < 2; half++)
                 {
+                    bool shut = !open && !(half == 0 ? first : last);
+
                     // One half hangs at each end and opens away from who faces it.
                     void Leaf(float z0, float y0, float z1, float y1, float x0 = 7, float x1 = 9)
                     {
+                        // Without a post between them the leaves of two gates meet.
+                        if (shut && z0 == 2) z0 = 0;
                         if (half == 1) (z0, z1) = (16 - z1, 16 - z0);
                         if (!open) Bar(x0, y0, z0, x1, y1, z1);
                         else if (half == 0) Bar(9 + z0 - 2, y0, x0 - 7 + 0.4f, 9 + z1 - 2, y1, x1 - 7 + 0.4f);
@@ -474,7 +714,7 @@ namespace Glubina.Core
                     {
                         Leaf(2, bottom + 1, 8, bottom + 2.2f, 7.3f, 8.7f);
                         Leaf(2, top - 3.2f, 8, top - 2, 7.3f, 8.7f);
-                        for (int k = 0; k < 3; k++) Leaf(2.6f + k * 1.9f, bottom, 3.6f + k * 1.9f, top, 7.5f, 8.5f);
+                        for (int k = shut ? -1 : 0; k < 3; k++) Leaf(2.6f + k * 1.9f, bottom, 3.6f + k * 1.9f, top, 7.5f, 8.5f);
                     }
                     else
                     {
@@ -495,36 +735,63 @@ namespace Glubina.Core
 
             void Window()
             {
-                bool up = world.Get(c.Up) == Block.Window, down = world.Get(c.Down) == Block.Window, left = SameAt(3), right = SameAt(2);
-                // The frame runs around the whole opening, thin bars cross in every pane.
-                if (!down) Bar(6.4f, 0, 0, 9.6f, 2, 16);
-                if (!up) Bar(6.4f, 14, 0, 9.6f, 16, 16);
+                int arms = Arms(world, c, block, look);
+                bool up = On(c.Up), down = On(c.Down), straight = arms == 3 || arms == 12;
                 float y0 = down ? 0 : 2, y1 = up ? 16 : 14;
-                if (!left) Bar(6.4f, y0, 0, 9.6f, y1, 2);
-                if (!right) Bar(6.4f, y0, 14, 9.6f, y1, 16);
-                float z0 = left ? 0 : 2, z1 = right ? 16 : 14;
-                Bar(7.2f, y0, 7.4f, 8.8f, y1, 8.6f);
-                Bar(7.3f, 7.4f, z0, 8.7f, 8.6f, 7.4f);
-                Bar(7.3f, 7.4f, 8.6f, 8.7f, 8.6f, z1);
-                if (up) Bar(7.3f, 15.4f, z0, 8.7f, 16, 7.4f);
-                if (up) Bar(7.3f, 15.4f, 8.6f, 8.7f, 16, z1);
-                Pane(7.7f, y0, z0, 8.3f, y1, z1);
+                if (!straight) Bar(6.4f, 0, 6.4f, 9.6f, 16, 9.6f);
+                else Bar(arms == 3 ? 7.4f : 7.2f, y0, arms == 3 ? 7.2f : 7.4f, arms == 3 ? 8.6f : 8.8f, y1, arms == 3 ? 8.8f : 8.6f);
+                // The frame runs around the whole opening, thin bars cross in every pane.
+                for (int side = 0; side < 4; side++)
+                {
+                    if ((arms & 1 << side) == 0) continue;
+                    int first = all.Count;
+                    bool on = GoesOn(side);
+                    float from = straight ? 8 : 9.6f, thin = straight ? 8.6f : 9.6f, to = on ? 16 : 14;
+                    if (!down) Bar(from, 0, 6.4f, 16, 2, 9.6f);
+                    if (!up) Bar(from, 14, 6.4f, 16, 16, 9.6f);
+                    if (!on) Bar(14, y0, 6.4f, 16, y1, 9.6f);
+                    Bar(thin, 7.4f, 7.3f, to, 8.6f, 8.7f);
+                    if (up) Bar(thin, 15.4f, 7.3f, to, 16, 8.7f);
+                    Pane(from, y0, 7.7f, to, y1, 8.3f);
+                    if (!on) Stretch(all, first, 0, Gap(world, c, side));
+                    Turn(all, first, side);
+                }
+
+                bool On(Cell at) => world.Get(at) == Block.Window && Arms(world, at, Block.Window, world.Look(at)) == arms;
             }
 
             void Bars()
             {
-                bool up = world.Get(c.Up) == Block.Bars, down = world.Get(c.Down) == Block.Bars;
-                if (kind == StuffKind.Wood)
+                int arms = Arms(world, c, block, look);
+                bool up = world.Get(c.Up) == Block.Bars, down = world.Get(c.Down) == Block.Bars, straight = arms == 3 || arms == 12;
+                if (!straight) Bar(6.6f, 0, 6.6f, 9.4f, 16, 9.4f);
+                float from = straight ? 8 : 9.4f;
+                for (int side = 0; side < 4; side++)
                 {
-                    // A lattice.
-                    for (int k = 0; k < 4; k++) Bar(8, 0, 1.2f + k * 4, 9, 16, 2.8f + k * 4);
-                    for (int k = 0; k < 4; k++) Bar(7, 1.2f + k * 4, 0, 8, 2.8f + k * 4, 16);
-                    return;
+                    if ((arms & 1 << side) == 0) continue;
+                    int first = all.Count;
+                    Cell n = c + Cell.Sideways[side];
+                    if (kind == StuffKind.Wood)
+                    {
+                        // A lattice. Its boards lie on the same side as those of the next one.
+                        int its = world.Get(n) == Block.Bars && Runs(world.Look(n), side) ? Pose(world.Look(n)) : pose;
+                        bool near = (its & 1) == 0 == (side == 0 || side == 3);
+                        float posts = near ? 8 : 7, boards = near ? 7 : 8;
+                        for (int k = 2; k < 4; k++) Bar(1.2f + k * 4, 0, posts, 2.8f + k * 4, 16, posts + 1);
+                        for (int k = 0; k < 4; k++) Bar(from, 1.2f + k * 4, boards, 16, 2.8f + k * 4, boards + 1);
+                    }
+                    else
+                    {
+                        for (int k = 2; k < 4; k++) Bar(1.3f + k * 4, 0, 7.3f, 2.7f + k * 4, 16, 8.7f);
+                        // With something above or below the rail lies on it. It goes on under a second row until that has begun.
+                        bool on = world.Get(n) == Block.Bars, lowest = !down || on && world.Get(n.Down) != Block.Bars, highest = !up || on && world.Get(n.Up) != Block.Bars;
+                        if (lowest) Bar(from, world.Get(c.Down) == Block.Air ? 1 : 0, 6.9f, 16, 2.6f, 9.1f);
+                        if (highest) Bar(from, 13.4f, 6.9f, 16, world.Get(c.Up) == Block.Air ? 15 : 16, 9.1f);
+                        if (lowest == highest) Bar(from, 7.2f, 7, 16, 8.8f, 9);
+                    }
+                    if (!GoesOn(side)) Stretch(all, first, 0, Gap(world, c, side));
+                    Turn(all, first, side);
                 }
-                for (int k = 0; k < 4; k++) Bar(7.3f, 0, 1.3f + k * 4, 8.7f, 16, 2.7f + k * 4);
-                if (!down) Bar(6.9f, 1, 0, 9.1f, 2.6f, 16);
-                if (!up) Bar(6.9f, 13.4f, 0, 9.1f, 15, 16);
-                if (up == down) Bar(7, 7.2f, 0, 9, 8.8f, 16);
             }
 
             void Ladder()
@@ -554,6 +821,14 @@ namespace Glubina.Core
                 Big(5.5f, low, 12, 10.5f, high, 13);
                 Big(3, low, 5.5f, 4, high, 10.5f);
                 Big(12, low, 5.5f, 13, high, 10.5f);
+                // A door needs a jamb.
+                for (int side = 0; side < 4; side++)
+                {
+                    if (!Blocks.IsDoor(Beside(side)) || Gap(world, c, side) < 0) continue;
+                    int first = all.Count;
+                    Big(12, 0, 6, 16, 16, 10);
+                    Turn(all, first, side);
+                }
             }
 
             void Beam()
@@ -561,6 +836,7 @@ namespace Glubina.Core
                 if (pose == 1) Bar(0, 5, 5, 16, 11, 11);
                 else if (pose == 2) Bar(5, 5, 0, 11, 11, 16);
                 else Bar(5, 0, 5, 11, 16, 11);
+                for (int side = (pose - 1) * 2; pose > 0 && side < Math.Min(4, pose * 2); side++) Stretch(all, 0, side, Gap(world, c, side));
             }
 
             void Table()
@@ -614,13 +890,29 @@ namespace Glubina.Core
 
             void Bench()
             {
-                bool left = SameAt(3), right = SameAt(2);
+                // In a corner two rows of seats become one.
+                bool corner = Corner(world, c, Block.Bench, out int other), low = corner && Turned(3) == other, left = SameAt(3) || low || Meets(3), right = SameAt(2) || corner && !low || Meets(2);
+                if (corner)
+                {
+                    Bar(0, 6.4f, low ? 3 : 4, 4, 7.8f, low ? 7.3f : 8.3f);
+                    Bar(0, 6.4f, low ? 7.7f : 8.7f, 4, 7.8f, low ? 12 : 13);
+                    float back = low ? 1.8f : 13;
+                    Bar(0, 9.6f, back, 13, 11.6f, back + 1.2f);
+                    Bar(0, 12.8f, back, 13, 14.8f, back + 1.2f);
+                }
                 Bar(4, 6.4f, 0, 8.3f, 7.8f, 16);
                 Bar(8.7f, 6.4f, 0, 13, 7.8f, 16);
                 Bar(13, 9.6f, 0, 14.2f, 11.6f, 16);
                 Bar(13, 12.8f, 0, 14.2f, 14.8f, 16);
                 if (!left) End(0.6f);
                 if (!right) End(13.4f);
+
+                // The one beside it turns the corner.
+                bool Meets(int side)
+                {
+                    Cell n = c + Cell.Sideways[Turned(side)];
+                    return world.Get(n) == Block.Bench && (Pose(world.Look(n)) & 3) == Turned(side);
+                }
 
                 void End(float z)
                 {
@@ -635,6 +927,7 @@ namespace Glubina.Core
             void Rack()
             {
                 Bar(8, 7, 0, 16, 8.4f, 16);
+                if (Corner(world, c, Block.Rack, out int other)) Bar(0, 7, Turned(3) == other ? 0 : 8, 8, 8.4f, Turned(3) == other ? 8 : 16);
                 Bar(14.6f, 3, 2, 16, 7, 3.6f);
                 Bar(14.6f, 3, 12.4f, 16, 7, 14);
                 Bar(10.4f, 5.6f, 2, 14.6f, 7, 3.6f);

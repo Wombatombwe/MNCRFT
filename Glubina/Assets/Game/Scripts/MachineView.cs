@@ -79,9 +79,7 @@ namespace Glubina
             int joins = 0;
             if (Blocks.IsDoor(block))
             {
-                // It stands across the way: between walls, or in line with other doors.
-                int x = Side(new Cell(1, 0, 0)) + Side(new Cell(-1, 0, 0)), z = Side(new Cell(0, 0, 1)) + Side(new Cell(0, 0, -1));
-                joins = (z > x ? 1 : 0) | (int)Shapes.StuffOf(world.Look(c)) << 8;
+                joins = (Shapes.DoorAlongZ(world, c) ? 1 : 0) | (int)Shapes.StuffOf(world.Look(c)) << 8;
             }
             else if (Blocks.IsHatch(block)) joins = (int)Shapes.StuffOf(world.Look(c)) << 8;
             else if (block == Block.Cord)
@@ -104,12 +102,6 @@ namespace Glubina
                 }
             }
             return ((int)(block == Block.FoePlate ? block : Blocks.Item(block)) << 16) | joins;
-
-            int Side(Cell side)
-            {
-                Block next = world.Get(c + side);
-                return Blocks.IsDoor(next) ? 3 : Blocks.IsOpaque(next) ? 2 : Blocks.IsSolid(next) ? 1 : 0;
-            }
 
             bool IsTrack(Cell to) => world.Get(to) == Block.Rail || Blocks.IsDoor(world.Get(to));
         }

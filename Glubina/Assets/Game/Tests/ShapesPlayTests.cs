@@ -163,5 +163,110 @@ namespace Glubina.Tests
             Assert.That(World.Thing(aimed), Is.EqualTo(Blocks.Of(Block.Stairs, Stuff.Birch)));
             yield return Shot("207_stair_in_hand");
         }
+
+        /// <summary>Corners, branches and heaps of everything that stands in a line, and a pier over water.</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator WhatStandsTogetherIsOne()
+        {
+            yield return Tap(Key.Enter);
+            Cell yard = Yard(24, 24);
+            Cell seat = yard + new Cell(7, 4, -5);
+            int shot = 0;
+            foreach (Stuff stuff in new[] { Stuff.Oak, Stuff.Bricks, Stuff.Iron })
+            {
+                Clear();
+                int at = 0;
+                foreach (Block shape in new[] { Block.Fence, Block.Bars, Block.Window, Block.Wall, Block.Panel, Block.Bench, Block.Gate, Block.Rack })
+                {
+                    if (!Stuffs.Fits(shape, stuff)) continue;
+                    // A frame of four by four, so that there is a corner of every kind, with a bit in the middle.
+                    Cell c = yard + new Cell(at % 3 * 5, 0, at / 3 * 5);
+                    at++;
+                    bool leans = shape == Block.Panel || shape == Block.Bench || shape == Block.Rack;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Put(c + new Cell(i, 0, 3), 2);
+                        if (i < 3) Put(c + new Cell(0, 0, i), leans ? 1 : 0);
+                        if (i < 3 && !leans) Put(c + new Cell(3, 0, i), 0);
+                    }
+                    if (!leans) Put(c + new Cell(1, 0, 1), 2);
+                    if (!leans) Put(c + new Cell(0, 1, 3), 2);
+
+                    void Put(Cell to, int pose) => Set(to, shape, stuff, pose);
+                }
+                yield return See($"210_corners_{stuff}", seat, 0f, 35f);
+                yield return See($"211_near_{stuff}", yard + new Cell(6, 1, 0), stuff == Stuff.Bricks ? 60f : -10f, 18f);
+            }
+
+            // Fences with gates, doors, walls, pillars and beams.
+            Clear();
+            game.Player.Stand(seat, 0f, 30f);
+            for (int row = 0; row < 3; row++)
+            {
+                Stuff stuff = row == 0 ? Stuff.Spruce : row == 1 ? Stuff.Iron : Stuff.Stone;
+                Cell c = yard + new Cell(0, 0, row * 4);
+                Block line = row == 2 ? Block.Wall : Block.Fence;
+                for (int x = 0; x < 14; x++) Set(c + new Cell(x, 0, 0), line, stuff);
+                Set(c + new Cell(2, 0, 0), Block.Gate, row == 2 ? Stuff.Oak : stuff, 2);
+                Set(c + new Cell(3, 0, 0), Block.Gate, row == 2 ? Stuff.Oak : stuff, 2);
+                World.Set(c + new Cell(6, 0, 0), Block.Air);
+                Run.Give(Blocks.Of(Block.Door, row == 1 ? Stuff.Iron : Stuff.Oak), 1);
+                Assert.That(Run.Place(c + new Cell(6, 0, 0), Blocks.Of(Block.Door, row == 1 ? Stuff.Iron : Stuff.Oak), game.Player.Feet));
+                Set(c + new Cell(9, 0, 0), Block.Pillar, row == 1 ? Stuff.Stone : stuff);
+                Set(c + new Cell(9, 1, 0), Block.Pillar, row == 1 ? Stuff.Stone : stuff);
+                Set(c + new Cell(11, 0, 0), Block.Bars, Stuff.Oak, 2);
+                Set(c + new Cell(12, 0, 0), Block.Window, Stuff.Oak, 2);
+                Set(c + new Cell(13, 1, 0), line, stuff);
+                Set(c + new Cell(13, 2, 0), Block.Beam, Stuff.Oak, 2);
+                Set(c + new Cell(13, 2, 1), Block.Lantern, Stuff.Iron, 0);
+            }
+            yield return See("213_lines", seat, 0f, 30f);
+            yield return See("214_doors", yard + new Cell(6, 0, -3), 0f, 5f);
+
+            // A pier and the wall of a house over a pond.
+            Clear();
+            for (int z = 0; z < 12; z++)
+            for (int x = 0; x < 14; x++)
+            {
+                World.Set(yard + new Cell(x, -1, z), Block.Air);
+                World.Set(yard + new Cell(x, -2, z), Block.Air);
+                World.Set(yard + new Cell(x, -3, z), Block.Sand);
+                for (int side = 0; side < 6; side++)
+                {
+                    Cell next = yard + new Cell(x, -2, z) + Cell.Neighbours[side];
+                    if ((x == 0 || x == 13 || z == 0 || z == 11) && World.Get(next) == Block.Air && side != 2 && (next.X < yard.X || next.X > yard.X + 13 || next.Z < yard.Z || next.Z > yard.Z + 11)) World.Set(next, Block.Dirt);
+                }
+                World.SetWater(yard + new Cell(x, -2, z), World.Full);
+                World.SetWater(yard + new Cell(x, -1, z), World.Full);
+            }
+            for (int z = 0; z < 7; z++)
+            {
+                for (int x = 5; x < 8; x++) World.Set(yard + new Cell(x, 0, z), Block.Planks);
+                Set(yard + new Cell(5, 1, z), Block.Fence, Stuff.Spruce);
+                Set(yard + new Cell(7, 1, z), Block.Fence, Stuff.Spruce);
+            }
+            for (int x = 10; x < 14; x++) for (int y = 0; y < 3; y++) World.Set(yard + new Cell(x, y, 7), y == 1 ? Block.Plaster : Block.Planks);
+            for (int x = 0; x < 4; x++) Set(yard + new Cell(x, 0, 5), x < 2 ? Block.Slab : Block.Stairs, Stuff.Oak);
+            Set(yard + new Cell(1, 0, 8), Block.Fence, Stuff.Oak);
+            Set(yard + new Cell(2, 0, 8), Block.Fence, Stuff.Oak);
+            yield return new WaitForSeconds(2f);
+            yield return See("215_pier", yard + new Cell(3, 1, -3), 25f, 14f);
+            yield return See("216_house_over_water", yard + new Cell(11, 0, -1), 0f, 4f);
+
+            IEnumerator See(string name, Cell from, float turn, float down)
+            {
+                World.Set(seat.Down, Block.Planks);
+                game.Player.Stand(from, turn, down);
+                yield return new WaitForSeconds(1.2f);
+                yield return Shot(name);
+                shot++;
+            }
+
+            void Clear()
+            {
+                for (int x = -1; x < 18; x++) for (int z = 0; z < 16; z++) for (int y = 0; y < 5; y++) World.Set(yard + new Cell(x, y, z), Block.Air);
+            }
+            Assert.That(shot, Is.EqualTo(10));
+        }
     }
 }

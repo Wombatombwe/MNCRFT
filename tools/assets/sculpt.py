@@ -19,7 +19,8 @@ from scipy.spatial import ConvexHull, cKDTree
 
 SIZE, FINE, GRID = 512, 2, 8
 # Rows of the second sheet, for the numbers from 64 on.
-MORE = 6
+# As high as it is wide: Unity packs no sheet with smaller copies whose sides are not powers of two.
+MORE = 8
 N = SIZE * FINE
 # The relief goes this deep, in blocks. The shader has the same number.
 DEEP = 0.14

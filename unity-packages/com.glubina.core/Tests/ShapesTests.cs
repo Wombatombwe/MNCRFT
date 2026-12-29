@@ -317,5 +317,173 @@ namespace Glubina.Core.Tests
             Assert.That(copper, Is.InRange(iron / 3, iron * 3));
             Assert.That(gold, Is.InRange(iron / 8, iron));
         }
+
+        /// <summary>All boxes of a cell in sixteenths of the world.</summary>
+        static List<Box> Boxes(World world, Cell c)
+        {
+            if (Blocks.IsOpaque(world.Get(c))) return new List<Box> { new Box(c.X * 16, c.Y * 16, c.Z * 16, c.X * 16 + 16, c.Y * 16 + 16, c.Z * 16 + 16) };
+            return Shapes.Draw(world, c, world.Get(c)).Select(b => new Box(b.X0 + c.X * 16, b.Y0 + c.Y * 16, b.Z0 + c.Z * 16, b.X1 + c.X * 16, b.Y1 + c.Y * 16, b.Z1 + c.Z * 16)).ToList();
+        }
+
+        static bool Touch(World world, Cell a, Cell b)
+        {
+            const float near = 0.05f;
+            List<Box> others = Boxes(world, b);
+            return Boxes(world, a).Any(p => others.Any(q => p.X0 <= q.X1 + near && q.X0 <= p.X1 + near && p.Y0 <= q.Y1 + near && q.Y0 <= p.Y1 + near && p.Z0 <= q.Z1 + near && q.Z0 <= p.Z1 + near));
+        }
+
+        static readonly Stuff[] Kinds = { Stuff.Oak, Stuff.Bricks, Stuff.Iron, Stuff.Crystal };
+
+        [Test]
+        public void WhatMeetsAtACornerHoldsTogether([Values(0, 1)] int right, [Values(2, 3)] int ahead)
+        {
+            // A row along x, a corner, a row along z; every thing with every other, whichever way the corner itself looks.
+            World world = Floor();
+            var c = new Cell(10, 4, 10);
+            Cell a = c + Cell.Sideways[right], b = c + Cell.Sideways[ahead];
+            Block[] lines = { Block.Fence, Block.Wall, Block.Bars, Block.Window, Block.Gate, Block.Panel, Block.Beam, Block.Pillar, Block.Stone };
+            Block[] corners = { Block.Fence, Block.Wall, Block.Bars, Block.Window, Block.Pillar, Block.Beam, Block.Panel };
+            var open = new List<string>();
+            foreach (Stuff stuff in Kinds)
+            foreach (Stuff mixed in Kinds)
+            foreach (Block corner in corners)
+            foreach (Block first in lines)
+            foreach (Block second in lines)
+            foreach (int pose in new[] { 0, 1, 2, 3 })
+            {
+                if (corner == Block.Beam && pose > 0 || !Stuffs.Fits(corner, stuff) || !Fits(first) || !Fits(second)) continue;
+                // Half blocks against a wall make a corner with their own kind only.
+                if (corner == Block.Panel && (first != Block.Panel || second != Block.Panel)) continue;
+                Put(a, first, mixed, first == Block.Beam ? 1 : first == Block.Panel ? 2 : 3);
+                Put(b, second, mixed, second == Block.Beam ? 2 : second == Block.Panel ? 0 : 1);
+                Put(c, corner, stuff, pose);
+                if (corner == Block.Panel && pose != 0 && pose != 2) continue;
+                bool pane = corner == Block.Window || corner == Block.Bars;
+                // A window looks for others of its kind only.
+                bool sees(Block other) => corner != Block.Window || other == Block.Window || other == Block.Bars;
+                // Posts may stand free in front of a wall or of each other.
+                bool free(Block other) => (corner == Block.Pillar || corner == Block.Beam) && (other == Block.Panel || other == Block.Pillar || other == Block.Stone);
+                if (!Touch(world, c, a) && !free(first) && (!pane || pose >= 2 || sees(first) && Bends(first))) open.Add($"{stuff} {corner} {pose} x {mixed} {first}");
+                if (!Touch(world, c, b) && !free(second) && (!pane || pose < 2 || sees(second) && Bends(second))) open.Add($"{stuff} {corner} {pose} z {mixed} {second}");
+
+                void Put(Cell at, Block shape, Stuff of, int how) => world.Set(at, shape, shape == Block.Stone ? (byte)0 : Shapes.Look(of, how));
+                bool Fits(Block shape) => shape == Block.Stone || Stuffs.Fits(shape, mixed);
+            }
+            Assert.That(open.Distinct(), Is.Empty);
+
+            // Those a lattice turns to when they come from its side.
+            bool Bends(Block other) => other == Block.Fence || other == Block.Wall || other == Block.Bars || other == Block.Window || other == Block.Gate;
+        }
+
+        [Test]
+        public void ACornerOfALatticeHasNoLooseEnds()
+        {
+            World world = Floor();
+            var c = new Cell(10, 4, 10);
+            world.Set(c, Block.Bars, Shapes.Look(Stuff.Oak, 2));
+            Assert.That(Boxes(world, c).Min(b => b.X0) == 160 && Boxes(world, c).Max(b => b.X1) == 176, "alone it is straight");
+            world.Set(c + new Cell(-1, 0, 0), Block.Bars, Shapes.Look(Stuff.Oak, 2));
+            world.Set(c + new Cell(0, 0, 1), Block.Bars, Shapes.Look(Stuff.Oak, 0));
+            List<Box> corner = Boxes(world, c);
+            Assert.That((corner.Min(b => b.X0), corner.Max(b => b.Z1)), Is.EqualTo((160f, 176f)));
+            Assert.That(corner.Max(b => b.X1) < 170 && corner.Min(b => b.Z0) > 166, "nothing sticks out");
+            // One walks around it, not through it, and not into thin air.
+            var walls = new List<Box>();
+            Shapes.Walls(world, c, Block.Bars, walls);
+            Assert.That(walls.Max(b => b.X1), Is.LessThan(10.7f));
+        }
+
+        [Test]
+        public void WhatIsPutBesideALineGoesOnInIt()
+        {
+            World world = Floor();
+            var run = new Run(world);
+            foreach (Block shape in new[] { Block.Bars, Block.Window, Block.Gate })
+            {
+                run.Give(Blocks.Of(shape, Stuff.Oak), 9);
+                world.Set(new Cell(12, 4, 10), Block.Fence, Shapes.Look(Stuff.Oak));
+                // He looks along the row and would have it across.
+                Assert.That(Sight.Find(world, 15.5f, 5f, 10.5f, -1f, -0.2f, 0f, 8f, out Aim aim) && aim.Before.Equals(new Cell(13, 4, 10)));
+                Assert.That(run.Build(aim, Blocks.Of(shape, Stuff.Oak), new Cell(15, 4, 10), -1f, 0f));
+                Assert.That(Shapes.Pose(world.Look(aim.Before)) >> 1, Is.EqualTo(1), shape.ToString());
+                Assert.That(Touch(world, aim.Before, aim.Hit));
+                world.Set(aim.Before, Block.Air);
+            }
+        }
+
+        [Test]
+        public void WhatStandsUponAnotherHoldsTogether()
+        {
+            World world = Floor();
+            var low = new Cell(10, 4, 10);
+            var open = new List<string>();
+            (Block, int)[] below = { (Block.Slab, 0), (Block.Fence, 0), (Block.Wall, 0), (Block.Pillar, 0), (Block.Beam, 0), (Block.Beam, 1), (Block.Gate, 0), (Block.Bars, 0), (Block.Window, 0) },
+                above = { (Block.Fence, 0), (Block.Wall, 0), (Block.Pillar, 0), (Block.Beam, 0), (Block.Bars, 0), (Block.Window, 0), (Block.Gate, 0), (Block.Slab, 1), (Block.Stairs, 4) };
+            Block[] furniture = { Block.Table, Block.Chair, Block.Bench, Block.Bed, Block.Carpet, Block.Planter, Block.Vase, Block.Brazier, Block.Barrel, Block.Lantern };
+            foreach (Stuff stuff in Kinds)
+            {
+                foreach (var (b, how) in below)
+                foreach (var (a, top) in above)
+                    Try(b, how, a, top);
+                foreach (Block thing in furniture) Try(Block.Slab, 0, thing, 0);
+                Try(Block.Lantern, 1, Block.Beam, 1);
+                Try(Block.Lantern, 1, Block.Slab, 1);
+
+                void Try(Block b, int how, Block a, int top)
+                {
+                    if (!Stuffs.Fits(b, stuff) || !Stuffs.Fits(a, stuff)) return;
+                    world.Set(low, b, Shapes.Look(stuff, how));
+                    world.Set(low.Up, a, Shapes.Look(stuff, top));
+                    // Two that leave the middle free, and a gate on a single post, have nothing to do with each other.
+                    if ((b == Block.Slab || b == Block.Beam && how > 0) && (a == Block.Slab || a == Block.Stairs)) return;
+                    if (a == Block.Gate && (b == Block.Fence || b == Block.Wall || b == Block.Beam)) return;
+                    if (!Touch(world, low, low.Up)) open.Add($"{stuff}: {a} on {b} {how}");
+                }
+            }
+            Assert.That(open, Is.Empty);
+        }
+
+        [Test]
+        public void NoGapIsLeftBetweenABlockAndTheWaterBelow()
+        {
+            World world = Floor();
+            for (int z = 5; z < 15; z++)
+            for (int x = 5; x < 15; x++)
+            {
+                world.Set(new Cell(x, 3, z), Block.Air);
+                world.SetWater(new Cell(x, 3, z), World.Full);
+            }
+            for (int x = 7; x < 11; x++) world.Set(new Cell(x, 4, 8), Block.Planks);
+            world.Set(new Cell(8, 4, 12), Block.Slab, Shapes.Look(Stuff.Oak));
+            var mesh = new MeshData();
+            Mesher.Build(world, new LightMap(world), new Cell(0, 0, 0), mesh);
+            int deep = 0, high = 0;
+            for (int i = 0; i < mesh.VertexCount; i++)
+            {
+                float x = mesh.Positions[i * 3], y = mesh.Positions[i * 3 + 1], z = mesh.Positions[i * 3 + 2];
+                if (x < 5.5f || x > 13.5f || z < 7.5f || z > 13.5f || y < 3.3f || y > 4.03f) continue;
+                // Only the outline: what is under a block lies behind its dipped edge.
+                bool outline(float v, float a, float b) => Math.Abs(v - a) < 0.03f || Math.Abs(v - b) < 0.03f;
+                if (!outline(z, 8f, 9f) && !outline(x, 7f, 11f) && !outline(z, 12f, 13f) && !outline(x, 8f, 9f)) continue;
+                if (x > 7.03f && x < 10.97f && z > 8.03f && z < 8.97f) continue;
+                if (y < 3 + World.Surface) deep++;
+                else
+high++;
+            }
+            Assert.That((deep > 20, high), Is.EqualTo((true, 0)), "every lower edge is under the surface");
+        }
+
+        [Test]
+        public void GatesSideBySideLeaveNoSlit()
+        {
+            World world = Floor();
+            foreach (Stuff stuff in Kinds)
+            {
+                Cell a = new Cell(10, 4, 10), b = new Cell(11, 4, 10);
+                world.Set(a, Block.Gate, Shapes.Look(stuff, 2));
+                world.Set(b, Block.Gate, Shapes.Look(stuff, 2));
+                Assert.That(Touch(world, a, b), stuff.ToString());
+            }
+        }
     }
 }

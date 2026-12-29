@@ -346,7 +346,7 @@ namespace Glubina.Core
                 if (World.Get(aim.Hit) == Block.Slab && aim.Side == (upper ? 3 : 2) && Whole(aim.Hit)) return true;
                 if (World.Get(aim.Before) == Block.Slab) return Whole(aim.Before);
             }
-            return Put(aim.Before, item, PoseOf(aim, shape, lookX, lookZ), feet);
+            return Put(aim.Before, item, Shapes.Fit(World, aim.Before, shape, PoseOf(aim, shape, lookX, lookZ)), feet);
 
             bool Whole(Cell c)
             {

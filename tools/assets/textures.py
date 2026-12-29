@@ -1046,8 +1046,8 @@ def main(out):
     out.mkdir(parents=True, exist_ok=True)
     colours = np.zeros((SIZE * GRID, SIZE * GRID, 4), np.uint8)
     reliefs = np.zeros((SIZE * GRID, SIZE * GRID, 4), np.uint8)
-    # A second sheet for the numbers from 64 on.
-    rows = 6
+    # A second sheet for the numbers from 64 on, square like the first, or Unity would not pack it.
+    rows = 8
     more, bent = np.zeros((SIZE * rows, SIZE * GRID, 4), np.uint8), np.zeros((SIZE * rows, SIZE * GRID, 4), np.uint8)
 
     def put(n, draw):

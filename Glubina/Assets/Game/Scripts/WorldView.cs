@@ -122,6 +122,7 @@ namespace Glubina
             run.World.Came += OnCame;
             run.World.Goes += OnGoes;
             run.World.Changed += OnChanged;
+            run.World.Soaked += OnSoaked;
         }
 
         /// <summary>Gives the blocks and plants the look that is chosen in the settings.</summary>
@@ -178,7 +179,11 @@ namespace Glubina
         static Texture2DArray Cut(bool linear, params Texture2D[] sheets)
         {
             int size = sheets[0].width / Grid, levels = Levels(sheets[0], size), count = 0, first = 0;
-            foreach (Texture2D sheet in sheets) count += sheet.height / size * Grid;
+            foreach (Texture2D sheet in sheets)
+            {
+                count += sheet.height / size * Grid;
+                if (sheet.format != sheets[0].format) Debug.LogError($"{sheet.name} is packed as {sheet.format}, not as {sheets[0].format}: its tiles would stay white.");
+            }
             var tiles = new Texture2DArray(size, size, count, sheets[0].format, levels, linear)
             {
                 name = sheets[0].name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8
@@ -208,6 +213,7 @@ namespace Glubina
             if (run != null)
             {
                 run.World.Changed -= OnChanged;
+                run.World.Soaked -= OnSoaked;
                 run.World.Came -= OnCame;
                 run.World.Goes -= OnGoes;
             }
@@ -517,6 +523,17 @@ namespace Glubina
             const float inset = 0.0004f;
             float size = 1f / Grid;
             return new Rect(tile % Grid * size + inset, tile / Grid * size + inset, size - 2 * inset, size - 2 * inset);
+        }
+
+        /// <summary>What stands over water dips into it, so it is drawn again when the water comes or goes.</summary>
+        void OnSoaked(Cell c)
+        {
+            Block over = run.World.Get(c.Up);
+            if (!Blocks.IsOpaque(over) && !Blocks.IsShape(over)) return;
+            const int size = World.ChunkSize;
+            int y = (c.Y + 1) / size;
+            for (int z = (c.Z - 1) >> 4; z <= (c.Z + 1) >> 4; z++)
+            for (int x = (c.X - 1) >> 4; x <= (c.X + 1) >> 4; x++) run.Light.DirtyChunks.Add(new Cell(x, y, z));
         }
 
         void OnChanged(Cell c, Block old, Block now)
