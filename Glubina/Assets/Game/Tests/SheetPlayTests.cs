@@ -59,9 +59,9 @@ namespace Glubina.Tests
                 made++;
             }
 
-            for (Block block = Block.Grass; block < Block.Cube; block++)
+            for (Block block = Block.Grass; block <= Block.Coils; block++)
             {
-                if (!Blocks.IsOpaque(block) || !Enum.IsDefined(typeof(Block), block)) continue;
+                if (block >= Block.Cube && !Blocks.IsWork(block) || !Blocks.IsOpaque(block) || !Enum.IsDefined(typeof(Block), block)) continue;
                 Mesh mesh = Meshed((MeshData)shaped.Invoke(null, new object[] { block }), out bool panes);
                 Take($"block_{block}", HudWords(block), even, new List<(Mesh, Vector3, bool)> { (mesh, Vector3.zero, panes) });
                 if (made % 10 == 0) yield return null;

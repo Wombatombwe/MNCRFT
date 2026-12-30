@@ -95,6 +95,7 @@ def main(resources, shots, out):
     body = [
         row(panel("Руды и кристаллы", blocks("Coal Iron CopperOre GoldOre Crystal Amethyst Frost")), panel("Особые блоки", blocks("Hearth Heart Chest Crate Support Lamp Shelf")), panel("Металл", cubes("Iron Copper Gold", CUBES))),
         row(panel("Камень и породы", blocks("Stone MossStone Slate Basalt Sandstone Clay PaleClay Gravel Rubble Bedrock")), panel("Листва, грибы и плоды", blocks("Leaves GoldLeaves Needles Blossom RedCap BlueCap Lightfruit"))),
+        row(panel("Мастерская: кирпич, плитка и металл", blocks("RedBricks Tiles Mosaic Patina RustPlates Stripes Grate SteelLamp"), blocks("Gears Pipes Fan Coils Gauges Boiler Engine"))),
         row(panel("Земля и природа", blocks("Grass Dirt Mud Sand Snow Ice Moss Mycelium Ash Magma Growth Cactus")), panel("Растения", models(24, 25, 26) + cubes("Hedge", {}))),
         row(panel("Древесина (стволы и доски)", blocks("Timber Birch Spruce Cherry Charwood Stalk"), cubes(WOODS, PLANKS)),
             panel("Кладка и отделка", cubes("Stone", {}) + blocks("Bricks MossBricks DarkBricks SandBricks Shingles"), blocks("Plaster Thatch Carved Vault") + cubes("Crystal Amethyst", CUBES)),

@@ -2,7 +2,7 @@
 Blocks put together from solid parts: stones, boards, bricks, plates. The game gets their shapes for what is near, and
 pictures of all six sides, which lie on those shapes and, further off, on plain faces.
 
-Usage: solid.py RESOURCES_DIR             writes Textures/sculpt_solid.png, _relief.png and solid_parts.bytes (about ten minutes; needs OpenEXR)
+Usage: solid.py RESOURCES_DIR             writes Textures/sculpt_solid.png, _relief.png and solid_parts.bytes (about 25 minutes; needs OpenEXR)
        solid.py --look OUT_DIR [NAME,...]  pictures to look at while working; "pile" is a small building
        solid.py --icons RESOURCES_DIR      puts these blocks into Textures/items.png, the pictures for the bag; after icons.py
 """
