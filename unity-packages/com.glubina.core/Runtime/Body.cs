@@ -248,7 +248,7 @@ namespace Glubina.Core
             }
         }
 
-        internal bool Stuck => Hits(X, Y + 0.01f, Z);
+        internal bool Stuck => Hits(X, Y, Z);
 
         readonly List<Box> met = new List<Box>(), walls = new List<Box>();
 

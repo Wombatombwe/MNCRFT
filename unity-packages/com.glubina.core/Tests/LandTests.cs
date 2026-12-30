@@ -362,7 +362,8 @@ namespace Glubina.Core.Tests
                     kinds.Add(animal.Kind);
                     if (!from.ContainsKey(animal)) from[animal] = (animal.Body.X, animal.Body.Z);
                     most = Math.Max(most, Math.Abs(animal.Body.X - from[animal].x) + Math.Abs(animal.Body.Z - from[animal].z));
-                    Assert.That(run.World.IsSolid(new Cell((int)Math.Floor(animal.Body.X), (int)Math.Floor(animal.MiddleY), (int)Math.Floor(animal.Body.Z))), Is.False, animal.Kind + " in a wall");
+                    // By its true edges: a hare may well share a cell with the post of a fence.
+                    Assert.That(animal.Body.Stuck, Is.False, animal.Kind + " in a wall");
                 }
             }
             Assert.That(from.Count, Is.InRange(4, 60));
