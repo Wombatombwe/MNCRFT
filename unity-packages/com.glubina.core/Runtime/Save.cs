@@ -147,7 +147,7 @@ namespace Glubina.Core
                 var all = new byte[world.CellCount];
                 ColumnPacker.Fill(from.BaseStream, all);
                 foreach (byte block in all)
-                    if (block >= Blocks.Count) throw new InvalidDataException($"Unknown block {block}.");
+                    if (!Blocks.IsKnown(block)) throw new InvalidDataException($"Unknown block {block}.");
                 world.Load(all, false);
                 if (version >= 11) ColumnPacker.Fill(from.BaseStream, all);
                 foreach (byte damp in all)

@@ -157,7 +157,27 @@ namespace Glubina.Core
         Barrel = 156,
 
         /// <summary>Only in the bag: what the larger animals leave, for armour. After it come the pieces of armour themselves, see <see cref="Armours"/>.</summary>
-        Hide = 157
+        Hide = 157,
+
+        // 158 to 181 are pieces of armour. What a workshop makes, see Works. These have no tile of their own: they are put
+        // together from parts in both looks, see tools/assets/solid.py. 192 to 220 are kept for shapes.
+        RedBricks = 182,
+        Gears = 183,
+        Pipes = 184,
+        Gauges = 185,
+        SteelLamp = 186,
+        Tiles = 187,
+        Mosaic = 188,
+        Boiler = 189,
+        Fan = 190,
+        Grate = 191,
+        RustPlates = 221,
+        /// <summary>Yellow and black: mind your head.</summary>
+        Stripes = 222,
+        Engine = 223,
+        /// <summary>Copper that has turned green.</summary>
+        Patina = 224,
+        Coils = 225
     }
 
     public readonly struct BlockInfo
@@ -180,7 +200,7 @@ namespace Glubina.Core
 
     public static class Blocks
     {
-        /// <summary>Kinds a cell of the world can hold.</summary>
+        /// <summary>Kinds a cell of the world can hold, from Air to the last shape. The works come later, see <see cref="IsWork"/>.</summary>
         public const int Count = 157;
         /// <summary>Kinds a bag can hold.</summary>
         public const int Kinds = FirstArm + Arms.Room * Arms.Stride;
@@ -319,14 +339,40 @@ namespace Glubina.Core
             new BlockInfo(true, 0.5f, 0)         // Barrel
         };
 
+        // From RedBricks to Grate, then from RustPlates on.
+        static readonly BlockInfo[] WorkInfos =
+        {
+            new BlockInfo(true, 1.2f, 0),        // RedBricks
+            new BlockInfo(true, 1.4f, 0),        // Gears
+            new BlockInfo(true, 1.2f, 0),        // Pipes
+            new BlockInfo(true, 1.0f, 0, 4),     // Gauges
+            new BlockInfo(true, 0.8f, 0, 15),    // SteelLamp
+            new BlockInfo(true, 1.1f, 0),        // Tiles
+            new BlockInfo(true, 0.9f, 0),        // Mosaic
+            new BlockInfo(true, 1.5f, 0, 8),     // Boiler
+            new BlockInfo(true, 1.1f, 0),        // Fan
+            new BlockInfo(true, 1.0f, 0),        // Grate
+            new BlockInfo(true, 1.2f, 0),        // RustPlates
+            new BlockInfo(true, 1.4f, 0),        // Stripes
+            new BlockInfo(true, 1.6f, 0),        // Engine
+            new BlockInfo(true, 1.2f, 0),        // Patina
+            new BlockInfo(true, 1.2f, 0, 5)      // Coils
+        };
+
         public static BlockInfo Info(Block block)
         {
+            if (IsWork(block)) return WorkInfos[block <= Block.Grate ? block - Block.RedBricks : block - Block.RustPlates + (Block.Grate - Block.RedBricks + 1)];
             int i = (int)Base(block);
             return i < Infos.Length ? Infos[i] : i >= (int)Block.Cube && i < Count ? ShapeInfos[i - (int)Block.Cube] : default;
         }
 
         /// <summary>Whether it stops who walks into it. For some shapes that depends on how they stand: ask the world.</summary>
         public static bool IsSolid(Block block) => Info(block).Solid;
+
+        /// <summary>Made in a workshop, see <see cref="Works"/>.</summary>
+        public static bool IsWork(Block block) => block >= Block.RedBricks && block <= Block.Grate || block >= Block.RustPlates && block <= Block.Coils;
+        /// <summary>Whether a cell of the world may hold this number.</summary>
+        public static bool IsKnown(byte value) => value < Count || IsWork((Block)value);
 
         /// <summary>One of the shapes that can be made of many stuffs, in a cell of the world.</summary>
         public static bool IsShape(Block block) => block >= Block.Cube && (int)block < Count;

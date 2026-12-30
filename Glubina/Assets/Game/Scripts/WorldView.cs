@@ -137,12 +137,12 @@ namespace Glubina
             sculpted = Settings.Now.Sculpted;
             Destroy(tileLooks);
             Destroy(tileReliefs);
-            string[] sheets = sculpted ? new[] { "sculpt", "sculpt_more", "sculpt_solid", "sculpt_relief", "sculpt_more_relief", "sculpt_solid_relief" } : new[] { "blocks", "blocks_more", "relief", "more_relief" };
+            string[] sheets = sculpted ? new[] { "sculpt", "sculpt_more", "sculpt_solid", "sculpt_relief", "sculpt_more_relief", "sculpt_solid_relief" } : new[] { "blocks", "blocks_more", "sculpt_solid", "relief", "more_relief", "sculpt_solid_relief" };
             Texture2D[] flat = Array.ConvertAll(sheets, sheet => Art.Load<Texture2D>("Textures/" + sheet));
             int half = flat.Length / 2;
             tileLooks = Cut(false, flat[..half]);
             tileReliefs = Cut(true, flat[half..]);
-            Mesher.Use(sculpted ? Solids.Models : Array.Empty<SolidModel>());
+            Mesher.Use(Solids.Models, !sculpted);
             partsOf[data] = new Solids.Parts();
             foreach (MeshData shape in shapes) partsOf[shape] = new Solids.Parts();
             // The land in the distance has these colours too.
@@ -192,8 +192,8 @@ namespace Glubina
             int size = sheets[0].width / Grid, levels = Levels(sheets[0], size), count = 0, first = 0;
             foreach (Texture2D sheet in sheets)
             {
-                count += sheet.height / size * Grid;
-                if (sheet.format != sheets[0].format) Debug.LogError($"{sheet.name} is packed as {sheet.format}, not as {sheets[0].format}: its tiles would stay white.");
+                count += sheet.height * Grid / sheet.width * Grid;
+                if (sheet.format != sheets[0].format && sheet.width == sheets[0].width) Debug.LogError($"{sheet.name} is packed as {sheet.format}, not as {sheets[0].format}: its tiles would stay white.");
             }
             var tiles = new Texture2DArray(size, size, count, sheets[0].format, levels, linear)
             {
@@ -201,16 +201,37 @@ namespace Glubina
             };
             foreach (Texture2D sheet in sheets)
             {
-                int here = sheet.height / size * Grid;
+                int here = sheet.height * Grid / sheet.width * Grid;
+                if (sheet.width != sheets[0].width)
+                {
+                    // The old look is coarser. What it borrows from the new one is drawn again as small as the rest.
+                    var small = new RenderTexture(sheets[0].width, here / Grid * size, 0, RenderTextureFormat.ARGB32, linear ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB);
+                    var unpacked = new Texture2D(small.width, small.height, TextureFormat.RGBA32, levels, linear);
+                    RenderTexture before = RenderTexture.active;
+                    Graphics.Blit(sheet, small);
+                    RenderTexture.active = small;
+                    unpacked.ReadPixels(new Rect(0, 0, small.width, small.height), 0, 0);
+                    unpacked.Apply(true);
+                    RenderTexture.active = before;
+                    small.Release();
+                    Destroy(small);
+                    Lay(unpacked, here);
+                    Destroy(unpacked);
+                }
+                else Lay(sheet, here);
+                first += here;
+            }
+            return tiles;
+
+            void Lay(Texture2D sheet, int here)
+            {
                 for (int tile = 0; tile < here; tile++)
                 for (int level = 0; level < levels; level++)
                 {
                     int side = size >> level;
                     Graphics.CopyTexture(sheet, 0, level, tile % Grid * side, tile / Grid * side, side, side, tiles, first + tile, level, 0, 0);
                 }
-                first += here;
             }
-            return tiles;
         }
 
         /// <summary>Packed pictures consist of squares of four by four, which no tile may share with another.</summary>
@@ -1151,10 +1172,12 @@ namespace Glubina
             if (sculpted)
             {
                 for (int tile = 1; tile < Mesher.SolidTiles; tile++) result[tile] = result[Sculpted.Whole(tile)];
-                AverageTiles(result, Mesher.SolidTiles, sheets[2]);
-                foreach (SolidModel model in Solids.Models)
-                    if (model.Block != Block.Cube && model.Block != Block.Grass) result[(int)model.Block] = result[Mesher.SolidTiles + (model.Picture >> 2)];
             }
+            // Their numbers are used by blocks too, so they are kept apart.
+            var solid = new Color32[TilesAtMost];
+            AverageTiles(solid, Mesher.SolidTiles, sheets[2]);
+            foreach (SolidModel model in Solids.Models)
+                if (Blocks.IsWork(model.Block) || sculpted && model.Block != Block.Cube && model.Block != Block.Grass) result[(int)model.Block] = solid[Mesher.SolidTiles + (model.Picture >> 2)];
             result[(int)Block.Bush] = result[(int)Block.BerryBush] = result[(int)Block.Leaves];
             result[(int)Block.Pump] = new Color32(150, 108, 66, 255);
             for (Block block = Block.Door; block <= Block.Hatch + 1; block++) result[(int)block] = new Color32(128, 90, 56, 255);

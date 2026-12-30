@@ -114,6 +114,7 @@ namespace Glubina
                     case StuffKind.Metal: return "metal";
                     default: return "stone";
                 }
+            if (Blocks.IsWork(block)) return block == Block.RedBricks || block == Block.Tiles || block == Block.Mosaic ? "stone" : "metal";
             switch (block)
             {
                 case Block.Grass:

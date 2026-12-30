@@ -439,7 +439,13 @@ namespace Glubina.Core
         {
             int at = Plan.At(x, y, z);
             return Is(house.Level) || Is(house.Target);
-            bool Is(int level) => level > 0 && ((Block)land.PlanOf(Own, house, level).Blocks[at] == there || Blocks.IsMachine(there) && Blocks.IsMachine((Block)land.PlanOf(Own, house, level).Blocks[at]));
+            bool Is(int level)
+            {
+                if (level == 0) return false;
+                var planned = (Block)land.PlanOf(Own, house, level).Blocks[at];
+                // Houses from before there were works have something plainer in these places.
+                return planned == there || Blocks.IsMachine(there) && Blocks.IsMachine(planned) || Blocks.IsWork(planned) && (there == Block.Bricks || there == Block.DarkBricks || there == Block.Cube);
+            }
         }
 
         /// <summary>How many blocks of a finished house are missing.</summary>

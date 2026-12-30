@@ -73,7 +73,7 @@ namespace Glubina.Core
             {
                 var top = (Block)Blocks[At(x, y, z)];
                 var under = (Block)Blocks[At(x, y - 1, z)];
-                if (stacks ? top == Block.Brazier : top == Block.Slab && (under == Block.Bricks || under == Block.DarkBricks)) found.Add(new Cell(x, y + 1, z));
+                if (stacks ? top == Block.Brazier : top == Block.Slab && (under == Block.RedBricks || under == Block.DarkBricks)) found.Add(new Cell(x, y + 1, z));
             }
             Smokes = found.ToArray();
         }
@@ -211,6 +211,9 @@ namespace Glubina.Core
             void SquareHouse(int storeys, bool great)
             {
                 Fill(-wide, -1, front, wide, -1, back, t.Floor);
+                // Halls have a floor to be proud of.
+                if (great && race == Race.Human) s.Box(-wide + 1, -1, front + 1, wide - 1, -1, back - 1, Block.Tiles);
+                if (race == Race.Machine) s.Box(-wide + 1, -1, front + 1, wide - 1, -1, back - 1, great ? Block.Stripes : Block.Grate);
                 for (int y = 0; y < eaves; y++)
                     foreach (int x in new[] { -wide, wide }) Fill(x, y, front, x, y, back, Course(y));
                 for (int y = 0; y < eaves; y++)
@@ -225,7 +228,7 @@ namespace Glubina.Core
                         s.Pitch(-wide - 1, front - 1, wide + 1, back + 1, eaves, great ? Stuff.Clay : t.Roof, true);
                         for (int i = 0; front + i <= back - i; i++)
                             foreach (int x in new[] { -wide, wide }) Fill(x, eaves + i, front + i, x, eaves + i, back - i, t.Wall);
-                        Chimney(wide - 1, back, Block.Bricks, eaves + 4);
+                        Chimney(wide - 1, back, Block.RedBricks, eaves + 4);
                         if (great && level == 3) Turret();
                         break;
                     case Race.Dwarf:
@@ -269,18 +272,23 @@ namespace Glubina.Core
                     default:
                         // Plates and rivets, a hull for a roof, pipes outside and tall smoking stacks.
                         s.Walls(-wide, eaves - 1, front, wide, eaves - 1, back, Block.DarkBricks);
-                        for (int x = -wide; x <= wide; x += wide) s.Row(x, 1, back, x, eaves - 1, back, Block.Cube, t.Trim);
+                        for (int x = -wide; x <= wide; x += wide) s.Box(x, 1, back, x, eaves - 1, back, x == 0 ? Block.Gears : Block.Pipes);
                         s.Row(-wide, eaves, front, wide, eaves, front, Block.Stairs, t.Roof, 2);
                         s.Row(-wide, eaves, back, wide, eaves, back, Block.Stairs, t.Roof, 3);
                         Fill(-wide, eaves, front + 1, wide, eaves, back - 1, Stuff.Iron);
                         s.Row(-wide, eaves + 1, front + 1, wide, eaves + 1, front + 1, Block.Stairs, t.Roof, 2);
                         s.Row(-wide, eaves + 1, back - 1, wide, eaves + 1, back - 1, Block.Stairs, t.Roof, 3);
                         s.Row(-wide, eaves + 1, front + 2, wide, eaves + 1, back - 2, Block.Slab, Stuff.Iron);
-                        s.Row(-wide, eaves + 1, middle, wide, eaves + 1, middle, Block.Cube, t.Trim);
+                        s.Box(-wide, eaves + 1, middle, wide, eaves + 1, middle, Block.Patina);
+                        s.Put(0, eaves + 1, middle, Block.Fan);
+                        // The front shows what the house can do.
+                        foreach (int x in new[] { -wide, wide }) s.Put(x, 0, front, Block.Boiler);
+                        foreach (int x in new[] { -1, 1 }) s.Put(x, eaves - 1, front, great ? Block.Gauges : Block.Gears);
+                        s.Put(0, eaves - 1, front, Block.SteelLamp);
                         foreach (int x in level > 1 || great ? new[] { -wide + 1, wide - 1 } : new[] { wide - 1 }) Stack(x, back + 1, eaves + 4 + level + (x < 0 ? 2 : 0));
                         // A pipe climbs the wall and goes in under the roof.
                         s.Row(wide + 1, 0, middle, wide + 1, eaves - 1, middle, Block.Pillar, t.Trim);
-                        s.Set(wide + 1, eaves, middle, Block.Cube, t.Trim);
+                        s.Put(wide + 1, eaves, middle, Block.Pipes);
                         s.Row(-wide - 1, 1, front + 1, -wide - 1, 1, back - 1, Block.Beam, t.Trim, 2);
                         s.Set(-wide - 1, 0, middle, Block.Barrel, t.Trim);
                         break;
@@ -330,13 +338,15 @@ namespace Glubina.Core
             void Chimney(int x, int z, Block block, int high)
             {
                 s.Box(x, 0, z, x, high, z, block);
-                s.Set(x, high + 1, z, Block.Slab, block == Block.Bricks ? Stuff.Bricks : Stuff.DarkBricks);
+                s.Set(x, high + 1, z, Block.Slab, block == Block.RedBricks ? Stuff.Clay : Stuff.DarkBricks);
             }
 
             /// <summary>A smoking stack with rings of copper.</summary>
             void Stack(int x, int z, int high)
             {
-                for (int y = 0; y <= high; y++) s.Set(x, y, z, y % 4 == 3 ? Block.Cube : Block.Pillar, y % 4 == 3 ? Stuff.Copper : Stuff.DarkBricks);
+                for (int y = 0; y <= high; y++)
+                    if (y % 4 == 3) s.Put(x, y, z, Block.Patina);
+                    else s.Set(x, y, z, Block.Pillar, Stuff.DarkBricks);
                 s.Set(x, high + 1, z, Block.Brazier, Stuff.Iron);
             }
 
@@ -354,6 +364,7 @@ namespace Glubina.Core
             {
                 float reach = wide + 0.25f;
                 Disc(-1, reach, t.Floor, false);
+                if (great) s.Box(-1, -1, middle - 1, 1, -1, middle + 1, Block.Mosaic);
                 for (int y = 0; y < eaves; y++) Disc(y, reach, y == 0 ? t.Base : y % 3 == 0 ? t.Trim : t.Wall, true);
                 // Living trunks between the walls.
                 int side = (int)Math.Round(reach * 0.7f);
@@ -536,7 +547,8 @@ namespace Glubina.Core
                 foreach (int x in new[] { -3, 3 })
                 {
                     s.Row(x, 0, -5, x, 2, -5, t.Post, t.PostOf);
-                    s.Set(x, 3, -5, Block.Cube, t.Trim);
+                    if (race == Race.Machine) s.Put(x, 3, -5, Block.SteelLamp);
+                    else s.Set(x, 3, -5, Block.Cube, t.Trim);
                     s.Set(x, 2, -6, Block.Banner, t.Cloth, 2);
                     if (level > 1) s.Set(x, 4, -5, Block.Brazier, t.Lamp);
                 }
@@ -555,7 +567,7 @@ namespace Glubina.Core
                 if (race == Race.Machine)
                 {
                     s.Row(-5, 0, -5, -4, 0, -5, Block.Barrel, Stuff.Copper);
-                    s.Set(5, 0, -5, Block.Cube, Stuff.Iron);
+                    s.Put(5, 0, -5, Block.Boiler);
                     s.Set(5, 1, -5, Block.Pillar, Stuff.Copper);
                     s.Set(5, 2, -5, Block.Lantern, Stuff.Copper);
                     return;
@@ -635,7 +647,7 @@ namespace Glubina.Core
                 Stuff planks = race == Race.Machine ? Stuff.Oak : t.Floor == Stuff.Stone ? Stuff.Spruce : t.Floor;
                 s.Row(6, 0, -6, 6, 0, -3, Block.Slab, planks);
                 if (level > 1) s.Row(6, 0, -6, 6, 0, -4, Block.Cube, planks);
-                if (race == Race.Machine) s.Set(4, 0, -4, Block.Cube, Stuff.Iron);
+                if (race == Race.Machine) s.Put(4, 0, -4, Block.Engine);
             }
 
             void Shaft()
@@ -668,7 +680,8 @@ namespace Glubina.Core
                     if (level > 2) s.Set(x, 0, -4, Block.Barrel, t.Wood);
                 }
                 s.Box(-6, 0, -5, -4, 0, -4, race == Race.Machine ? Block.Coal : Block.Thatch);
-                if (level > 1) s.Set(-5, 1, -5, Block.Cube, t.Floor);
+                if (level > 1 && race == Race.Machine) s.Put(-5, 1, -5, Block.RustPlates);
+                else if (level > 1) s.Set(-5, 1, -5, Block.Cube, t.Floor);
                 foreach (int x in new[] { -6, -3 }) s.Row(x, 0, -6, x, 2, -6, t.Post, t.PostOf);
                 s.Row(-6, 3, -6, -3, 3, -3, Block.Slab, t.Cloth);
             }
@@ -691,12 +704,14 @@ namespace Glubina.Core
                 foreach (int z in new[] { -6, -4 }) s.Row(x, 0, z, x, 2, z, t.Post, t.PostOf);
                 s.Row(-6, 3, -6, -3, 3, -4, Block.Slab, t.Roof);
                 s.Set(-5, 0, -5, Block.Brazier, Stuff.Iron);
-                s.Set(-4, 0, -5, Block.Cube, Stuff.Iron);
+                if (race == Race.Machine) s.Put(-4, 0, -5, Block.Engine);
+                else s.Set(-4, 0, -5, Block.Cube, Stuff.Iron);
                 s.Set(4, 0, -5, Block.Barrel, t.Wood);
                 s.Set(5, 0, -5, Block.Barrel, Stuff.Iron);
                 s.Put(6, 0, -4, Block.Coal);
                 if (level > 1) s.Set(4, 0, -4, Block.Rack, t.Wood, 2);
-                if (level > 2) s.Row(5, 0, -4, 5, 1, -4, Block.Cube, Stuff.Copper);
+                if (level > 2 && race == Race.Machine) s.Box(5, 0, -4, 5, 1, -4, Block.Coils);
+                else if (level > 2) s.Row(5, 0, -4, 5, 1, -4, Block.Cube, Stuff.Copper);
             }
 
             void Tables()

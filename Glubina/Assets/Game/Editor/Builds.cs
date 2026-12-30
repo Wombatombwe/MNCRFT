@@ -28,7 +28,7 @@ namespace Glubina.Editor
         /// <summary>The tiles of two sheets go into one stack, and that fails without a word when they are packed differently: they stay white.</summary>
         static void SheetsMatch()
         {
-            foreach (var (first, second) in new[] { ("sculpt", "sculpt_more"), ("sculpt_relief", "sculpt_more_relief"), ("blocks", "blocks_more"), ("relief", "more_relief") })
+            foreach (var (first, second) in new[] { ("sculpt", "sculpt_more"), ("sculpt_relief", "sculpt_more_relief"), ("sculpt", "sculpt_solid"), ("sculpt_relief", "sculpt_solid_relief"), ("blocks", "blocks_more"), ("relief", "more_relief") })
             {
                 var a = AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Game/Resources/Textures/{first}.png");
                 var b = AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Game/Resources/Textures/{second}.png");

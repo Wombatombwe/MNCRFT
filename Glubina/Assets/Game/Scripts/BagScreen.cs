@@ -24,6 +24,7 @@ namespace Glubina
             ("build", "Постройки", new[] { Recipe.Supports, Recipe.Planks, Recipe.Door, Recipe.Hatches, Recipe.Bricks, Recipe.Shingles, Recipe.Lamps }),
             ("traps", "Ловушки", new[] { Recipe.Spikes, Recipe.Kegs, Recipe.Turret }),
             ("machines", "Механизмы", new[] { Recipe.Lever, Recipe.Plates, Recipe.Cord, Recipe.Rails, Recipe.Cart, Recipe.Pump }),
+            ("hammer", "Мастерская", Array.Empty<Recipe>()),
             ("ironpick", "Инструменты", Array.Empty<Recipe>()),
             ("warrior", "Ближний бой", Array.Empty<Recipe>()),
             ("crossbow", "Дальний бой", Array.Empty<Recipe>()),
@@ -242,7 +243,7 @@ namespace Glubina
             tradeName = Headline(right, "");
             for (int i = 0; i < tabs.Length; i++)
             {
-                tabs[i] = Ui.Picture(right, "Tab", "tile", Ui.Top, new Vector2((i - (tabs.Length - 1) / 2f) * 49f, -98f), Vector2.one * 47f, Color.white).rectTransform;
+                tabs[i] = Ui.Picture(right, "Tab", "tile", Ui.Top, new Vector2((i - (tabs.Length - 1) / 2f) * 45f, -98f), Vector2.one * 44f, Color.white).rectTransform;
                 tabLights[i] = Ui.Picture(tabs[i], "On", "chosen", Ui.Half, Vector2.zero, Vector2.zero, Color.clear);
                 Ui.Spread(tabLights[i].rectTransform, 9f);
                 tabGlyphs[i] = Ui.Glyph(tabs[i], Trades[i].glyph, Ui.Half, Vector2.zero, 32f, Ui.Soft);
@@ -250,6 +251,7 @@ namespace Glubina
             MakeWorks();
             MakeForge();
             MakeSmithy();
+            MakeWorkshop();
             for (int i = 0; i < recipes.Length; i++)
             {
                 var view = recipes[i] = new RecipeView();
@@ -322,6 +324,71 @@ namespace Glubina
                 smithCounts[k] = Ui.Words(smithy, "Have", Ui.TopLeft, new Vector2(48f + k * 130f, -527f), new Vector2(90f, 30f), Ui.Small + 1, TextAnchor.MiddleLeft, Ui.Bright, "Strong");
             }
             kindText = Ui.Words(smithy, "KindText", Ui.Top, new Vector2(0f, -566f), new Vector2(480f, 100f), Ui.Small - 1, TextAnchor.UpperLeft, Ui.Soft);
+        }
+
+        RectTransform workshop;
+        readonly Tile[] goods = new Tile[Works.All.Length];
+        readonly RawImage[] workIcons = new RawImage[2];
+        readonly Text[] workCounts = new Text[2];
+        Text workName, workText;
+        int workShown;
+        bool Workshop => trade == Trades.Length - 6;
+
+        /// <summary>Whole blocks of brick and metal, and the one under the mouse at the bottom.</summary>
+        void MakeWorkshop()
+        {
+            workshop = Ui.Node(right, "Workshop", Ui.Top, new Vector2(0f, -166f), new Vector2(500f, High - 180f));
+            for (int i = 0; i < goods.Length; i++) goods[i] = new Tile(workshop, "Work", Ui.Top, new Vector2((i % KindsAcross - (KindsAcross - 1) / 2f) * 94f, -i / KindsAcross * 94f), 88f);
+            float below = -((goods.Length + KindsAcross - 1) / KindsAcross) * 94f - 14f;
+            workName = Ui.Words(workshop, "WorkName", Ui.Top, new Vector2(0f, below), new Vector2(480f, 32f), Ui.Usual + 2, TextAnchor.MiddleLeft, Ui.Bright, "Strong");
+            for (int k = 0; k < 2; k++)
+            {
+                workIcons[k] = Ui.Node(workshop, "Cost", Ui.TopLeft, new Vector2(8f + k * 130f, below - 36f), Vector2.one * 36f).gameObject.AddComponent<RawImage>();
+                workIcons[k].raycastTarget = false;
+                workCounts[k] = Ui.Words(workshop, "Have", Ui.TopLeft, new Vector2(48f + k * 130f, below - 39f), new Vector2(90f, 30f), Ui.Small + 1, TextAnchor.MiddleLeft, Ui.Bright, "Strong");
+            }
+            workText = Ui.Words(workshop, "WorkText", Ui.Top, new Vector2(0f, below - 82f), new Vector2(480f, 100f), Ui.Small - 1, TextAnchor.UpperLeft, Ui.Soft);
+        }
+
+        int WorkAt(Vector2 point) => Array.FindIndex(goods, t => Ui.Over(t.Area, point));
+        internal Vector2 PointOfWorkshop => Centre(tabs[Trades.Length - 6]);
+        internal Vector2 PointOfWork(Block work) => Centre(goods[Array.IndexOf(Works.All, work)].Area);
+
+        void DrawWorkshop(Vector2 point, float seconds)
+        {
+            int under = WorkAt(point);
+            if (under >= 0) workShown = under;
+            for (int i = 0; i < goods.Length; i++)
+            {
+                Block work = Works.All[i];
+                goods[i].Show((int)work, Works.Price(work).made, Pictures.Glow(work, run), !run.CanBuild(work));
+                goods[i].Tick(seconds, i == under, i == workShown);
+            }
+            Block chosen = Works.All[workShown];
+            var (title, text) = Hud.Describe(chosen, run);
+            int has = run.Count(chosen);
+            workName.text = title + (has > 0 ? $"  <color=#9a9488>есть {Ui.Short(has)}</color>" : "");
+            workText.text = text + "\nЩелчок — сделать    Shift — сразу десять";
+            var (item, count, more, moreCount, _) = Works.Price(chosen);
+            for (int k = 0; k < 2; k++)
+            {
+                Block cost = k == 0 ? item : more;
+                workIcons[k].enabled = workCounts[k].enabled = cost != Block.Air;
+                if (cost == Block.Air) continue;
+                Pictures.Put(workIcons[k], Pictures.Of(cost, run));
+                int have = run.Count(cost), needed = k == 0 ? count : moreCount;
+                workCounts[k].text = $"{Ui.Short(have)} / {needed}";
+                workCounts[k].color = have >= needed ? Ui.Good : Ui.Bad;
+            }
+        }
+
+        void BuildWork(Vector2 point, bool many)
+        {
+            int work = WorkAt(point);
+            if (work < 0) return;
+            bool made = false;
+            for (int i = 0; i < (many ? 10 : 1) && run.Build(Works.All[work]); i++) made = true;
+            sounds.Play(made ? "craft" : "deny");
         }
 
         /// <summary>Which group of tools and weapons is shown, or null.</summary>
@@ -424,6 +491,7 @@ namespace Glubina
             foreach (Tile tile in shapes) tile.Redraw();
             foreach (Tile tile in ores) tile.Redraw();
             foreach (Tile tile in kinds) tile.Redraw();
+            foreach (Tile tile in goods) tile.Redraw();
             foreach (RecipeView view in recipes) view.Tile.Redraw();
         }
 
@@ -610,6 +678,11 @@ namespace Glubina
                 Work(point, many);
                 return;
             }
+            if (Workshop)
+            {
+                BuildWork(point, many);
+                return;
+            }
             if (Smithing != null)
             {
                 Smith(point);
@@ -770,6 +843,8 @@ namespace Glubina
             if (Building) DrawWorks(point, seconds);
             smithy.gameObject.SetActive(Smithing != null);
             if (Smithing != null) DrawSmithy(point, seconds);
+            workshop.gameObject.SetActive(Workshop);
+            if (Workshop) DrawWorkshop(point, seconds);
             forge.gameObject.SetActive(Forging);
             if (Forging) DrawForge(point, seconds);
             for (int i = 0; i < recipes.Length; i++)

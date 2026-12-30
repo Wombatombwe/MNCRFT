@@ -95,6 +95,20 @@ M = {
  "earth": material("earth", ["261b13", "433021", "624a36", "84694f", "aa9070"], worn=0.15, bump=0.7, fine=1.3),
  "turf": material("turf", ["1c3d10", "356619", "579428", "86bd3e", "c0e070"], worn=0.25, bump=0.3),
  "gem": material("gem", ["0a4470", "1680b4", "36c0e4", "8aeefc", "f2ffff"], rough=0.12, worn=0.6, bump=0.03, glow=0.55, fine=0.4),
+ "steel": material("steel", ["15191f", "2b323b", "465059", "69757f", "a9b5bf"], "metal", 0.45, 0.75, worn=0.5, bump=0.14),
+ "copper": material("copper", ["4a1c10", "9c4526", "d87448", "f6a67c", "ffe0c8"], "metal", 0.32, 0.85, worn=0.45, bump=0.1),
+ "patina": material("patina", ["1b4038", "35705f", "5a9f88", "8cc6ac", "dfa273"], "metal", 0.75, 0.3, worn=0.6, bump=0.3),
+ "rust": material("rust", ["26100a", "57260f", "8f441d", "bb6b34", "8f979f"], "metal", 0.9, 0.2, worn=0.5, bump=0.5),
+ "yellow": material("yellow", ["3a2a0c", "a8700e", "e2a51a", "f6c740", "8d949c"], "metal", 0.6, 0.1, worn=0.75, bump=0.15),
+ "black": material("black", ["0c0d10", "17191d", "26292f", "3a3f47", "7a838d"], "metal", 0.6, 0.2, worn=0.6, bump=0.15),
+ "red": material("red", ["3a0a08", "7c1610", "b92a1c", "de5638", "ffb090"], "metal", 0.45, 0.2, worn=0.4, bump=0.1),
+ "enamel": material("enamel", ["a4987c", "cfc4a8", "ece4cc", "fbf6e6"], rough=0.3, worn=0.1, bump=0.03, fine=0.5),
+ "marble": material("marble", ["8b847c", "b6aea2", "d6cfc1", "ebe5d8", "fffcf4"], rough=0.35, worn=0.35, bump=0.12, fine=0.6),
+ "slab": material("slab", ["151b22", "26303b", "384553", "526272", "8c9caa"], rough=0.35, worn=0.4, bump=0.12, fine=0.6),
+ "teal": material("teal", ["0c3a40", "17646a", "2a9298", "58bcbc", "b4ece4"], rough=0.3, worn=0.35, bump=0.08),
+ "navy": material("navy", ["0d1636", "1b2c62", "2f4a92", "5474c0", "a8c0f0"], rough=0.3, worn=0.35, bump=0.08),
+ "ochre": material("ochre", ["5c360a", "9a6414", "d09428", "ecc058", "ffecb0"], rough=0.35, worn=0.35, bump=0.08),
+ "ember": material("ember", ["b02808", "f0560c", "ff9828", "ffd870"], rough=0.4, worn=0, bump=0.02, glow=1.5 if LOOK else 0.3, fine=0.6),
  "light": material("light", ["d8640c", "f59a24", "ffc850", "ffe89a"], rough=0.3, worn=0, bump=0.02, glow=1.3 if LOOK else 0.22, fine=0.5),
 }
 
@@ -240,7 +254,16 @@ def turn(bm, n):
         x, y = v.co.x - 0.5, v.co.y - 0.5
         for _ in range(n): x, y = -y, x
         v.co.x, v.co.y = x + 0.5, y + 0.5
-def frame(b, wide, mat, bevel=0.014, tone=(0.4, 0.55)):
+def frame(b, wide, mat, bevel=0.014, tone=(0.4, 0.55), step=None):
+    """With a step there is a second, lower edge behind it as wide as that, which hides what lies deep."""
+    if step:
+        for axis in range(3):
+            for p in (0, 1):
+                for q in (0, 1):
+                    lo, hi = [0.022] * 3, [0.978] * 3; o = [k for k in range(3) if k != axis]
+                    for k, s in zip(o, (p, q)): lo[k], hi[k] = (0.022, step) if s == 0 else (1 - step, 0.978)
+                    if axis != 2: lo[axis], hi[axis] = step * 0.98, 1 - step * 0.98
+                    b.add(box(lo, hi), "black", 0.35)
     for axis in range(3):
         for p in (0, 1):
             for q in (0, 1):
@@ -362,13 +385,296 @@ def grass(green=True):
                 blade(x + 0.5, y + 0.5, 0.952 - row * 0.035, -math.pi / 2 + side * math.pi / 2 + rng.normal(0, 0.15), rng.uniform(0.05, 0.075), 0.022, rng.uniform(1.8, 4.2), rng.uniform(0.3, 0.7), row > 0, [5, 0, 4, 1][side])
     return b
 
-BLOCKS = dict(stone=stone, bricks=bricks, planks=planks, timber=timber, iron=iron, lamp=lamp, ore=ore, grass=grass, dirt=dirt)
+# ---- Works: what the age of oil and steam builds with. Each side is laid out by itself: x along it, y up, z out of it, so nothing rises above 0.
+def sides():
+    def way(k):
+        def lay(v):
+            x, y, z = v
+            if k == 4: return Vector((x, y, 1 + z))
+            if k == 5: return Vector((x, 1 - y, -z))
+            v = Vector((x, -z, y))
+            for _ in range(k): v.x, v.y = 1 - v.y, v.x
+            return v
+        return lay
+    for k in range(6): yield k, way(k)
+def on(b, lay, bm, mat, tone=None, **more):
+    for v in bm.verts: v.co = lay(v.co)
+    b.add(bm, mat, rng.uniform(0.35, 0.6) if tone is None else tone, **more)
+def slab(b, lay, x0, y0, x1, y1, z0, z1, mat, tone=None, jitter=0, **more): on(b, lay, box((x0, y0, z0), (x1, y1, z1), 0, jitter), mat, tone, **more)
+def disc(b, lay, x, y, r, z0, z1, mat, tone=None, r1=None, n=12, turned=0, **more):
+    """Stands on z0, and r1 is how wide it is at the end."""
+    bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=n, radius1=r, radius2=r if r1 is None else r1, depth=z1 - z0)
+    c, s = math.cos(turned), math.sin(turned)
+    for v in bm.verts: v.co = Vector((x + v.co.x * c - v.co.y * s, y + v.co.x * s + v.co.y * c, (z0 + z1) / 2 + v.co.z))
+    on(b, lay, bm, mat, tone, **more)
+def ring(b, lay, x, y, inner, outer, z0, z1, mat, tone=None, n=16, square=False, **more):
+    """With square the outer edge is one: a plate with a round hole."""
+    bm = bmesh.new(); rows = []
+    for k in range(n):
+        a = (k + 0.5) * 2 * math.pi / n; c, s = math.cos(a), math.sin(a); far = outer / max(abs(c), abs(s)) if square else outer
+        rows.append([bm.verts.new((x + c * r, y + s * r, z)) for r, z in ((far, z0), (far, z1), (inner, z1), (inner, z0))])
+    if square:          # The corners belong to it as well.
+        for k in range(4):
+            c, s = [(1, 1), (-1, 1), (-1, -1), (1, -1)][k]; i = int((k + 0.5) * n / 4 - 0.5); v = bm.verts.new((x + c * outer, y + s * outer, z1))
+            bm.faces.new((rows[i][1], v, rows[(i + 1) % n][1]))
+    for k in range(n):
+        p, q = rows[k], rows[(k + 1) % n]
+        for i in range(1 if square else 0, 3): bm.faces.new((p[i], q[i], q[i + 1], p[i + 1]))
+    on(b, lay, bm, mat, tone, **more)
+def bar(b, lay, p, q, r, mat, tone=None, n=8, **more):
+    """A round bar or a pipe from p to q."""
+    p, q = Vector(p), Vector(q); bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=n, radius1=r, radius2=r, depth=(q - p).length)
+    way = Vector((0, 0, 1)).rotation_difference((q - p).normalized())
+    for v in bm.verts: v.co = way @ v.co + (p + q) / 2
+    on(b, lay, bm, mat, tone, **more)
+def rivet(b, lay, x, y, z=0.0, r=0.022, mat="brass"): disc(b, lay, x, y, r, z - 0.002, z + 0.012, mat, 0.55, r * 0.6, 6, fine=r < 0.02)
+def strip(b, lay, x, y, long, wide, angle, z0, z1, mat, tone=None, off=0, **more):
+    """A bar that begins off from a point and points somewhere."""
+    c, s = math.cos(angle), math.sin(angle); bm = box((off, -wide / 2, z0), (off + long, wide / 2, z1))
+    for v in bm.verts: v.co = Vector((x + v.co.x * c - v.co.y * s, y + v.co.x * s + v.co.y * c, v.co.z))
+    on(b, lay, bm, mat, tone, **more)
+def gear(b, lay, x, y, r, teeth, z0, z1, mat, turned=0.0):
+    tone = rng.uniform(0.35, 0.55); disc(b, lay, x, y, r * 0.84, z0, z1, mat, tone, n=16, soft=0.006)
+    for k in range(teeth): strip(b, lay, x, y, r * 0.24, r * 0.27, turned + k * 2 * math.pi / teeth, z0 + 0.004, z1 - 0.004, mat, tone, r * 0.78, soft=0.004)
+    ring(b, lay, x, y, r * 0.62, r * 0.8, z1 - 0.004, z1 + 0.008, mat, tone + 0.1, fine=True)
+    for k in range(5):
+        a = turned + k * 2 * math.pi / 5; disc(b, lay, x + math.cos(a) * r * 0.42, y + math.sin(a) * r * 0.42, r * 0.13, z1 - 0.004, z1 + 0.0015, "black", 0.1, n=10, fine=True)
+    disc(b, lay, x, y, r * 0.22, z1 - 0.01, z1 + 0.022, "steel" if mat != "steel" else "brass", 0.5, r * 0.16, 8)
+def corners(b, lay, at=0.05, z=0.0, r=0.022, mat="brass"):
+    for x in (at, 1 - at):
+        for y in (at, 1 - at): rivet(b, lay, x, y, z, r, mat)
+
+def redbricks(): return bricks("brick")
+def gears():
+    b = Block(); core(b, "black", 0.12); frame(b, 0.09, "steel", step=0.133)
+    for k, lay in sides():
+        corners(b, lay, 0.045); flip = rng.random() < 0.5
+        p = [(0.385, 0.4, 0.27, 12, "brass"), (0.73, 0.73, 0.185, 8, "copper"), (0.765, 0.27, 0.15, 7, "steel")]
+        for i, (x, y, r, teeth, mat) in enumerate(p):
+            if flip: x, y = 1 - x, y
+            z = [-0.095, -0.075, -0.11][i]; gear(b, lay, x, y, r, teeth, z, z + 0.05, mat, rng.uniform(0, 1))
+        x = 0.24 if not flip else 0.76; bar(b, lay, (x, 0.79, -0.12), (x, 0.79, -0.05), 0.055, "iron"); bar(b, lay, (x, 0.79, -0.06), (x, 0.79, -0.035), 0.075, "brass", n=6)
+    return b
+def pipes():
+    b = Block(); core(b, "steel", 0.12); frame(b, 0.065, "steel", step=0.133)
+    for k, lay in sides():
+        corners(b, lay, 0.034, r=0.017); flip = rng.random() < 0.5; m = lambda x: 1 - x if flip else x
+        for x, r, mat in ((0.24, 0.088, "copper"), (0.79, 0.07, "brass")):
+            x = m(x); z = -0.012 - r * 1.15
+            bar(b, lay, (x, 0.055, z), (x, 0.945, z), r, mat, n=10)
+            for y in (0.165, 0.835): bar(b, lay, (x, y - 0.025, z), (x, y + 0.025, z), r * 1.22, "iron", n=10)
+        z = -0.075; bar(b, lay, (m(0.24), 0.5, z), (m(0.79), 0.5, z), 0.055, "copper", n=8)
+        for x in (0.36, 0.67): bar(b, lay, (m(x) - 0.02, 0.5, z), (m(x) + 0.02, 0.5, z), 0.075, "brass", n=8)
+        # A wheel to turn it off, and what has leaked for years.
+        x = m(0.515); bar(b, lay, (x, 0.5, -0.05), (x, 0.5, -0.012), 0.022, "steel", n=6)
+        ring(b, lay, x, 0.5, 0.085, 0.115, -0.03, -0.006, "red", 0.45, 12)
+        for a in range(3): strip(b, lay, x, 0.5, 0.19, 0.022, a * math.pi / 3 + 0.3, -0.024, -0.012, "red", 0.4, -0.095)
+        disc(b, lay, x, 0.5, 0.03, -0.02, 0.0, "brass", n=6)
+        for y in (0.24, 0.77): slab(b, lay, 0.43, y - 0.05, 0.61, y + 0.05, -0.115, -0.09, "iron", soft=0.008); [rivet(b, lay, u, y, -0.088, 0.013) for u in (0.455, 0.585)]
+        moss_on(b, lay, m(0.6), 0.17, 0.09, -0.115)
+    return b
+def dial(b, lay, x, y, r, z, turn_):
+    ring(b, lay, x, y, r * 0.82, r, z - 0.03, z + 0.024, "brass", 0.5, 14, soft=0.004)
+    disc(b, lay, x, y, r * 0.86, z - 0.03, z, "enamel", 0.62, n=14)
+    for k in range(11):
+        a = -0.7 + k * (math.pi + 1.4) / 10; big = k % 5 == 0
+        strip(b, lay, x, y, r * (0.2 if big else 0.12), r * (0.07 if big else 0.04), a, z - 0.002, z + 0.002, "red" if k < 2 else "black", 0.3, r * 0.58, fine=True)
+    strip(b, lay, x, y, r * 0.72, r * 0.08, turn_, z + 0.003, z + 0.008, "red", 0.45, -r * 0.14, fine=True)
+    disc(b, lay, x, y, r * 0.13, z - 0.01, z + 0.014, "brass", 0.5, n=8)
+def gauges():
+    b = Block(); core(b, "black", 0.07); frame(b, 0.075, "brass", tone=(0.25, 0.4))
+    for k, lay in sides():
+        corners(b, lay, 0.038, mat="steel", r=0.02); slab(b, lay, 0.08, 0.08, 0.92, 0.92, -0.07, -0.035, "steel", 0.42, soft=0.01)
+        for x in (0.115, 0.885):
+            for y in (0.115, 0.885): rivet(b, lay, x, y, -0.034, 0.014)
+        if k > 3:           # Above and below there is only what lets the heat out.
+            for i in range(5): slab(b, lay, 0.2, 0.22 + i * 0.13, 0.8, 0.265 + i * 0.13, -0.05, -0.012, "iron", soft=0.008); slab(b, lay, 0.2, 0.27 + i * 0.13, 0.8, 0.3 + i * 0.13, -0.04, -0.033, "black", 0.1, fine=True)
+            continue
+        flip = rng.random() < 0.5; m = lambda x: 1 - x if flip else x
+        dial(b, lay, m(0.345), 0.64, 0.215, -0.03, rng.uniform(0.2, 2.6)); dial(b, lay, m(0.745), 0.73, 0.135, -0.03, rng.uniform(0.2, 2.6))
+        for i, mat in enumerate(("red", "light", "teal")):
+            x = m(0.65 + i * 0.095); ring(b, lay, x, 0.5, 0.024, 0.038, -0.04, -0.018, "brass", 0.5, 8); disc(b, lay, x, 0.5, 0.027, -0.04, -0.008, mat, 0.6, 0.014, 8)
+        for i in range(3):
+            x = m(0.2 + i * 0.13); slab(b, lay, x - 0.016, 0.16, x + 0.016, 0.36, -0.036, -0.031, "black", 0.1, fine=True)
+            y = rng.uniform(0.2, 0.32); slab(b, lay, x - 0.036, y - 0.022, x + 0.036, y + 0.022, -0.036, -0.004, "red" if i == 1 else "brass", 0.5, soft=0.006)
+        slab(b, lay, m(0.73) - 0.13, 0.2, m(0.73) + 0.13, 0.36, -0.036, -0.022, "brass", 0.45, soft=0.006)
+        for i in range(3): slab(b, lay, m(0.73) - 0.1, 0.235 + i * 0.04, m(0.73) + 0.1 - 0.05 * (i % 2), 0.248 + i * 0.04, -0.024, -0.0205, "black", 0.2, fine=True)
+    return b
+def steellamp():
+    b = Block(); core(b, "light", 0.1)
+    for k, lay in sides():
+        ring(b, lay, 0.5, 0.5, 0.31, 0.5, -0.12, -0.012, "steel", 0.4, 16, True)
+        ring(b, lay, 0.5, 0.5, 0.3, 0.375, -0.1, 0.0, "brass", 0.45, 16, soft=0.004)
+        disc(b, lay, 0.5, 0.5, 0.305, -0.11, -0.05, "light", 0.5, 0.19, 16)
+        for a in (0, 1): strip(b, lay, 0.5, 0.5, 0.64, 0.036, a * math.pi / 2 + math.pi / 4, -0.05, -0.018, "steel", 0.4, -0.32, soft=0.006)
+        disc(b, lay, 0.5, 0.5, 0.06, -0.05, -0.004, "brass", 0.5, 0.045, 8)
+        corners(b, lay, 0.09, -0.012, 0.03, "iron")
+        for x, y in ((0.5, 0.065), (0.5, 0.935), (0.065, 0.5), (0.935, 0.5)): rivet(b, lay, x, y, -0.012, 0.018)
+    return b
+def tiles():
+    b = Block(); core(b, "mortar", 0.03)
+    for x in (0, 1):
+        for y in (0, 1):
+            for z in (0, 1):
+                lo = [(0.0 if c == 0 else 0.507) + rng.uniform(0, 0.007) for c in (x, y, z)]; hi = [(0.493 if c == 0 else 1.0) - rng.uniform(0, 0.007) for c in (x, y, z)]
+                bm = box(lo, hi, 0, 0.002); c = (Vector(lo) + Vector(hi)) / 2
+                for _ in range(2):
+                    n = Vector([(1 if k else -1) * rng.uniform(0.7, 1) for k in (x, y, z)]) if rng.random() < 0.6 else Vector(rng.choice([-1, 1], 3) * rng.uniform(0.6, 1, 3))
+                    n.normalize(); far = max((v.co - c).dot(n) for v in bm.verts); cut(bm, c + n * far * rng.uniform(0.9, 0.96), n)
+                tidy(bm); b.add(bm, "marble" if (x + y + z) % 2 else "slab", rng.uniform(0.35, 0.55), soft=0.01)
+    for k, lay in sides():
+        for _ in range(2):  # Moss grows out of the joints.
+            a = rng.uniform(0.15, 0.85); moss_on(b, lay, *((a, 0.5) if rng.random() < 0.5 else (0.5, a)), 0.055, -0.012, 0.35)
+    return b
+def mosaic():
+    b = Block(); core(b, "mortar", 0.03)
+    n = 10
+    for k, lay in sides():
+        slab(b, lay, 0.003, 0.003, 0.997, 0.997, -0.05, -0.012, "mortar", 0.5)
+        for i in range(n):
+            for j in range(n):
+                x, y = (i + 0.5) / n, (j + 0.5) / n; u, v = abs(x - 0.5), abs(y - 0.5); far, near, edge = u + v, min(u, v), max(u, v)
+                mat = "navy" if edge > 0.4 else "marble" if edge > 0.3 and (i + j) % 2 else "ochre" if edge > 0.3 else "ochre" if far < 0.15 else "teal" if far < 0.36 and near < 0.11 else "marble" if far < 0.42 else "brick"
+                if rng.random() < 0.025: continue
+                g = 0.006; slab(b, lay, i / n + g, j / n + g, (i + 1) / n - g, (j + 1) / n - g, -0.03, -0.001 - rng.uniform(0, 0.006), mat, rng.uniform(0.3, 0.68), 0.003, fine=True, soft=0.006)
+        if rng.random() < 0.7: moss_on(b, lay, rng.choice([0.12, 0.88]), rng.uniform(0.08, 0.3), 0.07, -0.02, 0.6)
+    return b
+def boiler():
+    b = Block(); core(b, "black", 0.1)
+    for k, lay in sides():
+        if k > 3:
+            ring(b, lay, 0.5, 0.5, 0.36, 0.5, -0.12, -0.02, "iron", 0.45, 16, True); disc(b, lay, 0.5, 0.5, 0.37, -0.12, -0.045, "copper", 0.45, n=16)
+            ring(b, lay, 0.5, 0.5, 0.2, 0.27, -0.05, -0.02, "brass", 0.5, 16); disc(b, lay, 0.5, 0.5, 0.205, -0.05, -0.034, "steel", 0.4, n=16)
+            for i in range(12): a = i * math.pi / 6; rivet(b, lay, 0.5 + math.cos(a) * 0.32, 0.5 + math.sin(a) * 0.32, -0.044, 0.018)
+            strip(b, lay, 0.5, 0.5, 0.28, 0.05, 0.6, -0.036, -0.005, "brass", 0.5, -0.14, soft=0.008); corners(b, lay, 0.06, -0.02); continue
+        # Sheets of copper round the belly, held by hoops.
+        for x0, x1 in ((0.0, 0.5), (0.5, 1.0)):
+            slab(b, lay, x0 + 0.003, 0.03, x1 - 0.003, 0.97, -0.12, -0.04 - rng.uniform(0, 0.008), "copper", 0.5, soft=0.008)
+            for y in (0.17, 0.33, 0.67, 0.83):
+                for x in (x0 + 0.05, x1 - 0.05): rivet(b, lay, x, y, -0.042, 0.016, "copper")
+        for y0, y1 in ((0.022, 0.12), (0.88, 0.978)):
+            slab(b, lay, 0.0, y0, 1.0, y1, -0.12, -0.012, "iron", soft=0.01)
+            for i in range(6): rivet(b, lay, (i + 0.5) / 6, (y0 + y1) / 2, -0.012, 0.018)
+        # The door of the fire, with slits.
+        ring(b, lay, 0.5, 0.47, 0.215, 0.285, -0.06, -0.006, "steel", 0.45, 16, soft=0.005); disc(b, lay, 0.5, 0.47, 0.225, -0.06, -0.036, "ember", 0.5, n=16)
+        for i in range(5): h = 0.47 + (i - 2) * 0.088; w = math.sqrt(0.215 ** 2 - (h - 0.47) ** 2); slab(b, lay, 0.5 - w, h - 0.028, 0.5 + w, h + 0.028, -0.05, -0.015, "steel", 0.35, soft=0.006)
+        slab(b, lay, 0.18, 0.38, 0.26, 0.56, -0.05, 0.0, "steel", soft=0.008); slab(b, lay, 0.7, 0.44, 0.83, 0.5, -0.05, 0.0, "brass", soft=0.01)
+        for i in range(8): a = (i + 0.5) * math.pi / 4; rivet(b, lay, 0.5 + math.cos(a) * 0.25, 0.47 + math.sin(a) * 0.25, -0.006, 0.014)
+        moss_on(b, lay, rng.uniform(0.1, 0.9), 0.03, 0.07, -0.02, 0.5)
+    return b
+def fan():
+    b = Block(); core(b, "black", 0.12)
+    for k, lay in sides():
+        ring(b, lay, 0.5, 0.5, 0.4, 0.5, -0.12, -0.012, "steel", 0.42, 16, True); ring(b, lay, 0.5, 0.5, 0.375, 0.425, -0.12, 0.0, "iron", 0.5, 16, soft=0.004); turned = rng.uniform(0, 1)
+        for i in range(6):
+            a = turned + i * math.pi / 3; c, s = math.cos(a), math.sin(a); bm = bmesh.new()
+            # A blade: narrow at the axle, and one edge stands higher.
+            flat = [(0.06, -0.03, -0.1), (0.36, -0.045, -0.115), (0.36, 0.115, -0.055), (0.06, 0.03, -0.075)]
+            v = [bm.verts.new((0.5 + x * c - y * s, 0.5 + x * s + y * c, z + h)) for h in (-0.006, 0.006) for x, y, z in flat]
+            for f in ((3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)): bm.faces.new([v[q] for q in f])
+            on(b, lay, bm, "brass", rng.uniform(0.35, 0.5))
+        disc(b, lay, 0.5, 0.5, 0.095, -0.11, -0.03, "copper", 0.45, 0.075, 10)
+        # Bars, so that nobody loses a hand.
+        for a in range(3): strip(b, lay, 0.5, 0.5, 0.78, 0.02, a * math.pi / 3 + 0.26, -0.028, -0.01, "steel", 0.5, -0.39)
+        ring(b, lay, 0.5, 0.5, 0.235, 0.255, -0.026, -0.008, "steel", 0.5, 16); disc(b, lay, 0.5, 0.5, 0.045, -0.03, 0.0, "brass", 0.5, 0.03, 8); corners(b, lay, 0.065, -0.012, 0.026)
+    return b
+def grate():
+    b = Block(); core(b, "black", 0.12); frame(b, 0.075, "steel", step=0.133)
+    for k, lay in sides():
+        corners(b, lay, 0.038, r=0.018)
+        for i in range(5): p = 0.075 + 0.85 * (i + 1) / 6; slab(b, lay, p - 0.02, 0.07, p + 0.02, 0.93, -0.1, -0.012, "iron", soft=0.005)
+        for i in range(5): p = 0.075 + 0.85 * (i + 1) / 6; slab(b, lay, 0.07, p - 0.013, 0.93, p + 0.013, -0.075, -0.024, "steel", 0.45, soft=0.004)
+        moss_on(b, lay, rng.uniform(0.2, 0.8), rng.choice([0.05, 0.95]), 0.06, -0.012, 0.5)
+    return b
+def rustplates():
+    b = Block(); core(b, "black", 0.07)
+    for k, lay in sides():
+        x, y = rng.uniform(0.35, 0.65, 2); gone = rng.integers(6)
+        for i, (x0, y0, x1, y1) in enumerate(((0, 0, x, y), (x, 0, 1, y), (0, y, x, 1), (x, y, 1, 1))):
+            z = -rng.uniform(0.004, 0.022); g = 0.006
+            if i == gone:       # A sheet has fallen off; one sees the ribs.
+                for q in range(3): p = x0 + (x1 - x0) * (q + 0.5) / 3; slab(b, lay, p - 0.02, y0, p + 0.02, y1, -0.07, -0.045, "steel", 0.3)
+                continue
+            bm = box((x0 + g, y0 + g, -0.07), (x1 - g, y1 - g, z), 0, 0.004)
+            if rng.random() < 0.5: c = Vector(((x0 + x1) / 2, (y0 + y1) / 2, 0)); n = Vector((*rng.choice([-1, 1], 2), 0)).normalized(); cut(bm, c + n * max((v.co - c).dot(n) for v in bm.verts) * 0.88, n); tidy(bm)
+            on(b, lay, bm, "rust", soft=0.008)
+            for p in (x0 + 0.06, x1 - 0.06):
+                for q in (y0 + 0.06, y1 - 0.06):
+                    if rng.random() < 0.85: rivet(b, lay, p, q, z, 0.02, "steel" if rng.random() < 0.4 else "rust")
+        for _ in range(2): moss_on(b, lay, rng.uniform(0.1, 0.9), rng.uniform(0.05, 0.6), rng.uniform(0.07, 0.12), -0.022)
+    return b
+def stripes():
+    b = Block(); core(b, "black", 0.05)
+    for k, lay in sides():
+        slab(b, lay, 0.004, 0.004, 0.996, 0.996, -0.06, -0.016, "black", 0.4, soft=0.008)
+        for i in range(-1, 4):
+            a = i * 0.5 + 0.125; bm = box((-1, -1, -0.03), (2, 2, -0.002))
+            for p, n in (((a, 0, 0), (-1, -1, 0)), ((a + 0.25, 0, 0), (1, 1, 0)), ((0.006, 0, 0), (-1, 0, 0)), ((0.994, 0, 0), (1, 0, 0)), ((0, 0.006, 0), (0, -1, 0)), ((0, 0.994, 0), (0, 1, 0))):
+                if bm.faces: cut(bm, Vector(p), Vector(n).normalized())
+            if len(bm.faces) < 5: bm.free(); continue
+            tidy(bm); on(b, lay, bm, "yellow", rng.uniform(0.42, 0.55), soft=0.006)
+        corners(b, lay, 0.07, -0.004, 0.026, "steel")
+    return b
+def engine():
+    b = Block(); core(b, "black", 0.12); frame(b, 0.07, "iron", step=0.133)
+    for k, lay in sides():
+        corners(b, lay, 0.036, r=0.018)
+        if k > 3:
+            for x in (0.3, 0.7):
+                slab(b, lay, x - 0.15, 0.1, x + 0.15, 0.9, -0.12, -0.05, "red", 0.42, soft=0.014)
+                for y in (0.26, 0.5, 0.74): disc(b, lay, x, y, 0.07, -0.055, -0.012, "brass", 0.5, 0.055, 8); disc(b, lay, x, y, 0.036, -0.02, -0.006, "black", 0.2, n=8)
+            continue
+        # The jacket with its ribs, the sump under it, pipes for the fuel.
+        slab(b, lay, 0.1, 0.36, 0.9, 0.9, -0.12, -0.095, "steel", 0.35)
+        for i in range(7): y = 0.4 + i * 0.077; slab(b, lay, 0.1, y - 0.017, 0.9, y + 0.017, -0.11, -0.024, "iron", 0.5, soft=0.005)
+        slab(b, lay, 0.45, 0.36, 0.55, 0.92, -0.11, -0.008, "red", 0.45, soft=0.012)
+        for y in (0.44, 0.64, 0.84): rivet(b, lay, 0.5, y, -0.008, 0.026)
+        slab(b, lay, 0.09, 0.08, 0.91, 0.3, -0.12, -0.035, "red", 0.42, soft=0.014)
+        for i in range(4): x = 0.2 + i * 0.2; disc(b, lay, x, 0.19, 0.06, -0.04, -0.012, "steel", 0.5, 0.05, 8); disc(b, lay, x, 0.19, 0.03, -0.02, -0.002, "brass", 0.5, n=6)
+        bar(b, lay, (0.08, 0.33, -0.045), (0.92, 0.33, -0.045), 0.026, "copper", n=8)
+        for x in (0.24, 0.76): bar(b, lay, (x, 0.33, -0.04), (x, 0.8, -0.022), 0.02, "copper", n=6); bar(b, lay, (x, 0.78, -0.05), (x, 0.84, -0.024), 0.034, "brass", n=6)
+    return b
+def patina():
+    b = Block(); core(b, "copper", 0.05)
+    for k, lay in sides():
+        cuts = [0, rng.uniform(0.3, 0.36), rng.uniform(0.64, 0.7), 1]
+        for i in range(3):
+            h = [0, rng.uniform(0.25, 0.75), 1]
+            for j in range(2):
+                z = -rng.uniform(0.012, 0.024); mat = "copper" if rng.random() < 0.22 else "patina"
+                slab(b, lay, cuts[i] + 0.005, h[j] + 0.004, cuts[i + 1] - 0.005, h[j + 1] - 0.004, -0.06, z, mat, None, 0.003, soft=0.008)
+                for x in (cuts[i] + 0.05, cuts[i + 1] - 0.05): [rivet(b, lay, x, y, z, 0.013, mat) for y in (h[j] + 0.045, h[j + 1] - 0.045)]
+            if i: bar(b, lay, (cuts[i], 0.0, -0.016), (cuts[i], 1.0, -0.016), 0.016, "patina", n=6)
+        moss_on(b, lay, rng.uniform(0.1, 0.9), rng.uniform(0.05, 0.4), 0.09, -0.02)
+    return b
+def coils():
+    b = Block(); core(b, "black", 0.12); frame(b, 0.08, "steel", step=0.133)
+    for k, lay in sides():
+        corners(b, lay, 0.04)
+        for i in range(9): y = 0.125 + i * 0.09375; bar(b, lay, (0.07, y, -0.065), (0.93, y, -0.065), 0.044, "copper", 0.3 + 0.2 * (i % 2) + rng.uniform(0, 0.1), n=8)
+        for x in (0.3, 0.7): slab(b, lay, x - 0.04, 0.07, x + 0.04, 0.93, -0.06, -0.01, "steel", soft=0.01); [rivet(b, lay, x, y, -0.01, 0.022) for y in (0.14, 0.86)]
+        ring(b, lay, 0.5, 0.5, 0.05, 0.1, -0.05, -0.004, "brass", 0.5, 12); disc(b, lay, 0.5, 0.5, 0.055, -0.05, -0.012, "ember", 0.55, 0.03, 10)
+    return b
+def moss_on(b, lay, x, y, size, z, flat=1.0):
+    """A cushion of moss on any side, z deep. The flatter, the less it hides."""
+    for _ in range(3):
+        u, v, r = x + rng.normal(0, size * 0.5), y + rng.normal(0, size * 0.35), rng.uniform(0.45, 0.9) * size
+        u, v = min(max(u, r), 1 - r), min(max(v, r), 1 - r); top = min(z + 0.02 * flat, -0.004)
+        disc(b, lay, u, v, r, z - 0.03, top, "turf", 0.16, r * 0.62, 7, rng.uniform(0, 1))
+        for _ in range(int(800 * r)):
+            t, q, w = rng.uniform(0, 6.28), math.sqrt(rng.random()) * r, rng.uniform(0, 6.28); a, c, h = u + math.cos(t) * q, v + math.sin(t) * q, top - (top - z) * (q / r) ** 3
+            l, n = rng.uniform(0.016, 0.03), 0.006; bm = bmesh.new()
+            bm.faces.new([bm.verts.new(p) for p in ((a - n * math.sin(w), c + n * math.cos(w), h - 0.003), (a + n * math.sin(w), c - n * math.cos(w), h - 0.003), (a + l * math.cos(w), c + l * math.sin(w), h + 0.01))])
+            on(b, lay, bm, "turf", rng.uniform(0.2, 0.75), fine=True)
+
+WORKS = dict(redbricks=redbricks, gears=gears, pipes=pipes, gauges=gauges, steellamp=steellamp, tiles=tiles, mosaic=mosaic, boiler=boiler, fan=fan, grate=grate, rustplates=rustplates, stripes=stripes, engine=engine, patina=patina, coils=coils)
+BLOCKS = dict(stone=stone, bricks=bricks, planks=planks, timber=timber, iron=iron, lamp=lamp, ore=ore, grass=grass, dirt=dirt, **WORKS)
 
 def samples():
     meshes = {}
     for n, f in BLOCKS.items():
         if ONLY and n not in ONLY and "pile" not in ONLY: continue
-        b = f(); meshes[n] = b.build(n); print("TRIANGLES", n, b.count)
+        b = f(); meshes[n] = b.build(n); print("TRIANGLES", n, b.count, "near", sum(len(q) - 2 for q in b.rough))
 
     # ---- Light and camera
     w = bpy.data.worlds.new("w"); scene.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (0.42, 0.52, 0.68, 1); w.node_tree.nodes["Background"].inputs[1].default_value = 0.75
@@ -393,7 +699,8 @@ def samples():
         sun.data.angle = 0.1; sun.rotation_euler = (math.radians(38), math.radians(8), math.radians(20))
         for n, block, stuff, _ in GAME:
             # The crystal in the bag is a shard, not the ore.
-            if stuff or n == "ore": continue
+            # Works have no place on this sheet: the game draws their pictures itself.
+            if stuff or n == "ore" or n in WORKS: continue
             o = put(n, (0, 0, 0)); path = f"{bpy.app.tempdir}icon.png"; shot(path, 160, 160); bpy.data.objects.remove(o)
             sheet.paste(Image.open(path).convert("RGBA"), (block % 12 * 160, block // 12 * 160))
         sheet.save(f"{OUT}/Textures/items.png", optimize=True); return
@@ -413,7 +720,9 @@ def samples():
 # ---- For the game
 
 # Name, number of the block and of its stuff in the game, how many different ones there are.
-GAME = [("stone", 3, 0, 4), ("grass", 1, 0, 3), ("dirt", 2, 0, 3), ("ore", 10, 0, 3), ("bricks", 80, 0, 2), ("planks", 29, 0, 3), ("timber", 6, 0, 3), ("iron", 0, 21, 2), ("lamp", 83, 0, 1)]
+GAME = [("stone", 3, 0, 4), ("grass", 1, 0, 3), ("dirt", 2, 0, 3), ("ore", 10, 0, 3), ("bricks", 80, 0, 2), ("planks", 29, 0, 3), ("timber", 6, 0, 3), ("iron", 0, 21, 2), ("lamp", 83, 0, 1),
+        ("redbricks", 182, 0, 2), ("gears", 183, 0, 2), ("pipes", 184, 0, 2), ("gauges", 185, 0, 2), ("steellamp", 186, 0, 1), ("tiles", 187, 0, 2), ("mosaic", 188, 0, 2), ("boiler", 189, 0, 1),
+        ("fan", 190, 0, 1), ("grate", 191, 0, 1), ("rustplates", 221, 0, 3), ("stripes", 222, 0, 1), ("engine", 223, 0, 1), ("patina", 224, 0, 2), ("coils", 225, 0, 1)]
 CELL, PAD, ACROSS, DEEP = 256, 32, 8, 0.12
 # Sides as in Cell.Neighbours of the game, whose y is up: out, right and up of the picture, all in the axes of Blender.
 SIDES = [((1, 0, 0), 1, 2), ((-1, 0, 0), 1, 2), ((0, 0, 1), 0, 1), ((0, 0, -1), 0, 1), ((0, 1, 0), 0, 2), ((0, -1, 0), 0, 2)]

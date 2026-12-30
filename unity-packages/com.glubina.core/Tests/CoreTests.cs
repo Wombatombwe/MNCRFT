@@ -106,6 +106,54 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
+        public void WorksAreMadeStandAndAreTakenBack()
+        {
+            Assert.That(Works.All.Distinct().Count(), Is.EqualTo(15));
+            var world = new World(20, 12, 20);
+            for (int x = 0; x < 20; x++) for (int z = 0; z < 20; z++) world.Set(new Cell(x, 0, z), Block.Stone);
+            var run = new Run(world);
+            int at = 0;
+            foreach (Block work in Works.All)
+            {
+                Assert.That((Blocks.IsWork(work), Blocks.IsSolid(work), Blocks.IsOpaque(work), Blocks.IsShape(work), Blocks.IsItem(work), Blocks.IsArmour(work), Blocks.Item(work)), Is.EqualTo((true, true, true, false, false, false, work)), work.ToString());
+                Assert.That(Blocks.Info(work).Hardness, Is.GreaterThan(0f));
+                Assert.That(run.Build(work), Is.False, "nothing to make it of");
+                var (item, count, more, moreCount, made) = Works.Price(work);
+                Assert.That(Blocks.IsWork(item) || Blocks.IsWork(more), Is.False);
+                run.Give(item, count);
+                if (more != Block.Air) run.Give(more, moreCount);
+                Assert.That(run.Build(work), Is.True, work.ToString());
+                Assert.That((run.Count(work), run.Count(item), more == Block.Air ? 0 : run.Count(more)), Is.EqualTo((made, 0, 0)));
+                Assert.That(run.Bag.Find(work), Is.GreaterThanOrEqualTo(0));
+                var c = new Cell(2 + at % 8 * 2, 1, 2 + at / 8 * 2);
+                Assert.That(run.Place(c, work, new Cell(19, 5, 19)), Is.True, work.ToString());
+                Assert.That((world.Get(c), run.Count(work)), Is.EqualTo((work, made - 1)));
+                for (int i = 0; i < 400 && world.Get(c) == work; i++) run.Mine(c, 0.05f);
+                Assert.That((world.Get(c), run.Count(work)), Is.EqualTo((Block.Air, made)), work.ToString());
+                at++;
+            }
+            for (int i = 0; i < 256; i++) Assert.That(Blocks.IsKnown((byte)i), Is.EqualTo(i < Blocks.Count || Works.All.Contains((Block)i)));
+            Assert.That(run.Build(Block.Stone), Is.False);
+        }
+
+        [Test]
+        public void WorksHaveTheirPicturesInTheOldLookToo()
+        {
+            try
+            {
+                Mesher.Use(new[] { Block.Stone, Block.Gears }.Select((b, i) => new SolidModel { Block = b, Variants = 1, Picture = i * 6, Inset = new float[6] }).ToArray(), true);
+                var world = new World(16, 16, 16);
+                world.Set(new Cell(4, 4, 4), Block.Stone);
+                world.Set(new Cell(8, 4, 4), Block.Gears);
+                var mesh = new MeshData();
+                Mesher.Build(world, new LightMap(world), new Cell(0, 0, 0), mesh, true);
+                Assert.That(mesh.Solids.Single().Model, Is.EqualTo(1));
+                Assert.That(mesh.Tiles.Distinct(), Is.EqualTo(new[] { (int)Block.Stone }));
+            }
+            finally { Mesher.Use(Array.Empty<SolidModel>()); }
+        }
+
+        [Test]
         public void BlocksOfPartsKnowTheirNeighbours()
         {
             float[] Deep(float d) => Enumerable.Repeat(d, 6).ToArray();

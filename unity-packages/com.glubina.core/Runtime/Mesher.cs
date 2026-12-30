@@ -107,14 +107,16 @@ namespace Glubina.Core
         static SolidModel[] models = Array.Empty<SolidModel>();
         static readonly int[] ofBlock = new int[256], ofStuff = new int[Stuffs.Most];
 
-        /// <summary>Tells which blocks are put together from parts. None in the old look.</summary>
-        public static void Use(SolidModel[] all)
+        /// <summary>Tells which blocks are put together from parts.</summary>
+        /// <param name="old">The old look: only blocks that have no other pictures.</param>
+        public static void Use(SolidModel[] all, bool old = false)
         {
             Array.Clear(ofBlock, 0, ofBlock.Length);
             Array.Clear(ofStuff, 0, ofStuff.Length);
             models = all;
             for (int i = 0; i < all.Length; i++)
-                if (all[i].Stuff != Stuff.None) ofStuff[(int)all[i].Stuff] = i + 1;
+                if (old && !Blocks.IsWork(all[i].Block)) continue;
+                else if (all[i].Stuff != Stuff.None) ofStuff[(int)all[i].Stuff] = i + 1;
                 else ofBlock[(int)all[i].Block] = i + 1;
         }
 

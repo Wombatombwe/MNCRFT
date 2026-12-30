@@ -38,8 +38,9 @@ namespace Glubina.Tests
             Settings.Now.Apply(Camera.main);
             game.View.Adjust();
             Cell yard = Yard(24, 24);
-            Block[] kinds = Solids.Models.Select(m => m.Block).ToArray();
-            Stuff[] stuffs = Solids.Models.Select(m => m.Stuff).ToArray();
+            SolidModel[] models = Solids.Models.Where(m => !Blocks.IsWork(m.Block)).ToArray();
+            Block[] kinds = models.Select(m => m.Block).ToArray();
+            Stuff[] stuffs = models.Select(m => m.Stuff).ToArray();
             void Lay(Cell c, int kind) => World.Set(c, kinds[kind], stuffs[kind] == Stuff.None ? (byte)0 : Shapes.Look(stuffs[kind], 0));
             for (int i = 0; i < kinds.Length; i++) Lay(yard + new Cell(i * 2 - 2, 0, 4), i);
             // A wall of each, side by side, with a step and a hole.
@@ -104,6 +105,77 @@ namespace Glubina.Tests
             Assert.That(corners, Is.LessThan(40f), "milliseconds for one chunk");
             var meshes = Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None).Where(f => f.sharedMesh && f.sharedMesh.name.StartsWith("Chunk")).Select(f => f.sharedMesh).ToArray();
             Debug.Log($"SOLIDS cells {cells:0.0} ms, parts {corners:0.0} ms, {parts.Count} corners; {meshes.Length} chunks, {meshes.Sum(m => (long)m.vertexCount)} corners, the biggest {meshes.Max(m => m.vertexCount)}, {meshes.Sum(m => (long)m.GetIndexCount(0)) / 3} triangles");
+        }
+
+        /// <summary>What a workshop makes: by itself, as a hall of machines, in the bag, in the hand and in the old look.</summary>
+        [UnityTest, Timeout(400000)]
+        public IEnumerator WorksAreMadeAndStand()
+        {
+            yield return Tap(Key.Enter);
+            Settings.Now.graphic = (int)Beauty.High;
+            Settings.Now.Apply(Camera.main);
+            game.View.Adjust();
+            Assert.That(Works.All, Is.All.Matches<Block>(w => Solids.Models.Any(m => m.Block == w)), "each has a shape");
+            Cell yard = Yard(24, 24);
+            for (int i = 0; i < Works.All.Length; i++)
+            {
+                Cell c = yard + new Cell(i % 5 * 2, i / 5, 5 + i / 5 * 2);
+                for (int y = 0; y < i / 5; y++) World.Set(new Cell(c.X, yard.Y + y, c.Z), Block.Stone);
+                World.Set(c, Works.All[i]);
+            }
+            game.Player.Stand(yard + new Cell(4, 0, 0), 0f, 4f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("220_works");
+            game.Player.Stand(yard + new Cell(2, 0, 3), 0f, 16f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("221_works_near");
+            game.Player.Stand(yard + new Cell(7, 0, 3), 0f, 16f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("222_works_near");
+
+            // A hall of machines: walls of brick, a floor of tiles, and everything side by side.
+            for (int x = -2; x < 14; x++) for (int z = 0; z < 14; z++) for (int y = 0; y < 8; y++) World.Set(yard + new Cell(x, y, z), Block.Air);
+            for (int x = 0; x < 11; x++) for (int z = 0; z < 9; z++)
+            {
+                World.Set(yard + new Cell(x, -1, z), x > 3 && x < 7 && z > 2 && z < 6 ? Block.Mosaic : z == 7 ? Block.Grate : Block.Tiles);
+                if (x == 0 || x == 10 || z == 8)
+                    for (int y = 0; y < 5; y++) World.Set(yard + new Cell(x, y, z), y == 4 ? Block.Patina : z == 8 && x % 4 == 2 && y < 3 ? Block.RustPlates : Block.RedBricks);
+            }
+            Block[] row = { Block.Boiler, Block.Pipes, Block.Engine, Block.Engine, Block.Gauges, Block.Gears, Block.Gears, Block.Coils, Block.Fan };
+            for (int i = 0; i < row.Length; i++)
+            {
+                World.Set(yard + new Cell(1 + i, 0, 7), row[i]);
+                World.Set(yard + new Cell(1 + i, 1, 7), row[(i + 4) % row.Length]);
+                World.Set(yard + new Cell(1 + i, 2, 7), i % 4 == 0 ? Block.SteelLamp : Block.Stripes);
+            }
+            game.Player.Stand(yard + new Cell(5, 0, 1), 0f, 10f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("223_hall");
+            game.Player.Stand(yard + new Cell(3, 0, 5), 20f, 8f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("224_hall_near");
+
+            foreach (Block raw in new[] { Block.Iron, Block.CopperOre, Block.Coal, Block.Clay, Block.Slate }) Run.Give(raw, 40);
+            yield return Tap(Key.Tab);
+            yield return Click(Hud.Bags.PointOfWorkshop);
+            int iron = Run.Count(Block.Iron);
+            yield return Click(Hud.Bags.PointOfWork(Block.Gears));
+            Assert.That((Run.Count(Block.Gears), Run.Count(Block.Iron)), Is.EqualTo((2, iron - 2)));
+            foreach (Block work in new[] { Block.Boiler, Block.Pipes, Block.Engine, Block.RedBricks, Block.Tiles }) yield return Click(Hud.Bags.PointOfWork(work));
+            yield return Click(Hud.Bags.PointOfWork(Block.Mosaic));
+            Assert.That(Run.Count(Block.Mosaic), Is.Zero, "no crystal");
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("225_workshop");
+            yield return Tap(Key.Tab);
+            Hold(Block.Boiler);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("226_in_hand");
+
+            Settings.Now.blocks = 1;
+            game.View.Adjust();
+            yield return new WaitForSeconds(2f);
+            Assert.That(game.View.Style, Is.EqualTo("old"));
+            yield return Shot("227_old_look");
         }
 
         [UnityTest, Timeout(300000)]

@@ -443,7 +443,7 @@ namespace Glubina.Core
         internal static bool[] Wanted(Func<Block, bool> kinds)
         {
             var wanted = new bool[256];
-            for (int i = 1; i < Blocks.Count; i++) wanted[i] = kinds((Block)i);
+            for (int i = 1; i < wanted.Length; i++) wanted[i] = Blocks.IsKnown((byte)i) && kinds((Block)i);
             return wanted;
         }
 
