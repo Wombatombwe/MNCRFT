@@ -78,6 +78,7 @@ python tools/assets/music.py Glubina/Assets/Game/Resources/Music
 python tools/assets/models.py Glubina/Assets/Game/Resources
 python tools/assets/icons.py Glubina/Assets/Game/Resources  # после текстур и моделей
 python tools/assets/ui.py Glubina/Assets/Game/Resources/Textures   # рамки, полосы и значки интерфейса
+python tools/assets/block_sheet.py Glubina/Assets/Game/Resources /tmp/out /tmp/sheet   # листы со всеми блоками: docs/blocks.webp, docs/shapes.webp
 ```
 
 ## Чужая работа
