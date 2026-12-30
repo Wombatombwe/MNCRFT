@@ -64,7 +64,7 @@ namespace Glubina.Core
         public float HealthLimit => MaxHealth + 25f * Has(Perk.Vigour) + 10f * Has(Unlock.Toughness);
         public float OilLimit => MaxOil + 30f * Has(Unlock.DeepLamp);
         /// <summary>Part of an attacker's damage that gets through.</summary>
-        public float Exposed => (Hero == Hero.Warrior ? 0.75f : 1f) * Less(Perk.Armour, 0.15f) * (Has(Relic.StoneHeart) ? Relics.Guard : 1f) * Harshness;
+        public float Exposed => (Hero == Hero.Warrior ? 0.75f : 1f) * Less(Perk.Armour, 0.15f) * (Has(Relic.StoneHeart) ? Relics.Guard : 1f) * (1f - Guard / 100f) * Harshness;
         /// <summary>The player's own setting. It may change at any moment and is not saved with the run.</summary>
         public Difficulty Difficulty { get; set; } = Difficulty.Usual;
         /// <summary>How hard enemies hit the player.</summary>
@@ -160,6 +160,7 @@ namespace Glubina.Core
             foreach (int count in packed) to.Write(count);
             WriteRelics(to);
             Looks.Write(to);
+            WriteWorn(to);
         }
 
         internal static Run Read(BinaryReader from, World world, int version)
@@ -202,6 +203,7 @@ namespace Glubina.Core
             for (int i = 0; i < known; i++) run.packed[i] = from.ReadInt32();
             if (version >= 16) run.ReadRelics(from);
             if (version >= 18) run.Looks = Persona.Read(from);
+            if (version >= 19) run.ReadWorn(from);
             return run;
         }
 
@@ -301,7 +303,8 @@ namespace Glubina.Core
                 // Some of it is good wood.
                 if ((c.GetHashCode() & 3) == 0) items[(int)Block.Timber]++;
             }
-            else if (!Blocks.IsLeaves(block)) items[(int)thing]++;
+            // Gold calls to ore: now and then there is twice as much of it.
+            else if (!Blocks.IsLeaves(block)) items[(int)thing] += IsRich(block) && (c.GetHashCode() & 3) == 0 && Suited(Mail.Gold) ? 2 : 1;
             if (block == Block.Heart) State = RunState.Won;
         }
 
@@ -322,6 +325,8 @@ namespace Glubina.Core
                 items[(int)Block.Crystal] += luck.Next(1, 3);
                 Find(1);
             }
+            // Somebody hid his armour too.
+            if (luck.Next(100) < (World.Endless && World.Land.RuinAt(c) != null ? 40 : 15)) items[(int)Armours.Find(luck, layer)]++;
             // At the end of old rails stands what once ran on them.
             foreach (Cell side in Cell.Sideways)
                 if (World.Get(c + side) == Block.Rail)
@@ -576,7 +581,7 @@ namespace Glubina.Core
                 if (Oil <= 0f) LampOn = false;
             }
 
-            if (World.Get(feet.Down) == Block.Magma && !Has(Relic.ColdFlame)) Damage(MagmaDamage * seconds);
+            if (World.Get(feet.Down) == Block.Magma && !Has(Relic.ColdFlame) && !Suited(Mail.Basalt)) Damage(MagmaDamage * seconds);
 
             // The great caverns have a light of their own.
             if (LightAt(feet) < DarkBelow && !(World.Endless && World.Land.DeepAt(feet) != Biome.Rock))

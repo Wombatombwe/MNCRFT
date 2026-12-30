@@ -105,3 +105,9 @@ undo
 redo
 walk
 mirror
+helm
+mail
+legs
+boots
+eye
+hidden

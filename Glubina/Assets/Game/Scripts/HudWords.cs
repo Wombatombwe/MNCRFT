@@ -300,6 +300,7 @@ namespace Glubina
         /// <summary>What a thing is called and what it is for.</summary>
         public static (string title, string text) Describe(Block item, Run run)
         {
+            if (Blocks.IsArmour(item)) return (PieceNames[(int)Armours.MailOf(item)][(int)Armours.SlotOf(item)], $"Защита +{Armours.Guard(item)}%\nВесь набор: {Lower(Boon(Armours.MailOf(item)))}");
             if (Blocks.IsThing(item)) return (Shape(Blocks.Base(item)).title + " " + From(Blocks.StuffOf(item)), Shape(Blocks.Base(item)).text);
             switch (item)
             {
@@ -361,6 +362,7 @@ namespace Glubina
                 case Block.SandBricks: return ("Песчаный кирпич", "Из него строили в пустыне");
                 case Block.Plaster: return ("Побелка", "Светлая стена поверх досок");
                 case Block.Cloth: return ("Тканый ковёр", "Мягкий и яркий");
+                case Block.Hide: return ("Шкура", "Остаётся от зайцев, оленей, коз, вепрей и волков. Идёт на броню");
                 case Block.Meat: return ("Мясо", "Сытная добыча с охоты");
                 case Block.Stew: return ("Похлёбка", "Очень сытно, и раны затягиваются");
                 case Block.Door: return ("Дверь", "E — открыть. На шнуре слушается сигнала");
@@ -439,11 +441,44 @@ namespace Glubina
         /// <summary>What the mouse does with a thing in the hand.</summary>
         public static string Use(Block item) =>
             item == Block.Pick ? "Левая кнопка — копать" : item == Block.Weapon ? "Левая кнопка — бить" : item == Block.Mushroom ? "Правая кнопка — посадить или съесть"
+            : Blocks.IsArmour(item) ? "Правая кнопка — надеть"
             : Run.Meal(item).food > 0f ? "Правая кнопка — съесть" : Blocks.IsItem(item) && item != Block.Cart || item == Block.Heart || item == Block.Vault ? "" : "Правая кнопка — поставить";
 
         public static string Kind(Block item) =>
-            item == Block.Pick ? "Инструмент" : item == Block.Weapon ? "Оружие" : Run.Meal(item).food > 0f ? "Еда" : Blocks.IsTrap(item) ? "Ловушка"
+            item == Block.Pick ? "Инструмент" : item == Block.Weapon ? "Оружие" : Blocks.IsArmour(item) ? "Броня" : Run.Meal(item).food > 0f ? "Еда" : Blocks.IsTrap(item) ? "Ловушка"
             : Blocks.IsMachine(item) || item == Block.Pump || item == Block.Cart ? "Механизм" : item == Block.Hearth || item == Block.Heart ? "Особое" : Bag.IsStuff(item) ? "Припас" : "Постройка";
+
+        static readonly string[][] PieceNames =
+        {
+            new[] { "Меховая шапка", "Меховая куртка", "Меховые штаны", "Меховые сапоги" },
+            new[] { "Медный шлем", "Медный панцирь", "Медные поножи", "Медные сапоги" },
+            new[] { "Золотой шлем", "Золотой панцирь", "Золотые поножи", "Золотые сапоги" },
+            new[] { "Железный шлем", "Железный панцирь", "Железные поножи", "Железные сапоги" },
+            new[] { "Кристальный шлем", "Кристальный панцирь", "Кристальные поножи", "Кристальные сапоги" },
+            new[] { "Базальтовый шлем", "Базальтовый панцирь", "Базальтовые поножи", "Базальтовые сапоги" }
+        };
+
+        public static string Name(Mail mail) => mail switch
+        {
+            Mail.Hide => "Меховая броня", Mail.Copper => "Медная броня", Mail.Gold => "Золотая броня", Mail.Iron => "Железная броня", Mail.Crystal => "Кристальная броня", _ => "Базальтовая броня"
+        };
+
+        /// <summary>What a whole suit does.</summary>
+        public static string Boon(Mail mail) => mail switch
+        {
+            Mail.Hide => "Копаешь вдвое тише, и холод не замедляет",
+            Mail.Copper => "Яд проходит втрое быстрее, споры почти не вредят",
+            Mail.Gold => "Из руды иногда выходит вдвое больше",
+            Mail.Iron => "Никто не собьёт с места и не удержит",
+            Mail.Crystal => "Возвращает врагу половину удара",
+            _ => "Не горишь, магма не жжёт, взрывы вдвое слабее"
+        };
+
+        static string Lower(string words) => char.ToLowerInvariant(words[0]) + words.Substring(1);
+
+        public static string Name(Slot slot) => slot switch { Slot.Helm => "Голова", Slot.Chest => "Туловище", Slot.Legs => "Ноги", _ => "Ступни" };
+        public static string Glyph(Slot slot) => slot switch { Slot.Helm => "helm", Slot.Chest => "mail", Slot.Legs => "legs", _ => "boots" };
+        public static string WearSound(Block piece) => Armours.MailOf(piece) == Mail.Hide ? "wear_soft" : "wear_metal";
 
         static string Tier(int tier, bool he) => tier == 0 ? he ? "Простой" : "Простая" : tier == 1 ? he ? "Железный" : "Железная" : he ? "Кристальный" : "Кристальная";
 

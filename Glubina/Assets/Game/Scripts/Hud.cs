@@ -266,9 +266,16 @@ namespace Glubina
             Bags.Redraw();
         }
 
+        bool toldHide;
+
         void OnGained(Block item, int count)
         {
             if (!playing.activeSelf || item == Block.Air) return;
+            if (item == Block.Hide && !toldHide && run.Guard == 0)
+            {
+                toldHide = true;
+                Say("Шкура! Из неё шьют броню: Tab, вкладка «Броня»", 6f);
+            }
             Gain gain = gains.Find(g => g.Left > 0f && g.Item == item);
             if (gain == null)
             {

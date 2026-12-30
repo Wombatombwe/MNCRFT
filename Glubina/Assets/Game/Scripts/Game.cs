@@ -970,6 +970,7 @@ namespace Glubina
             if (hud.Bags.IsOpen)
             {
                 hud.Bags.Use(keys, mouse);
+                if (hud.Bags.Tuned) Settings.Now.Keep(Folder);
                 if (!hud.Bags.Mirror) return;
                 Pause(true);
                 DressUp(run.Looks, () =>

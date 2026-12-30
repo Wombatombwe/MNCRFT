@@ -203,7 +203,7 @@ namespace Glubina.Core
                 Hurt(enemy, KegDamage * (1f - 0.4f * Math.Min(1f, away / KegReach)) * (enemy == Keeper ? 0.5f : 1f), x, z, 8f, Way.Powder);
             }
             float px = player.X - x, py = player.Y + 0.9f - y, pz = player.Z - z;
-            if (px * px + py * py + pz * pz < KegReach * KegReach && Free(x, y, z, player.X, player.Y + 0.9f, player.Z)) run.Damage(KegToPlayer * run.Exposed);
+            if (px * px + py * py + pz * pz < KegReach * KegReach && Free(x, y, z, player.X, player.Y + 0.9f, player.Z)) run.Damage(KegToPlayer * run.Exposed * Blunted);
             LightKegs(x, y, z, KegReach);
             run.Fluids.Ignite(x, y, z, KegReach);
         }

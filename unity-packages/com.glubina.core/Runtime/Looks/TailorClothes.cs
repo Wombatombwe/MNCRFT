@@ -12,7 +12,7 @@ namespace Glubina.Core
         {
             Trousers();
             Shirt();
-            Boots();
+            if (!Wears(Slot.Boots)) Boots();
             Gloves();
             Belt();
         }
@@ -97,6 +97,8 @@ namespace Glubina.Core
         /// <summary>Cloth around the legs down to a height. It opens with them: each half hangs on its own leg.</summary>
         void Skirt(float low, float more, Paint paint, float from = 11.6f)
         {
+            // Armour on the legs wants to be seen.
+            if (Wears(Slot.Legs)) return;
             float x1 = legAt + leg + more, z = leg + more + 0.2f;
             if (from > Knee) Both(Part.LegR, -0.05f, Math.Max(low, Knee - 0.8f), -z, x1, from, z, paint);
             if (low < Knee - 0.8f) Both(Part.ShinR, -0.02f, low, -z - 0.12f, x1 + 0.1f, Math.Min(from, Knee + 0.5f), z + 0.12f, paint);

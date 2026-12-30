@@ -35,6 +35,8 @@ namespace Glubina
         public bool sync = true;
         /// <summary>Whether the own body is seen when looking down.</summary>
         public bool body = true;
+        /// <summary>Whether armour is seen on the person. It protects either way.</summary>
+        public bool armour = true;
         /// <summary>A value of <see cref="Difficulty"/>.</summary>
         public int difficulty = (int)Difficulty.Usual;
         /// <summary>A value of <see cref="Glubina.Beauty"/>, or -1 until the player chooses: then it depends on the graphics card.</summary>

@@ -77,6 +77,7 @@ namespace Glubina
         Color fog;
         Color32[] tileColours;
         Things things;
+        Pieces pieces;
 
         public Material ColourMaterial => colours;
 
@@ -89,6 +90,7 @@ namespace Glubina
             paneLook = new[] { blocks, glass };
             plantLook = new Material(Load("Plants"));
             things = new Things(Load("Icon"), (thing, mesh) => Fill(mesh, Shaped(thing)));
+            pieces = new Pieces(Load("VertexColour"));
             Dress();
             sparkLook = new Material(Load("Sky")) { renderQueue = 3100 };
             colours = new Material(Load("VertexColour"));
@@ -223,6 +225,7 @@ namespace Glubina
                 if (green) Destroy(green.GetComponent<MeshFilter>().sharedMesh);
             DropShells();
             things?.Dispose();
+            pieces?.Dispose();
             Destroy(blocks);
             Destroy(glass);
             Destroy(pieceLook);
@@ -701,7 +704,7 @@ namespace Glubina
             properties.SetVector(LocalId, new Vector4(sky, lamp, glow, cold));
             foreach (Renderer part in model.GetComponentsInChildren<Renderer>())
             {
-                if (part.sharedMaterial != pieceLook || !pieceLook) part.sharedMaterial = colours;
+                if ((part.sharedMaterial != pieceLook || !pieceLook) && !pieces.Painted(part.sharedMaterial)) part.sharedMaterial = colours;
                 part.shadowCastingMode = ShadowCastingMode.Off;
                 part.SetPropertyBlock(properties);
             }
@@ -826,6 +829,7 @@ namespace Glubina
             fog = under != wasUnder || Lands.Snap ? air : Color.Lerp(fog, air, 1f - Mathf.Exp(-seconds * (under ? 5f : 1.2f)));
             wasUnder = under;
             things.Tick();
+            pieces.Tick();
             Kindle(lampPosition, lampPower, layer, seconds);
             Shader.SetGlobalVector(FogId, new Vector4(fog.r, fog.g, fog.b, fog.a));
             Camera.main.backgroundColor = new Color(fog.r, fog.g, fog.b).gamma;

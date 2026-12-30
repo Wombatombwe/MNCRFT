@@ -21,6 +21,7 @@ namespace Glubina.Core
         {
             get
             {
+                if (Wears(Slot.Helm)) return 2;
                 switch (this[Trait.Hat])
                 {
                     case 0:

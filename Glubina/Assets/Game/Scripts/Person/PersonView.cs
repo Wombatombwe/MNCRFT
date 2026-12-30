@@ -87,7 +87,7 @@ namespace Glubina
             return arm;
         }
 
-        public void Wear(Persona looks) => sewing.Order(looks);
+        public void Wear(Persona looks, Block[] worn) => sewing.Order(looks, worn);
 
         /// <summary>Puts on what is ready.</summary>
         void Dress()

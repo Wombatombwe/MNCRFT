@@ -418,6 +418,7 @@ namespace Glubina.Core
         {
             run.Damage(enemy.Info.Damage * force * run.Exposed);
             Note(SiegeEvent.EnemyStrikes, player.X, player.Y + 1f, player.Z);
+            if (run.Suited(Mail.Crystal)) Hurt(enemy, enemy.Info.Damage * force * Armours.Thorns, player.X, player.Z, 3f);
             switch (enemy.Kind)
             {
                 case EnemyKind.Scorpion: Poison = 5f; break;
@@ -445,13 +446,15 @@ namespace Glubina.Core
 
         void Ail(Body player, float seconds)
         {
-            Poison = run.Has(Relic.Cauldron) ? 0f : Math.Max(0f, Poison - seconds);
-            Cold = run.Has(Relic.ColdFlame) ? 0f : Math.Max(0f, Cold - seconds);
+            Poison = run.Has(Relic.Cauldron) ? 0f : Math.Max(0f, Poison - seconds * (run.Suited(Mail.Copper) ? 3f : 1f));
+            Cold = run.Has(Relic.ColdFlame) || run.Suited(Mail.Hide) ? 0f : Math.Max(0f, Cold - seconds);
             Bound = Math.Max(0f, Bound - seconds);
-            Aflame = player.Depth > 0.3f || run.Has(Relic.ColdFlame) ? 0f : Math.Max(0f, Aflame - seconds);
+            Aflame = player.Depth > 0.3f || run.Has(Relic.ColdFlame) || run.Suited(Mail.Basalt) ? 0f : Math.Max(0f, Aflame - seconds);
             // Poison makes weak, but never kills by itself.
             if (Poison > 0f && run.Health > PoisonLeaves) run.Damage(Math.Min(run.Health - PoisonLeaves, PoisonDamage * seconds * run.Harshness));
             if (Aflame > 0f) run.Damage(FlameDamage * seconds * run.Harshness);
+            // Nobody pushes iron about or holds it.
+            if (run.Suited(Mail.Iron)) Bound = shoveX = shoveZ = 0f;
             if (shoveX != 0f || shoveZ != 0f)
             {
                 if (Riding == null) player.Drag(shoveX, shoveZ, seconds);
@@ -469,7 +472,7 @@ namespace Glubina.Core
                 inside |= x * x + y * y + z * z < CloudReach * CloudReach;
                 if (cloud.Left <= 0f) clouds.RemoveAt(i);
             }
-            if (inside && !run.Has(Relic.Cauldron)) run.Damage(CloudDamage * seconds * run.Exposed);
+            if (inside && !run.Has(Relic.Cauldron)) run.Damage(CloudDamage * seconds * run.Exposed * (run.Suited(Mail.Copper) ? Armours.Filter : 1f));
         }
 
         /// <summary>How much of a blow gets through to a native.</summary>
@@ -509,6 +512,7 @@ namespace Glubina.Core
             if (!enemy.Wild && !enemy.Prowls) return;
             var (item, many) = Spoils(enemy.Kind);
             if (many > 0) run.Give(item, many);
+            if (enemy.Kind == EnemyKind.Boar || enemy.Kind == EnemyKind.Wolf) run.Give(Block.Hide, 2);
         }
 
         void Recover()

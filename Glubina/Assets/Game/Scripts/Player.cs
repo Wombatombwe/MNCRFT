@@ -61,7 +61,7 @@ namespace Glubina
             lamp.localPosition = new Vector3(-0.47f, -0.42f, 0.78f);
             lamp.localScale *= 0.34f;
             person = new PersonView(view, hand);
-            person.Wear(run.Looks);
+            Dress();
             Place();
         }
 
@@ -71,7 +71,14 @@ namespace Glubina
         internal Sight3 Sight => sight;
 
         /// <summary>Puts on the looks that are chosen in the run.</summary>
-        public void Dress() => person.Wear(run.Looks);
+        public void Dress()
+        {
+            dressed = (run.Changes, Settings.Now.armour);
+            person.Wear(run.Looks, dressed.seen ? new[] { run.Worn(Slot.Helm), run.Worn(Slot.Chest), run.Worn(Slot.Legs), run.Worn(Slot.Boots) } : null);
+        }
+
+        /// <summary>What was worn when the person was dressed last.</summary>
+        (int changes, bool seen) dressed;
 
         /// <summary>From the eyes, from behind, from the front.</summary>
         public void ChangeSight() => See((Sight3)(((int)sight + 1) % 3));
@@ -139,7 +146,7 @@ namespace Glubina
         void ShowTool()
         {
             Block held = run.Bag.Held;
-            string model = Pictures.Model(held, run), wanted = held == Block.Air ? "" : model ?? view.Style + held;
+            string model = Pieces.Has(held) ? "Piece" + (int)held : Pictures.Model(held, run), wanted = held == Block.Air ? "" : model ?? view.Style + held;
             if (shownTool == wanted) return;
             shownTool = wanted;
             if (tool) Destroy(tool);
@@ -161,7 +168,8 @@ namespace Glubina
                 person.Give(tool, true, Vector3.zero, 0.36f);
                 return;
             }
-            GameObject made = Instantiate(Art.Load<GameObject>("Models/" + model), tool.transform);
+            GameObject made = Instantiate(Pieces.Has(held) ? Pieces.Now.Model(held) : Art.Load<GameObject>("Models/" + model), tool.transform);
+            made.SetActive(true);
             swing = made.GetComponentInChildren<Animation>();
             if (held == Block.Pick) Hold(new Vector3(0.4f, -0.46f, 0.72f), new Vector3(8f, 68f, 0f), 0.48f);
             else if (held != Block.Weapon) HoldThing(held, made);
@@ -431,12 +439,28 @@ namespace Glubina
                 if (held == Block.Hearth) hud.Say("Теперь твой дом здесь: сюда вернёт рог, здесь очнёшься после смерти", 6f);
             }
             else if (food) Eat(held);
+            else if (Blocks.IsArmour(held)) Wear(held);
             else if (found)
             {
                 sounds.Play("deny", null, 0.5f);
                 if (held == Block.Torch && run.World.Water(before) > 1) hud.Say("Под водой факел не горит");
                 else if (Blocks.IsItem(held)) hud.Say(Hud.Describe(held, run).title + ": " + Hud.Describe(held, run).text.ToLowerInvariant(), 3f);
             }
+        }
+
+        /// <summary>Puts on the armour in the hand.</summary>
+        void Wear(Block piece)
+        {
+            if (!run.Wear(piece))
+            {
+                sounds.Play("deny", null, 0.5f);
+                hud.Say("Это уже надето");
+                return;
+            }
+            thrust = 1f;
+            sounds.Play(Hud.WearSound(piece), null, 0.8f);
+            Mail mail = Armours.MailOf(piece);
+            hud.Say(run.Suited(mail) ? $"Полный набор! {Hud.Boon(mail)}" : $"{Hud.Describe(piece, run).title}. Защита {run.Guard}%", run.Suited(mail) ? 5f : 3f);
         }
 
         /// <summary>The cart has moved on, and the eyes with it.</summary>
@@ -446,6 +470,7 @@ namespace Glubina
         void Place()
         {
             ShowTool();
+            if (dressed != (run.Changes, Settings.Now.armour)) Dress();
             // Steps are smoothed, falls are not.
             sitting = Mathf.MoveTowards(sitting, siege.Riding != null ? 0.5f : 0f, Time.deltaTime * 2.5f);
             smoothY = siege.Riding == null && (body.Y > smoothY && body.Y < smoothY + 1.6f || body.Grounded && body.Y < smoothY && body.Y > smoothY - 0.7f) ? Mathf.Lerp(smoothY, body.Y, 1f - Mathf.Exp(-Time.deltaTime * 18f)) : body.Y;

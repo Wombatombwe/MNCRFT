@@ -127,7 +127,7 @@ namespace Glubina.Core
                 if (harm > 0f) Hurt(enemy, GasToEnemies * harm, sx / cells.Count, sz / cells.Count, 8f, Way.Powder);
             }
             // Water over the head keeps the fire out.
-            if (!player.Submerged) run.Damage(GasDamage * Harm(player.X, player.Y + 0.9f, player.Z) * run.Exposed);
+            if (!player.Submerged) run.Damage(GasDamage * Harm(player.X, player.Y + 0.9f, player.Z) * run.Exposed * Blunted);
 
             foreach (var (cell, _) in cells)
             {

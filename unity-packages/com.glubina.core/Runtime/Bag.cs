@@ -56,6 +56,12 @@ namespace Glubina.Core
             }
         }
 
+        /// <summary>Takes back what was worn. That is no find, so nothing is raised.</summary>
+        internal void Return(Block item)
+        {
+            if (counts[(int)item]++ <= 0) Settle(item);
+        }
+
         void Settle(Block item)
         {
             int home = homes[(int)item];
@@ -96,6 +102,7 @@ namespace Glubina.Core
                 case Block.Heart:
                 case Block.Vault:
                 case Block.Meat:
+                case Block.Hide:
                 case Block.Berries:
                 case Block.CopperOre:
                 case Block.GoldOre:
@@ -106,7 +113,7 @@ namespace Glubina.Core
                 case Block.Charwood:
                 case Block.Stalk:
                 case Block.Bush: return true;
-                default: return false;
+                default: return Blocks.IsArmour(item);
             }
         }
 
@@ -141,7 +148,7 @@ namespace Glubina.Core
             for (int i = Quick; i < Size; i++) Put(i - Quick < things.Count ? things[i - Quick] : Block.Air, i);
         }
 
-        static int Order(Block item) => (item == Block.Pick || item == Block.Weapon ? 0 : Run.Meal(item).food > 0f ? 1 : IsStuff(item) ? 2 : Blocks.IsTrap(item) || Blocks.IsMachine(item) || item == Block.Cart || item == Block.Pump ? 4 : 3) * 10000 + (int)item;
+        static int Order(Block item) => (item == Block.Pick || item == Block.Weapon ? 0 : Run.Meal(item).food > 0f ? 1 : Blocks.IsArmour(item) ? 0 : IsStuff(item) ? 2 : Blocks.IsTrap(item) || Blocks.IsMachine(item) || item == Block.Cart || item == Block.Pump ? 4 : 3) * 10000 + (int)item;
 
         internal void Write(BinaryWriter to)
         {

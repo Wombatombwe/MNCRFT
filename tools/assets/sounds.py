@@ -448,5 +448,11 @@ def main(out):
     person(9, 232, 1.08, breath=0.22)
     person(10, 104, 1.12, rough=0.045, breath=0.18, slow=1.25)
 
+    # Armour is put on and taken off.
+    for n in range(1, 3):
+        v = rng.uniform(0.94, 1.08)
+        save(f"wear_soft_{n}", mix(0.55, (0, 0.8 * unit(band(white(0.22), 500, 3200)) * hit(0.22, 0.07)), (0.17, unit(band(white(0.25), 250, 1900)) * hit(0.25, 0.05)), (0.3, 0.35 * grains(0.2, 90, 1500, 5000, 1.0))), 0.45)
+        save(f"wear_metal_{n}", mix(0.9, (0, 0.5 * unit(band(white(0.2), 1200, 6000)) * hit(0.2, 0.05)), *[(at, much * tone(f * v, 0.6, 0.11, ((1, 1), (2.76, 0.5), (5.4, 0.3)))) for at, f, much in ((0.05, 430, 0.6), (0.16, 660, 0.5), (0.27, 345, 0.9))], (0.27, 0.8 * unit(band(white(0.15), 200, 1500)) * hit(0.15, 0.02))), 0.45)
+
 if __name__ == "__main__":
     main(Path(sys.argv[1]))

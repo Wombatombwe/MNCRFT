@@ -133,7 +133,7 @@ namespace Glubina.Core
             if (State == RunState.Won) State = RunState.Playing;
         }
 
-        /// <summary>Leaves everything carried in a pack at a cell; what lay in an older pack moves there too. Tools, the Heart and the Hearth stay.</summary>
+        /// <summary>Leaves everything carried in a pack at a cell; what lay in an older pack moves there too. Tools, the Heart and the Hearth stay, and so does what is worn.</summary>
         internal void Drop(Cell at)
         {
             Pack = at;
@@ -185,7 +185,9 @@ namespace Glubina.Core
         /// <summary>Hordes that have come and gone, beaten or not.</summary>
         public int Passed { get; private set; }
 
-        void MakeNoise(float amount) => Noise = Math.Min(1f, Noise + amount);
+        void MakeNoise(float amount) => Noise = Math.Min(1f, Noise + amount * (run.Suited(Mail.Hide) ? Armours.Quiet : 1f));
+        /// <summary>How much of a blast gets through to the player.</summary>
+        float Blunted => run.Suited(Mail.Basalt) ? Armours.Blunt : 1f;
 
         void WatchLand()
         {

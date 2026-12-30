@@ -91,13 +91,25 @@ namespace Glubina
                 SuitPart part = suit.Meshes[i];
                 meshes[i] = part != null ? Shape(part) : null;
                 joints[i].GetComponent<MeshFilter>().sharedMesh = meshes[i];
-                joints[i].gameObject.SetActive(part != null);
-                if (part == null) continue;
+                joints[i].gameObject.SetActive(part != null || Carries(suit, (Part)i));
+                if (part == null)
+                {
+                    joints[i].localPosition = homes[i] = Vector3.zero;
+                    continue;
+                }
                 SuitPart on = Suit.On((Part)i) is Part parent ? suit[parent] : null;
                 homes[i] = new Vector3(part.X, part.Y, part.Z) - (on != null ? new Vector3(on.X, on.Y, on.Z) : Vector3.zero);
                 joints[i].localPosition = homes[i];
             }
             settled = false;
+        }
+
+        /// <summary>Whether something hangs on a part that is not there itself, as a helmet without a body does.</summary>
+        static bool Carries(Suit suit, Part on)
+        {
+            for (int i = 0; i < Suit.Parts; i++)
+                if (Suit.On((Part)i) == on && (suit.Meshes[i] != null || Carries(suit, (Part)i))) return true;
+            return false;
         }
 
         public static Texture2D Picture(Suit suit)
@@ -632,8 +644,10 @@ namespace Glubina
     {
         System.Threading.Tasks.Task<Suit> work;
         Persona sewn, next;
+        Block[] over;
 
-        public void Order(Persona looks) => next = looks.Copy();
+        /// <param name="worn">Armour over it by <see cref="Slot"/>, or null.</param>
+        public void Order(Persona looks, Block[] worn = null) => (next, over) = (looks.Copy(), worn);
         public bool Busy => work != null || next != null;
 
         /// <summary>Gives what is ready. Only the last order counts.</summary>
@@ -649,7 +663,8 @@ namespace Glubina
             {
                 Persona wanted = sewn = next;
                 next = null;
-                work = System.Threading.Tasks.Task.Run(() => Tailor.Sew(wanted));
+                Block[] worn = over;
+                work = System.Threading.Tasks.Task.Run(() => Tailor.Sew(wanted, worn));
             }
             return suit != null;
         }

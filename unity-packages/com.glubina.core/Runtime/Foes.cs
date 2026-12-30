@@ -129,7 +129,7 @@ namespace Glubina.Core
 
             float px = player.X - x, py = player.Y + 0.9f - y, pz = player.Z - z;
             if (px * px + py * py + pz * pz < BlasterReach * BlasterReach && Free(x, y, z, player.X, player.Y + 0.9f, player.Z))
-                run.Damage(BlasterDamage * run.Exposed);
+                run.Damage(BlasterDamage * run.Exposed * Blunted);
             Cell feet = blaster.Body.Feet;
             int far = (int)Math.Ceiling(Breach);
             bool broken = false;

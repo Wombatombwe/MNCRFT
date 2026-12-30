@@ -173,6 +173,8 @@ namespace Glubina
         sealed class Order
         {
             public Persona Looks;
+            /// <summary>Only this piece of armour, instead of a person.</summary>
+            public Block Piece;
             public Sitting From;
             public Moves Moves;
             public float At;
@@ -238,6 +240,13 @@ namespace Glubina
             if (!waiting.Contains(cell)) waiting.Add(cell);
         }
 
+        /// <summary>A piece of armour by itself.</summary>
+        public void Want(int cell, Block piece, Sitting from)
+        {
+            Want(cell, new Persona(), from);
+            cells[cell].Piece = piece;
+        }
+
         public void Tick()
         {
             _ = Sheet;
@@ -249,7 +258,8 @@ namespace Glubina
                 {
                     if (sewing++ >= Tailors) return;
                     Persona looks = order.Looks;
-                    order.Work = Task.Run(() => Tailor.Sew(looks));
+                    Block piece = order.Piece;
+                    order.Work = Task.Run(() => piece != Block.Air ? Tailor.Piece(piece) : Tailor.Sew(looks));
                     continue;
                 }
                 if (!order.Work.IsCompleted)

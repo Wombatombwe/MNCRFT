@@ -24,6 +24,7 @@ namespace Glubina
             ("build", "Постройки", new[] { Recipe.Supports, Recipe.Planks, Recipe.Door, Recipe.Hatches, Recipe.Bricks, Recipe.Shingles, Recipe.Lamps }),
             ("traps", "Ловушки", new[] { Recipe.Spikes, Recipe.Kegs, Recipe.Turret }),
             ("machines", "Механизмы", new[] { Recipe.Lever, Recipe.Plates, Recipe.Cord, Recipe.Rails, Recipe.Cart, Recipe.Pump }),
+            ("mail", "Броня", Array.Empty<Recipe>()),
             ("stairs", "Стройка", Array.Empty<Recipe>())
         };
 
@@ -62,7 +63,15 @@ namespace Glubina
         readonly RectTransform[] perkAreas = new RectTransform[PerkPlaces];
         readonly RawImage[] perkGlyphs = new RawImage[PerkPlaces];
         readonly Text[] perkCounts = new Text[PerkPlaces];
-        readonly Tile[] gear = new Tile[4];
+        readonly Tile[] gear = new Tile[4], worn = new Tile[Armours.Slots], mails = new Tile[Armours.Mails];
+        readonly RawImage[] empty = new RawImage[Armours.Slots];
+        /// <summary>Which armour is shown to be made.</summary>
+        Mail mail = Mail.Iron;
+        RectTransform forge, eye;
+        Text mailName, mailText, guard;
+        RawImage eyeGlyph, guardGlyph;
+        /// <summary>A setting has been changed here and wants to be kept.</summary>
+        public bool Tuned { get; private set; }
         readonly Bar[] bars = new Bar[3];
         readonly Text[] barWords = new Text[3];
         RawImage heroGlyph;
@@ -97,7 +106,7 @@ namespace Glubina
             MakeTrade();
 
             new KeyLine(frame, "Help", Ui.Bottom, new Vector2(0f, -56f), Ui.Small, TextAnchor.MiddleCenter)
-                .Set("ЛКМ — взять и положить    ПКМ — съесть или переложить    1–9 — на нижнюю полосу    Tab — закрыть");
+                .Set("ЛКМ — взять и положить    ПКМ — съесть, надеть или переложить    1–9 — на нижнюю полосу    Tab — закрыть");
 
             carriedArea = Ui.Node(whole, "Carried", Ui.Half, Vector2.zero, Vector2.one * Size);
             carried = carriedArea.gameObject.AddComponent<RawImage>();
@@ -152,9 +161,9 @@ namespace Glubina
             faceWords.text = under ? "Изменить внешность" : "";
             if (Person == null || !Person.Dressed) return;
             portrait ??= new Portrait();
-            if (!faceShot) faceShown.texture = faceShot = new RenderTexture(452, 292, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "Face", antiAliasing = 4 };
-            Sitting from = Sitting.Of(TraitView.Head);
-            (from.Middle, from.Span) = (1.5f, 1.35f);
+            if (!faceShot) faceShown.texture = faceShot = new RenderTexture(400, 520, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "Face", antiAliasing = 4 };
+            Sitting from = Sitting.Of(TraitView.Whole);
+            (from.Middle, from.Span) = (1.02f, 2.6f);
             portrait.Take(Person.Body, from, faceShot, run.Looks[Trait.Backdrop]);
             faceShown.enabled = true;
         }
@@ -166,20 +175,29 @@ namespace Glubina
             heroName.resizeTextMinSize = Ui.Small;
             heroName.resizeTextMaxSize = Ui.Heading - 6;
             heroName.rectTransform.sizeDelta = new Vector2(330f, 44f);
-            face = Ui.Picture(left, "Place", "tile", Ui.Top, new Vector2(0f, -90f), new Vector2(236f, 156f), Color.white).rectTransform;
-            faceShown = Ui.Node(face, "Face", Ui.Half, Vector2.zero, new Vector2(226f, 146f)).gameObject.AddComponent<RawImage>();
+            face = Ui.Picture(left, "Place", "tile", Ui.Top, new Vector2(0f, -88f), new Vector2(200f, 260f), Color.white).rectTransform;
+            faceShown = Ui.Node(face, "Face", Ui.Half, Vector2.zero, new Vector2(190f, 250f)).gameObject.AddComponent<RawImage>();
             faceShown.raycastTarget = false;
             faceShown.enabled = false;
             faceLight = Ui.Picture(face, "Light", "chosen", Ui.Half, Vector2.zero, Vector2.zero, Color.clear);
             Ui.Spread(faceLight.rectTransform, 10f);
             heroGlyph = Ui.Glyph(face, "warrior", Ui.TopLeft, new Vector2(10f, -10f), 34f, Ui.Gold);
-            faceWords = Ui.Words(face, "Words", Ui.Bottom, new Vector2(0f, 6f), new Vector2(226f, 26f), Ui.Tiny, TextAnchor.MiddleCenter, Ui.Bright, "Strong");
-            for (int i = 0; i < gear.Length; i++) gear[i] = new Tile(left, "Gear", Ui.Top, new Vector2((i - 1.5f) * 80f, -252f), Size);
+            faceWords = Ui.Words(face, "Words", Ui.Bottom, new Vector2(0f, 6f), new Vector2(190f, 26f), Ui.Tiny, TextAnchor.MiddleCenter, Ui.Bright, "Strong");
+            for (int i = 0; i < gear.Length; i++) gear[i] = new Tile(left, "Gear", Ui.Top, new Vector2(136f, -88f - i * 66f), 62f);
+            for (int i = 0; i < worn.Length; i++)
+            {
+                worn[i] = new Tile(left, "Worn", Ui.Top, new Vector2(-136f, -88f - i * 66f), 62f);
+                empty[i] = Ui.Glyph(worn[i].Area, Hud.Glyph((Slot)i), Ui.Half, Vector2.zero, 38f, new Color(1f, 1f, 1f, 0.16f));
+            }
+            guardGlyph = Ui.Glyph(face, "mail", Ui.TopRight, new Vector2(-62f, -10f), 28f, Ui.Gold);
+            guard = Ui.Words(face, "Guard", Ui.TopRight, new Vector2(-8f, -9f), new Vector2(54f, 30f), Ui.Small, TextAnchor.MiddleRight, Ui.Bright, "Strong");
+            eye = Ui.Node(face, "Eye", Ui.BottomRight, new Vector2(-4f, 30f), Vector2.one * 38f);
+            eyeGlyph = Ui.Glyph(eye, "eye", Ui.Half, Vector2.zero, 28f, Ui.Soft);
             var colours = new[] { Ui.Blood, Ui.Leaf, Ui.Flame };
             var glyphs = new[] { "health", "food", "oil" };
             for (int i = 0; i < bars.Length; i++)
             {
-                bars[i] = new Bar(left, "Bar", Ui.Top, new Vector2(20f, -350f - i * 38f), new Vector2(268f, 26f), colours[i]);
+                bars[i] = new Bar(left, "Bar", Ui.Top, new Vector2(20f, -364f - i * 36f), new Vector2(268f, 26f), colours[i]);
                 Ui.Glyph(bars[i].Area, glyphs[i], Ui.Left, new Vector2(-38f, 0f), 28f, colours[i]);
                 barWords[i] = Ui.Words(bars[i].Area, "Words", Ui.Half, new Vector2(0f, 0.5f), new Vector2(240f, 26f), Ui.Small - 2, TextAnchor.MiddleCenter, Ui.Bright, "Strong");
             }
@@ -221,12 +239,13 @@ namespace Glubina
             tradeName = Headline(right, "");
             for (int i = 0; i < tabs.Length; i++)
             {
-                tabs[i] = Ui.Picture(right, "Tab", "tile", Ui.Top, new Vector2((i - (tabs.Length - 1) / 2f) * 74f, -94f), Vector2.one * 66f, Color.white).rectTransform;
+                tabs[i] = Ui.Picture(right, "Tab", "tile", Ui.Top, new Vector2((i - (tabs.Length - 1) / 2f) * 70f, -94f), Vector2.one * 64f, Color.white).rectTransform;
                 tabLights[i] = Ui.Picture(tabs[i], "On", "chosen", Ui.Half, Vector2.zero, Vector2.zero, Color.clear);
                 Ui.Spread(tabLights[i].rectTransform, 12f);
                 tabGlyphs[i] = Ui.Glyph(tabs[i], Trades[i].glyph, Ui.Half, Vector2.zero, 42f, Ui.Soft);
             }
             MakeWorks();
+            MakeForge();
             for (int i = 0; i < recipes.Length; i++)
             {
                 var view = recipes[i] = new RecipeView();
@@ -244,6 +263,15 @@ namespace Glubina
                     view.Counts[k] = Ui.Words(view.Area, "Have", Ui.TopLeft, new Vector2(130f + k * 130f, -46f), new Vector2(90f, 30f), Ui.Small + 1, TextAnchor.MiddleLeft, Ui.Bright, "Strong");
                 }
             }
+        }
+
+        /// <summary>Armour: what it is made of is chosen above, the pieces are below, like recipes.</summary>
+        void MakeForge()
+        {
+            forge = Ui.Node(right, "Forge", Ui.Top, new Vector2(0f, -172f), new Vector2(500f, 200f));
+            for (int i = 0; i < mails.Length; i++) mails[i] = new Tile(forge, "Mail", Ui.Top, new Vector2((i - (mails.Length - 1) / 2f) * 80f, 0f), Size);
+            mailName = Ui.Words(forge, "MailName", Ui.Top, new Vector2(0f, -86f), new Vector2(480f, 32f), Ui.Usual + 2, TextAnchor.MiddleCenter, Ui.Gold, "Strong");
+            mailText = Ui.Words(forge, "MailText", Ui.Top, new Vector2(0f, -120f), new Vector2(470f, 56f), Ui.Small, TextAnchor.UpperCenter, Ui.Soft);
         }
 
         /// <summary>Building: a stuff is chosen above, a shape below.</summary>
@@ -265,7 +293,9 @@ namespace Glubina
             }
         }
 
-        bool Building => Trades[trade].recipes.Length == 0;
+        bool Building => trade == Trades.Length - 1;
+        bool Forging => trade == Trades.Length - 2;
+        Block Piece(int row) => Armours.Of(mail, (Slot)row);
 
         /// <summary>What shows a stuff best: the whole block.</summary>
         static Block Sample(Stuff of) => Blocks.Of(Stuffs.Fits(Block.Cube, of) || Stuffs.Info(of).Whole != Block.Air ? Block.Cube : Block.Clear, of);
@@ -282,6 +312,8 @@ namespace Glubina
         {
             foreach (Tile tile in tiles) tile.Redraw();
             foreach (Tile tile in gear) tile.Redraw();
+            foreach (Tile tile in worn) tile.Redraw();
+            foreach (Tile tile in mails) tile.Redraw();
             foreach (Tile tile in stuffs) tile.Redraw();
             foreach (Tile tile in shapes) tile.Redraw();
             foreach (RecipeView view in recipes) view.Tile.Redraw();
@@ -330,6 +362,11 @@ namespace Glubina
         }
 
         internal Vector2 PointOfWorks => Centre(tabs[tabs.Length - 1]);
+        internal Vector2 PointOfForge => Centre(tabs[tabs.Length - 2]);
+        internal Vector2 PointOf(Mail of) => Centre(mails[(int)of].Area);
+        internal Vector2 PointToMake(Slot slot) => Centre(recipes[(int)slot].Area);
+        internal Vector2 PointOf(Slot slot) => Centre(worn[(int)slot].Area);
+        internal Vector2 PointOfEye => Centre(eye);
         internal Vector2 PointOf(Stuff of) => Centre(stuffs[(int)of - 1].Area);
         internal Vector2 PointOfShape(Block shape)
         {
@@ -345,7 +382,8 @@ namespace Glubina
         {
             Vector2 point = mouse != null ? mouse.position.ReadValue() : Vector2.one * -1f;
             int over = PlaceAt(point);
-            Mirror = mouse != null && carriedFrom < 0 && mouse.leftButton.wasPressedThisFrame && Ui.Over(face, point);
+            Mirror = mouse != null && carriedFrom < 0 && mouse.leftButton.wasPressedThisFrame && Ui.Over(face, point) && !Ui.Over(eye, point);
+            Tuned = false;
             float wheel = mouse != null ? mouse.scroll.ReadValue().y : 0f;
             if (wheel != 0f) scrolled -= (int)Mathf.Sign(wheel);
             scrolled = Mathf.Clamp(scrolled, 0, (run.Bag.Size - Bag.Least) / Across);
@@ -369,7 +407,8 @@ namespace Glubina
         {
             if (mouse.leftButton.wasPressedThisFrame)
             {
-                if (carriedFrom >= 0) PutDown(over);
+                if (carriedFrom >= 0) PutDown(over, point);
+                else if (over >= 0 && shift && Blocks.IsArmour(run.Bag.At(over))) Wear(run.Bag.At(over));
                 else if (over >= 0 && shift) Move(over);
                 else if (over >= 0 && run.Bag.At(over) != Block.Air)
                 {
@@ -385,21 +424,38 @@ namespace Glubina
             else if (carriedFrom >= 0)
             {
                 if (mouse.leftButton.isPressed) dragging |= (point - takenAt).magnitude > DragFrom;
-                else if (dragging) PutDown(over);
+                else if (dragging) PutDown(over, point);
             }
             if (!mouse.rightButton.wasPressedThisFrame) return;
             if (carriedFrom >= 0) Drop();
             else if (over >= 0)
             {
                 Block item = run.Bag.At(over);
-                if (Run.Meal(item).food <= 0f) Move(over);
+                if (Blocks.IsArmour(item)) Wear(item);
+                else if (Run.Meal(item).food <= 0f) Move(over);
                 else sounds.Play(run.Eat(item) ? "place" : "deny", null, 0.7f);
             }
+            else if (WornAt(point) >= 0) TakeOff((Slot)WornAt(point));
         }
 
-        void PutDown(int over)
+        int WornAt(Vector2 point) => Array.FindIndex(worn, t => Ui.Over(t.Area, point));
+
+        void Wear(Block piece)
         {
-            if (over >= 0 && over != carriedFrom)
+            sounds.Play(run.Wear(piece) ? Hud.WearSound(piece) : "deny", null, 0.8f);
+        }
+
+        void TakeOff(Slot slot)
+        {
+            Block piece = run.Worn(slot);
+            if (run.TakeOff(slot)) sounds.Play(Hud.WearSound(piece), null, 0.6f);
+        }
+
+        void PutDown(int over, Vector2 point)
+        {
+            Block carriedThing = run.Bag.At(carriedFrom);
+            if (over < 0 && Blocks.IsArmour(carriedThing) && (WornAt(point) >= 0 || Ui.Over(face, point))) Wear(carriedThing);
+            else if (over >= 0 && over != carriedFrom)
             {
                 run.Bag.Swap(carriedFrom, over);
                 sounds.Play("place", null, 0.6f);
@@ -429,14 +485,34 @@ namespace Glubina
                 sounds.Play("place", null, 0.6f);
                 return;
             }
+            if (Ui.Over(eye, point))
+            {
+                Settings.Now.armour = !Settings.Now.armour;
+                Tuned = true;
+                sounds.Play("place", null, 0.4f);
+                return;
+            }
+            if (WornAt(point) >= 0)
+            {
+                TakeOff((Slot)WornAt(point));
+                return;
+            }
             if (Building)
             {
                 Work(point, many);
                 return;
             }
+            int chosen = Forging ? Array.FindIndex(mails, t => Ui.Over(t.Area, point)) : -1;
+            if (chosen >= 0)
+            {
+                mail = (Mail)chosen;
+                tradeShown = 0f;
+                sounds.Play("place", null, 0.35f);
+                return;
+            }
             int made = RecipeAt(point);
             if (made < 0) return;
-            bool done = run.Craft(Trades[trade].recipes[made]);
+            bool done = Forging ? run.Forge(Piece(made)) : run.Craft(Trades[trade].recipes[made]);
             if (done) recipes[made].Flash = 1f;
             sounds.Play(done ? "craft" : "deny");
         }
@@ -523,6 +599,21 @@ namespace Glubina
             gear[2].Show(Pictures.Lamp, 1, new Color(1f, 0.7f, 0.25f, 0.3f));
             gear[3].Show(Pictures.Horn, 1, new Color(1f, 0.85f, 0.5f, 0.25f));
             foreach (Tile tile in gear) tile.Tick(seconds, Ui.Over(tile.Area, point), false);
+            bool dragged = carriedFrom >= 0 && Blocks.IsArmour(run.Bag.At(carriedFrom));
+            for (int i = 0; i < worn.Length; i++)
+            {
+                Block piece = run.Worn((Slot)i);
+                worn[i].Show(piece == Block.Air ? 0 : (int)piece, 1, Pictures.Glow(piece, run));
+                // Where the piece in the hand belongs, and a whole suit, stand out.
+                bool fits = dragged && (int)Armours.SlotOf(run.Bag.At(carriedFrom)) == i;
+                worn[i].Tick(seconds, Ui.Over(worn[i].Area, point), fits || (piece != Block.Air && run.Suited(Armours.MailOf(piece))));
+                empty[i].enabled = piece == Block.Air;
+            }
+            guard.text = run.Guard > 0 ? run.Guard + "%" : "";
+            guardGlyph.enabled = run.Guard > 0;
+            eyeGlyph.enabled = run.Guard > 0;
+            Ui.Draw(eyeGlyph, run.Guard > 0 ? Settings.Now.armour ? "eye" : "hidden" : "");
+            eyeGlyph.color = Ui.Over(eye, point) ? Ui.Bright : Ui.Soft;
             bars[0].Set(run.Health / run.HealthLimit, seconds);
             bars[1].Set(run.Food / Run.MaxFood, seconds);
             bars[2].Set(run.Oil / run.OilLimit, seconds);
@@ -564,42 +655,73 @@ namespace Glubina
             }
             works.gameObject.SetActive(Building);
             if (Building) DrawWorks(point, seconds);
+            forge.gameObject.SetActive(Forging);
+            if (Forging) DrawForge(point, seconds);
             for (int i = 0; i < recipes.Length; i++)
             {
                 RecipeView view = recipes[i];
-                bool there = i < Trades[trade].recipes.Length;
+                bool there = i < (Forging ? Armours.Slots : Trades[trade].recipes.Length);
+                view.Area.anchoredPosition = new Vector2(0f, (Forging ? -362f : -172f) - i * 90f);
                 view.Area.gameObject.SetActive(there);
                 if (!there) continue;
+                if (Forging)
+                {
+                    Block piece = Piece(i);
+                    bool ready = run.CanForge(piece), on = run.Worn((Slot)i) == piece;
+                    view.Tile.Show((int)piece, 1, Pictures.Glow(piece, run), !ready);
+                    view.Name.text = $"{Hud.Describe(piece, run).title}  <color=#edc275>+{Armours.Guard(piece)}%</color>";
+                    Fill(view, i, point, seconds, ready, on ? "Надето" : run.Count(piece) > 0 ? "Есть в сумке" : "", Armours.Cost(piece));
+                    continue;
+                }
                 Recipe recipe = Trades[trade].recipes[i];
                 var (thing, made) = Run.Made(recipe);
                 bool can = run.CanCraft(recipe), useful = run.Useful(recipe);
                 int better = recipe == Recipe.IronPick ? 1 - run.PickTier : recipe == Recipe.CrystalPick ? 2 - run.PickTier : recipe == Recipe.IronWeapon ? 1 - run.WeaponTier : recipe == Recipe.CrystalWeapon ? 2 - run.WeaponTier : 0;
                 view.Tile.Show(recipe == Recipe.LampOil ? Pictures.Lamp : Pictures.Of(thing, run, better), made, thing == Block.Air ? new Color(1f, 0.7f, 0.25f, 0.3f) : Pictures.Glow(thing, run), !can);
-                view.Tile.Tick(seconds, false, false);
                 view.Name.text = Hud.Describe(recipe, run).title;
-                view.Name.color = can ? Ui.Bright : Ui.Soft;
                 string state = useful ? "" : recipe == Recipe.Stew ? "Встань у Горна" : recipe == Recipe.LampOil ? "Лампа полна"
                     : recipe == Recipe.CrystalPick && run.PickTier == 0 ? "Сначала сделай железную" : recipe == Recipe.CrystalWeapon && run.WeaponTier == 0 ? "Сначала: " + Hud.Weapon(run, 1).ToLowerInvariant() : "Уже сделано";
                 // A stew always shows what it takes, so that the player knows what to bring.
                 bool costs = useful || recipe == Recipe.Stew;
-                view.State.text = state;
-                view.State.rectTransform.anchoredPosition = new Vector2(costs ? 330f : 92f, -44f);
-                IReadOnlyList<(Block item, int count)> cost = Run.Cost(recipe);
-                for (int k = 0; k < 2; k++)
-                {
-                    bool needed = costs && k < cost.Count;
-                    view.Icons[k].enabled = view.Counts[k].enabled = needed;
-                    if (!needed) continue;
-                    Pictures.Put(view.Icons[k], Pictures.Of(cost[k].item, run));
-                    int have = run.Have(cost[k].item);
-                    view.Counts[k].text = $"{Ui.Short(have)} / {cost[k].count}";
-                    view.Counts[k].color = have >= cost[k].count ? Ui.Good : Ui.Bad;
-                }
-                view.Flash = Mathf.MoveTowards(view.Flash, 0f, seconds * 3f);
-                view.Mark = Ui.Near(view.Mark, Ui.Over(view.Area, point) && carriedFrom < 0 ? 1f : 0f, seconds, 18f);
-                view.On.color = new Color(1f, 1f, 1f, Mathf.Max(view.Flash, view.Mark * (can ? 0.8f : 0.3f)));
-                view.Group.alpha = Ui.Ease((tradeShown - i * 0.03f) / 0.18f);
+                Fill(view, i, point, seconds, can, state, costs ? Run.Cost(recipe) : null);
             }
+        }
+
+        /// <summary>What all rows have in common: the price, the state and the light under the mouse.</summary>
+        void Fill(RecipeView view, int row, Vector2 point, float seconds, bool can, string state, IReadOnlyList<(Block item, int count)> cost)
+        {
+            view.Tile.Tick(seconds, false, false);
+            view.Name.color = can ? Ui.Bright : Ui.Soft;
+            view.State.text = state;
+            view.State.rectTransform.anchoredPosition = new Vector2(cost != null ? 330f : 92f, -44f);
+            for (int k = 0; k < 2; k++)
+            {
+                bool needed = cost != null && k < cost.Count;
+                view.Icons[k].enabled = view.Counts[k].enabled = needed;
+                if (!needed) continue;
+                Pictures.Put(view.Icons[k], Pictures.Of(cost[k].item, run));
+                int have = run.Have(cost[k].item);
+                view.Counts[k].text = $"{Ui.Short(have)} / {cost[k].count}";
+                view.Counts[k].color = have >= cost[k].count ? Ui.Good : Ui.Bad;
+            }
+            view.Flash = Mathf.MoveTowards(view.Flash, 0f, seconds * 3f);
+            view.Mark = Ui.Near(view.Mark, Ui.Over(view.Area, point) && carriedFrom < 0 ? 1f : 0f, seconds, 18f);
+            view.On.color = new Color(1f, 1f, 1f, Mathf.Max(view.Flash, view.Mark * (can ? 0.8f : 0.3f)));
+            view.Group.alpha = Ui.Ease((tradeShown - row * 0.03f) / 0.18f);
+        }
+
+        void DrawForge(Vector2 point, float seconds)
+        {
+            int all = 0;
+            for (int i = 0; i < Armours.Slots; i++) all += Armours.Guard(Piece(i));
+            for (int i = 0; i < mails.Length; i++)
+            {
+                Block shownPiece = Armours.Of((Mail)i, Slot.Chest);
+                mails[i].Show((int)shownPiece, 0, Pictures.Glow(shownPiece, run));
+                mails[i].Tick(seconds, Ui.Over(mails[i].Area, point), i == (int)mail);
+            }
+            mailName.text = $"{Hud.Name(mail)}: защита {all}%";
+            mailText.text = "Весь набор вместе:\n" + Hud.Boon(mail);
         }
 
         void DrawWorks(Vector2 point, float seconds)
@@ -664,7 +786,23 @@ namespace Glubina
                     return (Hud.Describe(Blocks.Of(fitting[shape], stuff), run).title, already > 0 ? $"В сумке: {already}" : "", Hud.Shape(fitting[shape]).text, "");
                 }
             }
+            int slot = WornAt(point);
+            if (slot >= 0)
+            {
+                Block piece = run.Worn((Slot)slot);
+                if (piece == Block.Air) return (Hud.Name((Slot)slot), "Место для брони", "Броню делают из шкур, руды и камня во вкладке «Броня», а иногда находят в сундуках", "");
+                var (title, text) = Hud.Describe(piece, run);
+                return (title, run.Suited(Armours.MailOf(piece)) ? "Надет весь набор" : "Надето", text, "Щёлкни, чтобы снять");
+            }
+            if (run.Guard > 0 && Ui.Over(eye, point)) return (Settings.Now.armour ? "Броню видно" : "Броня скрыта", "", "Защищает она в любом случае", Settings.Now.armour ? "Щёлкни, чтобы скрыть" : "Щёлкни, чтобы показать");
             int made = RecipeAt(point);
+            if (Forging)
+            {
+                int of = Array.FindIndex(mails, t => Ui.Over(t.Area, point));
+                if (of >= 0) return (Hud.Name((Mail)of), "Набор из четырёх вещей", Hud.Boon((Mail)of), of == (int)mail ? "" : "Щёлкни, чтобы выбрать");
+                if (made < 0 || made >= Armours.Slots) made = -1;
+                else return (Hud.Describe(Piece(made), run).title, "Броня", Hud.Describe(Piece(made), run).text, run.CanForge(Piece(made)) ? "Щёлкни, чтобы сделать" : "");
+            }
             if (made >= 0)
             {
                 Recipe recipe = Trades[trade].recipes[made];

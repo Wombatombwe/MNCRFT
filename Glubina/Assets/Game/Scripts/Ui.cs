@@ -161,9 +161,9 @@ namespace Glubina
         /// <summary>Shapes made of a stuff have a sheet of their own, see <see cref="Things"/>.</summary>
         public static void Put(RawImage image, int picture)
         {
-            bool thing = Blocks.IsThing((Block)picture) && Things.Now != null;
-            image.texture = thing ? Things.Now.Sheet : Sheet;
-            image.uvRect = thing ? Things.Now.Area((Block)picture) : Area(picture);
+            bool thing = Blocks.IsThing((Block)picture) && Things.Now != null, piece = Pieces.Has((Block)picture) && Pieces.Now != null;
+            image.texture = piece ? Pieces.Now.Sheet : thing ? Things.Now.Sheet : Sheet;
+            image.uvRect = piece ? Pieces.Now.Area((Block)picture) : thing ? Things.Now.Area((Block)picture) : Area(picture);
         }
 
         static Rect Area(int picture) => new Rect((float)(picture % Columns) / Columns, 1f - (picture / Columns + 1f) / Rows, 1f / Columns, 1f / Rows);
@@ -199,11 +199,18 @@ namespace Glubina
             }
         }
 
+        static readonly Color[] Mails =
+        {
+            new Color(0.75f, 0.55f, 0.35f, 0.3f), new Color(0.95f, 0.5f, 0.25f, 0.38f), new Color(1f, 0.8f, 0.2f, 0.45f),
+            new Color(0.75f, 0.8f, 0.9f, 0.4f), new Color(0.25f, 0.85f, 1f, 0.5f), new Color(1f, 0.4f, 0.12f, 0.45f)
+        };
+
         /// <summary>The light a thing lies in, by what it is good for.</summary>
         public static Color Glow(Block item, Run run)
         {
             int tier = item == Block.Pick ? run.PickTier : item == Block.Weapon ? run.WeaponTier : -1;
             if (tier >= 0) return tier == 0 ? new Color(0.62f, 0.6f, 0.56f, 0.34f) : tier == 1 ? new Color(0.95f, 0.68f, 0.3f, 0.45f) : new Color(0.25f, 0.85f, 1f, 0.5f);
+            if (Blocks.IsArmour(item)) return Mails[(int)Armours.MailOf(item)];
             if (Run.Meal(item).food > 0f) return new Color(0.5f, 0.85f, 0.3f, 0.3f);
             if (Blocks.IsTrap(item)) return new Color(1f, 0.34f, 0.2f, 0.32f);
             if (Blocks.IsMachine(item) && !Blocks.Opens(item) || item == Block.Pump || item == Block.Cart) return new Color(0.45f, 0.62f, 1f, 0.3f);

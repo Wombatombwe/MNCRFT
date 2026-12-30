@@ -126,6 +126,7 @@ namespace Glubina.Core
                 {
                     if (animal.Kind == AnimalKind.Moth) run.Rest(0f, MothOil);
                     else run.Give(animal.Info.Gives, animal.Info.Much);
+                    if (animal.Kind <= AnimalKind.Goat) run.Give(Block.Hide, animal.Kind == AnimalKind.Hare ? 1 : 2);
                     Note(SiegeEvent.AnimalDies, animal.Body.X, animal.MiddleY, animal.Body.Z);
                     animals.RemoveAt(i);
                 }

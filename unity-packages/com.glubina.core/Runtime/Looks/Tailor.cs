@@ -21,9 +21,11 @@ namespace Glubina.Core
         readonly float chest, waist, hips, deep, arm, leg, armAt, legAt, belly;
         static readonly Pic[] Plain = new Pic[0];
 
-        public static Suit Sew(Persona looks)
+        /// <param name="worn">Armour by <see cref="Slot"/>, or null for none.</param>
+        public static Suit Sew(Persona looks, Block[] worn = null)
         {
             var tailor = new Tailor(looks);
+            worn?.CopyTo(tailor.worn, 0);
             tailor.Make();
             float head = 1f + 0.16f * looks.Measure(Trait.HeadSize);
             bool OnHead(Part part) => part == Part.Head || Suit.On(part) == Part.Head;
@@ -34,9 +36,10 @@ namespace Glubina.Core
         }
 
         /// <summary>How many boxes, for tests.</summary>
-        internal static List<Bit> Cut(Persona looks)
+        internal static List<Bit> Cut(Persona looks, Block[] worn = null)
         {
             var tailor = new Tailor(looks);
+            worn?.CopyTo(tailor.worn, 0);
             tailor.Make();
             return tailor.boxes;
         }
@@ -44,7 +47,7 @@ namespace Glubina.Core
         int this[Trait trait] => looks[trait];
         Rgb Dye(Trait trait) => looks.Colour(trait);
 
-        Tailor(Persona persona)
+        Tailor(Persona persona, float apart = 0f)
         {
             looks = persona;
             float bulk = looks.Measure(Trait.Bulk);
@@ -57,7 +60,7 @@ namespace Glubina.Core
             waist = chest + new[] { -0.2f, -1f, -1.1f, 0.5f, -0.7f, -0.2f, 0.1f }[this[Trait.Silhouette]] + 0.35f * looks.Measure(Trait.Belly);
             chest += new[] { 0f, 0.6f, 0.1f, 0f, -0.6f, -0.5f, 0.3f }[this[Trait.Silhouette]];
             hips = Math.Max(2f * leg - 0.1f, waist - 0.4f) + new[] { 0f, 0f, 0.35f, 0.2f, 0f, 0.6f, 0.4f }[this[Trait.Silhouette]];
-            legAt = Math.Max(leg, hips - leg - 0.05f);
+            legAt = Math.Max(leg, hips - leg - 0.05f) + apart;
             armAt = chest + arm - 0.05f;
 
             hair = HairPaint();
@@ -185,8 +188,9 @@ namespace Glubina.Core
             HairOn();
             BeardOn();
             Clothes();
-            Armour();
-            HatOn();
+            if (!Wears(Slot.Chest)) Armour();
+            if (!Wears(Slot.Helm)) HatOn();
+            ArmourOn();
             GlassesOn();
             CloakOn();
             BackOn();
@@ -210,7 +214,7 @@ namespace Glubina.Core
             Both(Part.LegR, legAt - leg, Knee - 0.3f, -leg, legAt + leg, Hip + 0.4f, leg, limbs);
             Both(Part.ShinR, legAt - leg + 0.1f, 0f, -leg + 0.1f, legAt + leg - 0.1f, Knee + 0.3f, leg - 0.1f, limbs);
             // Bare feet show their toes under trousers.
-            if (this[Trait.Boots] == 0)
+            if (this[Trait.Boots] == 0 && !Wears(Slot.Boots))
                 Both(Part.ShinR, legAt - leg + 0.1f, 0f, 0f, legAt + leg - 0.1f, 1.2f, leg + 1.3f, skin, new Pic(Face.Top, "K.K.K.K", null, 0, ('K', skin.Colour * 0.55f, false)));
         }
 
@@ -318,7 +322,7 @@ namespace Glubina.Core
                 else Both(Part.Lid, 0.95f, y0, 3.7f, 3.05f, y1, 4.12f, plain);
             }
             Nose();
-            Ears();
+            if (!Wears(Slot.Helm)) Ears();
         }
 
         /// <summary>What of the drawings on the face belongs on a jaw of another width.</summary>

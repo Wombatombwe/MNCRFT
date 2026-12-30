@@ -154,7 +154,10 @@ namespace Glubina.Core
         Banner = 153,
         Vase = 154,
         Brazier = 155,
-        Barrel = 156
+        Barrel = 156,
+
+        /// <summary>Only in the bag: what the larger animals leave, for armour. After it come the pieces of armour themselves, see <see cref="Armours"/>.</summary>
+        Hide = 157
     }
 
     public readonly struct BlockInfo
@@ -181,7 +184,7 @@ namespace Glubina.Core
         public const int Count = 157;
         /// <summary>Kinds a bag can hold.</summary>
         public const int Kinds = FirstThing + 32 * Stuffs.Most;
-        internal const int FirstThing = 256;
+        internal const int FirstThing = 256, FirstArmour = (int)Block.Hide + 1;
         // Doors and hatches are older than the other shapes.
         const int DoorThing = 30, HatchThing = 31;
 
@@ -329,6 +332,8 @@ namespace Glubina.Core
         public static bool IsShape(Block block) => block >= Block.Cube && (int)block < Count;
         /// <summary>A shape of some stuff, as it is carried.</summary>
         public static bool IsThing(Block block) => (int)block >= FirstThing;
+        /// <summary>Can be put on.</summary>
+        public static bool IsArmour(Block block) => (int)block >= FirstArmour && (int)block < FirstArmour + Armours.Count;
         public static bool IsGate(Block block) => block == Block.Gate || block == Block.OpenGate;
 
         /// <summary>The block that stands in the world when a thing has been put down.</summary>
@@ -357,7 +362,7 @@ namespace Glubina.Core
         /// <summary>Stands on the block below and comes off with it.</summary>
         public static bool NeedsFloor(Block block) => block == Block.Torch || block == Block.Spikes || IsPlant(block) || block == Block.Door || block == Block.OpenDoor || (block >= Block.Lever && block <= Block.Rail);
         /// <summary>Only for the bag.</summary>
-        public static bool IsItem(Block block) => block == Block.Berries || block == Block.Stew || block == Block.Cart || block == Block.Coal || block == Block.Iron || block == Block.Crystal || block == Block.CopperOre || block == Block.GoldOre || (block >= Block.Meat && block <= Block.Weapon);
+        public static bool IsItem(Block block) => block == Block.Berries || block == Block.Stew || block == Block.Cart || block == Block.Coal || block == Block.Iron || block == Block.Crystal || block == Block.CopperOre || block == Block.GoldOre || (block >= Block.Meat && block <= Block.Weapon) || block == Block.Hide || IsArmour(block);
         public static bool IsMachine(Block block) => (block >= Block.Door && block <= Block.Rail) || IsGate(block);
         /// <summary>Opens and closes, by hand or by a signal.</summary>
         public static bool Opens(Block block) => IsDoor(block) || IsHatch(block) || IsGate(block);
