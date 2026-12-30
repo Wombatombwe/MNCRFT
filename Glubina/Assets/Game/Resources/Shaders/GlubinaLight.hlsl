@@ -80,8 +80,8 @@ half3 GlubinaLight(Surface s, float4 positionCS)
     if (_GlubinaWet.x > 0.01 && s.sky > 0.85 && s.through < 0.1)
     {
         half wet = _GlubinaWet.x * saturate(s.sky * 8.0 - 7.0);
-        puddle = wet * saturate(s.face.y * 4.0 - 3.0) * smoothstep(0.47, 0.54, GlubinaNoise(s.position * float3(0.45, 0.45, 0.45)) * 0.7 + GlubinaNoise(s.position * 1.9) * 0.3) * saturate(1.25 - s.occlusion * 0.25);
-        s.colour *= 1.0 - 0.42 * wet - 0.24 * puddle;
+        puddle = wet * saturate(s.face.y * 4.0 - 3.0) * smoothstep(0.43, 0.49, GlubinaNoise(s.position * float3(0.45, 0.45, 0.45)) * 0.7 + GlubinaNoise(s.position * 1.9) * 0.3) * saturate(1.25 - s.occlusion * 0.25);
+        s.colour *= 1.0 - 0.42 * wet - 0.33 * puddle;
         s.gloss = lerp(max(s.gloss, 0.55 * wet), 0.92, puddle);
         s.normal = normalize(lerp(s.normal, s.face, puddle * 0.9));
     }
@@ -106,7 +106,7 @@ half3 GlubinaLight(Surface s, float4 positionCS)
     if (puddle > 0.0)
     {
         half edge = pow(1.0 - saturate(dot(s.normal, toEye)), 3.0);
-        colour += GlubinaMirrored(s.position, reflect(-toEye, s.normal)) * (puddle * (0.14 + 0.8 * edge));
+        colour += GlubinaMirrored(s.position, reflect(-toEye, s.normal)) * (puddle * (0.34 + 0.66 * edge));
     }
 #endif
 

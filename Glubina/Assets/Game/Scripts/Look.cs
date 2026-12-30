@@ -22,7 +22,7 @@ namespace Glubina
             var colours = profile.Add<ColorAdjustments>();
             // Bright things keep their colour instead of turning into white spots.
             profile.Add<Tonemapping>().mode.Override(TonemappingMode.Neutral);
-            colours.postExposure.Override(0.34f);
+            colours.postExposure.Override(0.26f);
             colours.contrast.Override(16f);
             colours.saturation.Override(14f);
             var tones = profile.Add<SplitToning>();
