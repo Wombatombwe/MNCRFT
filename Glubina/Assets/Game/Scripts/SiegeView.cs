@@ -401,6 +401,8 @@ namespace Glubina
             }
             DrawTricks(player, seconds);
             DrawMissiles();
+            foreach (Enemy enemy in siege.Enemies)
+                if (enemy.Burn > 0f) view.Smoulder(new Vector3(enemy.Body.X, enemy.MiddleY, enemy.Body.Z), seconds * 0.5f);
             DrawSites(player, seconds);
             DrawHelpers(player, seconds);
             DrawTraps(player, seconds);
@@ -420,13 +422,17 @@ namespace Glubina
                     bool bomb = missile.Kind == MissileKind.Bomb || missile.Kind == MissileKind.Charge;
                     shown = new GameObject(missile.Kind.ToString());
                     shown.transform.SetParent(transform, false);
-                    Instantiate(Art.Load<GameObject>(bolt ? "Models/Bolt" : bomb ? "Models/BombIron" : "Models/Arrow"), shown.transform);
+                    bool made = missile.Kind >= MissileKind.Pebble || (missile.Arm != null && !bolt);
+                    GameObject model = Instantiate(made ? Pieces.Now.Missile(missile.Kind, missile.Arm?.Ore ?? Ore.Iron) : Art.Load<GameObject>(bolt ? "Models/Bolt" : bomb ? "Models/BombIron" : "Models/Arrow"), shown.transform);
+                    model.SetActive(true);
+                    model.name = "Model";
                     shown.transform.localScale = Vector3.one * (missile.Kind == MissileKind.Spark ? 0.5f : missile.Kind == MissileKind.Bomb ? 0.8f : missile.Kind == MissileKind.Charge ? 1.5f : 1f);
                     view.Paint(shown, missile.Kind == MissileKind.Arrow ? 0.8f : 0.4f, missile.Kind == MissileKind.FireArrow ? 2.2f : 0.7f, bolt ? 1.6f : 0.4f);
                     missiles[missile] = shown;
                 }
                 shown.transform.SetPositionAndRotation(new Vector3(missile.X, missile.Y, missile.Z),
                     Quaternion.LookRotation(new Vector3(missile.SpeedX, missile.SpeedY, missile.SpeedZ)));
+                Spin(missile.Kind, shown.transform.GetChild(0));
             }
             landed.Clear();
             foreach (Missile missile in missiles.Keys)
@@ -436,6 +442,17 @@ namespace Glubina
                 Destroy(missiles[missile]);
                 missiles.Remove(missile);
             }
+        }
+
+        /// <summary>Some of what flies turns about itself.</summary>
+        static void Spin(MissileKind kind, Transform model)
+        {
+            float t = Time.time;
+            if (kind == MissileKind.Knife) model.localRotation = Quaternion.Euler(t * 1500f % 360f, 0f, 0f);
+            else if (kind == MissileKind.Javelin) model.localRotation = Quaternion.Euler(90f, 0f, 0f) * Quaternion.Euler(0f, t * 400f % 360f, 0f);
+            else if (kind == MissileKind.Disc) model.localRotation = Quaternion.Euler(0f, -t * 1300f % 360f, 0f) * Quaternion.Euler(0f, 0f, 90f);
+            else if (kind == MissileKind.Pebble) model.localRotation = Quaternion.Euler(t * 700f % 360f, t * 500f % 360f, 0f);
+            else if (kind == MissileKind.Bomb && model.name == "Model") model.localRotation = Quaternion.Euler(t * 420f % 360f, 0f, 0f);
         }
 
         Figure Make(Enemy enemy)

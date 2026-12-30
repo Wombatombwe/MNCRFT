@@ -454,5 +454,30 @@ def main(out):
         save(f"wear_soft_{n}", mix(0.55, (0, 0.8 * unit(band(white(0.22), 500, 3200)) * hit(0.22, 0.07)), (0.17, unit(band(white(0.25), 250, 1900)) * hit(0.25, 0.05)), (0.3, 0.35 * grains(0.2, 90, 1500, 5000, 1.0))), 0.45)
         save(f"wear_metal_{n}", mix(0.9, (0, 0.5 * unit(band(white(0.2), 1200, 6000)) * hit(0.2, 0.05)), *[(at, much * tone(f * v, 0.6, 0.11, ((1, 1), (2.76, 0.5), (5.4, 0.3)))) for at, f, much in ((0.05, 430, 0.6), (0.16, 660, 0.5), (0.27, 345, 0.9))], (0.27, 0.8 * unit(band(white(0.15), 200, 1500)) * hit(0.15, 0.02))), 0.45)
 
+    # Tools and weapons, each kind with a voice of its own.
+    def whoosh(seconds, low_hz, high_hz, peak):
+        time = t(seconds)
+        return unit(band(white(seconds), low_hz, high_hz)) * np.exp(-((time - peak * seconds) / (0.2 * seconds)) ** 2)
+
+    for n in range(1, 3):
+        v = rng.uniform(0.93, 1.08)
+        save(f"stab_{n}", mix(0.28, (0, whoosh(0.2, 1400 * v, 6500, 0.4)), (0.07, 0.25 * tone(1900 * v, 0.2, 0.05, ((1, 1), (2.4, 0.4))))), 0.4)
+        save(f"heavy_{n}", mix(0.5, (0, whoosh(0.46, 130 * v, 1100, 0.45)), (0, 0.4 * whoosh(0.4, 900, 3000, 0.5))), 0.6)
+        save(f"chain_{n}", mix(0.6, (0, 0.8 * whoosh(0.5, 200 * v, 1500, 0.5)), *[(0.03 + i * 0.045, rng.uniform(0.2, 0.5) * tone(rng.uniform(1500, 3400), 0.15, 0.03, ((1, 1), (2.7, 0.5)))) for i in range(9)]), 0.5)
+        save(f"throw_{n}", whoosh(0.25, 500 * v, 3400, 0.35), 0.45)
+        save(f"pistol_{n}", mix(0.8, (0, unit(band(white(0.5), 300, 7500)) * hit(0.5, 0.035)), (0, 0.9 * chirp(210 * v, 55, 0.18)), (0.02, 0.35 * unit(low(white(0.75), 900)) * hit(0.75, 0.16))), 0.75)
+        save(f"ram_{n}", mix(0.6, *[(at, much * (unit(band(white(0.09), 700, 4200)) * hit(0.09, 0.012) + 0.5 * tone(f * v, 0.09, 0.02))) for at, f, much in ((0, 820, 0.6), (0.13, 540, 1), (0.34, 1150, 0.8))]), 0.4)
+        save(f"ratchet_{n}", mix(0.55, *[(i * 0.045, (0.4 + 0.05 * i) * unit(band(white(0.05), 1200, 5200)) * hit(0.05, 0.006)) for i in range(8)], (0.4, 0.9 * tone(310 * v, 0.14, 0.03, ((1, 1), (2.3, 0.5))))), 0.42)
+        save(f"twang_{n}", mix(0.4, (0, unit(band(white(0.1), 600, 4000)) * hit(0.1, 0.012)), (0, 0.8 * tone(118 * v, 0.38, 0.07, ((1, 1), (2.02, 0.6), (3.1, 0.4), (4.9, 0.2)))), (0.01, 0.5 * whoosh(0.2, 1500, 6000, 0.3))), 0.6)
+    save("whip", mix(0.6, (0, 0.5 * whoosh(0.2, 700, 3000, 0.7)), (0.13, unit(band(white(0.3), 1800, 12000)) * hit(0.3, 0.014)), (0.135, 0.4 * unit(band(white(0.4), 500, 3000)) * hit(0.4, 0.06))), 0.6)
+    save("longbow", mix(0.6, (0, 0.9 * tone(84, 0.5, 0.11, ((1, 1), (2.01, 0.6), (3.02, 0.35)))), (0, 0.6 * unit(band(white(0.12), 500, 3000)) * hit(0.12, 0.015)), (0.02, 0.7 * whoosh(0.3, 1000, 5500, 0.25))), 0.6)
+    save("spin", mix(0.7, *[(i * 0.15, (0.5 + 0.15 * i) * whoosh(0.22, 350, 1700, 0.5)) for i in range(3)]), 0.4)
+    save("catch", mix(0.3, (0, unit(band(white(0.12), 300, 2200)) * hit(0.12, 0.02)), (0.01, 0.4 * tone(420, 0.2, 0.04))), 0.5)
+    save("musket", mix(1.5, (0, unit(band(white(0.7), 180, 6500)) * hit(0.7, 0.05)), (0, chirp(170, 38, 0.3)), (0.03, 0.55 * unit(low(white(1.4), 700)) * hit(1.4, 0.35))), 0.9)
+    save("blunder", mix(1.4, (0, unit(band(white(0.8), 120, 4200)) * hit(0.8, 0.075)), (0, chirp(130, 32, 0.4)), (0.03, 0.7 * unit(low(white(1.3), 520)) * hit(1.3, 0.3)), (0.05, 0.3 * grains(0.4, 20, 1500, 6000, 1.0))), 0.95)
+    save("thump", mix(0.8, (0, chirp(150, 46, 0.3)), (0, 0.5 * unit(band(white(0.3), 150, 1300)) * hit(0.3, 0.05)), (0.05, 0.4 * whoosh(0.4, 300, 1800, 0.4))), 0.8)
+    save("flame", unit(low(white(0.5), 1600) + 0.5 * band(white(0.5), 400, 3200)) * np.sin(np.pi * t(0.5) / 0.5) ** 1.3 * (0.8 + 0.2 * np.sin(2 * np.pi * 23 * t(0.5))), 0.5)
+    save("drill", unit(np.sign(np.sin(2 * np.pi * 96 * t(0.42))) * 0.35 + unit(band(white(0.42), 900, 4800)) * (0.6 + 0.4 * np.sin(2 * np.pi * 48 * t(0.42)))) * np.sin(np.pi * t(0.42) / 0.42) ** 0.6, 0.4)
+
 if __name__ == "__main__":
     main(Path(sys.argv[1]))

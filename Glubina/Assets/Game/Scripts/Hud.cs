@@ -94,6 +94,7 @@ namespace Glubina
         readonly List<Gain> gains = new List<Gain>();
         float messageLeft, messageFor, heldLeft, lastHealth = Run.MaxHealth, hurtShown, lessonShown;
         Block lastHeld = Block.Air;
+        Text rounds;
         string lastLesson;
 
         /// <summary>The bag and all that is done in it.</summary>
@@ -121,6 +122,9 @@ namespace Glubina
             // A dark rim keeps the dot in sight on snow.
             Ui.Picture(root, "AimRim", null, Ui.Half, Vector2.zero, Vector2.one * 7f, new Color(0f, 0f, 0f, 0.4f));
             Ui.Picture(root, "Aim", null, Ui.Half, Vector2.zero, Vector2.one * 4f, new Color(1f, 1f, 1f, 0.95f));
+            rounds = Ui.Words(root, "Rounds", Ui.Half, new Vector2(0f, -34f), new Vector2(400f, 30f), Ui.Small, TextAnchor.MiddleCenter, Ui.Bright, "Strong");
+            var rim = rounds.gameObject.AddComponent<Outline>();
+            (rim.effectColor, rim.effectDistance) = (new Color(0f, 0f, 0f, 0.75f), new Vector2(1.5f, -1.5f));
             MakeCompass(root);
             MakeCorner(root);
             MakeFoot(root);
@@ -505,6 +509,14 @@ namespace Glubina
             bool meals = run.Count(Block.Berries) + run.Count(Block.Mushroom) + run.Count(Block.Meat) + run.Count(Block.Stew) > 0;
             meal.Show(1f, 0f, Ui.Leaf, meals && run.Food < Run.Hungry, !meals, seconds);
 
+            Arm? arm = run.Arm;
+            int most = arm?.Info.Rounds ?? 0;
+            rounds.enabled = most > 0;
+            if (most > 0)
+            {
+                rounds.text = siege.Reloading ? "перезарядка" : $"{siege.Rounds} / {most}";
+                rounds.color = siege.Reloading ? Ui.Soft : siege.Rounds == 1 ? Ui.Bad : Ui.Bright;
+            }
             Block now = run.Bag.Held;
             if (now != lastHeld)
             {

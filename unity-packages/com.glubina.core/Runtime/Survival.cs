@@ -133,13 +133,13 @@ namespace Glubina.Core
             if (State == RunState.Won) State = RunState.Playing;
         }
 
-        /// <summary>Leaves everything carried in a pack at a cell; what lay in an older pack moves there too. Tools, the Heart and the Hearth stay, and so does what is worn.</summary>
+        /// <summary>Leaves everything carried in a pack at a cell; what lay in an older pack moves there too. Tools and weapons, the Heart and the Hearth stay, and so does what is worn.</summary>
         internal void Drop(Cell at)
         {
             Pack = at;
             for (int i = 0; i < Blocks.Kinds; i++)
             {
-                if (i == (int)Block.Heart || i == (int)Block.Hearth || i == (int)Block.Pick || i == (int)Block.Weapon) continue;
+                if (i == (int)Block.Heart || i == (int)Block.Hearth || i == (int)Block.Pick || i == (int)Block.Weapon || Blocks.IsArm((Block)i)) continue;
                 packed[i] += items[i];
                 items[i] = 0;
             }

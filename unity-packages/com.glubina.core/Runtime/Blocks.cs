@@ -183,8 +183,8 @@ namespace Glubina.Core
         /// <summary>Kinds a cell of the world can hold.</summary>
         public const int Count = 157;
         /// <summary>Kinds a bag can hold.</summary>
-        public const int Kinds = FirstThing + 32 * Stuffs.Most;
-        internal const int FirstThing = 256, FirstArmour = (int)Block.Hide + 1;
+        public const int Kinds = FirstArm + Arms.Room * Arms.Stride;
+        internal const int FirstThing = 256, FirstArmour = (int)Block.Hide + 1, FirstArm = FirstThing + 32 * Stuffs.Most;
         // Doors and hatches are older than the other shapes.
         const int DoorThing = 30, HatchThing = 31;
 
@@ -331,7 +331,9 @@ namespace Glubina.Core
         /// <summary>One of the shapes that can be made of many stuffs, in a cell of the world.</summary>
         public static bool IsShape(Block block) => block >= Block.Cube && (int)block < Count;
         /// <summary>A shape of some stuff, as it is carried.</summary>
-        public static bool IsThing(Block block) => (int)block >= FirstThing;
+        public static bool IsThing(Block block) => (int)block >= FirstThing && (int)block < FirstArm;
+        /// <summary>A tool or a weapon, but not those the hero came with.</summary>
+        public static bool IsArm(Block block) => (int)block >= FirstArm;
         /// <summary>Can be put on.</summary>
         public static bool IsArmour(Block block) => (int)block >= FirstArmour && (int)block < FirstArmour + Armours.Count;
         public static bool IsGate(Block block) => block == Block.Gate || block == Block.OpenGate;
@@ -340,7 +342,7 @@ namespace Glubina.Core
         public static Block Base(Block item)
         {
             int i = (int)item;
-            if (i < FirstThing) return item;
+            if (!IsThing(item)) return item;
             int shape = (i - FirstThing) / Stuffs.Most;
             return shape == DoorThing ? Block.Door : shape == HatchThing ? Block.Hatch : (Block)((int)Block.Cube + shape);
         }
@@ -362,7 +364,7 @@ namespace Glubina.Core
         /// <summary>Stands on the block below and comes off with it.</summary>
         public static bool NeedsFloor(Block block) => block == Block.Torch || block == Block.Spikes || IsPlant(block) || block == Block.Door || block == Block.OpenDoor || (block >= Block.Lever && block <= Block.Rail);
         /// <summary>Only for the bag.</summary>
-        public static bool IsItem(Block block) => block == Block.Berries || block == Block.Stew || block == Block.Cart || block == Block.Coal || block == Block.Iron || block == Block.Crystal || block == Block.CopperOre || block == Block.GoldOre || (block >= Block.Meat && block <= Block.Weapon) || block == Block.Hide || IsArmour(block);
+        public static bool IsItem(Block block) => block == Block.Berries || block == Block.Stew || block == Block.Cart || block == Block.Coal || block == Block.Iron || block == Block.Crystal || block == Block.CopperOre || block == Block.GoldOre || (block >= Block.Meat && block <= Block.Weapon) || block == Block.Hide || IsArmour(block) || IsArm(block);
         public static bool IsMachine(Block block) => (block >= Block.Door && block <= Block.Rail) || IsGate(block);
         /// <summary>Opens and closes, by hand or by a signal.</summary>
         public static bool Opens(Block block) => IsDoor(block) || IsHatch(block) || IsGate(block);

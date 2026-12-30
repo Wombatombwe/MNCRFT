@@ -6,28 +6,32 @@ using UnityEngine;
 namespace Glubina
 {
     /// <summary>
-    /// Pieces of armour, and hides, by themselves: small pictures for the bag and things for the hand.
-    /// All of them come from the same boxes that are worn.
+    /// Pieces of armour, hides, tools and weapons by themselves: small pictures for the bag and things for the hand.
+    /// All of them are made of boxes by the game itself.
     /// </summary>
     sealed class Pieces : IDisposable
     {
         readonly Portrait portrait = new Portrait();
-        readonly Samples samples;
+        readonly Samples samples, arms;
+        /// <summary>Of which tools and weapons a picture has been asked for. There are too many to draw them all at once.</summary>
+        readonly HashSet<Block> wanted = new HashSet<Block>();
         readonly Shader shader;
         /// <summary>What has been made for the hand: hidden, and copied when it is wanted.</summary>
         readonly Dictionary<Block, GameObject> made = new Dictionary<Block, GameObject>();
+        readonly Dictionary<(MissileKind, Ore), GameObject> flying = new Dictionary<(MissileKind, Ore), GameObject>();
         readonly List<UnityEngine.Object> own = new List<UnityEngine.Object>();
         readonly HashSet<Material> looks = new HashSet<Material>();
 
         public static Pieces Now { get; private set; }
 
-        public static bool Has(Block item) => item == Block.Hide || Blocks.IsArmour(item);
+        public static bool Has(Block item) => item == Block.Hide || Blocks.IsArmour(item) || Blocks.IsArm(item);
 
         public Pieces(Shader shader)
         {
             this.shader = shader;
             samples = new Samples(portrait, null);
-            for (Block item = Block.Hide; Has(item); item++) samples.Want(Cell(item), item, From(item));
+            arms = new Samples(portrait, null, 16, 14, 128);
+            for (Block item = Block.Hide; item == Block.Hide || Blocks.IsArmour(item); item++) samples.Want(Cell(item), item, From(item));
             Now = this;
         }
 
@@ -35,8 +39,10 @@ namespace Glubina
         {
             if (Now == this) Now = null;
             samples.Dispose();
+            arms.Dispose();
             portrait.Dispose();
             foreach (GameObject each in made.Values) UnityEngine.Object.Destroy(each);
+            foreach (GameObject each in flying.Values) UnityEngine.Object.Destroy(each);
             foreach (UnityEngine.Object each in own) UnityEngine.Object.Destroy(each);
         }
 
@@ -57,10 +63,33 @@ namespace Glubina
             return from;
         }
 
-        public Texture Sheet => samples.Sheet;
-        public Rect Area(Block item) => Samples.Area(Cell(item));
-        public bool Busy => samples.Busy;
-        public void Tick() => samples.Tick();
+        public Texture Sheet(Block item) => (Blocks.IsArm(item) ? arms : samples).Sheet;
+
+        public Rect Area(Block item)
+        {
+            if (!Blocks.IsArm(item)) return samples.Area(Cell(item));
+            ArmKind kind = Arms.KindOf(item);
+            int cell = (int)kind * Arms.Ores + (int)Arms.OreOf(item);
+            if (wanted.Add(item)) arms.Want(cell, item, Look(kind));
+            return arms.Area(cell);
+        }
+
+        /// <summary>Handles lie across the picture from below on the left; what has a barrel points to the right.</summary>
+        static Sitting Look(ArmKind kind)
+        {
+            bool points = kind == ArmKind.Drill || kind == ArmKind.Claws || kind == ArmKind.Crossbow || kind == ArmKind.Repeater || (kind >= ArmKind.Pistol && kind <= ArmKind.Flamer);
+            if (points) return new Sitting { Yaw = -62f, Pitch = 16f, Roll = 24f };
+            if (kind == ArmKind.Bomb) return new Sitting { Yaw = -35f, Pitch = 18f, Roll = -12f };
+            return new Sitting { Yaw = kind == ArmKind.Spade ? -20f : -68f, Pitch = 10f, Roll = -45f };
+        }
+
+        public bool Busy => samples.Busy || arms.Busy;
+
+        public void Tick()
+        {
+            samples.Tick();
+            arms.Tick();
+        }
         /// <summary>Whether something is painted like a piece of armour and must keep its paint.</summary>
         public bool Painted(Material look) => looks.Contains(look);
 
@@ -68,8 +97,19 @@ namespace Glubina
         public GameObject Model(Block item)
         {
             if (made.TryGetValue(item, out GameObject known)) return known;
-            Suit suit = Tailor.Piece(item);
-            var root = new GameObject("Piece " + (int)item);
+            return made[item] = Build(Blocks.IsArm(item) ? Smith.Make(Arms.KindOf(item), Arms.OreOf(item)) : Tailor.Piece(item), "Piece " + (int)item);
+        }
+
+        /// <summary>What flies through the air, looking along Z.</summary>
+        public GameObject Missile(MissileKind kind, Ore ore)
+        {
+            if (flying.TryGetValue((kind, ore), out GameObject known)) return known;
+            return flying[(kind, ore)] = Build(Smith.Make(kind, ore), "Missile");
+        }
+
+        GameObject Build(Suit suit, string name)
+        {
+            var root = new GameObject(name);
             root.SetActive(false);
             Texture2D skin = Figure.Picture(suit);
             var look = new Material(shader) { name = "Piece" };
@@ -88,7 +128,7 @@ namespace Glubina
                 one.AddComponent<MeshFilter>().sharedMesh = mesh;
                 one.AddComponent<MeshRenderer>().sharedMaterial = look;
             }
-            return made[item] = root;
+            return root;
         }
     }
 }

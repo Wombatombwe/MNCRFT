@@ -150,31 +150,26 @@ namespace Glubina
     {
         const int Columns = 12, Rows = 11, Tools = 96;
         public const int Lamp = Tools + 24, Horn = Tools + 25;
-        static readonly string[] Weapons = { "Sword", "Bow", "Staff", "Bomb" }, Seconds = { "Hammer", "Crossbow", "Wand" }, Tiers = { "Stone", "Iron", "Crystal" };
 
         public static Texture2D Sheet => Art.Load<Texture2D>(Settings.Now.Sculpted ? "Textures/items" : "Textures/items_old");
 
-        static int Kind(Run run) => run.Second ? 5 + (int)run.Hero : 1 + (int)run.Hero;
-
-        public static int Of(Block item, Run run, int better = 0) => item == Block.Pick ? Tools + Mathf.Min(2, run.PickTier + better) : item == Block.Weapon ? Tools + 3 * Kind(run) + Mathf.Min(2, run.WeaponTier + better) : (int)item;
+        public static int Of(Block item, Run run, int better = 0) => item == Block.Pick ? (int)Arms.Of(ArmKind.Pick, Arms.OfTier(run.PickTier + better)) : item == Block.Weapon ? (int)Arms.Of(Arms.KindOf(run.Hero, run.Second), Arms.OfTier(run.WeaponTier + better)) : (int)item;
 
         /// <summary>Shapes made of a stuff have a sheet of their own, see <see cref="Things"/>.</summary>
         public static void Put(RawImage image, int picture)
         {
             bool thing = Blocks.IsThing((Block)picture) && Things.Now != null, piece = Pieces.Has((Block)picture) && Pieces.Now != null;
-            image.texture = piece ? Pieces.Now.Sheet : thing ? Things.Now.Sheet : Sheet;
+            image.texture = piece ? Pieces.Now.Sheet((Block)picture) : thing ? Things.Now.Sheet : Sheet;
             image.uvRect = piece ? Pieces.Now.Area((Block)picture) : thing ? Things.Now.Area((Block)picture) : Area(picture);
         }
 
         static Rect Area(int picture) => new Rect((float)(picture % Columns) / Columns, 1f - (picture / Columns + 1f) / Rows, 1f / Columns, 1f / Rows);
 
         /// <summary>The model to hold, or null when the thing is a plain block.</summary>
-        public static string Model(Block item, Run run)
+        public static string Model(Block item)
         {
             switch (item)
             {
-                case Block.Pick: return "Pick" + Tiers[run.PickTier];
-                case Block.Weapon: return (run.Second ? Seconds : Weapons)[(int)run.Hero] + Tiers[run.WeaponTier];
                 case Block.Coal: return "CoalLump";
                 case Block.Iron: return "IronLump";
                 case Block.Crystal: return "CrystalShard";
@@ -205,11 +200,18 @@ namespace Glubina
             new Color(0.75f, 0.8f, 0.9f, 0.4f), new Color(0.25f, 0.85f, 1f, 0.5f), new Color(1f, 0.4f, 0.12f, 0.45f)
         };
 
+        static readonly Color[] Ores =
+        {
+            new Color(0.62f, 0.6f, 0.56f, 0.34f), new Color(0.95f, 0.5f, 0.25f, 0.38f), new Color(1f, 0.8f, 0.2f, 0.45f),
+            new Color(0.75f, 0.8f, 0.9f, 0.4f), new Color(0.25f, 0.85f, 1f, 0.5f), new Color(1f, 0.4f, 0.12f, 0.45f)
+        };
+
         /// <summary>The light a thing lies in, by what it is good for.</summary>
         public static Color Glow(Block item, Run run)
         {
             int tier = item == Block.Pick ? run.PickTier : item == Block.Weapon ? run.WeaponTier : -1;
             if (tier >= 0) return tier == 0 ? new Color(0.62f, 0.6f, 0.56f, 0.34f) : tier == 1 ? new Color(0.95f, 0.68f, 0.3f, 0.45f) : new Color(0.25f, 0.85f, 1f, 0.5f);
+            if (Blocks.IsArm(item)) return Ores[(int)Arms.OreOf(item)];
             if (Blocks.IsArmour(item)) return Mails[(int)Armours.MailOf(item)];
             if (Run.Meal(item).food > 0f) return new Color(0.5f, 0.85f, 0.3f, 0.3f);
             if (Blocks.IsTrap(item)) return new Color(1f, 0.34f, 0.2f, 0.32f);

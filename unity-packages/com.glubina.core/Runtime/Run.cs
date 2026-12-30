@@ -210,12 +210,12 @@ namespace Glubina.Core
         public int Count(Block item) => items[(int)item];
         public bool CanMine(Block block) => Blocks.Info(block).Tier >= 0 && PickTier >= Blocks.Info(block).Tier;
         /// <summary>Whether the thing in the hand can break a block. Without the pickaxe only what is soft enough for the first one gives way.</summary>
-        public bool CanBreak(Block block) => CanMine(block) && (items.Held == Block.Pick || Blocks.Info(block).Tier == 0);
+        public bool CanBreak(Block block) => Blocks.Info(block).Tier >= 0 && (Blocks.Info(block).Tier == 0 || RockTier >= Blocks.Info(block).Tier);
         const float ByHand = 2.5f, Soft = 0.3f;
         float MineTime(Cell c)
         {
             float hardness = World.Hardness(c);
-            return hardness * (items.Held == Block.Pick ? 1f / (1f + 0.6f * PickTier) : hardness > Soft ? ByHand : 1f) / More(Perk.Digger, 0.3f);
+            return hardness * (DigPace(World.Thing(c)) is float pace ? 1f / pace : hardness > Soft ? ByHand : 1f) / More(Perk.Digger, 0.3f);
         }
 
         public int LightAt(Cell feet)
@@ -227,7 +227,8 @@ namespace Glubina.Core
         public void ToggleLamp() => LampOn = !LampOn && Oil > 0f;
 
         /// <summary>Call every frame the player keeps hitting a block. True when it breaks.</summary>
-        public bool Mine(Cell c, float seconds)
+        /// <param name="side">The side that is hit, see <see cref="Aim.Side"/>.</param>
+        public bool Mine(Cell c, float seconds, int side = 2)
         {
             Block block = World.Get(c);
             if (State != RunState.Playing || !CanBreak(block) || (block == Block.Heart && !HeartFree))
@@ -242,11 +243,15 @@ namespace Glubina.Core
                 mined = 0f;
             }
             mined += seconds;
+            if (Arm?.Kind == ArmKind.Drill) Oil = Math.Max(0f, Oil - Arms.DrillOil * seconds);
             if (mined < MineTime(c)) return false;
 
             StopMining();
+            Block thing = World.Thing(c);
+            float hardness = World.Hardness(c);
             Break(c, block);
             Broken?.Invoke(c, block, false);
+            Widely(c, thing, hardness, side);
             return true;
         }
 
@@ -327,6 +332,8 @@ namespace Glubina.Core
             }
             // Somebody hid his armour too.
             if (luck.Next(100) < (World.Endless && World.Land.RuinAt(c) != null ? 40 : 15)) items[(int)Armours.Find(luck, layer)]++;
+            // And what he worked or fought with.
+            if (luck.Next(100) < (World.Endless && World.Land.RuinAt(c) != null ? 50 : 20)) items[(int)Arms.Find(luck, layer)]++;
             // At the end of old rails stands what once ran on them.
             foreach (Cell side in Cell.Sideways)
                 if (World.Get(c + side) == Block.Rail)

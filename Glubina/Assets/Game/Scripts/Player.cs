@@ -28,15 +28,27 @@ namespace Glubina
         Vector3 eyes, along;
         float far, gesturing, toMouth, strike;
         Moves moves;
-        Animation swing;
         string shownTool;
         Vector3 toolAt;
         /// <summary>From 1 to 0: a shot kicks back, a blow with the hand goes forward, a new thing comes up from below.</summary>
         float recoil, thrust, rise;
         bool toldPick;
+        /// <summary>The movements of the tool or weapon in the hand, and what is seen of it before the eyes.</summary>
+        readonly ArmPlay play = new ArmPlay();
+        ArmModel armed;
+        Gleam gleam;
+        /// <summary>The hands before the eyes are as much smaller as the person is nearer, and farther away than real arms would be.</summary>
+        const float Near = 0.62f;
+        static readonly Vector3 Eyes = new Vector3(0.29f, -0.33f, 0.64f);
+        /// <summary>A blow has begun and will land; how many blows a tool has struck; something is still in the air.</summary>
+        bool coming, thrown;
+        int struckBlows, shots;
+        float lampAside, breath;
         float yaw, pitch, walked, stepAt, digSoundIn, smoothY, sitting;
         Vector2 velocity;
 
+        /// <summary>The movements of the tool or weapon in the hand.</summary>
+        internal ArmPlay Wielding => play;
         public Cell Feet => body.Feet;
         public Body Body => body;
         public float Yaw => yaw;
@@ -61,11 +73,16 @@ namespace Glubina
             lamp.localPosition = new Vector3(-0.47f, -0.42f, 0.78f);
             lamp.localScale *= 0.34f;
             person = new PersonView(view, hand);
+            gleam = new Gleam(hand);
             Dress();
             Place();
         }
 
-        void OnDestroy() => person?.Destroy();
+        void OnDestroy()
+        {
+            person?.Destroy();
+            gleam?.Destroy();
+        }
 
         internal PersonView Person => person;
         internal Sight3 Sight => sight;
@@ -146,12 +163,15 @@ namespace Glubina
         void ShowTool()
         {
             Block held = run.Bag.Held;
-            string model = Pieces.Has(held) ? "Piece" + (int)held : Pictures.Model(held, run), wanted = held == Block.Air ? "" : model ?? view.Style + held;
+            Arm? arm = run.Arm;
+            string model = Pieces.Has(held) ? "Piece" + (int)held : Pictures.Model(held), wanted = held == Block.Air ? "" : arm is Arm it ? $"Arm {it.Kind} {it.Ore} {it.Own}" : model ?? view.Style + held;
             if (shownTool == wanted) return;
             shownTool = wanted;
             if (tool) Destroy(tool);
             tool = null;
-            swing = null;
+            armed = null;
+            coming = false;
+            play.Take(arm);
             gripped = null;
             rise = 1f;
             if (held == Block.Air)
@@ -161,6 +181,12 @@ namespace Glubina
             }
             tool = new GameObject("Tool");
             tool.transform.SetParent(hand, false);
+            if (arm is Arm inHand)
+            {
+                armed = new ArmModel(inHand, tool.transform);
+                person.Give(inHand);
+                return;
+            }
             if (model == null)
             {
                 Hold(new Vector3(0.5f, -0.42f, 0.82f), new Vector3(6f, 38f, 0f), 0.2f);
@@ -170,20 +196,12 @@ namespace Glubina
             }
             GameObject made = Instantiate(Pieces.Has(held) ? Pieces.Now.Model(held) : Art.Load<GameObject>("Models/" + model), tool.transform);
             made.SetActive(true);
-            swing = made.GetComponentInChildren<Animation>();
-            if (held == Block.Pick) Hold(new Vector3(0.4f, -0.46f, 0.72f), new Vector3(8f, 68f, 0f), 0.48f);
-            else if (held != Block.Weapon) HoldThing(held, made);
-            else if (run.Hero == Hero.Sapper) Hold(new Vector3(0.36f, -0.32f, 0.7f), new Vector3(0f, 0f, -12f), 0.3f);
-            else if (run.Hero == Hero.Archer && run.Second) Hold(new Vector3(0.3f, -0.34f, 0.66f), new Vector3(-4f, -4f, 0f), 0.62f);
-            else if (run.Hero == Hero.Archer) Hold(new Vector3(0.3f, -0.42f, 0.7f), new Vector3(0f, -4f, -14f), 0.62f);
-            else if (run.Hero == Hero.Mage && run.Second) Hold(new Vector3(0.36f, -0.36f, 0.66f), new Vector3(28f, 0f, 8f), 0.62f);
-            else if (run.Hero == Hero.Mage) Hold(new Vector3(0.4f, -0.5f, 0.75f), new Vector3(16f, 0f, 6f), 0.62f);
-            else Hold(new Vector3(0.38f, -0.42f, 0.66f), new Vector3(18f, 62f, 8f), 0.55f);
+            HoldThing(held, made);
             if (Grip(held) is Vector3 at)
             {
                 gripped = made.GetComponentInChildren<MeshFilter>().transform;
                 grip = at;
-                person.Give(made, false, grip, held == Block.Pick ? 0.95f : 1f);
+                person.Give(made, false, grip, 1f);
             }
             else person.Give(tool, true, Vector3.zero, tool.transform.localScale.x * 1.25f);
         }
@@ -192,16 +210,7 @@ namespace Glubina
         Vector3? Grip(Block held)
         {
             Vector3 At(float along, float back = 0f) => new Vector3(0f, back, along) / 16f;
-            if (held == Block.Pick) return At(2.4f);
-            if (held == Block.Torch) return At(3f);
-            if (held != Block.Weapon) return null;
-            switch (run.Hero)
-            {
-                case Hero.Warrior: return At(run.Second ? 2.6f : 1.9f);
-                case Hero.Archer: return run.Second ? At(-1.3f, 3.8f) : At(8f);
-                case Hero.Mage: return At(run.Second ? 2.6f : 3f);
-                default: return null;
-            }
+            return held == Block.Torch ? At(3f) : (Vector3?)null;
         }
 
         /// <summary>Things of any size are held at the same one, by their middle.</summary>
@@ -275,7 +284,12 @@ namespace Glubina
                 if (!Fight(mouse)) Dig(mouse, seconds);
                 if (mouse.rightButton.wasPressedThisFrame) Put();
             }
-            else run.StopMining();
+            else
+            {
+                run.StopMining();
+                coming = false;
+                play.Keep(false, seconds);
+            }
             if (busy) return;
             if (keys.qKey.wasPressedThisFrame) Special();
             Blow(keys.hKey.isPressed, seconds);
@@ -304,40 +318,88 @@ namespace Glubina
         Cell hit, before;
         Aim aim;
 
-        /// <summary>The weapon strikes whenever it is in the hand. Anything else hits only who stands in the way.</summary>
+        /// <summary>
+        /// The weapon strikes whenever it is in the hand: first the arm draws back, then the blow lands. Anything else hits only who
+        /// stands in the way.
+        /// </summary>
         bool Fight(Mouse mouse)
         {
-            if (!mouse.leftButton.isPressed) return false;
+            bool pressed = mouse.leftButton.isPressed;
             Vector3 from = eyes;
-            bool weapon = run.Bag.Held == Block.Weapon, struck;
-            if (weapon)
+            if (!Arms.IsWeapon(run.Bag.Held))
             {
-                struck = siege.Strike(from.x, from.y, from.z, along.x, along.y, along.z);
-                if (found && !toldPick && siege.Enemies.All(e => e.Asleep) && mouse.leftButton.wasPressedThisFrame && run.World.IsSolid(hit))
+                if (!pressed || !siege.Punch(from.x, from.y, from.z, along.x, along.y, along.z, out bool hitting)) return false;
+                run.StopMining();
+                if (!hitting) return true;
+                Swing(0.06f);
+                sounds.Play("swing", null, 0.5f);
+                return true;
+            }
+            run.StopMining();
+            Motion motion = play.Motion;
+            if (motion.Steady)
+            {
+                play.Keep(pressed, Time.deltaTime);
+                if (!pressed || !siege.Strike(from.x, from.y, from.z, along.x, along.y, along.z)) return true;
+                gesturing = 0f;
+                view.Breathe(Muzzle, along, run.Oil > 0f);
+                if ((digSoundIn -= siege.WeaponEvery) > 0f) return true;
+                digSoundIn = 0.3f;
+                sounds.Play(motion.Sound, null, motion.Loud);
+                return true;
+            }
+            if (coming && play.Lands())
+            {
+                coming = false;
+                if (siege.Strike(from.x, from.y, from.z, along.x, along.y, along.z))
                 {
-                    toldPick = true;
-                    hud.Say("Оружием породу не взять: возьми в руку кирку", 4f);
+                    shots++;
+                    if (run.Arm?.Group == ArmGroup.Shot) sounds.Play(motion.Sound, null, motion.Loud);
+                    if (run.Arm is Arm gun && Arms.IsGun(gun.Kind)) view.Flash(Muzzle, along, gun.Kind == ArmKind.Revolver || gun.Kind == ArmKind.Pistol ? 0.7f : gun.Kind == ArmKind.Musket ? 1f : 1.6f);
                 }
             }
-            else if (!siege.Punch(from.x, from.y, from.z, along.x, along.y, along.z, out struck)) return false;
-            run.StopMining();
-            if (!struck) return true;
-            Swing();
-            if (weapon) recoil = 1f;
-            sounds.Play(!weapon ? "swing" : run.Hero == Hero.Archer ? "bow" : run.Hero == Hero.Mage ? "cast" : "swing", null, !weapon ? 0.5f : run.Hero == Hero.Mage && run.Second ? 0.45f : 0.8f);
+            if (!pressed) return coming;
+            ArmInfo info = siege.Armed.Info;
+            float every = siege.WeaponEvery, wind = info.Wind * every / info.Every;
+            if (coming || thrown || siege.WeaponRest > wind || play.Reloading || play.Rise > 0.5f) return true;
+            if (found && !toldPick && siege.Enemies.All(e => e.Asleep) && mouse.leftButton.wasPressedThisFrame && run.World.IsSolid(hit))
+            {
+                toldPick = true;
+                hud.Say("Оружием породу не взять: возьми в руку кирку", 4f);
+            }
+            coming = true;
+            gesturing = 0f;
+            play.Strike(siege.Blow, wind, every);
             return true;
         }
 
-        void Swing()
+        Vector3 Muzzle => (sight == Sight3.Eyes ? armed : person.Held).Point(play.Motion.Muzzle);
+
+        /// <summary>A blow with a tool, a push with anything else.</summary>
+        void Swing(float wind)
         {
             strike = 1f;
             gesturing = 0f;
-            if (swing)
+            if (run.Arm is Arm arm) play.Strike(struckBlows++, wind, Mathf.Max(arm.Info.Every, wind + 0.15f));
+            else thrust = 1f;
+        }
+
+        /// <summary>What goes on by itself: loading, catching, and the sounds of it.</summary>
+        void Handle(float seconds)
+        {
+            Motion motion = play.Motion;
+            if (motion == null) return;
+            if (thrown && !siege.Thrown && play.Arm?.Kind == ArmKind.Boomerang)
             {
-                swing.Stop();
-                swing.Play();
+                play.Reload(0.3f);
+                sounds.Play("catch", null, 0.7f);
             }
-            else if (run.Bag.Held != Block.Weapon) thrust = 1f;
+            thrown = siege.Thrown && play.Arm?.Kind == ArmKind.Boomerang;
+            if (siege.Reloading && !play.Busy && siege.WeaponRest > 0.3f) play.Reload(siege.WeaponRest);
+            if (motion.Loading != null && (play.Reloading ? play.Passes(motion.LoadAt) : motion.Reload == null && play.Passes(motion.LoadAt))) sounds.Play(motion.Loading, null, 0.6f);
+            // Air is heard before the blow is felt.
+            if (coming && run.Arm?.Group == ArmGroup.Melee && play.Passes(0.6f)) sounds.Play(motion.Sound, null, motion.Loud);
+            if (play.Arm?.Kind == ArmKind.Sling && play.Passes(0.15f)) sounds.Play("spin", null, 0.5f);
         }
 
         void Special()
@@ -348,6 +410,7 @@ namespace Glubina
                 return;
             }
             recoil = 1f;
+            if (Arms.IsWeapon(run.Bag.Held) && !coming && !play.Motion.Steady) play.Strike(2, 0.06f, 0.6f);
             if (run.Hero == Hero.Archer || run.Hero == Hero.Sapper)
             {
                 sounds.Play(run.Hero == Hero.Archer ? "bow" : "swing");
@@ -399,20 +462,26 @@ namespace Glubina
             {
                 run.StopMining();
                 digSoundIn = 0f;
+                play.Keep(false, seconds);
                 return;
             }
             Block block = run.World.Get(hit), thing = run.World.Thing(hit);
             bool free = block != Block.Heart || run.HeartFree, can = run.CanBreak(block) && free;
-            if (swing ? !swing.isPlaying : thrust <= 0f) Swing();
+            Arm? arm = run.Arm;
+            bool steady = play.Motion?.Steady ?? false, beats = arm != null && !steady;
+            play.Keep(true, seconds);
+            if (beats ? !play.Busy : !steady && thrust <= 0f) Swing(arm?.Info.Wind ?? 0f);
             digSoundIn -= seconds;
-            if (digSoundIn <= 0f)
+            // The rock is heard when the pick meets it.
+            if (beats ? play.Lands() : digSoundIn <= 0f)
             {
                 digSoundIn = 0.4f;
+                if (steady) sounds.Play(play.Motion.Sound, null, play.Motion.Loud);
                 sounds.Play(can ? "dig_" + Sounds.Material(thing) : "deny", WorldView.Centre(hit), 0.8f);
                 if (can) view.Burst(before, thing, 4);
                 else hud.Say(!free ? "Сердце не отдать, пока жив Хранитель" : block == Block.Site ? "Нажми E" : block == Block.Bedrock ? "Это не пробить" : run.CanMine(block) ? "Возьми в руку кирку" : "Нужна кирка получше");
             }
-            if (!run.Mine(hit, seconds)) return;
+            if (!run.Mine(hit, seconds, aim.Side)) return;
             sounds.Play("break", WorldView.Centre(hit));
             view.Burst(hit, thing, 18);
             if (block == Block.Chest) hud.Say("В сундуке припасы: руда, факелы и опоры");
@@ -424,7 +493,7 @@ namespace Glubina
         void Put()
         {
             Block held = run.Bag.Held;
-            if (held == Block.Air || held == Block.Pick || held == Block.Weapon) return;
+            if (held == Block.Air || run.Arm != null) return;
             bool food = Run.Meal(held).food > 0f;
             if (held == Block.Cart)
             {
@@ -484,7 +553,12 @@ namespace Glubina
             recoil = Mathf.MoveTowards(recoil, 0f, Time.deltaTime * 5f);
             thrust = Mathf.MoveTowards(thrust, 0f, Time.deltaTime * 4.5f);
             rise = Mathf.MoveTowards(rise, 0f, Time.deltaTime * 6f);
-            if (tool) tool.transform.localPosition = toolAt + new Vector3(0f, -0.4f * rise * rise, (swing ? 0f : -0.12f * recoil * recoil) + 0.2f * Mathf.Sin(thrust * Mathf.PI));
+            play.Tick(Time.deltaTime);
+            if (armed != null) Wield();
+            else if (tool) tool.transform.localPosition = toolAt + new Vector3(0f, -0.4f * rise * rise, -0.12f * recoil * recoil + 0.2f * Mathf.Sin(thrust * Mathf.PI));
+            // The lamp makes room when both hands are needed.
+            lampAside = Mathf.MoveTowards(lampAside, armed != null && (play.Motion.Left != null || armed.Twin) ? 1f : 0f, Time.deltaTime * 8f);
+            lamp.localPosition = new Vector3(-0.47f, -0.42f - 0.5f * lampAside * lampAside, 0.78f);
             hand.localPosition = new Vector3(Mathf.Sin(walked * 1.65f) * 0.012f, -Mathf.Abs(bob) * 0.6f, 0f);
 
             Cell head = body.Feet.Up;
@@ -492,16 +566,39 @@ namespace Glubina
             if (tool) view.Paint(tool, sky, light, run.Bag.Held == Block.Torch ? 1.2f : 0f);
             view.Paint(lamp.gameObject, sky, light, run.LampOn ? 1.3f : 0f, view.Blue * 0.85f);
             moves.Down = pitch;
-            moves.Holding = run.Bag.Held != Block.Air;
+            moves.Holding = run.Bag.Held != Block.Air && armed == null;
             moves.Lamp = true;
-            moves.Strike = strike = Mathf.MoveTowards(strike, 0f, Time.deltaTime * 3.4f);
+            Pose held = play.Now;
+            (moves.Lean, moves.Twist) = armed != null ? (held.Lean, held.Twist * (1f - play.Calm)) : (0f, 0f);
+            strike = Mathf.MoveTowards(strike, 0f, Time.deltaTime * 3.4f);
+            moves.Strike = armed != null ? 0f : strike;
             moves.ToMouth = Mathf.Max(Mathf.Sin(toMouth * Mathf.PI), siege.Recalling > 0f ? 1f : 0f);
             toMouth = Mathf.MoveTowards(toMouth, 0f, Time.deltaTime * 1.6f);
             moves.Gesture = run.Looks[Trait.Gesture];
             moves.Gesturing = gesturing = Mathf.MoveTowards(gesturing, 0f, Time.deltaTime);
             moves.Riding = siege.Riding != null;
             moves.Swimming = body.Swimming;
-            person.Place(new Vector3(body.X, smoothY - (moves.Riding ? 0.35f : 0f), body.Z), yaw, moves, sky, light, run.LampOn, run.Bag.Held == Block.Torch, eye, Time.deltaTime);
+            person.Place(new Vector3(body.X, smoothY - (moves.Riding ? 0.35f : 0f), body.Z), yaw, moves, sky, light, run.LampOn, run.Bag.Held == Block.Torch, eye, Time.deltaTime, play, shots, siege.Thrown);
+            Handle(Time.deltaTime);
+        }
+
+        /// <summary>Puts the tool or weapon before the eyes where its movement wants it.</summary>
+        void Wield()
+        {
+            Pose pose = play.Now;
+            float up = play.Rise * play.Rise;
+            breath += Time.deltaTime;
+            Vector3 sway = new Vector3(Mathf.Sin(breath * 0.9f) * 0.004f, Mathf.Sin(breath * 1.7f) * 0.006f + play.Motion.Lift - 0.75f * up, 0f);
+            armed.Hold((pose.At + Eyes + sway) * Near, Quaternion.Euler(play.Motion.Flourish * up, 0f, 0f) * pose.Turn, Near);
+            if (armed.Twin)
+            {
+                Pose twin = play.Twin;
+                armed.HoldTwin((twin.At + Eyes + sway) * Near, twin.Turn, Near);
+            }
+            Vector3 down = Quaternion.Inverse(eye.transform.rotation) * Vector3.down;
+            if (sight != Sight3.Eyes) return;
+            armed.Tick(play, pose, shots, siege.Thrown, down, Vector3.forward, Time.deltaTime);
+            gleam.Tick(play.Cuts && armed.Gleams, armed.Edge, Gleam.Of(armed.Arm.Ore), Time.deltaTime);
         }
 
         /// <summary>What the legs have to do.</summary>
@@ -554,7 +651,18 @@ namespace Glubina
             person.Hands = true;
             Transform from = eye.transform;
             Vector3 elbow = from.TransformPoint(new Vector3(0.62f, -0.95f, 0.18f) + hand.localPosition);
-            if (gripped)
+            if (armed != null)
+            {
+                var (fist, along) = armed.Right;
+                person.ReachRight(fist, along, elbow);
+                if (lampAside > 0.5f)
+                {
+                    var (other, way) = armed.Left(play.Now);
+                    person.ReachLeft(other, way, from.TransformPoint(new Vector3(-0.6f, -0.95f, 0.12f) + hand.localPosition));
+                    return;
+                }
+            }
+            else if (gripped)
             {
                 Vector3 way = gripped.TransformDirection(Vector3.forward);
                 person.ReachRight(gripped.TransformPoint(grip), way, elbow);

@@ -18,6 +18,8 @@ namespace Glubina
         /// <summary>Which gesture and how long it goes on; 0 seconds for none.</summary>
         public int Gesture;
         public float Gesturing;
+        /// <summary>Degrees the body bows and turns to the right with a blow.</summary>
+        public float Lean, Twist;
     }
 
     /// <summary>A person made of joints: wears a <see cref="Suit"/> and moves by itself.</summary>
@@ -185,6 +187,13 @@ namespace Glubina
             Pose(moves, 0f);
         }
 
+        /// <summary>Every joint as it was made, for things that are no persons.</summary>
+        public void Straighten()
+        {
+            foreach (Transform joint in joints) joint.localRotation = Quaternion.identity;
+            settled = false;
+        }
+
         public void Pose(in Moves moves, float seconds)
         {
             clock += seconds;
@@ -202,6 +211,7 @@ namespace Glubina
             else if (moves.InAir) Fly();
             if (moves.Gesturing > 0f) Gesture(moves.Gesture, GestureSeconds - moves.Gesturing);
             Hold(moves);
+            Add(Part.Body, moves.Lean, moves.Twist);
 
             Add(Part.Head, Mathf.Clamp(moves.Down, -65f, 60f) - turns[(int)Part.Body].x, moves.Aside - turns[(int)Part.Body].y);
             Trim(moves, going, run, seconds);
@@ -221,6 +231,47 @@ namespace Glubina
             }
             Vector3 up = new Vector3(0f, lift - crouch, 0f);
             foreach (Part part in new[] { Part.Body, Part.LegR, Part.LegL }) joints[(int)part].localPosition = Vector3.Lerp(joints[(int)part].localPosition, homes[(int)part] + up, near);
+        }
+
+        /// <summary>The middle between the shoulders, in the world.</summary>
+        public Vector3 Shoulders => (joints[(int)Part.ArmR].position + joints[(int)Part.ArmL].position) / 2f;
+        /// <summary>How far an arm swings with the steps, in degrees.</summary>
+        public float Swinging => turns[(int)Part.ArmL].x;
+
+        /// <summary>
+        /// Bends an arm so that its fist is at a place in the world and closes along a way. The more <paramref name="much"/>, the
+        /// less it does what it did before. Returns where the fist has got to.
+        /// </summary>
+        public Vector3 Reach(bool right, Vector3 fist, Vector3 way, float much)
+        {
+            int upper = (int)(right ? Part.ArmR : Part.ArmL), fore = upper + 1, hand = upper + 2;
+            float a = homes[fore].magnitude * Size, b = homes[hand].magnitude * Size;
+            Vector3 from = joints[upper].position, to = fist - from;
+            float far = Mathf.Max(to.magnitude, 0.05f);
+            Vector3 along = to / far;
+            // Arms of boxes may get a little longer, and nobody will see it.
+            float longer = Mathf.Lerp(1f, Mathf.Clamp(far / ((a + b) * 0.99f), 1f, 1.3f), much);
+            joints[fore].localPosition = homes[fore] * longer;
+            joints[hand].localPosition = homes[hand] * longer;
+            if (much <= 0f) return joints[hand].position;
+            (a, b) = (a * longer, b * longer);
+            far = Mathf.Clamp(far, Mathf.Abs(a - b) + 0.02f, (a + b) * 0.995f);
+            Vector3 aside = Root.TransformDirection(new Vector3(right ? 0.55f : -0.55f, -0.75f, -0.4f));
+            aside = (aside - along * Vector3.Dot(aside, along)).normalized;
+            float cos = Mathf.Clamp((a * a + far * far - b * b) / (2f * a * far), -1f, 1f), sin = Mathf.Sqrt(1f - cos * cos);
+            Vector3 elbow = from + along * (a * cos) + aside * (a * sin), end = from + along * far, ahead = -aside;
+            Quaternion Bone(Vector3 top, Vector3 low)
+            {
+                Vector3 up = (top - low).normalized, forward = (ahead - up * Vector3.Dot(ahead, up)).normalized;
+                return Quaternion.LookRotation(forward, up);
+            }
+            Vector3 back = (elbow - end).normalized, flat = back - way * Vector3.Dot(back, way);
+            if (flat.sqrMagnitude < 0.01f) flat = aside - way * Vector3.Dot(aside, way);
+            void Set(int joint, Quaternion turn) => joints[joint].rotation = much >= 1f ? turn : Quaternion.Slerp(joints[joint].rotation, turn, much);
+            Set(upper, Bone(from, elbow));
+            Set(fore, Bone(elbow, end));
+            Set(hand, Quaternion.LookRotation(way, flat));
+            return joints[hand].position;
         }
 
         float Wave(float speed, float shift = 0f) => Mathf.Sin(clock * speed + shift);

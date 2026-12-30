@@ -24,7 +24,7 @@ namespace Glubina
                 case Hero.Archer: return second ? "арбалет" : "лук";
                 case Hero.Mage: return second ? "жезл" : "посох";
                 case Hero.Sapper: return "корпус бомб";
-                default: return second ? "молот" : "меч";
+                default: return second ? "боевой молот" : "меч";
             }
         }
 
@@ -300,6 +300,7 @@ namespace Glubina
         /// <summary>What a thing is called and what it is for.</summary>
         public static (string title, string text) Describe(Block item, Run run)
         {
+            if (Blocks.IsArm(item)) return Describe(run.ArmOf(item).Value, run, Fights);
             if (Blocks.IsArmour(item)) return (PieceNames[(int)Armours.MailOf(item)][(int)Armours.SlotOf(item)], $"Защита +{Armours.Guard(item)}%\nВесь набор: {Lower(Boon(Armours.MailOf(item)))}");
             if (Blocks.IsThing(item)) return (Shape(Blocks.Base(item)).title + " " + From(Blocks.StuffOf(item)), Shape(Blocks.Base(item)).text);
             switch (item)
@@ -440,12 +441,12 @@ namespace Glubina
 
         /// <summary>What the mouse does with a thing in the hand.</summary>
         public static string Use(Block item) =>
-            item == Block.Pick ? "Левая кнопка — копать" : item == Block.Weapon ? "Левая кнопка — бить" : item == Block.Mushroom ? "Правая кнопка — посадить или съесть"
+            Arms.IsTool(item) ? "Левая кнопка — копать" : Arms.IsWeapon(item) ? "Левая кнопка — бить" : item == Block.Mushroom ? "Правая кнопка — посадить или съесть"
             : Blocks.IsArmour(item) ? "Правая кнопка — надеть"
             : Run.Meal(item).food > 0f ? "Правая кнопка — съесть" : Blocks.IsItem(item) && item != Block.Cart || item == Block.Heart || item == Block.Vault ? "" : "Правая кнопка — поставить";
 
         public static string Kind(Block item) =>
-            item == Block.Pick ? "Инструмент" : item == Block.Weapon ? "Оружие" : Blocks.IsArmour(item) ? "Броня" : Run.Meal(item).food > 0f ? "Еда" : Blocks.IsTrap(item) ? "Ловушка"
+            Arms.IsTool(item) ? "Инструмент" : Arms.IsWeapon(item) ? "Оружие" : Blocks.IsArmour(item) ? "Броня" : Run.Meal(item).food > 0f ? "Еда" : Blocks.IsTrap(item) ? "Ловушка"
             : Blocks.IsMachine(item) || item == Block.Pump || item == Block.Cart ? "Механизм" : item == Block.Hearth || item == Block.Heart ? "Особое" : Bag.IsStuff(item) ? "Припас" : "Постройка";
 
         static readonly string[][] PieceNames =

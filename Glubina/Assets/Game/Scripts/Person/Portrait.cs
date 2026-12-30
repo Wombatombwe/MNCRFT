@@ -13,6 +13,33 @@ namespace Glubina
         public float Middle, Span, Yaw, Pitch;
         /// <summary>The person stands so far to the right of the middle, in heights of the picture.</summary>
         public float Aside;
+        /// <summary>A thing instead of a person: which point of it is in the middle, and how much it leans in the picture.</summary>
+        public Vector3 Centre;
+        public float Roll;
+
+        public Quaternion Stands => Quaternion.Euler(0f, 0f, Roll) * Quaternion.Euler(0f, 180f + Yaw, 0f);
+
+        /// <summary>The same with a thing just filling the picture.</summary>
+        public Sitting Fit(Suit thing)
+        {
+            Sitting from = this;
+            Quaternion turn = Quaternion.Euler(-Pitch, 0f, 0f) * Stands;
+            Vector3 low = Vector3.one * 99f, high = Vector3.one * -99f;
+            foreach (SuitPart part in thing.Meshes)
+            {
+                if (part == null) continue;
+                for (int i = 0; i < part.Corners.Length; i += 3)
+                {
+                    Vector3 at = turn * new Vector3(part.X + part.Corners[i], part.Y + part.Corners[i + 1], part.Z + part.Corners[i + 2]);
+                    low = Vector3.Min(low, at);
+                    high = Vector3.Max(high, at);
+                }
+            }
+            from.Centre = Quaternion.Inverse(turn) * ((low + high) / 2f);
+            from.Middle = 0f;
+            from.Span = Mathf.Max(high.x - low.x, high.y - low.y) * 1.1f;
+            return from;
+        }
 
         public static Sitting Of(TraitView view)
         {
@@ -72,7 +99,7 @@ namespace Glubina
             Quaternion tilt = Quaternion.Euler(from.Pitch, 0f, 0f);
             Vector3 aim = new Vector3(-from.Aside * from.Span * span, middle, 0f), eye = aim - tilt * Vector3.forward * (away * span);
             Matrix4x4 look = Matrix4x4.TRS(eye, tilt, new Vector3(1f, 1f, -1f)).inverse, lens = Matrix4x4.Perspective(Lens, aspect, 0.2f, 60f);
-            Matrix4x4 stands = Matrix4x4.TRS(Vector3.zero, Quaternion.Euler(0f, 180f + from.Yaw, 0f), Vector3.one * size), turned = Matrix4x4.Rotate(Quaternion.Euler(0f, 180f + from.Yaw, 0f));
+            Matrix4x4 stands = Matrix4x4.TRS(Vector3.zero, from.Stands, Vector3.one * size) * Matrix4x4.Translate(-from.Centre), turned = Matrix4x4.Rotate(Quaternion.Euler(0f, 180f + from.Yaw, 0f));
 
             person.SetTexture(SkinId, figure.Skin);
             person.SetFloat(ShadedId, backdrop.HasValue ? 1f : 0f);
@@ -167,7 +194,8 @@ namespace Glubina
     /// <summary>Small pictures of how a person would look, sewn aside and drawn one after the other onto one sheet.</summary>
     sealed class Samples : IDisposable
     {
-        public const int Across = 10, Down = 6, Side = 144;
+        public const int Usual = 10, Rows = 6;
+        public readonly int Across, Down, Side;
         const int Tailors = 3, AtOnce = 3;
 
         sealed class Order
@@ -182,14 +210,16 @@ namespace Glubina
             public int Making;
         }
 
-        readonly Order[] cells = new Order[Across * Down];
+        readonly Order[] cells;
         readonly List<int> waiting = new List<int>();
         readonly Portrait portrait;
         readonly Figure model;
         RenderTexture sheet;
 
-        public Samples(Portrait portrait, Transform parent)
+        public Samples(Portrait portrait, Transform parent, int across = Usual, int down = Rows, int side = 144)
         {
+            (Across, Down, Side) = (across, down, side);
+            cells = new Order[across * down];
             this.portrait = portrait;
             model = new Figure("Sample", parent, Art.Load<Shader>("Shaders/VertexColour"));
             model.Unseen();
@@ -215,7 +245,7 @@ namespace Glubina
             }
         }
 
-        public static Rect Area(int cell) => new Rect((float)(cell % Across) / Across, (float)(cell / Across) / Down, 1f / Across, 1f / Down);
+        public Rect Area(int cell) => new Rect((float)(cell % Across) / Across, (float)(cell / Across) / Down, 1f / Across, 1f / Down);
         public bool Busy => waiting.Count > 0;
 
         public void Clear()
@@ -259,7 +289,7 @@ namespace Glubina
                     if (sewing++ >= Tailors) return;
                     Persona looks = order.Looks;
                     Block piece = order.Piece;
-                    order.Work = Task.Run(() => piece != Block.Air ? Tailor.Piece(piece) : Tailor.Sew(looks));
+                    order.Work = Task.Run(() => Blocks.IsArm(piece) ? Smith.Picture(Arms.KindOf(piece), Arms.OreOf(piece)) : piece != Block.Air ? Tailor.Piece(piece) : Tailor.Sew(looks));
                     continue;
                 }
                 if (!order.Work.IsCompleted)
@@ -275,13 +305,16 @@ namespace Glubina
 
         void Draw(int cell, Order order)
         {
-            model.Wear(order.Looks, order.Work.Result);
+            Suit suit = order.Work.Result;
+            model.Wear(order.Looks, suit);
             order.Work = null;
-            model.Settle(order.Moves, order.At);
+            bool arm = Blocks.IsArm(order.Piece);
+            if (arm) model.Straighten();
+            else model.Settle(order.Moves, order.At);
             RenderTexture fine = RenderTexture.GetTemporary(new RenderTextureDescriptor(Side * 2, Side * 2, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4, sRGB = true }),
                 small = RenderTexture.GetTemporary(new RenderTextureDescriptor(Side, Side, RenderTextureFormat.ARGB32, 0) { sRGB = true });
             fine.filterMode = FilterMode.Bilinear;
-            portrait.Take(model, order.From, fine);
+            portrait.Take(model, arm ? order.From.Fit(suit) : order.From, fine);
             Graphics.Blit(fine, small);
             Graphics.CopyTexture(small, 0, 0, 0, 0, Side, Side, Sheet, 0, 0, cell % Across * Side, cell / Across * Side);
             RenderTexture.ReleaseTemporary(fine);

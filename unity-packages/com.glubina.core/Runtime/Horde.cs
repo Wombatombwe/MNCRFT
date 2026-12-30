@@ -277,7 +277,7 @@ namespace Glubina.Core
                 if (trap.Kind == Block.Spikes) spikes++;
                 else if (trap.Kind == Block.Turret) turrets++;
             }
-            Way weapon = run.Hero == Hero.Warrior ? Way.Blade : run.Hero == Hero.Sapper ? Way.Powder : Way.Missiles;
+            Way weapon = Armed.Group == ArmGroup.Melee ? Way.Blade : Armed.Kind == ArmKind.Bomb || Armed.Kind == ArmKind.Mortar ? Way.Powder : Way.Missiles;
             Way seen = turrets > 0 && Knows(Way.Turrets) < KnowsAll - 1 ? Way.Turrets : spikes > 2 && Knows(Way.Spikes) < KnowsAll - 1 ? Way.Spikes : weapon;
             learnt.Clear();
             forgot.Clear();

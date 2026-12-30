@@ -24,6 +24,9 @@ namespace Glubina
             ("build", "Постройки", new[] { Recipe.Supports, Recipe.Planks, Recipe.Door, Recipe.Hatches, Recipe.Bricks, Recipe.Shingles, Recipe.Lamps }),
             ("traps", "Ловушки", new[] { Recipe.Spikes, Recipe.Kegs, Recipe.Turret }),
             ("machines", "Механизмы", new[] { Recipe.Lever, Recipe.Plates, Recipe.Cord, Recipe.Rails, Recipe.Cart, Recipe.Pump }),
+            ("ironpick", "Инструменты", Array.Empty<Recipe>()),
+            ("warrior", "Ближний бой", Array.Empty<Recipe>()),
+            ("crossbow", "Дальний бой", Array.Empty<Recipe>()),
             ("mail", "Броня", Array.Empty<Recipe>()),
             ("stairs", "Стройка", Array.Empty<Recipe>())
         };
@@ -239,13 +242,14 @@ namespace Glubina
             tradeName = Headline(right, "");
             for (int i = 0; i < tabs.Length; i++)
             {
-                tabs[i] = Ui.Picture(right, "Tab", "tile", Ui.Top, new Vector2((i - (tabs.Length - 1) / 2f) * 70f, -94f), Vector2.one * 64f, Color.white).rectTransform;
+                tabs[i] = Ui.Picture(right, "Tab", "tile", Ui.Top, new Vector2((i - (tabs.Length - 1) / 2f) * 49f, -98f), Vector2.one * 47f, Color.white).rectTransform;
                 tabLights[i] = Ui.Picture(tabs[i], "On", "chosen", Ui.Half, Vector2.zero, Vector2.zero, Color.clear);
-                Ui.Spread(tabLights[i].rectTransform, 12f);
-                tabGlyphs[i] = Ui.Glyph(tabs[i], Trades[i].glyph, Ui.Half, Vector2.zero, 42f, Ui.Soft);
+                Ui.Spread(tabLights[i].rectTransform, 9f);
+                tabGlyphs[i] = Ui.Glyph(tabs[i], Trades[i].glyph, Ui.Half, Vector2.zero, 32f, Ui.Soft);
             }
             MakeWorks();
             MakeForge();
+            MakeSmithy();
             for (int i = 0; i < recipes.Length; i++)
             {
                 var view = recipes[i] = new RecipeView();
@@ -293,6 +297,108 @@ namespace Glubina
             }
         }
 
+        const int KindsAcross = 5, KindsMost = 20;
+        RectTransform smithy;
+        readonly Tile[] ores = new Tile[Arms.Ores], kinds = new Tile[KindsMost];
+        readonly RawImage[] smithIcons = new RawImage[2];
+        readonly Text[] smithCounts = new Text[2];
+        readonly List<ArmKind> smithing = new List<ArmKind>();
+        Text oreName, kindName, kindText;
+        Ore ore = Ore.Iron;
+        int kindShown;
+
+        /// <summary>Tools and weapons: what they are made of above, the kinds below, and the one under the mouse at the bottom.</summary>
+        void MakeSmithy()
+        {
+            smithy = Ui.Node(right, "Smithy", Ui.Top, new Vector2(0f, -166f), new Vector2(500f, High - 180f));
+            for (int i = 0; i < ores.Length; i++) ores[i] = new Tile(smithy, "Ore", Ui.Top, new Vector2((i - (ores.Length - 1) / 2f) * 74f, 0f), 66f);
+            oreName = Ui.Words(smithy, "OreName", Ui.Top, new Vector2(0f, -72f), new Vector2(490f, 30f), Ui.Small, TextAnchor.MiddleCenter, Ui.Gold, "Strong");
+            for (int i = 0; i < kinds.Length; i++) kinds[i] = new Tile(smithy, "Kind", Ui.Top, new Vector2((i % KindsAcross - (KindsAcross - 1) / 2f) * 94f, -108f - i / KindsAcross * 94f), 88f);
+            kindName = Ui.Words(smithy, "KindName", Ui.Top, new Vector2(0f, -490f), new Vector2(480f, 32f), Ui.Usual + 2, TextAnchor.MiddleLeft, Ui.Bright, "Strong");
+            for (int k = 0; k < 2; k++)
+            {
+                smithIcons[k] = Ui.Node(smithy, "Cost", Ui.TopLeft, new Vector2(8f + k * 130f, -524f), Vector2.one * 36f).gameObject.AddComponent<RawImage>();
+                smithIcons[k].raycastTarget = false;
+                smithCounts[k] = Ui.Words(smithy, "Have", Ui.TopLeft, new Vector2(48f + k * 130f, -527f), new Vector2(90f, 30f), Ui.Small + 1, TextAnchor.MiddleLeft, Ui.Bright, "Strong");
+            }
+            kindText = Ui.Words(smithy, "KindText", Ui.Top, new Vector2(0f, -566f), new Vector2(480f, 100f), Ui.Small - 1, TextAnchor.UpperLeft, Ui.Soft);
+        }
+
+        /// <summary>Which group of tools and weapons is shown, or null.</summary>
+        ArmGroup? Smithing => trade >= Trades.Length - 5 && trade < Trades.Length - 2 ? (ArmGroup)(trade - Trades.Length + 5) : (ArmGroup?)null;
+
+        /// <summary>The kinds of the group that is shown.</summary>
+        void Sort()
+        {
+            smithing.Clear();
+            for (int i = 0; i < Arms.Kinds; i++)
+                if (Arms.GroupOf((ArmKind)i) == Smithing) smithing.Add((ArmKind)i);
+        }
+
+        int KindAt(Vector2 point)
+        {
+            Sort();
+            int at = Array.FindIndex(kinds, t => Ui.Over(t.Area, point));
+            return at < smithing.Count ? at : -1;
+        }
+
+        void DrawSmithy(Vector2 point, float seconds)
+        {
+            int under = KindAt(point);
+            if (under >= 0) kindShown = under;
+            kindShown = Mathf.Min(kindShown, smithing.Count - 1);
+            for (int i = 0; i < ores.Length; i++)
+            {
+                Block sample = Arms.Of(smithing[smithing[kindShown] == ArmKind.Pick && !Arms.Fits(ArmKind.Pick, (Ore)i) ? 1 : kindShown], (Ore)i);
+                ores[i].Show((int)sample, 0, Pictures.Glow(sample, run));
+                ores[i].Tick(seconds, Ui.Over(ores[i].Area, point), i == (int)ore);
+            }
+            oreName.text = Hud.Name(ore) + ". " + (Smithing == ArmGroup.Tool ? ore == Ore.Gold ? "Копает быстрее всех" : ore >= Ore.Crystal ? "Копает быстро" : ore == Ore.Stone ? "Копает не спеша" : "Копает живее каменного" : Hud.Gift(ore));
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                bool there = i < smithing.Count;
+                kinds[i].Area.gameObject.SetActive(there);
+                if (!there) continue;
+                Block item = Arms.Of(smithing[i], ore);
+                kinds[i].Show((int)item, 1, Pictures.Glow(item, run), !run.CanSmith(item));
+                kinds[i].Tick(seconds, i == under, i == kindShown);
+            }
+            Block chosen = Arms.Of(smithing[kindShown], ore);
+            bool fits = Arms.Fits(smithing[kindShown], ore);
+            kindName.text = Hud.Name(smithing[kindShown], ore) + (run.Count(chosen) > 0 ? "  <color=#9a9488>есть</color>" : "");
+            kindText.text = (fits ? "" : smithing[kindShown] == ArmKind.Pick ? "Такую делают во вкладке «Снаряжение»\n" : "Из камня такое не сделать\n") + Hud.Describe(chosen, run).text;
+            var cost = Arms.Cost(chosen);
+            for (int k = 0; k < 2; k++)
+            {
+                bool needed = fits && k < cost.Count;
+                smithIcons[k].enabled = smithCounts[k].enabled = needed;
+                if (!needed) continue;
+                Pictures.Put(smithIcons[k], Pictures.Of(cost[k].item, run));
+                int have = run.Have(cost[k].item);
+                smithCounts[k].text = $"{Ui.Short(have)} / {cost[k].count}";
+                smithCounts[k].color = have >= cost[k].count ? Ui.Good : Ui.Bad;
+            }
+        }
+
+        void Smith(Vector2 point)
+        {
+            int chosen = Array.FindIndex(ores, t => Ui.Over(t.Area, point)), kind = KindAt(point);
+            if (chosen >= 0)
+            {
+                ore = (Ore)chosen;
+                sounds.Play("place", null, 0.35f);
+            }
+            else if (kind >= 0) sounds.Play(run.Smith(Arms.Of(smithing[kind], ore)) ? "craft" : "deny");
+        }
+
+        internal Vector2 PointOf(ArmGroup group) => Centre(tabs[Trades.Length - 5 + (int)group]);
+        internal Vector2 PointOf(Ore of) => Centre(ores[(int)of].Area);
+        internal Vector2 PointOf(ArmKind kind)
+        {
+            Sort();
+            return Centre(kinds[smithing.IndexOf(kind)].Area);
+        }
+
         bool Building => trade == Trades.Length - 1;
         bool Forging => trade == Trades.Length - 2;
         Block Piece(int row) => Armours.Of(mail, (Slot)row);
@@ -316,6 +422,8 @@ namespace Glubina
             foreach (Tile tile in mails) tile.Redraw();
             foreach (Tile tile in stuffs) tile.Redraw();
             foreach (Tile tile in shapes) tile.Redraw();
+            foreach (Tile tile in ores) tile.Redraw();
+            foreach (Tile tile in kinds) tile.Redraw();
             foreach (RecipeView view in recipes) view.Tile.Redraw();
         }
 
@@ -502,6 +610,11 @@ namespace Glubina
                 Work(point, many);
                 return;
             }
+            if (Smithing != null)
+            {
+                Smith(point);
+                return;
+            }
             int chosen = Forging ? Array.FindIndex(mails, t => Ui.Over(t.Area, point)) : -1;
             if (chosen >= 0)
             {
@@ -655,6 +768,8 @@ namespace Glubina
             }
             works.gameObject.SetActive(Building);
             if (Building) DrawWorks(point, seconds);
+            smithy.gameObject.SetActive(Smithing != null);
+            if (Smithing != null) DrawSmithy(point, seconds);
             forge.gameObject.SetActive(Forging);
             if (Forging) DrawForge(point, seconds);
             for (int i = 0; i < recipes.Length; i++)

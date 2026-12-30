@@ -108,6 +108,7 @@ namespace Glubina
                     run = new Run(world);
                 }
                 siege = new Siege(run);
+                Hud.Fights = siege;
             }
             else
             {
@@ -1332,6 +1333,10 @@ namespace Glubina
                         break;
                     case SiegeEvent.ShellHit:
                         sounds.Play("shell_hit", at, 0.8f);
+                        break;
+                    case SiegeEvent.Lightning:
+                        sounds.Play("bolt_hit", at, 0.6f);
+                        view.Zap(at);
                         break;
                     case SiegeEvent.ShardsFly:
                         sounds.Play("shards", at);

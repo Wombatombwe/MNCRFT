@@ -12,7 +12,7 @@ namespace Glubina
     public sealed class WorldView : MonoBehaviour
     {
         const int Grid = 8, TilesAtMost = 128;
-        const int CrackStages = 6, Fires = 12, EndOfTimber = 61, SparksAtMost = 400;
+        const int CrackStages = 6, Fires = 12, EndOfTimber = 61, SparksAtMost = 700;
 
         static readonly int FlameId = Shader.PropertyToID("_GlubinaFlame");
         static readonly int LampId = Shader.PropertyToID("_GlubinaLamp");
@@ -712,8 +712,11 @@ namespace Glubina
 
         public void Burst(Cell at, Block block, int count)
         {
-            Cell air = Blocks.IsOpaque(run.World.Get(at)) ? at.Up : at;
-            debrisProperties.SetVector(LocalId, new Vector4(run.Light.Sky(air) / 15f, run.Light.Lamp(air) / 15f, 0f, 0f));
+            // Dust of a wall is lit from where the wall is open.
+            int sky = run.Light.Sky(at), lamp = run.Light.Lamp(at);
+            if (Blocks.IsOpaque(run.World.Get(at)))
+                foreach (Cell side in Cell.Neighbours) (sky, lamp) = (Mathf.Max(sky, run.Light.Sky(at + side)), Mathf.Max(lamp, run.Light.Lamp(at + side)));
+            debrisProperties.SetVector(LocalId, new Vector4(sky / 15f, lamp / 15f, 0f, 0f));
             debris.GetComponent<ParticleSystemRenderer>().SetPropertyBlock(debrisProperties);
             Color32 colour = tileColours[Blocks.HasStuff(Blocks.Base(block)) ? Stuffs.Info(Blocks.StuffOf(block) == Stuff.None ? Stuff.Oak : Blocks.StuffOf(block)).Side : (int)block];
             for (int i = 0; i < count; i++)
@@ -772,7 +775,71 @@ namespace Glubina
             Graphics.RenderMesh(parameters, flesh, 0, Matrix4x4.TRS(to, way, Vector3.one * 0.2f));
         }
 
-        float sporesOwed, flamesOwed;
+        float sporesOwed, flamesOwed, flash;
+        Vector3 flashAt;
+
+        /// <summary>Fire and smoke from the mouth of a gun, and light all around for a moment.</summary>
+        public void Flash(Vector3 at, Vector3 way, float much)
+        {
+            (flash, flashAt) = (0.07f, at + way * 0.5f);
+            for (int i = 0; i < 5; i++)
+                sparks.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at + way * (0.05f + 0.07f * i * much) + Random.insideUnitSphere * 0.03f,
+                    velocity = way * 1.5f,
+                    startSize = (0.24f - 0.035f * i) * Mathf.Sqrt(much),
+                    startLifetime = 0.09f,
+                    startColor = new Color(1f, 0.95f - 0.09f * i, 0.7f - 0.12f * i, 1f)
+                }, 1);
+            for (int i = 0; i < (int)(16 * much); i++)
+                sparks.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at + way * Random.Range(0f, 0.12f),
+                    velocity = way * Random.Range(2f, 9f) * Mathf.Sqrt(much) + Random.insideUnitSphere * 1.6f * much,
+                    startSize = Random.Range(0.02f, 0.09f) * Mathf.Sqrt(much),
+                    startLifetime = Random.Range(0.06f, 0.2f),
+                    startColor = new Color(1f, Random.Range(0.6f, 0.92f), Random.Range(0.25f, 0.6f), 1f)
+                }, 1);
+            for (int i = 0; i < (int)(9 * much); i++)
+                sparks.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at + way * Random.Range(0.1f, 0.4f),
+                    velocity = way * Random.Range(0.4f, 1.8f) + Random.insideUnitSphere * 0.35f + Vector3.up * 0.25f,
+                    startSize = Random.Range(0.08f, 0.22f) * Mathf.Sqrt(much),
+                    startLifetime = Random.Range(0.5f, 1.3f),
+                    startColor = new Color(0.6f, 0.58f, 0.55f, 0.16f)
+                }, 1);
+        }
+
+        /// <summary>A small stroke of lightning.</summary>
+        public void Zap(Vector3 at)
+        {
+            (flash, flashAt) = (0.06f, at);
+            for (int i = 0; i < 14; i++)
+                sparks.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at + Random.insideUnitSphere * 0.35f,
+                    velocity = Random.insideUnitSphere * 4f,
+                    startSize = Random.Range(0.02f, 0.07f),
+                    startLifetime = Random.Range(0.08f, 0.3f),
+                    startColor = new Color(Random.Range(0.45f, 0.8f), 1f, 0.95f, 1f)
+                }, 1);
+        }
+
+        /// <summary>A tongue of fire ahead, or a little smoke when there is no oil.</summary>
+        public void Breathe(Vector3 at, Vector3 way, bool burns)
+        {
+            if (burns) (flash, flashAt) = (0.12f, at + way * 1.6f);
+            for (int i = 0; i < (burns ? 24 : 2); i++)
+                sparks.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at + way * Random.Range(0f, 0.3f),
+                    velocity = way * Random.Range(7f, 11f) + Random.insideUnitSphere * 1.5f,
+                    startSize = Random.Range(0.06f, 0.26f),
+                    startLifetime = Random.Range(0.3f, 0.6f),
+                    startColor = burns ? new Color(1f, Random.Range(0.3f, 0.75f), 0.1f, 0.85f) : new Color(0.5f, 0.5f, 0.5f, 0.2f)
+                }, 1);
+        }
 
         /// <summary>A cloud of glowing spores.</summary>
         public void Spores(Vector3 at, float thick, float seconds)
@@ -852,7 +919,11 @@ namespace Glubina
                 near.Sort((a, b) => a.away.CompareTo(b.away));
                 for (int i = 0; i < Fires; i++) fires[i] = i < near.Count ? new Vector4(near[i].at.x, near[i].at.y, near[i].at.z, 1f) : Vector4.zero;
             }
+            flash = Mathf.MoveTowards(flash, 0f, seconds);
+            Vector4 kept = fires[Fires - 1];
+            if (flash > 0f) fires[Fires - 1] = new Vector4(flashAt.x, flashAt.y, flashAt.z, 1f);
             Shader.SetGlobalVectorArray(FiresId, fires);
+            fires[Fires - 1] = kept;
             Shader.SetGlobalFloat(FlickerId, 0.93f + 0.12f * Mathf.PerlinNoise(Time.time * 5f, 7f));
 
             if (Settings.Now.Beauty == Beauty.Low || Time.timeScale == 0f) return;
@@ -1013,7 +1084,7 @@ namespace Glubina
             // Without a place in the picture of skins it shows its plain colour.
             var mesh = new Mesh { name = "Cube" };
             mesh.SetVertices(vertices);
-            // Globs take their colour from here; debris brings its own.
+            // Globs take their colour from here.
             var colours = new List<Color32>();
             for (int i = 0; i < vertices.Count; i++) colours.Add(colour);
             mesh.SetColors(colours);
@@ -1062,7 +1133,8 @@ namespace Glubina
             shape.enabled = false;
             var look = holder.GetComponent<ParticleSystemRenderer>();
             look.renderMode = ParticleSystemRenderMode.Mesh;
-            look.mesh = cube;
+            // Its colours are multiplied by those of the mesh.
+            look.mesh = MakeCube(new Color32(255, 255, 255, 255));
             look.sharedMaterial = colours;
             // The shader converts vertex colours itself.
             look.applyActiveColorSpace = false;

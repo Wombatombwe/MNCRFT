@@ -18,7 +18,7 @@ namespace Glubina
         static readonly int LocalId = Shader.PropertyToID("_Local");
 
         /// <summary>One arm before the eyes: a hand, and behind it the rest in a straight line.</summary>
-        sealed class Arm
+        sealed class Limb
         {
             public readonly Transform[] Parts = new Transform[3];
             public readonly MeshRenderer[] Shown = new MeshRenderer[3];
@@ -29,7 +29,7 @@ namespace Glubina
         readonly Figure body;
         readonly Trail trail;
         readonly Transform trailPlace;
-        readonly Arm right, left;
+        readonly Limb right, left;
         readonly Sewing sewing = new Sewing();
         readonly MaterialPropertyBlock paint = new MaterialPropertyBlock();
         GameObject held, lamp;
@@ -51,6 +51,7 @@ namespace Glubina
             body.Root.gameObject.SetActive(false);
             right = MakeArm("RightArm", hands);
             left = MakeArm("LeftArm", hands);
+            gleam = new Gleam(body.Root);
             trail = new Trail(Art.Load<Shader>("Shaders/Trail"));
             trailPlace = new GameObject("Trail").transform;
             trailPlace.gameObject.AddComponent<MeshFilter>().sharedMesh = trail.Mesh;
@@ -67,12 +68,13 @@ namespace Glubina
         {
             body.Destroy();
             trail.Destroy();
+            gleam.Destroy();
             if (trailPlace) Object.Destroy(trailPlace.gameObject);
         }
 
-        Arm MakeArm(string name, Transform hands)
+        Limb MakeArm(string name, Transform hands)
         {
-            var arm = new Arm();
+            var arm = new Limb();
             var parts = new[] { "Hand", "Fore", "Upper" };
             for (int i = 0; i < 3; i++)
             {
@@ -116,11 +118,73 @@ namespace Glubina
                 body.Hide((Part)i, from == Sight3.Eyes && (!ownBody || Array.IndexOf(AboveNeck, (Part)i) >= 0), shadows);
         }
 
-        /// <summary>The same thing as before the eyes, as large as it is.</summary>
-        public void Give(GameObject tool, bool piece, Vector3 grip, float size)
+        void Drop()
         {
             if (held) Object.Destroy(held);
             held = null;
+            arm?.Destroy();
+            arm = null;
+        }
+
+        /// <summary>A tool or a weapon that follows its own movements.</summary>
+        public void Give(Arm what)
+        {
+            Drop();
+            arm = new ArmModel(what, body.Root);
+        }
+
+        ArmModel arm;
+        /// <summary>The tool or weapon outside, or null.</summary>
+        internal ArmModel Held => arm;
+        readonly Gleam gleam;
+        /// <summary>How much the hands follow what they hold, and how much the left one does.</summary>
+        float grasp = 1f, both;
+
+        void Wield(ArmPlay play, in Moves moves, int shots, bool thrown, float seconds)
+        {
+            Motion motion = play.Motion;
+            bool free = moves.Swimming || moves.Gesturing > 0f || moves.ToMouth > 0f;
+            grasp = Mathf.MoveTowards(grasp, free ? 0f : 1f, seconds * 7f);
+            both = Mathf.MoveTowards(both, free ? 0f : arm.Twin ? 1f : play.LeftOutside, seconds * 7f);
+            Pose pose = play.Outside;
+            float size = body.Size, rise = play.Rise * play.Rise, step = body.Swinging * 0.0012f * play.Calm;
+            Quaternion aim = Quaternion.Euler(Mathf.Clamp(moves.Down, -55f, 55f) * 0.7f * (1f - play.Calm), 0f, 0f);
+            Vector3 chest = body.Root.InverseTransformPoint(body.Shoulders);
+            Vector3 Put(Vector3 at) => chest + aim * at + new Vector3(0f, -0.35f * rise, step);
+            Quaternion turn = aim * Quaternion.Euler(motion.Flourish * rise, 0f, 0f) * pose.Turn;
+            arm.Hold(Put(pose.At), turn, 1f);
+            var (fist, way) = arm.Right;
+            Vector3 there = body.Reach(true, fist, way, grasp);
+            Transform root = arm.Root.transform;
+            if (grasp < 1f)
+            {
+                Transform hand = body[Part.HandR];
+                root.rotation = Quaternion.Slerp(Quaternion.LookRotation(-hand.up, hand.forward), root.rotation, grasp);
+                there += root.position - arm.Right.fist;
+                root.position = there;
+            }
+            else root.position += there - fist;
+            Vector3 down = body.Root.InverseTransformDirection(Vector3.down);
+            arm.Tick(play, pose, shots, thrown, down, aim * Vector3.forward, seconds);
+            if (arm.Twin)
+            {
+                Pose twin = play.TwinOutside;
+                Vector3 at = Put(twin.At);
+                arm.HoldTwin(at, aim * twin.Turn, 1f);
+            }
+            if (both > 0f)
+            {
+                var (other, along) = arm.Left(pose);
+                Vector3 got = body.Reach(false, other, along, both);
+                if (arm.Twin) arm.Twin.position = got;
+            }
+            else body.Reach(false, body[Part.HandL].position, Vector3.up, 0f);
+        }
+
+        /// <summary>The same thing as before the eyes, as large as it is.</summary>
+        public void Give(GameObject tool, bool piece, Vector3 grip, float size)
+        {
+            Drop();
             if (!tool) return;
             held = Object.Instantiate(tool);
             foreach (Animation moving in held.GetComponentsInChildren<Animation>()) moving.enabled = false;
@@ -144,14 +208,17 @@ namespace Glubina
         }
 
         /// <summary>Puts a hand somewhere. All of it in the world: the way of the handle in the fist, and where the elbow should be.</summary>
-        void Reach(Arm arm, Vector3 fist, Vector3 handle, Vector3 elbow)
+        void Reach(Limb arm, Vector3 fist, Vector3 handle, Vector3 elbow)
         {
             Vector3 back = (elbow - fist).normalized, flat = (back - handle * Vector3.Dot(back, handle)).normalized, ahead = (handle - back * Vector3.Dot(back, handle)).normalized;
             arm.Parts[0].SetPositionAndRotation(fist, Quaternion.LookRotation(handle, flat));
             Quaternion along = Quaternion.LookRotation(ahead, back);
             float size = arm.Parts[0].lossyScale.x;
-            arm.Parts[1].SetPositionAndRotation(fist + back * (arm.Fore * size), along);
-            arm.Parts[2].SetPositionAndRotation(fist + back * ((arm.Fore + arm.Upper) * size), along);
+            // However far the hand is, the arm goes on until it leaves the picture.
+            float longer = Mathf.Clamp((elbow - fist).magnitude / ((arm.Fore + arm.Upper) * size), 1f, 2f);
+            arm.Parts[1].SetPositionAndRotation(fist + back * (arm.Fore * longer * size), along);
+            arm.Parts[2].SetPositionAndRotation(fist + back * ((arm.Fore + arm.Upper) * longer * size), along);
+            for (int i = 1; i < 3; i++) arm.Parts[i].localScale = new Vector3(Near, Near * longer, Near);
         }
 
         public void ReachRight(Vector3 fist, Vector3 handle, Vector3 elbow) => Reach(right, fist, handle, elbow);
@@ -162,21 +229,23 @@ namespace Glubina
         {
             set
             {
-                foreach (Arm arm in new[] { right, left })
+                foreach (Limb arm in new[] { right, left })
                     foreach (MeshRenderer part in arm.Shown) part.enabled = value && dressed;
             }
         }
 
-        public void Place(Vector3 feet, float yaw, in Moves moves, float sky, float lamplight, bool lit, bool burning, Camera eye, float seconds)
+        internal void Place(Vector3 feet, float yaw, in Moves moves, float sky, float lamplight, bool lit, bool burning, Camera eye, float seconds, ArmPlay play = null, int shots = 0, bool thrown = false)
         {
             Dress();
             var way = Quaternion.Euler(0f, yaw, 0f);
             // From the eyes one looks down along the chest, not from inside of it.
             body.Root.SetPositionAndRotation(feet - way * Vector3.forward * (from == Sight3.Eyes ? 0.24f : 0f), way);
             body.Pose(moves, seconds);
+            if (arm != null) Wield(play, moves, shots, thrown, seconds);
+            else both = 0f;
             body.Paint(sky, lamplight);
             paint.SetVector(LocalId, new Vector4(sky, lamplight, 1f, 0f));
-            foreach (Arm arm in new[] { right, left })
+            foreach (Limb arm in new[] { right, left })
                 foreach (MeshRenderer part in arm.Shown) part.SetPropertyBlock(paint);
 
             bool seen = from != Sight3.Eyes;
@@ -185,13 +254,27 @@ namespace Glubina
                 if (held.activeSelf != seen) held.SetActive(seen);
                 if (seen) view.Paint(held, sky, lamplight, burning ? 1.2f : 0f);
             }
+            if (arm != null)
+            {
+                arm.Show(seen);
+                if (seen)
+                {
+                    view.Paint(arm.Root, sky, lamplight, 0f);
+                    if (arm.Twin) view.Paint(arm.Twin.gameObject, sky, lamplight, 0f);
+                }
+                gleam.Tick(seen && play.Cuts && arm.Gleams, arm.Edge, Gleam.Of(arm.Arm.Ore), seconds);
+            }
+            else gleam.Tick(false, default, Color.white, seconds);
             if (lamp.activeSelf != seen) lamp.SetActive(seen);
             if (seen)
             {
                 // It always hangs straight down from the hand.
                 lamp.transform.rotation = way * hangs;
                 Transform hand = body[Part.HandL];
-                lamp.transform.position = hand.position - Vector3.up * (0.47f * body.Size);
+                Vector3 hangsAt = hand.position - Vector3.up * (0.47f * body.Size);
+                // With both hands busy it hangs on the belt.
+                if (both > 0f) hangsAt = Vector3.Lerp(hangsAt, feet + way * new Vector3(-0.36f, 0.42f, 0.06f) * body.Size, Mathf.SmoothStep(0f, 1f, both));
+                lamp.transform.position = hangsAt;
                 view.Paint(lamp, sky, lamplight, lit ? 1.3f : 0f, view.Blue * 0.85f);
             }
 

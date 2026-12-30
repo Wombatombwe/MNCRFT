@@ -556,7 +556,7 @@ namespace Glubina
             int cell = thumbs.Count;
             thumbs.Add(new Thumb { Cell = cell, Looks = who, From = place, Moves = moves, At = 1.4f });
             tile.Picture.texture = samples.Sheet;
-            tile.Picture.uvRect = Samples.Area(cell);
+            tile.Picture.uvRect = samples.Area(cell);
         }
 
         float Slider(Trait trait, float y)

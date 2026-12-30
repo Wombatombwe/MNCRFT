@@ -148,7 +148,7 @@ namespace Glubina.Core
             for (int i = Quick; i < Size; i++) Put(i - Quick < things.Count ? things[i - Quick] : Block.Air, i);
         }
 
-        static int Order(Block item) => (item == Block.Pick || item == Block.Weapon ? 0 : Run.Meal(item).food > 0f ? 1 : Blocks.IsArmour(item) ? 0 : IsStuff(item) ? 2 : Blocks.IsTrap(item) || Blocks.IsMachine(item) || item == Block.Cart || item == Block.Pump ? 4 : 3) * 10000 + (int)item;
+        static int Order(Block item) => (item == Block.Pick || item == Block.Weapon ? 0 : Run.Meal(item).food > 0f ? 1 : Blocks.IsArmour(item) || Blocks.IsArm(item) ? 0 : IsStuff(item) ? 2 : Blocks.IsTrap(item) || Blocks.IsMachine(item) || item == Block.Cart || item == Block.Pump ? 4 : 3) * 10000 + (int)item;
 
         internal void Write(BinaryWriter to)
         {
