@@ -13,7 +13,7 @@ using Random = UnityEngine.Random;
 namespace Glubina
 {
     /// <summary>Owns one world: builds it, advances it, and shows the title, pause and end screens.</summary>
-    public sealed class Game : MonoBehaviour
+    public sealed partial class Game : MonoBehaviour
     {
         const float SaveEvery = 30f;
 
@@ -516,7 +516,7 @@ namespace Glubina
         }
 
         /// <summary>Shows cards and waits. The game goes on after a choice.</summary>
-        void Offer(string heading, string text, Choice[] cards, string below, Action<int> chosen, bool leave = false, int away = int.MaxValue, Press[] presses = null, bool controls = false)
+        void Offer(string heading, string text, Choice[] cards, string below, Action<int> chosen, bool leave = false, int away = int.MaxValue, Press[] presses = null, bool controls = false, string esc = "Ничего не менять")
         {
             leaving = away == int.MaxValue ? cards.Length - 1 : away;
             pick = chosen;
@@ -525,7 +525,7 @@ namespace Glubina
             choices = cards.Length;
             marked = 0;
             cardsShown = Time.unscaledTime;
-            hud.ShowCards(heading, text, cards, below, presses ?? (leave ? new[] { new Press(Key.Escape, "Esc", away == int.MaxValue ? "Уйти" : "Ничего не менять") } : Array.Empty<Press>()), controls);
+            hud.ShowCards(heading, text, cards, below, presses ?? (leave ? new[] { new Press(Key.Escape, "Esc", away == int.MaxValue ? "Уйти" : esc) } : Array.Empty<Press>()), controls);
             hud.MarkCard(marked);
         }
 
@@ -594,6 +594,7 @@ namespace Glubina
             {
                 Helper helper = playing ? Settler() : null;
                 if (playing && siege.Riding != null) return siege.Riding.Speed > 3f ? "" : "W — разгон    S — тормоз и назад    A, D — куда свернуть    E — выйти";
+                if (helper == null && Local() is Dweller local) return $"E — {Hud.Name(local)}, {Hud.Name(local.Town.Race, local.Calling)}";
                 if (helper != null) return $"E — {Hud.Name(helper)}, {Hud.Name(helper.Job).ToLowerInvariant()}";
                 if (playing && siege.Helpers.Count > 0 && player.Target is Cell fire && run.World.Get(fire) == Block.Hearth) return "E — кладовая";
                 if (playing && Ride() is Cart cart)
@@ -708,6 +709,7 @@ namespace Glubina
             {
                 Helper helper = Settler();
                 if (helper != null) TalkTo(helper);
+                else if (Local() is Dweller local) TalkTo(local);
                 else if (Ride() is Cart cart) Use(cart);
                 else if (player.Target is Cell thing && siege.Turn(thing)) return;
                 else if (siege.Helpers.Count > 0 && player.Target is Cell fire && run.World.Get(fire) == Block.Hearth) OpenStore("");
@@ -998,6 +1000,7 @@ namespace Glubina
         {
             deepest = Mathf.Min(deepest, player.Feet.Y);
             ReactToSiege();
+            HearOfTowns();
             MeetEnemies();
             LookUp();
             Swim(seconds);

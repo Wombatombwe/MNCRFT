@@ -153,7 +153,8 @@ namespace Glubina.Core.Tests
                 foreach (Ruin ruin in land.RuinsNear(land.Camp.X + x * 60, land.Camp.Z + z * 60, 30)) (ruin.Cell.Y > Land.Sea - 2 ? above : below).Add(ruin.Cell);
             }
             TestContext.WriteLine($"{above.Count} above, {below.Count} below in 540 by 540");
-            Assert.That(above.Count, Is.InRange(20, 45));
+            // Towns have taken the places of some.
+            Assert.That(above.Count, Is.InRange(15, 45));
             Assert.That(below.Count, Is.InRange(20, 130));
         }
 

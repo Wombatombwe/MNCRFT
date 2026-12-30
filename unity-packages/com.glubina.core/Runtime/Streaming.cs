@@ -36,7 +36,9 @@ namespace Glubina.Core
 
         Column Make(int x, int z, byte[] kept)
         {
+            float now = world.Land.Now;
             Column column = kept == null ? world.Land.Make(x, z) : ColumnPacker.Unpack(x, z, world.SizeY, kept);
+            column.Dated = now;
             LightMap.First(column, world);
             World.Mark(column);
             return column;

@@ -188,6 +188,8 @@ namespace Glubina
             if (pot != null && !siege.Helpers.Any(h => h.Job == Job.Cook)) pot.Root.SetActive(false);
         }
 
+        TownView towns;
+        internal TownView Towns => towns;
         Figure pot;
 
         /// <summary>The cook's pot stands between him and the fire.</summary>
@@ -405,6 +407,8 @@ namespace Glubina
                 if (enemy.Burn > 0f) view.Smoulder(new Vector3(enemy.Body.X, enemy.MiddleY, enemy.Body.Z), seconds * 0.5f);
             DrawSites(player, seconds);
             DrawHelpers(player, seconds);
+            towns ??= run.World.Towns != null ? new TownView(run, view, siege, transform) : null;
+            towns?.Draw(player, seconds);
             DrawTraps(player, seconds);
             DrawPumps(player, seconds);
             DrawMachines(player, seconds);

@@ -175,6 +175,10 @@ namespace Glubina
                 case Block.Basalt: return $"{count} базальта";
                 case Block.Torch: return $"{count} {Plural(count, "факел", "факела", "факелов")}";
                 case Block.Berries: return $"{count} {Plural(count, "ягода", "ягоды", "ягод")}";
+                case Block.Meat: return $"{count} мяса";
+                case Block.Hide: return $"{count} {Plural(count, "шкура", "шкуры", "шкур")}";
+                case Block.Stew: return $"{count} {Plural(count, "похлёбка", "похлёбки", "похлёбок")}";
+                case Block.CopperOre: return $"{count} меди";
                 case Block.Mushroom: return $"{count} {Plural(count, "гриб", "гриба", "грибов")}";
                 default: return $"{count} {Plural(count, "корень", "корня", "корней")}";
             }

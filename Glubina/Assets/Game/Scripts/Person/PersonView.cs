@@ -49,6 +49,7 @@ namespace Glubina
             var shader = Art.Load<Shader>("Shaders/VertexColour");
             body = new Figure("Person", null, shader);
             body.Root.gameObject.SetActive(false);
+            grip = new Wielder(body);
             right = MakeArm("RightArm", hands);
             left = MakeArm("LeftArm", hands);
             gleam = new Gleam(body.Root);
@@ -122,65 +123,21 @@ namespace Glubina
         {
             if (held) Object.Destroy(held);
             held = null;
-            arm?.Destroy();
-            arm = null;
+            grip.Give(null);
         }
 
         /// <summary>A tool or a weapon that follows its own movements.</summary>
         public void Give(Arm what)
         {
             Drop();
-            arm = new ArmModel(what, body.Root);
+            grip.Give(what);
         }
 
-        ArmModel arm;
+        readonly Wielder grip;
+        ArmModel arm => grip.Held;
         /// <summary>The tool or weapon outside, or null.</summary>
         internal ArmModel Held => arm;
         readonly Gleam gleam;
-        /// <summary>How much the hands follow what they hold, and how much the left one does.</summary>
-        float grasp = 1f, both;
-
-        void Wield(ArmPlay play, in Moves moves, int shots, bool thrown, float seconds)
-        {
-            Motion motion = play.Motion;
-            bool free = moves.Swimming || moves.Gesturing > 0f || moves.ToMouth > 0f;
-            grasp = Mathf.MoveTowards(grasp, free ? 0f : 1f, seconds * 7f);
-            both = Mathf.MoveTowards(both, free ? 0f : arm.Twin ? 1f : play.LeftOutside, seconds * 7f);
-            Pose pose = play.Outside;
-            float size = body.Size, rise = play.Rise * play.Rise, step = body.Swinging * 0.0012f * play.Calm;
-            Quaternion aim = Quaternion.Euler(Mathf.Clamp(moves.Down, -55f, 55f) * 0.7f * (1f - play.Calm), 0f, 0f);
-            Vector3 chest = body.Root.InverseTransformPoint(body.Shoulders);
-            Vector3 Put(Vector3 at) => chest + aim * at + new Vector3(0f, -0.35f * rise, step);
-            Quaternion turn = aim * Quaternion.Euler(motion.Flourish * rise, 0f, 0f) * pose.Turn;
-            arm.Hold(Put(pose.At), turn, 1f);
-            var (fist, way) = arm.Right;
-            Vector3 there = body.Reach(true, fist, way, grasp);
-            Transform root = arm.Root.transform;
-            if (grasp < 1f)
-            {
-                Transform hand = body[Part.HandR];
-                root.rotation = Quaternion.Slerp(Quaternion.LookRotation(-hand.up, hand.forward), root.rotation, grasp);
-                there += root.position - arm.Right.fist;
-                root.position = there;
-            }
-            else root.position += there - fist;
-            Vector3 down = body.Root.InverseTransformDirection(Vector3.down);
-            arm.Tick(play, pose, shots, thrown, down, aim * Vector3.forward, seconds);
-            if (arm.Twin)
-            {
-                Pose twin = play.TwinOutside;
-                Vector3 at = Put(twin.At);
-                arm.HoldTwin(at, aim * twin.Turn, 1f);
-            }
-            if (both > 0f)
-            {
-                var (other, along) = arm.Left(pose);
-                Vector3 got = body.Reach(false, other, along, both);
-                if (arm.Twin) arm.Twin.position = got;
-            }
-            else body.Reach(false, body[Part.HandL].position, Vector3.up, 0f);
-        }
-
         /// <summary>The same thing as before the eyes, as large as it is.</summary>
         public void Give(GameObject tool, bool piece, Vector3 grip, float size)
         {
@@ -241,8 +198,8 @@ namespace Glubina
             // From the eyes one looks down along the chest, not from inside of it.
             body.Root.SetPositionAndRotation(feet - way * Vector3.forward * (from == Sight3.Eyes ? 0.24f : 0f), way);
             body.Pose(moves, seconds);
-            if (arm != null) Wield(play, moves, shots, thrown, seconds);
-            else both = 0f;
+            grip.Wield(play, moves, shots, thrown, seconds);
+            float both = grip.Both;
             body.Paint(sky, lamplight);
             paint.SetVector(LocalId, new Vector4(sky, lamplight, 1f, 0f));
             foreach (Limb arm in new[] { right, left })

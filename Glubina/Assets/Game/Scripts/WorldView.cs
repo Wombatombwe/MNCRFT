@@ -71,7 +71,7 @@ namespace Glubina
         float nextFires, sparksOwed, motesOwed;
         MaterialPropertyBlock crackProperties, debrisProperties, globProperties;
         Mesh cube, rock, stone, moss, ice, gem, flesh;
-        ParticleSystem debris, sparks;
+        ParticleSystem debris, sparks, smoke;
         GameObject torchModel;
         AudioClip torchSound;
         Color fog;
@@ -112,6 +112,7 @@ namespace Glubina
             flesh = MakeCube(new Color32(205, 84, 110, 255));
             debris = MakeDebris();
             sparks = MakeSparks();
+            smoke = MakeSmoke();
             Fluids = new GameObject("Fluids").AddComponent<FluidView>();
             Fluids.transform.SetParent(transform, false);
             Fluids.Show(run);
@@ -1115,6 +1116,41 @@ namespace Glubina
             look.applyActiveColorSpace = false;
             look.shadowCastingMode = ShadowCastingMode.Off;
             return system;
+        }
+
+        /// <summary>Soft squares that grow, lean with the wind and go.</summary>
+        ParticleSystem MakeSmoke()
+        {
+            ParticleSystem system = MakeSparks();
+            system.gameObject.name = "Smoke";
+            ParticleSystem.MainModule main = system.main;
+            main.maxParticles = 700;
+            ParticleSystem.SizeOverLifetimeModule size = system.sizeOverLifetime;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(1f, 1f)));
+            ParticleSystem.ColorOverLifetimeModule fade = system.colorOverLifetime;
+            fade.enabled = true;
+            var gone = new Gradient();
+            gone.SetKeys(new[] { new GradientColorKey(Color.white, 0f) }, new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.12f), new GradientAlphaKey(0.6f, 0.5f), new GradientAlphaKey(0f, 1f) });
+            fade.color = gone;
+            ParticleSystem.RotationOverLifetimeModule turn = system.rotationOverLifetime;
+            turn.enabled = true;
+            turn.z = new ParticleSystem.MinMaxCurve(-0.35f, 0.35f);
+            return system;
+        }
+
+        /// <summary>One puff out of a chimney. The lighter one is of wood, the dark one of oil and coal.</summary>
+        public void Puff(Vector3 at, bool dark, float daylight)
+        {
+            float shade = (dark ? Random.Range(0.16f, 0.26f) : Random.Range(0.62f, 0.76f)) * Mathf.Lerp(0.18f, 1f, daylight);
+            smoke.Emit(new ParticleSystem.EmitParams
+            {
+                position = at + new Vector3(Random.Range(-0.18f, 0.18f), 0f, Random.Range(-0.18f, 0.18f)),
+                velocity = new Vector3(0.45f + Random.Range(-0.12f, 0.12f), Random.Range(0.9f, 1.3f), 0.2f + Random.Range(-0.12f, 0.12f)),
+                startSize = Random.Range(0.9f, 1.6f) * (dark ? 1.25f : 1f),
+                rotation = Random.Range(0f, 90f),
+                startLifetime = Random.Range(3.5f, 6f),
+                startColor = new Color(shade, shade * 0.97f, shade * 0.94f, dark ? 0.55f : 0.36f)
+            }, 1);
         }
 
         ParticleSystem MakeDebris()

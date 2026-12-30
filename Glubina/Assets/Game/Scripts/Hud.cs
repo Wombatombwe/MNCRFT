@@ -429,6 +429,7 @@ namespace Glubina
                 siteMark.color = nearby.color = new Color(0.35f, 0.9f, 0.8f);
                 Lead("Свежая пещера", cave, body, yaw);
             }
+            if (!siteMark.enabled) LeadToTown(world, body, yaw);
             keeperBar.SetActive(siege.Keeper != null);
             if (siege.Keeper != null)
             {

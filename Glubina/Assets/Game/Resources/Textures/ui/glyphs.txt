@@ -111,3 +111,4 @@ legs
 boots
 eye
 hidden
+town

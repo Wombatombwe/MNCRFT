@@ -9,7 +9,7 @@ namespace Glubina.Core
     public sealed class Save
     {
         const uint Magic = 0x42554C47; // "GLUB"
-        const int Version = 20, OldestVersion = 2;
+        const int Version = 21, OldestVersion = 2;
         const int MaxCells = 64 * 1024 * 1024;
 
         public Run Run;
@@ -48,13 +48,13 @@ namespace Glubina.Core
                 to.Write(Slot);
                 Run.Fluids.Write(to);
             }
-            byte[] rest = state.ToArray();
-            return () => Pack(world, feet, land, rest);
+            byte[] rest = state.ToArray(), towns = world.Towns?.ToBytes() ?? Array.Empty<byte>();
+            return () => Pack(world, feet, land, rest, towns);
         }
 
         public byte[] ToBytes() => Snapshot()();
 
-        static byte[] Pack(World world, Cell feet, List<(Column column, bool stays)> land, byte[] rest)
+        static byte[] Pack(World world, Cell feet, List<(Column column, bool stays)> land, byte[] rest, byte[] towns)
         {
             var content = new MemoryStream();
             using (var packed = new DeflateStream(content, CompressionLevel.Fastest, true))
@@ -74,6 +74,8 @@ namespace Glubina.Core
                     to.Write(x);
                     to.Write(z);
                 }
+                to.Write(towns.Length);
+                to.Write(towns);
                 to.Write(rest);
             }
             using (var to = new BinaryWriter(content, System.Text.Encoding.UTF8, true))
@@ -127,6 +129,13 @@ namespace Glubina.Core
                     int lived = from.ReadInt32();
                     if (lived < 0 || lived > MaxCells) throw new InvalidDataException("Bad land.");
                     for (int i = 0; i < lived; i++) if (endless) world.Land.Lived.Add((from.ReadInt32(), from.ReadInt32()));
+                }
+                if (version >= 21)
+                {
+                    int length = from.ReadInt32();
+                    if (length < 0 || length > MaxCells) throw new InvalidDataException("Bad towns.");
+                    byte[] towns = from.ReadBytes(length);
+                    if (endless) world.Towns.Read(towns);
                 }
                 ReadLand(new MemoryStream(content), world, feet, hearth, version);
             }
@@ -210,6 +219,14 @@ namespace Glubina.Core
                 foreach (Cell c in new[] { hearth, feet })
                     for (int z = -1; z <= 1; z++)
                     for (int x = -1; x <= 1; x++) world.Land.Lived.Add(((c.X >> 4) + x, (c.Z >> 4) + z));
+            }
+            // Towns came with version 21, and keep away in the same way.
+            if (version < 21)
+            {
+                foreach (var (x, z, stays, bytes) in places) world.Land.Used.Add((x, z));
+                foreach (Cell c in new[] { hearth, feet })
+                    for (int z = -2; z <= 2; z++)
+                    for (int x = -2; x <= 2; x++) world.Land.Used.Add(((c.X >> 4) + x, (c.Z >> 4) + z));
             }
             world.Ensure(hearth, Streaming.HomeReach);
             world.Ensure(feet, Streaming.HomeReach);

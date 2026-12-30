@@ -19,7 +19,7 @@ namespace Glubina.Core
     public sealed partial class Land
     {
         /// <summary>Changes when the same seed no longer gives the same land.</summary>
-        public const int Making = 3;
+        public const int Making = 4;
         /// <summary>First dry row above open water, and the highest the land reaches.</summary>
         public const int Sea = 155, Highest = 238;
         /// <summary>Storeys of caverns, from the top.</summary>
@@ -300,7 +300,7 @@ namespace Glubina.Core
             }
         }
 
-        static int Floor(int a, int step) => a >= 0 ? a / step : -((step - 1 - a) / step);
+        internal static int Floor(int a, int step) => a >= 0 ? a / step : -((step - 1 - a) / step);
 
         /// <summary>The storey whose rows a height belongs to.</summary>
         static int StoreyOf(int y) => y >= 129 ? 0 : y >= 82 ? 1 : y >= 38 ? 2 : 3;

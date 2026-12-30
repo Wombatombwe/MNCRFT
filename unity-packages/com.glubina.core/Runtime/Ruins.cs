@@ -37,6 +37,9 @@ namespace Glubina.Core
             Reach = Math.Max(x, z) + Yard;
         }
 
+        /// <summary>Only a place and a turn, for what is drawn in the same way.</summary>
+        internal Ruin(Cell cell, int turn) => (Cell, Turn) = (cell, turn);
+
         internal const int Yard = 4;
 
         public static Relic? RelicOf(RuinKind kind)
@@ -183,7 +186,14 @@ namespace Glubina.Core
             return best;
         }
 
-        bool Bad(Ruin ruin) => IsLived(ruin) || Busy(ruin.Cell.X, ruin.Cell.Y, ruin.Cell.Z, ruin.Reach + 3) || FromHeart(ruin.Cell.X, ruin.Cell.Y, ruin.Cell.Z) < Generator.HallRadius + ruin.Reach + 8;
+        bool Bad(Ruin ruin) => IsLived(ruin) || ruin.Storey == SkyStorey && ByTown(ruin) || Busy(ruin.Cell.X, ruin.Cell.Y, ruin.Cell.Z, ruin.Reach + 3) || FromHeart(ruin.Cell.X, ruin.Cell.Y, ruin.Cell.Z) < Generator.HallRadius + ruin.Reach + 8;
+
+        /// <summary>Towns have the first choice, even where nobody has come yet.</summary>
+        bool ByTown(Ruin ruin)
+        {
+            foreach (TownSite _ in SitesOfTowns(ruin.Cell.X, ruin.Cell.Z, ruin.Reach + 4)) return true;
+            return false;
+        }
 
         /// <summary>Whether a building looks into the cavern and not at a wall.</summary>
         bool Ahead(RuinKind kind, int x, int z, int turn, int storey)

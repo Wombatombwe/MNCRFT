@@ -123,6 +123,15 @@ namespace Glubina.Core
                     Tier(3.4f, 10.2f, 11.2f, felt);
                     Tier(4.4f, 7.8f, 8.8f, band);
                     break;
+                case 50: // A stack that smokes, on a lid with rivets
+                    Tier(4.5f, 7f, 8.6f, plate);
+                    Tier(4.9f, 7.2f, 7.9f, trim);
+                    Top(-2.2f, 8.4f, -2.6f, 0.8f, 13.6f, 0.4f, plate);
+                    Top(-2.6f, 10.4f, -3f, 1.2f, 11.2f, 0.8f, trim);
+                    Top(-2.6f, 13.2f, -3f, 1.2f, 14.4f, 0.8f, plate.Darker(0.6f));
+                    Top(-1.6f, 14.2f, -2f, 0.2f, 14.7f, -0.2f, Of(Kind.Glow, Rgb.Hex("ff9a3c")));
+                    Tops(4.3f, 7.6f, -1f, 5.2f, 8.6f, 1f, trim);
+                    break;
                 case 14:
                     Tier(4.4f, 7f, 8f, band);
                     Top(-5.6f, 7.8f, -4.8f, 4.8f, 9.4f, 4.8f, felt);
@@ -727,6 +736,17 @@ namespace Glubina.Core
                     P(-3.4f, 11.6f, 0.2f, 3.4f, 20.6f, 0.8f, hide);
                     P(-3.1f, 11.9f, 0.7f, 3.2f, 20.3f, 2.4f, new Paint(Kind.Plain, White, 3, White * 0.8f));
                     P(-3.4f, 11.6f, 2.3f, 3.4f, 20.6f, 2.9f, hide, new Pic(Face.Back, Emblems[11], null, null, ('#', Gold, true)));
+                    break;
+                case 23: // A boiler with a fire in it and two pipes
+                    Straps();
+                    P(-4.2f, 10.6f, 0.2f, 4.2f, 19.4f, 4.6f, Of(Kind.Metal, colour));
+                    P(-3.4f, 19.2f, 0.8f, 3.4f, 20.6f, 4f, Of(Kind.Metal, colour).Darker(0.8f));
+                    foreach (float y in new[] { 11.8f, 17.6f }) P(-4.5f, y, 0.1f, 4.5f, y + 0.9f, 4.9f, iron.Darker(0.6f));
+                    P(-1.7f, 13.1f, 4.4f, 1.7f, 16.1f, 5.2f, iron.Darker(0.5f));
+                    P(-1.1f, 13.6f, 5f, 1.1f, 15.6f, 5.4f, Of(Kind.Glow, Rgb.Hex("ff8a30")));
+                    PP(2f, 20.2f, 1.4f, 3.6f, 26.4f, 3f, iron.Darker(0.7f));
+                    PP(1.7f, 25.6f, 1.1f, 3.9f, 27f, 3.3f, gold);
+                    PP(4f, 12.6f, 1.2f, 5.2f, 13.8f, 2.4f, gold);
                     break;
                 case 13: // Bottles of air
                     Straps();

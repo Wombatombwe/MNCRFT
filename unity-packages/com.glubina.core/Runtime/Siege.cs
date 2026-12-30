@@ -359,6 +359,7 @@ namespace Glubina.Core
             WorkTraps(player, seconds);
             PassWeather(player, seconds);
             PassFluids(player, seconds);
+            world.Towns?.Tick(seconds, player, this);
 
             if (!Attacked)
             {

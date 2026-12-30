@@ -81,8 +81,8 @@ namespace Glubina.Core
             Pick(clothes, legs, 16); Dye(clothes, legs); Pick(clothes, chest, 12); Dye(clothes, chest); Pick(clothes, chest, 12); Dye(clothes, chest);
             Pick(clothes, chest, 13); Dye(clothes, chest); Pick(clothes, chest, 16); Dye(clothes, chest);
 
-            Pick(gear, head, 50); Dye(gear, head); Dye(gear, head); Pick(gear, head, 22); Dye(gear, head);
-            Pick(gear, back, 9); Pick(gear, back, 18); Dye(gear, back); Dye(gear, back); Pick(gear, back, 23); Dye(gear, back);
+            Pick(gear, head, 51); Dye(gear, head); Dye(gear, head); Pick(gear, head, 22); Dye(gear, head);
+            Pick(gear, back, 9); Pick(gear, back, 18); Dye(gear, back); Dye(gear, back); Pick(gear, back, 24); Dye(gear, back);
 
             Pick(fun, head, 16); Dye(fun, head); Pick(fun, back, 19); Dye(fun, back); Pick(fun, back, 15); Dye(fun, back);
             Pick(fun, head, 20); Dye(fun, head); Pick(fun, chest, 21); Dye(fun, chest);

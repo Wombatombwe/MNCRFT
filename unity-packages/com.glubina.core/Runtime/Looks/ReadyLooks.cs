@@ -6,7 +6,7 @@ namespace Glubina.Core
     public static class ReadyLooks
     {
         /// <summary>Colours for what is not worn yet, so that nothing is plain white when it is tried on.</summary>
-        const string Usual = "SkinSecond=#7a4a2c EyeColour=#3a6ad0 TattooColour=#2c3448 PaintColour=#a82c2c HairSecond=#c08040 ShirtColour=#8a5a3a ShirtSecond=#d8c090 CoatColour=#6a4a30 CoatSecond=#c89a48 " +
+        internal const string Usual = "SkinSecond=#7a4a2c EyeColour=#3a6ad0 TattooColour=#2c3448 PaintColour=#a82c2c HairSecond=#c08040 ShirtColour=#8a5a3a ShirtSecond=#d8c090 CoatColour=#6a4a30 CoatSecond=#c89a48 " +
             "TrousersColour=#4a4440 TrousersSecond=#7a6a58 BootsColour=#4a3222 GlovesColour=#5a3c28 BeltColour=#4a3222 PauldronsColour=#98a0ac NeckColour=#a83232 HatColour=#8a5a34 HatSecond=#d8a838 " +
             "GlassesColour=#3a3430 CloakColour=#a02828 CloakSecond=#e0b040 BackColour=#7a5434 HornsColour=#d8c8a8 TailColour=#8a5a34 WingsColour=#c8b8e8 AboveColour=#f0d048 PetColour=#d08a40";
 
@@ -72,10 +72,13 @@ namespace Glubina.Core
 
         public static int Count => looks.Length;
 
-        public static Persona Of(int number)
+        public static Persona Of(int number) => Read(Usual + " " + looks[number]);
+
+        /// <summary>A person from words like "Hair=3 HairColour=#5c4028". What comes later counts.</summary>
+        internal static Persona Read(string words)
         {
             var person = new Persona();
-            foreach (string part in (Usual + " " + looks[number]).Split(' '))
+            foreach (string part in words.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string[] sides = part.Split('=');
                 var trait = (Trait)Enum.Parse(typeof(Trait), sides[0]);

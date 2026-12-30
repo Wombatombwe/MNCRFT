@@ -18,6 +18,8 @@ namespace Glubina.Core
         public readonly byte[] Open;
         /// <summary>Something here is not as it was made, so it has to be kept.</summary>
         public bool Changed;
+        /// <summary>The day it was made, or came back from being packed.</summary>
+        public float Dated;
         /// <summary>The column as it is packed for a save, until something changes.</summary>
         public byte[] Packed;
         /// <summary>What happens here, when the land was made with it.</summary>
@@ -172,6 +174,9 @@ namespace Glubina.Core
                 Add(new Column(x, z, sizeY));
         }
 
+        /// <summary>The peoples of an endless world and their towns; null in a small one.</summary>
+        public readonly Towns Towns;
+
         /// <summary>An endless world. Nothing of it is there yet.</summary>
         public World(Land land)
         {
@@ -180,6 +185,7 @@ namespace Glubina.Core
             Streaming = new Streaming(this);
             Hearth = land.Camp;
             Heart = land.Heart;
+            Towns = new Towns(this);
         }
 
         static long Key(int x, int z) => (long)x << 32 | (uint)z;
@@ -247,6 +253,34 @@ namespace Glubina.Core
             columns.Remove(Key(column.X, column.Z));
             int slot = (column.X & Table - 1) + Table * (column.Z & Table - 1);
             if (table[slot] == column) table[slot] = null;
+        }
+
+        /// <summary>Whether nothing covers a cell for a good way up.</summary>
+        internal bool Open(Cell c)
+        {
+            for (int up = 1; up < 9; up++)
+                if (IsSolid(c + new Cell(0, up, 0))) return false;
+            return true;
+        }
+
+        internal bool IsChanged(int x, int z) => ColumnAt(x, z)?.Changed == true;
+        internal float DateOf(int x, int z) => ColumnAt(x, z)?.Dated ?? 0f;
+
+        /// <summary>What has changed here can be made again by the land itself.</summary>
+        internal void Forget(int x, int z)
+        {
+            Column column = ColumnAt(x, z);
+            if (column != null) column.Changed = false;
+        }
+
+        /// <summary>Whether nobody has changed anything in a place for a town, and nobody sees it now.</summary>
+        internal bool IsUntouched(TownSite site)
+        {
+            const int reach = TownSite.Reach + 8;
+            for (int z = site.Cell.Z - reach >> 4; z <= site.Cell.Z + reach >> 4; z++)
+            for (int x = site.Cell.X - reach >> 4; x <= site.Cell.X + reach >> 4; x++)
+                if (Has(x, z) || Away.ContainsKey(Key(x, z))) return false;
+            return true;
         }
 
         /// <summary>Has everything within so many chunks around a place ready at once.</summary>

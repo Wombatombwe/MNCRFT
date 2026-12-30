@@ -17,6 +17,11 @@ namespace Glubina.Core
             public readonly Cave[] Caves = new Cave[Size * Size * Storeys];
             /// <summary>Buildings that reach into the column.</summary>
             public readonly List<Ruin> Ruins = new List<Ruin>();
+            public readonly List<Town> Towns = new List<Town>();
+            /// <summary>Where it all goes when nothing but a plan is drawn.</summary>
+            readonly Action<int, int, int, Block, byte> paper;
+
+            public Draft(Action<int, int, int, Block, byte> paper) => this.paper = paper;
 
             public Draft(int cx, int cz)
             {
@@ -25,7 +30,7 @@ namespace Glubina.Core
                 Z = cz * Size;
             }
 
-            public bool Holds(int x, int y, int z) => (uint)(x - X) < Size && (uint)(z - Z) < Size && (uint)y < Height;
+            public bool Holds(int x, int y, int z) => paper == null && (uint)(x - X) < Size && (uint)(z - Z) < Size && (uint)y < Height;
 
             /// <summary>Whether something with this reach around a place touches the column.</summary>
             public bool Near(int x, int z, int reach) => x + reach >= X && z + reach >= Z && x - reach < X + Size && z - reach < Z + Size;
@@ -34,6 +39,11 @@ namespace Glubina.Core
 
             public void Put(int x, int y, int z, Block block, byte look = 0)
             {
+                if (paper != null)
+                {
+                    paper(x, y, z, block, look);
+                    return;
+                }
                 if (!Holds(x, y, z)) return;
                 Column.Put(x, y, z, block, look);
                 if (block != Block.Air) Column.Write(Column.Damp, x, y, z, 0);
@@ -61,12 +71,15 @@ namespace Glubina.Core
             Shape(draft);
             // Trees keep away from buildings that stand beyond the edge too.
             draft.Ruins.AddRange(RuinsNear(draft.X + Size / 2, draft.Z + Size / 2, Size / 2 + Math.Max(GardenReach + 3, 16)));
+            foreach (TownSite site in SitesOfTowns(draft.X + Size / 2, draft.Z + Size / 2, Size / 2 + 4))
+                if (TownIn(site) is Town town) draft.Towns.Add(town);
             Trees(draft);
             Gardens(draft);
             Mines(draft);
             Bubbles(draft);
             Meetings(draft);
             Buildings(draft);
+            TownsHere(draft);
             Keep(draft);
             Small(draft);
             return draft.Column;
@@ -243,7 +256,7 @@ namespace Glubina.Core
                 int x = gx * TreeStep + (int)(Luck(111, gx, 0, gz) * TreeStep), z = gz * TreeStep + (int)(Luck(112, gx, 0, gz) * TreeStep);
                 if (!draft.Near(x, z, TreeReach)) continue;
                 int fromX = x - Camp.X, fromZ = z - Camp.Z;
-                if (fromX * fromX + fromZ * fromZ < 15 * 15 || Built(draft, x, z, SkyStorey, 2)) continue;
+                if (fromX * fromX + fromZ * fromZ < 15 * 15 || Built(draft, x, z, SkyStorey, 2) || InTown(draft, x, z)) continue;
                 Place place = Top(x, z);
                 float thick = Rise(Grain(Seed + 210, x / 38f, z / 38f), -0.3f, 0.35f);
                 float often;
@@ -839,7 +852,7 @@ namespace Glubina.Core
                 Place place = draft.Places[x - draft.X + (z - draft.Z) * Size];
                 int top = place.Top;
                 float dx = x - Camp.X, dz = z - Camp.Z;
-                if (place.Biome <= Biome.Taiga && top > Sea && dx * dx + dz * dz > 50f && Luck(180, Floor(x, 5), 0, Floor(z, 5)) < 0.16f && Luck(181, x, 0, z) < 0.3f
+                if ((draft.Towns.Count == 0 || !InTown(draft, x, z)) && place.Biome <= Biome.Taiga && top > Sea && dx * dx + dz * dz > 50f && Luck(180, Floor(x, 5), 0, Floor(z, 5)) < 0.16f && Luck(181, x, 0, z) < 0.3f
                     && draft.Get(x, top, z) == Block.Air && (draft.Get(x, top - 1, z) == Block.Grass || draft.Get(x, top - 1, z) == Block.Moss)) draft.Put(x, top, z, Block.BerryBush);
                 for (int y = 7; y < top - 8; y++)
                 {
