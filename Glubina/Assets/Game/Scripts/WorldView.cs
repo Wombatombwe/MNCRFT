@@ -143,6 +143,8 @@ namespace Glubina
             tileLooks = Cut(false, flat[..half]);
             tileReliefs = Cut(true, flat[half..]);
             Mesher.Use(sculpted ? Solids.Models : Array.Empty<SolidModel>());
+            partsOf[data] = new Solids.Parts();
+            foreach (MeshData shape in shapes) partsOf[shape] = new Solids.Parts();
             // The land in the distance has these colours too.
             tileColours ??= new Color32[TilesAtMost];
             AverageTiles(tileColours, flat);
@@ -357,8 +359,8 @@ namespace Glubina
                     if (run.World.IsEmpty(chunk)) Place(chunk, null);
                     else batch.Add(chunk);
                 }
-                if (batch.Count > 1) Parallel.For(0, batch.Count, i => Mesher.Build(run.World, run.Light, batch[i], shapes[i], close.Contains(batch[i])));
-                else if (batch.Count == 1) Mesher.Build(run.World, run.Light, batch[0], shapes[0], close.Contains(batch[0]));
+                if (batch.Count > 1) Parallel.For(0, batch.Count, i => Shape(batch[i], shapes[i]));
+                else if (batch.Count == 1) Shape(batch[0], shapes[0]);
                 for (int i = 0; i < batch.Count; i++) Place(batch[i], shapes[i]);
             }
         }
@@ -416,12 +418,25 @@ namespace Glubina
             far.Clear();
             far.AddRange(dirty);
             watch.Restart();
+            batch.Clear();
             foreach (Cell chunk in far)
             {
                 bool shown = chunks.ContainsKey(chunk);
                 if (shown && Away(chunk, from) > AtOnce && watch.Elapsed.TotalMilliseconds > BuildMilliseconds) continue;
-                if (shown && run.World.HasAround(chunk.X, chunk.Z)) Build(chunk);
                 dirty.Remove(chunk);
+                if (!shown || !run.World.HasAround(chunk.X, chunk.Z)) continue;
+                batch.Add(chunk);
+                if (batch.Count == shapes.Length) Together();
+            }
+            Together();
+
+            // A torch changes the light in several chunks at once.
+            void Together()
+            {
+                if (batch.Count > 1) Parallel.For(0, batch.Count, i => Shape(batch[i], shapes[i]));
+                else if (batch.Count == 1) Shape(batch[0], shapes[0]);
+                for (int i = 0; i < batch.Count; i++) Place(batch[i], shapes[i]);
+                batch.Clear();
             }
         }
 
@@ -462,6 +477,11 @@ namespace Glubina
             if (run.World.Endless && IsAbove(chunk)) Lands.Cover(chunk.X, chunk.Z, false);
             Fluids.Drop(chunk);
             if (!mesh) return;
+            if (pieced.TryGetValue(chunk, out Mesh parts))
+            {
+                Destroy(parts);
+                pieced.Remove(chunk);
+            }
             if (plants.TryGetValue(chunk, out MeshRenderer green))
             {
                 Destroy(green.GetComponent<MeshFilter>().sharedMesh);
@@ -472,9 +492,39 @@ namespace Glubina
             Destroy(mesh);
         }
 
+        /// <summary>For each of the shapes the parts of its blocks, put together by the same thread.</summary>
+        readonly Dictionary<MeshData, Solids.Parts> partsOf = new Dictionary<MeshData, Solids.Parts>();
+        readonly Dictionary<Cell, Mesh> pieced = new Dictionary<Cell, Mesh>();
+
+        void Shape(Cell chunk, MeshData shape)
+        {
+            Mesher.Build(run.World, run.Light, chunk, shape, close.Contains(chunk));
+            partsOf[shape].Make(shape);
+        }
+
+        /// <summary>Shows the parts of the blocks of a chunk, or takes them away when there are none.</summary>
+        void Piece(Cell chunk, Solids.Parts parts)
+        {
+            bool any = parts != null && parts.Count > 0;
+            if (!pieced.TryGetValue(chunk, out Mesh mesh))
+            {
+                if (!any) return;
+                var holder = new GameObject("Parts");
+                holder.transform.SetParent(holders[chunk].transform, false);
+                pieced[chunk] = mesh = new Mesh { name = $"Chunk {chunk} parts" };
+                mesh.MarkDynamic();
+                holder.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var look = holder.AddComponent<MeshRenderer>();
+                look.sharedMaterial = blocks;
+                look.shadowCastingMode = IsAbove(chunk) ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            }
+            if (any) parts.Fill(mesh);
+            else mesh.Clear();
+        }
+
         void Build(Cell chunk)
         {
-            Mesher.Build(run.World, run.Light, chunk, data, close.Contains(chunk));
+            Shape(chunk, data);
             Place(chunk, data);
         }
 
@@ -485,7 +535,8 @@ namespace Glubina
             if (!mesh && shape != null && shape.VertexCount + shape.Solids.Count > 0) mesh = AddChunk(chunk);
             if (mesh)
             {
-                bool panes = Fill(mesh, shape ?? data);
+                bool panes = Fill(mesh, shape ?? data, true);
+                Piece(chunk, shape != null ? partsOf[shape] : null);
                 holders[chunk].GetComponent<MeshRenderer>().sharedMaterials = panes ? paneLook : plainLook;
                 Grow(chunk);
             }
@@ -529,7 +580,8 @@ namespace Glubina
         }
 
         /// <summary>True when a part of it is glass: that is a second piece of the mesh.</summary>
-        bool Fill(Mesh mesh, MeshData data)
+        /// <param name="apart">The parts of blocks go into another mesh.</param>
+        bool Fill(Mesh mesh, MeshData data, bool apart = false)
         {
             positions.Clear();
             normals.Clear();
@@ -555,7 +607,12 @@ namespace Glubina
             triangles.Clear();
             triangles.AddRange(data.Triangles);
             if (sculpted) Sculpted.Set(data, positions, normals, uvs, shades, triangles);
-            Solids.Set(data, positions, normals, uvs, shades, triangles);
+            if (!apart && data.Solids.Count > 0)
+            {
+                var parts = new Solids.Parts();
+                parts.Make(data);
+                parts.AddTo(positions, normals, uvs, shades, triangles);
+            }
             mesh.Clear();
             mesh.SetVertices(positions);
             mesh.SetNormals(normals);

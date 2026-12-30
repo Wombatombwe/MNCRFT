@@ -33,6 +33,10 @@ namespace Glubina.Tests
         public IEnumerator BlocksAreMadeOfParts()
         {
             yield return Tap(Key.Enter);
+            // The machine for the tests would choose the plainest look, which has no parts.
+            Settings.Now.graphic = (int)Beauty.High;
+            Settings.Now.Apply(Camera.main);
+            game.View.Adjust();
             Cell yard = Yard(24, 24);
             Block[] kinds = Solids.Models.Select(m => m.Block).ToArray();
             Stuff[] stuffs = Solids.Models.Select(m => m.Stuff).ToArray();
@@ -71,8 +75,24 @@ namespace Glubina.Tests
             game.Player.Stand(yard + new Cell(3, 0, 2), 0f, -5f);
             yield return new WaitForSeconds(1f);
             yield return Shot("214_parts_seams");
-            Assert.That(Solids.Longest, Is.LessThan(60f), "milliseconds for one chunk");
-            Debug.Log($"SOLIDS longest {Solids.Longest:0.0} ms, triangles now {Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None).Length}");
+            // Digging draws a chunk anew within a frame. This one is a meadow with a wall on it.
+            Cell chunk = new Cell(yard.X >> 4, yard.Y - 1 >> 4, yard.Z >> 4);
+            var shape = new MeshData();
+            var parts = new Solids.Parts();
+            float cells = float.MaxValue, corners = float.MaxValue;
+            for (int i = 0; i < 12; i++)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                Mesher.Build(World, Run.Light, chunk, shape, true);
+                cells = Mathf.Min(cells, (float)watch.Elapsed.TotalMilliseconds);
+                watch.Restart();
+                parts.Make(shape);
+                corners = Mathf.Min(corners, (float)watch.Elapsed.TotalMilliseconds);
+            }
+            Assert.That(parts.Count, Is.GreaterThan(5000), "parts have been drawn");
+            Assert.That(corners, Is.LessThan(40f), "milliseconds for one chunk");
+            var meshes = Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None).Where(f => f.sharedMesh && f.sharedMesh.name.StartsWith("Chunk")).Select(f => f.sharedMesh).ToArray();
+            Debug.Log($"SOLIDS cells {cells:0.0} ms, parts {corners:0.0} ms, {parts.Count} corners; {meshes.Length} chunks, {meshes.Sum(m => (long)m.vertexCount)} corners, the biggest {meshes.Max(m => m.vertexCount)}, {meshes.Sum(m => (long)m.GetIndexCount(0)) / 3} triangles");
         }
 
         [UnityTest, Timeout(300000)]

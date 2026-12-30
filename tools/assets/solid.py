@@ -92,21 +92,25 @@ M = {
  "bark": material("bark", ["1e120b", "3c2617", "5e3f28", "83603f", "ab8760"], "bark", 0.95, worn=0.25, bump=0.8),
  "iron": material("iron", ["22262c", "444b54", "6c7680", "98a3ad", "d2dae0"], "metal", 0.42, 0.75, worn=0.45, bump=0.12),
  "brass": material("brass", ["4a2f0c", "8a5f1c", "c09036", "e6c06a", "fff0b8"], "metal", 0.35, 0.8, worn=0.4, bump=0.08),
- "earth": material("earth", ["24150d", "3f2718", "5f3e28", "825b3d", "a67d58"], worn=0.15, bump=0.7, fine=1.3),
+ "earth": material("earth", ["261b13", "433021", "624a36", "84694f", "aa9070"], worn=0.15, bump=0.7, fine=1.3),
  "turf": material("turf", ["1c3d10", "356619", "579428", "86bd3e", "c0e070"], worn=0.25, bump=0.3),
  "gem": material("gem", ["0a4470", "1680b4", "36c0e4", "8aeefc", "f2ffff"], rough=0.12, worn=0.6, bump=0.03, glow=0.55, fine=0.4),
- "light": material("light", ["d8640c", "f59a24", "ffc850", "ffe89a"], rough=0.3, worn=0, bump=0.02, glow=1.3, fine=0.5),
+ "light": material("light", ["d8640c", "f59a24", "ffc850", "ffe89a"], rough=0.3, worn=0, bump=0.02, glow=1.3 if LOOK else 0.22, fine=0.5),
 }
 
 # ---- Parts
 class Block:
-    """Fine parts are only in the pictures, rough ones only in the shape, the others in both."""
-    def __init__(self): self.verts, self.faces, self.mats, self.tones, self.places, self.rough = [], [], [], [], [], []
-    def add(self, bm, mat, tone=0.45, place=None, fine=False, rough=False, kernel=False):
+    """
+    Fine parts are only in the pictures, the kernel is drawn by the game itself, the others are in the shape as well.
+    Soft ones have round edges, how wide the number says, but only in the pictures: the shape would get four times heavier.
+    What belongs to only one side is left out where that side is hidden.
+    """
+    def __init__(self): self.verts, self.faces, self.mats, self.tones, self.places, self.rough, self.only = [], [], [], [], [], [], []
+    def add(self, bm, mat, tone=0.45, place=None, fine=False, kernel=False, soft=0, only=None):
         if not fine and not kernel:
             bm.normal_update()
-            for f in bm.faces: self.rough.append([tuple(v.co) for v in f.verts])
-        if rough: bm.free(); return
+            for f in bm.faces: self.rough.append([tuple(v.co) for v in f.verts]); self.only.append(only)
+        if soft: bmesh.ops.bevel(bm, geom=bm.edges[:], offset=soft, segments=1, affect="EDGES", clamp_overlap=True)
         base = len(self.verts); bm.verts.ensure_lookup_table(); bm.verts.index_update()
         off = Vector(rng.uniform(-9, 9, 3))
         for v in bm.verts:
@@ -140,8 +144,8 @@ def core(b, mat, inset, top=None):
     b.inset = [inset, inset, top, top, inset, inset]
     # In the pictures it lies a little deeper, so that it never shows through parts of the same height.
     i, t = inset + 0.012, top + 0.012; b.add(box((i, i, t), (1 - i, 1 - i, 1 - t)), mat, 0.4, kernel=True)
-def stones(b, sites, mat, gap=0.011, bevel=0.022, uneven=0.03, chips=2, tones=(0.28, 0.62), sunk=lambda c: 0.0, lid=1.0, plain=False):
-    """Stones that fill the block. Plain ones keep their sharp edges in the shape; the picture rounds them."""
+def stones(b, sites, mat, gap=0.011, bevel=0.022, uneven=0.03, chips=2, tones=(0.28, 0.62), sunk=lambda c: 0.0, lid=1.0, ):
+    """Stones that fill the block."""
     for i, s in enumerate(sites):
         d = rng.uniform(0, uneven, 6) + sunk(s)
         hi = 1 - d[3:]; hi[2] = min(hi[2], lid)
@@ -160,9 +164,7 @@ def stones(b, sites, mat, gap=0.011, bevel=0.022, uneven=0.03, chips=2, tones=(0
         tidy(bm)
         # Whatever touches no side is never seen.
         if all(0.13 < v.co[k] < 0.87 for v in bm.verts for k in range(3)): bm.free(); continue
-        if plain: b.add(bm.copy(), mat, rough=True)
-        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=1, affect="EDGES", clamp_overlap=True)
-        b.add(bm, mat, rng.uniform(*tones), fine=plain)
+        b.add(bm, mat, rng.uniform(*tones), soft=bevel)
 def scatter(n, least):
     p = []
     for _ in range(9000):
@@ -186,13 +188,12 @@ def bricks(mat="ashlar"):
                 for _ in range(2):
                     c = (Vector(lo) + Vector(hi)) / 2; n = Vector(rng.choice([-1, 1], 3) * rng.uniform(0.5, 1, 3)); n.normalize()
                     far = max((v.co - c).dot(n) for v in bm.verts); cut(bm, c + n * far * rng.uniform(0.9, 0.97), n)
-                tidy(bm); bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.013, segments=1, affect="EDGES", clamp_overlap=True)
-                b.add(bm, mat, rng.uniform(0.22, 0.66))
+                tidy(bm); b.add(bm, mat, rng.uniform(0.22, 0.66), soft=0.013)
     moss(b, 2, (0.1, 0.5)); return b
 def plank(b, lo, hi, axis=0, tone=None, bevel=0.014, mat="oak"):
     c = [(lo[i] + hi[i]) / 2 for i in range(3)]
     o = [k for k in range(3) if k != axis]; shift = rng.uniform(-0.22, 0.22, 2); far = rng.uniform(0, 50)
-    b.add(box(lo, hi, bevel, 0.003), mat, rng.uniform(0.33, 0.6) if tone is None else tone, lambda v: Vector((v[axis] + far, v[o[0]] - c[o[0]] + shift[0], v[o[1]] - c[o[1]] + shift[1])))
+    b.add(box(lo, hi, 0, 0.003), mat, rng.uniform(0.33, 0.6) if tone is None else tone, lambda v: Vector((v[axis] + far, v[o[0]] - c[o[0]] + shift[0], v[o[1]] - c[o[1]] + shift[1])), soft=bevel)
 def nail(b, at, normal, r=0.02, mat="iron", high=0.016, sides=6):
     bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=sides, radius1=r, radius2=r * 0.55, depth=high)
     q = Vector((0, 0, 1)).rotation_difference(Vector(normal))
@@ -226,15 +227,13 @@ def timber():
                 out = rng.uniform(0, 0.035); g = 0.002
                 bm = box((cuts[i] + g, out, zs[k] + (g if k else 0)), (cuts[i+1] - g, 0.1, zs[k+1] - (g if zs[k+1] < 1 else 0)), 0, 0.011)
                 for v in bm.verts: v.co.z = min(max(v.co.z, 0), 1); v.co.y = max(v.co.y, 0)
-                bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.026, segments=1, affect="EDGES", clamp_overlap=True)
-                turn(bm, side); b.add(bm, "bark", rng.uniform(0.25, 0.6))
+                turn(bm, side); b.add(bm, "bark", rng.uniform(0.25, 0.6), soft=0.026)
         zs = [0, *sorted(rng.uniform(0.2, 0.8, 2)), 1]
         for k in range(3):
             if zs[k+1] - zs[k] < 0.05: continue
             bm = box((0.0, 0.0, zs[k] + (0.008 if k else 0)), (0.112, 0.112, zs[k+1] - (0.008 if k < 2 else 0)))
             cut(bm, Vector((0.05 + rng.uniform(-0.01, 0.01), 0, 0)) , Vector((-1, -1, 0))); tidy(bm)
-            bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.014, segments=1, affect="EDGES", clamp_overlap=True)
-            turn(bm, side); b.add(bm, "bark", rng.uniform(0.25, 0.55))
+            turn(bm, side); b.add(bm, "bark", rng.uniform(0.25, 0.55), soft=0.014)
     moss(b, 3, (0.15, 0.6)); return b
 def turn(bm, n):
     for v in bm.verts:
@@ -248,7 +247,7 @@ def frame(b, wide, mat, bevel=0.014, tone=(0.4, 0.55)):
                 lo, hi = [0, 0, 0], [1, 1, 1]; o = [k for k in range(3) if k != axis]
                 for k, s in zip(o, (p, q)): lo[k], hi[k] = (0, wide) if s == 0 else (1 - wide, 1)
                 if axis != 2: lo[axis], hi[axis] = wide * 0.96, 1 - wide * 0.96
-                b.add(box(lo, hi, bevel), mat, rng.uniform(*tone))
+                b.add(box(lo, hi), mat, rng.uniform(*tone), soft=bevel)
 def faces():
     for axis in range(3):
         for s in (0, 1):
@@ -262,7 +261,7 @@ def iron():
                 lo, hi = [0] * 3, [0] * 3
                 lo[axis], hi[axis] = (0.03 + rng.uniform(0, 0.012), 0.08) if s == 0 else (0.92, 0.97 - rng.uniform(0, 0.012))
                 for k, c in zip(o, (i, j)): lo[k], hi[k] = (0.137, 0.494) if c == 0 else (0.506, 0.863)
-                b.add(box(lo, hi, 0.012), "iron", rng.uniform(0.3, 0.6))
+                b.add(box(lo, hi), "iron", rng.uniform(0.3, 0.6), soft=0.012)
         for p in (0.065, 0.355, 0.645, 0.935):
             for q in (0.065, 0.935):
                 for a, c in ((p, q), (q, p)):
@@ -278,7 +277,7 @@ def lamp():
             lo, hi = [0] * 3, [0] * 3
             lo[axis], hi[axis] = (0.015, 0.08) if s == 0 else (0.92, 0.985)
             lo[k], hi[k], lo[m], hi[m] = 0.47, 0.53, 0.1, 0.9
-            b.add(box(lo, hi, 0.01), "iron", 0.45)
+            b.add(box(lo, hi), "iron", 0.45, soft=0.01)
         at = [0.5] * 3; at[axis] = s * 0.97 + 0.015; nail(b, at, n, 0.075, "brass", 0.03, 8)
         for p in (0.06, 0.94):
             for q in (0.06, 0.94): at = [0] * 3; at[axis] = s; at[o[0]], at[o[1]] = p, q; nail(b, at, n, 0.03, "brass", 0.022)
@@ -335,32 +334,32 @@ def dirt(): return grass(False)
 def grass(green=True):
     b = Block(); core(b, "earth", 0.04, 0.09 if green else None)
     if green: b.inset[3] = 0.04
-    stones(b, [q * np.array([1, 1, 0.85 if green else 1]) for q in scatter(80, 0.17)], "earth", 0.001, 0.022, 0.03, 2, (0.3, 0.55), lid=0.86 if green else 1.0, plain=True)
+    stones(b, [q * np.array([1, 1, 0.85 if green else 1]) for q in scatter(60, 0.19)], "earth", 0.001, 0.022, 0.03, 2, (0.3, 0.55), lid=0.86 if green else 1.0)
     for _ in range(9):
         a, h, side = rng.uniform(0.1, 0.9), rng.uniform(0.1, 0.55 if green else 0.9), rng.integers(4); r = rng.uniform(0.04, 0.075)
-        bm = box((a - r, -0.004, h - r * 0.7), (a + r, 0.08, h + r * 0.7), 0.022, 0.012); turn(bm, side); b.add(bm, "stone", rng.uniform(0.35, 0.6))
+        bm = box((a - r, -0.004, h - r * 0.7), (a + r, 0.08, h + r * 0.7), 0, 0.012); turn(bm, side); b.add(bm, "stone", rng.uniform(0.35, 0.6), soft=0.022)
     if not green: return b
     # A soft ground that never falls below the edge of the block.
-    many = 7; bm = bmesh.new(); shift = rng.uniform(0, 50, 2)
-    grid = [[bm.verts.new((i / many, j / many, 0.93 if i in (0, many) or j in (0, many) else 0.95 + 0.05 * noise(Vector((i * 0.55 + shift[0], j * 0.55 + shift[1], 0)))))
+    many = 5; bm = bmesh.new(); shift = rng.uniform(0, 50, 2)
+    grid = [[bm.verts.new((i / many, j / many, 0.95 if i in (0, many) or j in (0, many) else 0.965 + 0.05 * noise(Vector((i * 0.8 + shift[0], j * 0.8 + shift[1], 0)))))
              for j in range(many + 1)] for i in range(many + 1)]
     for i in range(many):
         for j in range(many): bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]))
     outward(bm, Vector((0.5, 0.5, 0))); b.add(bm, "turf", 0.2)
-    b.add(box((0.004, 0.004, 0.84), (0.996, 0.996, 0.932)), "turf", 0.2)
-    def blade(x, y, z, way, long, wide, drop, tone, fine=True):
+    b.add(box((0.004, 0.004, 0.84), (0.996, 0.996, 0.949)), "turf", 0.2)
+    def blade(x, y, z, way, long, wide, drop, tone, fine=True, only=None):
         d, s = Vector((math.cos(way), math.sin(way), 0)), Vector((-math.sin(way), math.cos(way), 0)) * wide
         o = Vector((x, y, z)); up = Vector((0, 0, 1))
         a, c = o + d * long * 0.5 + up * long * (0.42 if drop < 1 else 0.1), o + d * long * (0.95 if drop < 1 else 0.62) + up * long * (0.5 - drop)
         bm = bmesh.new(); v = [bm.verts.new(p) for p in (o - s, o + s, a + s * 0.9, a - s * 0.9, c)]
-        bm.faces.new((v[0], v[1], v[2], v[3])); bm.faces.new((v[3], v[2], v[4])); outward(bm, Vector((0.5, 0.5, 0.5))); b.add(bm, "turf", tone, fine=fine)
+        bm.faces.new((v[0], v[1], v[2], v[3])); bm.faces.new((v[3], v[2], v[4])); outward(bm, Vector((0.5, 0.5, 0.5))); b.add(bm, "turf", tone, fine=fine, only=only)
     for _ in range(620): blade(*rng.uniform(0.02, 0.98, 2), 0.94, rng.uniform(0, 6.28), rng.uniform(0.07, 0.13), 0.017, 0.25, rng.uniform(0.35, 0.75))
     for side in range(4):
         for row in range(3):
             for k in range(16):
-                a = (k + rng.uniform(0.1, 0.9)) / 16; x, y = a - 0.5, -0.497 + 0.0
+                a = (k + rng.uniform(0.1, 0.9)) / 16; x, y = a - 0.5, -0.475
                 for _ in range(side): x, y = -y, x
-                blade(x + 0.5, y + 0.5, 0.95 - row * 0.035, -math.pi / 2 + side * math.pi / 2 + rng.normal(0, 0.15), rng.uniform(0.05, 0.075), 0.022, rng.uniform(1.8, 4.2), rng.uniform(0.3, 0.7), row > 0)
+                blade(x + 0.5, y + 0.5, 0.952 - row * 0.035, -math.pi / 2 + side * math.pi / 2 + rng.normal(0, 0.15), rng.uniform(0.05, 0.075), 0.022, rng.uniform(1.8, 4.2), rng.uniform(0.3, 0.7), row > 0, [5, 0, 4, 1][side])
     return b
 
 BLOCKS = dict(stone=stone, bricks=bricks, planks=planks, timber=timber, iron=iron, lamp=lamp, ore=ore, grass=grass, dirt=dirt)
@@ -430,7 +429,7 @@ def groups(b):
     for f in [[points[k] for k in w] for w in walls] + faces_: polys.append(range(len(verts), len(verts) + len(f))); verts += [Vector(p) for p in f]
     tree = BVHTree.FromPolygons(verts, polys)
     found = {}
-    for f in faces_:
+    for f, only in zip(faces_, b.only):
         p = [Vector(q) for q in f]
         n = sum(((p[k] - p[0]).cross(p[k + 1] - p[0]) for k in range(1, len(p) - 1)), Vector())
         if n.length < 1e-6: continue
@@ -445,6 +444,7 @@ def groups(b):
                 ways = [out + n * k for k in (0.15, 0.6, 1.8)] + [out * 0.6 + n * 0.3 + Vector(rng.normal(0, 0.4, 3)) for _ in range(5)]
                 if any(w.dot(n) > 0.01 and w.dot(out) > 0.05 and tree.ray_cast(q + n * 0.0015, w.normalized())[0] is None for w in ways):
                     sides.append((facing, s)); break
+        if only is not None: sides = [(1, only)]
         if not sides: continue
         key = tuple(s for _, s in sorted(sides, reverse=True))
         vs, ts, known = found.setdefault(key, ([], [], {}))
@@ -523,7 +523,9 @@ def bake():
             c, l = i % wide, i // wide; k = CELL + 2 * PAD
             area = np.s_[(rows - 1 - l) * k + PAD:(rows - l) * k - PAD, c * k + PAD:(c + 1) * k - PAD]
             colour, bent, rest, alpha = (full[n][area] for n in ("colour", "bent", "rest", "alpha"))
-            near = ndimage.distance_transform_edt(alpha[..., 0] < 0.98, return_distances=False, return_indices=True)
+            # Along the edges one looks past this side at what stands far behind it. That is left out too.
+            behind = rest[..., 2] / np.maximum(alpha[..., 0], 1e-3) - 4.5 > 0.17
+            near = ndimage.distance_transform_edt((alpha[..., 0] < 0.98) | behind, return_distances=False, return_indices=True)
             a = np.maximum(alpha, 1e-3); part = lambda v: (v / a)[tuple(near)]
             n = part(bent)[..., :3] * 2 - 1; n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)
             deep = np.clip(part(rest)[..., 2:3] - 4.5, 0, DEEP) / DEEP

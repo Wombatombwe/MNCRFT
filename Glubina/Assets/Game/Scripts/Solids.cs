@@ -1,12 +1,15 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using Glubina.Core;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Glubina
 {
     /// <summary>
-    /// The parts that tools/assets/solid.py has put blocks together from: stones, boards, bricks. Here they get into the mesh of a chunk.
+    /// The parts that tools/assets/solid.py has put blocks together from: stones, boards, bricks. Here they get into the meshes of the game.
     /// </summary>
     static class Solids
     {
@@ -17,6 +20,9 @@ namespace Glubina
             public byte[] Sides;
             public Vector3[] Corners;
             public ushort[] Triangles;
+            /// <summary>Where each corner lies on the side, and in the picture, for each of the sides.</summary>
+            public Vector2[][] Places;
+            public Halves[][] Pictures;
         }
 
         static SolidModel[] models;
@@ -54,121 +60,215 @@ namespace Glubina
                     {
                         int count = from.ReadByte();
                         byte[] sides = from.ReadBytes(6);
-                        System.Array.Resize(ref sides, count);
+                        Array.Resize(ref sides, count);
                         var piece = all[p] = new Piece { Sides = sides, Corners = new Vector3[from.ReadUInt16()], Triangles = new ushort[from.ReadUInt16() * 3] };
                         for (int k = 0; k < piece.Corners.Length; k++) piece.Corners[k] = new Vector3(from.ReadSingle(), from.ReadSingle(), from.ReadSingle());
                         // Blender is right-handed, Unity is not.
                         for (int k = 0; k < piece.Triangles.Length; k += 3) (piece.Triangles[k], piece.Triangles[k + 2], piece.Triangles[k + 1]) = (from.ReadUInt16(), from.ReadUInt16(), from.ReadUInt16());
+                        piece.Places = new Vector2[count][];
+                        piece.Pictures = new Halves[count][];
+                        for (int k = 0; k < count; k++)
+                        {
+                            piece.Places[k] = Array.ConvertAll(piece.Corners, at => PlaceOn(sides[k], at));
+                            piece.Pictures[k] = Array.ConvertAll(piece.Places[k], at => Picture(model.Picture + v * 6 + sides[k], sides[k], at));
+                        }
                     }
                 }
             }
         }
 
-        /// <summary>The most milliseconds that one chunk has taken, for tests.</summary>
-        public static float Longest { get; private set; }
-
-        static readonly Vector3[] Outward = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
-
-        /// <summary>Puts all blocks of the chunk that are made of parts into its mesh.</summary>
-        public static void Set(MeshData data, List<Vector3> positions, List<Vector3> normals, List<Vector4> uvs, List<Vector4> shades, List<int> triangles)
+        /// <summary>Four numbers of sixteen bits.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Halves
         {
-            if (data.Solids.Count == 0) return;
-            _ = Models;
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            var starts = new int[6];
-            var shade = new Vector4[4];
-            List<float> around = data.Around;
-            int next = 0;
-            foreach (Solid solid in data.Solids)
-            {
-                var corner = new Vector3(solid.At.X, solid.At.Y, solid.At.Z);
-                SolidModel model = models[solid.Model];
-                int first = model.Picture + solid.Variant * 6;
-                for (int side = 0; side < 6; side++)
-                {
-                    if ((solid.Sides >> side & 1) == 0) continue;
-                    starts[side] = next;
-                    next += Solid.PerSide;
-                    Ground(side);
-                }
-                foreach (Piece piece in pieces[solid.Model][solid.Variant])
-                {
-                    int side = -1;
-                    foreach (byte each in piece.Sides)
-                        if ((solid.Sides >> each & 1) != 0)
-                        {
-                            side = each;
-                            break;
-                        }
-                    if (side < 0) continue;
-                    Light(side, 1f);
-                    int start = positions.Count;
-                    foreach (Vector3 at in piece.Corners) Add(side, at);
-                    foreach (ushort k in piece.Triangles) triangles.Add(start + k);
-                }
+            public ushort X, Y, Z, W;
+        }
 
-                // What lies under the joints, and the walls that close them at the edges of the block.
-                void Ground(int side)
+        /// <summary>A corner as the graphics card gets it. Half as big as those of other blocks, for there are many.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Corner
+        {
+            public Vector3 At;
+            public uint Normal;
+            public Halves Picture;
+            public Color32 Shade;
+        }
+
+        static readonly VertexAttributeDescriptor[] Layout =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm8, 4)
+        };
+        static readonly Vector3[] Outward = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+        // The same, a signed byte for each axis.
+        static readonly uint[] Packed = { 0x00007F, 0x000081, 0x007F00, 0x008100, 0x7F0000, 0x810000 };
+
+        /// <summary>Along the picture and up it.</summary>
+        static Vector2 PlaceOn(int side, Vector3 at) => new Vector2(Mathf.Clamp(side < 2 ? at.z : at.x, 0.003f, 0.997f), Mathf.Clamp(side >> 1 == 1 ? at.z : at.y, 0.003f, 0.997f));
+
+        // Half a tile to a block, and nothing sinks in: the hollows are real.
+        static Halves Picture(int picture, int side, Vector2 place) => new Halves
+        {
+            X = Mathf.FloatToHalf(((picture & 1) + place.x) * 0.5f), Y = Mathf.FloatToHalf(((picture >> 1 & 1) + place.y) * 0.5f),
+            Z = Mathf.FloatToHalf(Mesher.SolidTiles + (picture >> 2) + (side >> 1) * WorldView.TilesAtMost), W = Mathf.FloatToHalf(8.5f)
+        };
+
+        /// <summary>All blocks of a chunk that are made of parts. Any thread may put one together, but only the first one may show it.</summary>
+        public sealed class Parts
+        {
+            Corner[] corners = new Corner[1024];
+            int[] triangles = new int[2048];
+            int count, last;
+            readonly int[] starts = new int[6];
+            readonly Vector3[] shade = new Vector3[4];
+
+            public int Count => count;
+
+            public void Make(MeshData data)
+            {
+                count = last = 0;
+                if (data.Solids.Count == 0) return;
+                List<float> around = data.Around;
+                int next = 0;
+                foreach (Solid solid in data.Solids)
                 {
-                    int axis = side >> 1, from = starts[side] + 12;
-                    bool high = (side & 1) == 0;
-                    float inset = model.Inset[side], deep = high ? 1f - inset : inset;
-                    int sideAlong = axis == 0 ? 4 : 0, sideUp = axis == 1 ? 4 : 2;
-                    float left = around[from] == Solid.Open ? model.Inset[sideAlong + 1] : 0f, right = around[from + 1] == Solid.Open ? 1f - model.Inset[sideAlong] : 1f;
-                    float low = around[from + 2] == Solid.Open ? model.Inset[sideUp + 1] : 0f, top = around[from + 3] == Solid.Open ? 1f - model.Inset[sideUp] : 1f;
-                    Light(side, 0.75f);
-                    int start = positions.Count;
-                    Add(side, Point(axis, left, low, deep));
-                    Add(side, Point(axis, right, low, deep));
-                    Add(side, Point(axis, right, top, deep));
-                    Add(side, Point(axis, left, top, deep));
-                    // Along, up and outward make a left-handed corner or a right-handed one, by the axis and by the side.
-                    bool turned = axis == 1 == high;
-                    Four(start, !turned);
-                    Light(side, 0.3f);
-                    for (int edge = 0; edge < 4; edge++)
+                    var origin = new Vector3(solid.At.X, solid.At.Y, solid.At.Z);
+                    int first = models[solid.Model].Picture + solid.Variant * 6;
+                    for (int side = 0; side < 6; side++)
                     {
-                        float begins = around[from + edge];
-                        if (begins < 0f) continue;
-                        float up = high ? 1f - begins : begins, at = edge & 1;
-                        start = positions.Count;
-                        bool level = edge < 2;
-                        Add(side, level ? Point(axis, at, low, deep) : Point(axis, left, at, deep));
-                        Add(side, level ? Point(axis, at, top, deep) : Point(axis, right, at, deep));
-                        Add(side, level ? Point(axis, at, top, up) : Point(axis, right, at, up));
-                        Add(side, level ? Point(axis, at, low, up) : Point(axis, left, at, up));
-                        Four(start, turned ^ level ^ (edge & 1) == 0);
+                        if ((solid.Sides >> side & 1) == 0) continue;
+                        starts[side] = next;
+                        next += Solid.PerSide;
+                        Ground(around, models[solid.Model].Inset, origin, first, side);
+                    }
+                    foreach (Piece piece in pieces[solid.Model][solid.Variant])
+                    {
+                        int seen = 0;
+                        while (seen < piece.Sides.Length && (solid.Sides >> piece.Sides[seen] & 1) == 0) seen++;
+                        if (seen == piece.Sides.Length) continue;
+                        int side = piece.Sides[seen], many = piece.Corners.Length;
+                        Light(around, side, 1f);
+                        Room(many, piece.Triangles.Length);
+                        Vector2[] places = piece.Places[seen];
+                        Halves[] pictures = piece.Pictures[seen];
+                        for (int k = 0; k < many; k++)
+                        {
+                            ref Corner corner = ref corners[count + k];
+                            Vector3 at = piece.Corners[k];
+                            corner.At.x = origin.x + at.x;
+                            corner.At.y = origin.y + at.y;
+                            corner.At.z = origin.z + at.z;
+                            corner.Normal = Packed[side];
+                            corner.Picture = pictures[k];
+                            corner.Shade = Blend(places[k]);
+                        }
+                        foreach (ushort k in piece.Triangles) triangles[last++] = count + k;
+                        count += many;
                     }
                 }
+            }
 
-                void Four(int start, bool turned)
+            /// <summary>Puts them into a mesh of their own.</summary>
+            public void Fill(Mesh mesh)
+            {
+                const MeshUpdateFlags quick = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
+                mesh.Clear();
+                mesh.SetVertexBufferParams(count, Layout);
+                mesh.SetVertexBufferData(corners, 0, 0, count, 0, quick);
+                mesh.SetIndexBufferParams(last, IndexFormat.UInt32);
+                mesh.SetIndexBufferData(triangles, 0, 0, last, quick);
+                mesh.subMeshCount = 1;
+                mesh.SetSubMesh(0, new SubMeshDescriptor(0, last), quick);
+                const float size = World.ChunkSize;
+                mesh.bounds = new Bounds(Vector3.one * size / 2f, Vector3.one * (size + 0.4f));
+            }
+
+            /// <summary>Puts them into the mesh of a single thing, with whatever else it is made of.</summary>
+            public void AddTo(List<Vector3> positions, List<Vector3> normals, List<Vector4> uvs, List<Vector4> shades, List<int> to)
+            {
+                int start = positions.Count;
+                for (int i = 0; i < count; i++)
                 {
-                    triangles.Add(start);
-                    triangles.Add(start + (turned ? 2 : 1));
-                    triangles.Add(start + (turned ? 1 : 2));
-                    triangles.Add(start);
-                    triangles.Add(start + (turned ? 3 : 2));
-                    triangles.Add(start + (turned ? 2 : 3));
+                    Corner c = corners[i];
+                    positions.Add(c.At);
+                    normals.Add(Outward[Array.IndexOf(Packed, c.Normal)]);
+                    uvs.Add(new Vector4(Mathf.HalfToFloat(c.Picture.X), Mathf.HalfToFloat(c.Picture.Y), Mathf.HalfToFloat(c.Picture.Z), Mathf.HalfToFloat(c.Picture.W)));
+                    shades.Add((Color)c.Shade);
                 }
+                for (int i = 0; i < last; i++) to.Add(start + triangles[i]);
+            }
 
-                void Light(int side, float open)
-                {
-                    int from = starts[side];
-                    for (int k = 0; k < 4; k++) shade[k] = new Vector4(around[from + k * 3], around[from + k * 3 + 1], around[from + k * 3 + 2] * open);
-                }
+            void Room(int more, int moreTriangles)
+            {
+                if (count + more > corners.Length) Array.Resize(ref corners, Math.Max(count + more, corners.Length * 2));
+                if (last + moreTriangles > triangles.Length) Array.Resize(ref triangles, Math.Max(last + moreTriangles, triangles.Length * 2));
+            }
 
-                void Add(int side, Vector3 at)
+            /// <summary>What lies under the joints, and the walls that close them at the edges of the block.</summary>
+            void Ground(List<float> around, float[] insets, Vector3 origin, int first, int side)
+            {
+                int axis = side >> 1, from = starts[side] + 12;
+                bool high = (side & 1) == 0;
+                float inset = insets[side], deep = high ? 1f - inset : inset;
+                int sideAlong = axis == 0 ? 4 : 0, sideUp = axis == 1 ? 4 : 2;
+                float left = around[from] == Solid.Open ? insets[sideAlong + 1] : 0f, right = around[from + 1] == Solid.Open ? 1f - insets[sideAlong] : 1f;
+                float low = around[from + 2] == Solid.Open ? insets[sideUp + 1] : 0f, top = around[from + 3] == Solid.Open ? 1f - insets[sideUp] : 1f;
+                // Whether along, up and outward make a corner of the right hand, which changes with the axis and with the side.
+                bool straight = axis == 2 == high;
+                Light(around, side, 0.75f);
+                Four(origin, first, side, Point(axis, left, low, deep), Point(axis, right, low, deep), Point(axis, right, top, deep), Point(axis, left, top, deep), !straight);
+                Light(around, side, 0.3f);
+                for (int edge = 0; edge < 4; edge++)
                 {
-                    int axis = side >> 1, picture = first + side;
-                    float along = Mathf.Clamp(axis == 0 ? at.z : at.x, 0.003f, 0.997f), up = Mathf.Clamp(axis == 1 ? at.z : at.y, 0.003f, 0.997f);
-                    positions.Add(corner + at);
-                    normals.Add(Outward[side]);
-                    // Half a tile to a block, and nothing sinks in: the hollows are real.
-                    uvs.Add(new Vector4(((picture & 1) + along) * 0.5f, ((picture >> 1 & 1) + up) * 0.5f, Mesher.SolidTiles + (picture >> 2) + axis * WorldView.TilesAtMost, 8.5f));
-                    shades.Add((shade[0] * (1f - along) + shade[1] * along) * (1f - up) + (shade[3] * (1f - along) + shade[2] * along) * up);
+                    float begins = around[from + edge];
+                    if (begins < 0f) continue;
+                    float up = high ? 1f - begins : begins, at = edge & 1;
+                    bool level = edge < 2;
+                    // From one end of the edge to the other, or there would be a hole at the foot of each corner.
+                    Four(origin, first, side, level ? Point(axis, at, 0f, deep) : Point(axis, 0f, at, deep), level ? Point(axis, at, 1f, deep) : Point(axis, 1f, at, deep),
+                        level ? Point(axis, at, 1f, up) : Point(axis, 1f, at, up), level ? Point(axis, at, 0f, up) : Point(axis, 0f, at, up), straight != (level == ((edge & 1) == 0)));
                 }
             }
-            Longest = Mathf.Max(Longest, (float)watch.Elapsed.TotalMilliseconds);
+
+            void Four(Vector3 origin, int first, int side, Vector3 a, Vector3 b, Vector3 c, Vector3 d, bool turned)
+            {
+                Room(4, 6);
+                int start = count;
+                One(a);
+                One(b);
+                One(c);
+                One(d);
+                Three(0, 1, 2);
+                Three(0, 2, 3);
+
+                void One(Vector3 at)
+                {
+                    Vector2 place = PlaceOn(side, at);
+                    corners[count++] = new Corner { At = origin + at, Normal = Packed[side], Picture = Picture(first + side, side, place), Shade = Blend(place) };
+                }
+
+                void Three(int x, int y, int z)
+                {
+                    triangles[last++] = start + x;
+                    triangles[last++] = start + (turned ? z : y);
+                    triangles[last++] = start + (turned ? y : z);
+                }
+            }
+
+            void Light(List<float> around, int side, float open)
+            {
+                int from = starts[side];
+                for (int k = 0; k < 4; k++) shade[k] = new Vector3(around[from + k * 3], around[from + k * 3 + 1], around[from + k * 3 + 2] * open) * 255f;
+            }
+
+            Color32 Blend(Vector2 at)
+            {
+                float a = (1f - at.x) * (1f - at.y), b = at.x * (1f - at.y), c = at.x * at.y, d = (1f - at.x) * at.y;
+                return new Color32((byte)(shade[0].x * a + shade[1].x * b + shade[2].x * c + shade[3].x * d + 0.5f), (byte)(shade[0].y * a + shade[1].y * b + shade[2].y * c + shade[3].y * d + 0.5f),
+                    (byte)(shade[0].z * a + shade[1].z * b + shade[2].z * c + shade[3].z * d + 0.5f), 0);
+            }
         }
 
         static Vector3 Point(int axis, float along, float up, float deep) => axis == 0 ? new Vector3(deep, up, along) : axis == 1 ? new Vector3(along, deep, up) : new Vector3(along, up, deep);
