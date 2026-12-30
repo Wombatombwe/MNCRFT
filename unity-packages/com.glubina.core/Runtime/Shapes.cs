@@ -26,22 +26,24 @@ namespace Glubina.Core
     }
 
     /// <summary>
-    /// How shapes stand and what they look like. The second byte of a cell holds the stuff in its low five bits and the pose
-    /// in the other three. Sides are numbered as in <see cref="Cell.Sideways"/>. Everything is drawn as if it stood against
+    /// How shapes stand and what they look like. A look holds the stuff in its low five bits, the pose in the next three, and
+    /// above them one more bit of the stuff, for which there is no room in the second byte of a cell: see <see cref="Blocks.Raise"/>. Sides are numbered as in <see cref="Cell.Sideways"/>. Everything is drawn as if it stood against
     /// the side +x and then turned.
     /// </summary>
     public static class Shapes
     {
-        public static byte Look(Stuff stuff, int pose = 0) => (byte)((int)stuff | pose << 5);
-        public static Stuff StuffOf(byte look) => (Stuff)(look & 31);
-        public static int Pose(byte look) => look >> 5;
+        public static ushort Look(Stuff stuff, int pose = 0) => (ushort)((int)stuff & 31 | pose << 5 | ((int)stuff >> 5) << 8);
+        /// <summary>The look of a <see cref="Block.Beam"/> that is no beam but a living cane.</summary>
+        public static readonly ushort Cane = Look(Stuff.Bamboo, 3);
+        public static Stuff StuffOf(ushort look) => (Stuff)(look & 31 | look >> 8 << 5);
+        public static int Pose(ushort look) => look >> 5 & 7;
         /// <summary>The side opposite to a side.</summary>
         public static int Behind(int side) => side ^ 1;
 
-        internal static bool IsUpper(Block block, byte look) => block == Block.Slab ? (Pose(look) & 1) == 1 : block == Block.Stairs && Pose(look) >= 4;
+        internal static bool IsUpper(Block block, ushort look) => block == Block.Slab ? (Pose(look) & 1) == 1 : block == Block.Stairs && Pose(look) >= 4;
 
         /// <summary>One walks over it as if the cell were free, only a little higher.</summary>
-        internal static bool IsLow(Block block, byte look)
+        internal static bool IsLow(Block block, ushort look)
         {
             switch (block)
             {
@@ -93,7 +95,7 @@ namespace Glubina.Core
         /// <summary>The boxes nobody can pass, in the world and not in sixteenths. Returns false when there are none.</summary>
         internal static void Walls(World world, Cell c, Block block, List<Box> all)
         {
-            byte look = world.Look(c);
+            ushort look = world.Look(c);
             int from = all.Count, pose = Pose(look);
             switch (block)
             {
@@ -218,7 +220,7 @@ namespace Glubina.Core
         static bool IsLine(Block block) => IsPane(block) || block == Block.Fence || block == Block.Wall || Blocks.IsGate(block);
 
         /// <summary>Whether what stands with this pose runs along a side. A pose names the side one looks at through it.</summary>
-        static bool Runs(byte look, int side) => (Pose(look) & 3) >> 1 != side >> 1;
+        static bool Runs(ushort look, int side) => (Pose(look) & 3) >> 1 != side >> 1;
 
         /// <summary>A door stands across the way: between walls, or in line with other doors. True when it lies along z.</summary>
         public static bool DoorAlongZ(World world, Cell c)
@@ -244,7 +246,7 @@ namespace Glubina.Core
             Block next = world.Get(n);
             if (Blocks.IsOpaque(next) || next == Block.Clear || next == Block.Fence || next == Block.Wall || next == Block.Bars) return 0;
             if (Blocks.IsDoor(next)) return DoorAlongZ(world, n) == side >= 2 ? 0 : -1;
-            byte look = world.Look(n);
+            ushort look = world.Look(n);
             int pose = Pose(look);
             switch (next)
             {
@@ -273,7 +275,7 @@ namespace Glubina.Core
         /// The sides a window or a lattice reaches to. By itself it runs straight on; what comes to it from the side makes it
         /// a corner, a branch or a cross, and an end that leads nowhere goes away then.
         /// </summary>
-        static int Arms(World world, Cell c, Block block, byte look)
+        static int Arms(World world, Cell c, Block block, ushort look)
         {
             int own = 0, held = 0, across = 0;
             for (int side = 0; side < 4; side++)
@@ -301,7 +303,7 @@ namespace Glubina.Core
             {
                 Cell n = c + Cell.Sideways[side];
                 Block next = world.Get(n);
-                byte look = world.Look(n);
+                ushort look = world.Look(n);
                 int weight = Blocks.IsOpaque(next) || next == Block.Clear ? 1 : Gap(world, c, side) < 0 ? 0 : IsPane(next) && !Runs(look, side) ? 1 : 3;
                 if (next == block && Runs(look, side)) like = Pose(look);
                 if (side < 2) along += weight;
@@ -315,14 +317,14 @@ namespace Glubina.Core
         static float GapAbove(World world, Cell c)
         {
             Block above = world.Get(c.Up);
-            byte look = world.Look(c.Up);
+            ushort look = world.Look(c.Up);
             return above == Block.Beam && Pose(look) != 0 ? 5 : IsUpper(above, look) ? 8 : 0;
         }
 
         static float GapBelow(World world, Cell c)
         {
             Block below = world.Get(c.Down);
-            byte look = world.Look(c.Down);
+            ushort look = world.Look(c.Down);
             return below == Block.Slab && !IsUpper(below, look) ? 8 : below == Block.Beam && Pose(look) != 0 ? 5 : 0;
         }
 
@@ -411,7 +413,7 @@ namespace Glubina.Core
         }
 
         /// <summary>Stairs that meet others at a corner turn with them.</summary>
-        static void Steps(World world, Cell c, byte look, List<Box> all)
+        static void Steps(World world, Cell c, ushort look, List<Box> all)
         {
             int from = all.Count, side = Pose(look) & 3, half = Pose(look) & 4;
             all.Add(new Box(0, 0, 0, 16, 8, 16));
@@ -428,7 +430,7 @@ namespace Glubina.Core
             bool Next(int at, out int faces)
             {
                 Cell n = c + Cell.Sideways[at];
-                byte its = world.Look(n);
+                ushort its = world.Look(n);
                 faces = Pose(its) & 3;
                 return world.Get(n) == Block.Stairs && (Pose(its) & 4) == half && faces >> 1 != side >> 1;
             }
@@ -455,7 +457,7 @@ namespace Glubina.Core
         {
             parts ??= new List<Box>();
             parts.Clear();
-            byte look = world.Look(c);
+            ushort look = world.Look(c);
             new Painter(world, c, block, look, parts).Draw();
             return parts;
         }
@@ -474,7 +476,7 @@ namespace Glubina.Core
             readonly World world;
             readonly Cell c;
             readonly Block block;
-            readonly byte look;
+            readonly ushort look;
             readonly int pose;
             readonly List<Box> all;
             readonly Stuff stuff;
@@ -486,7 +488,7 @@ namespace Glubina.Core
             const int GlowTile = (int)Block.Lamp, FireTile = (int)Block.Magma, EarthTile = (int)Block.Dirt, GreenTile = (int)Block.Leaves;
             const int RedTile = (int)Block.Cloth, BlueTile = Stuffs.BlueCloth, WhiteTile = Stuffs.WhiteCloth, GoldTile = Stuffs.GoldPlates, IronTile = Stuffs.IronPlates;
 
-            public Painter(World world, Cell c, Block block, byte look, List<Box> all)
+            public Painter(World world, Cell c, Block block, ushort look, List<Box> all)
             {
                 this.world = world;
                 this.c = c;
@@ -516,7 +518,7 @@ namespace Glubina.Core
             }
 
             Block Beside(int side) => world.Get(c + Cell.Sideways[(side + 0) & 3]);
-            bool Same(Cell at) => world.Get(at) == block && world.Look(at) >> 5 == pose;
+            bool Same(Cell at) => world.Get(at) == block && Pose(world.Look(at)) == pose;
 
             /// <summary>The side of the world that lies at a side of the shape before it is turned.</summary>
             int Turned(int side)
@@ -850,6 +852,13 @@ namespace Glubina.Core
 
             void Beam()
             {
+                if (pose == 3)
+                {
+                    // Four canes stand side by side in the picture, and here is one of them. Those above each other stand in a line.
+                    int lean = (c.X * 7 + c.Z * 13 & 3) * 4 % 8 + 4, aside = (c.X * 5 + c.Z * 3 >> 1 & 1) * 4 + 4;
+                    all.Add(new Box(lean, 0, aside, lean + 4, 16, aside + 4) { Side = Stuffs.Cane, Top = Stuffs.Cane, Fine = true });
+                    return;
+                }
                 if (pose == 1) Bar(0, 5, 5, 16, 11, 11);
                 else if (pose == 2) Bar(5, 5, 0, 11, 11, 16);
                 else Bar(5, 0, 5, 11, 16, 11);

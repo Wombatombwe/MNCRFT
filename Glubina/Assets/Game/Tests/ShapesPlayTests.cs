@@ -178,6 +178,86 @@ namespace Glubina.Tests
             yield return Shot("227_old_look");
         }
 
+        [UnityTest, Timeout(600000)]
+        public IEnumerator NatureHasItsBlocksAndTheirShapes()
+        {
+            yield return Tap(Key.Enter);
+            Settings.Now.graphic = (int)Beauty.High;
+            Settings.Now.Apply(Camera.main);
+            game.View.Adjust();
+            Block[] all = System.Enum.GetValues(typeof(Block)).Cast<Block>().Where(b => Blocks.IsNature(b) && !Blocks.IsLeaves(b)).ToArray();
+            Assert.That(all, Is.All.Matches<Block>(b => Solids.Models.Any(m => m.Block == b)), "each has a shape");
+            Stuff[] late = System.Enum.GetValues(typeof(Stuff)).Cast<Stuff>().Where(s => s >= Stuff.Maple).ToArray();
+            Assert.That(late, Is.All.Matches<Stuff>(s => Solids.Models.Any(m => m.Stuff == s)), "and so has all that is made of them");
+            Cell yard = Yard(28, 24);
+            void Clear() { for (int x = -4; x < 22; x++) for (int z = -2; z < 14; z++) for (int y = 0; y < 8; y++) World.Set(yard + new Cell(x, y, z), Block.Air); }
+            for (int i = 0; i < all.Length + late.Length; i++)
+            {
+                Cell c = yard + new Cell(i % 7 * 2 - 1, i / 7, 4 + i / 7 * 2);
+                for (int y = 0; y < i / 7; y++) World.Set(new Cell(c.X, yard.Y + y, c.Z), Block.Stone);
+                if (i < all.Length) World.Set(c, all[i]);
+                else World.SetThing(c, Blocks.Of(Block.Cube, late[i - all.Length]));
+            }
+            game.Player.Stand(yard + new Cell(5, 0, -1), 0f, -2f);
+            yield return new WaitForSeconds(2f);
+            yield return Shot("230_nature");
+            foreach (int x in new[] { 1, 5, 9 })
+            {
+                game.Player.Stand(yard + new Cell(x, 1, 1), 0f, 8f);
+                yield return new WaitForSeconds(1f);
+                yield return Shot("231_nature_near_" + x);
+            }
+            Settings.Now.blocks = 1;
+            game.View.Adjust();
+            game.Player.Stand(yard + new Cell(5, 0, -1), 0f, -2f);
+            yield return new WaitForSeconds(2f);
+            yield return Shot("232_nature_old");
+            Settings.Now.blocks = 0;
+            game.View.Adjust();
+
+            // A row of shapes of every stuff.
+            Block[] shown = { Block.Stairs, Block.Slab, Block.Fence, Block.Pillar, Block.Window, Block.Table, Block.Lantern };
+            for (int part = 0; part < 2; part++)
+            {
+                Clear();
+                for (int i = 0; i < 7 && part * 7 + i < late.Length; i++)
+                    for (int k = 0; k < shown.Length; k++)
+                        if (Stuffs.Fits(shown[k], late[part * 7 + i])) Set(yard + new Cell(k * 2 - 1, i / 2, 3 + i * 2), shown[k], late[part * 7 + i], shown[k] == Block.Stairs || shown[k] == Block.Window ? 2 : 0);
+                World.Set(yard + new Cell(5, 3, -2), Block.Planks);
+                game.Player.Stand(yard + new Cell(5, 4, -2), 0f, 24f);
+                yield return new WaitForSeconds(1.5f);
+                yield return Shot("233_nature_shapes_" + part);
+            }
+            Clear();
+
+            // Canes and their leaves, by hand.
+            for (int i = 0; i < 9; i++)
+            {
+                Cell c = yard + new Cell(i % 5 * 2 - 1 + i / 5, 0, 4 + i / 5 * 3);
+                World.Set(c.Down, Block.Grass);
+                for (int y = 0; y < 5; y++) World.Set(c + new Cell(0, y, 0), Block.Beam, Shapes.Cane);
+                World.Set(c + new Cell(0, 5, 0), Block.Leaves);
+            }
+            game.Player.Stand(yard + new Cell(4, 0, -1), 0f, -6f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("234_canes");
+
+            foreach (Stuff stuff in late) Run.Give(Stuffs.Info(stuff).Raw, 20);
+            Run.Give(Block.Jade, 2);
+            yield return Tap(Key.Tab);
+            yield return Click(Hud.Bags.PointOfWorks);
+            yield return Click(Hud.Bags.PointOf(Stuff.Emerald));
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("235_nature_bag");
+            yield return Click(Hud.Bags.PointOf(Stuff.Maple));
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("236_nature_bag");
+            yield return Tap(Key.Tab);
+            Hold(Block.Maple);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("237_in_hand");
+        }
+
         [UnityTest, Timeout(300000)]
         public IEnumerator EveryShapeIsSeen()
         {

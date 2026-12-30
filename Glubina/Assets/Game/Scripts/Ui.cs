@@ -158,7 +158,8 @@ namespace Glubina
         /// <summary>Shapes made of a stuff have a sheet of their own, see <see cref="Things"/>.</summary>
         public static void Put(RawImage image, int picture)
         {
-            bool thing = (Blocks.IsThing((Block)picture) || Blocks.IsWork((Block)picture)) && Things.Now != null, piece = Pieces.Has((Block)picture) && Pieces.Now != null;
+            // The works and all that came later have no pictures on the sheet, so the game draws them itself.
+            bool thing = (Blocks.IsThing((Block)picture) || Blocks.IsWork((Block)picture) || Blocks.IsNature((Block)picture)) && Things.Now != null, piece = Pieces.Has((Block)picture) && Pieces.Now != null;
             image.texture = piece ? Pieces.Now.Sheet((Block)picture) : thing ? Things.Now.Sheet : Sheet;
             image.uvRect = piece ? Pieces.Now.Area((Block)picture) : thing ? Things.Now.Area((Block)picture) : Area(picture);
         }
@@ -219,7 +220,9 @@ namespace Glubina
             if (Blocks.IsMachine(item) && !Blocks.Opens(item) || item == Block.Pump || item == Block.Cart) return new Color(0.45f, 0.62f, 1f, 0.3f);
             if (item == Block.Torch || item == Block.Hearth) return new Color(1f, 0.7f, 0.25f, 0.34f);
             if (item == Block.Heart) return new Color(1f, 0.15f, 0.2f, 0.55f);
-            if (item == Block.Iron || item == Block.Coal) return new Color(0.85f, 0.75f, 0.6f, 0.2f);
+            if (item == Block.RubyOre) return new Color(1f, 0.2f, 0.35f, 0.35f);
+            if (item == Block.EmeraldOre) return new Color(0.2f, 1f, 0.5f, 0.32f);
+            if (item == Block.Iron || item == Block.Coal || item == Block.SilverOre) return new Color(0.85f, 0.75f, 0.6f, 0.2f);
             return item == Block.Crystal ? new Color(0.25f, 0.85f, 1f, 0.35f) : new Color(1f, 1f, 1f, 0.09f);
         }
     }

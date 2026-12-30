@@ -47,9 +47,9 @@ namespace Glubina.Core
     {
         public readonly sbyte X, Y, Z;
         public readonly Block Block;
-        public readonly byte Look;
+        public readonly ushort Look;
 
-        public PlanStep(int x, int y, int z, Block block, byte look) => (X, Y, Z, Block, Look) = ((sbyte)x, (sbyte)y, (sbyte)z, block, look);
+        public PlanStep(int x, int y, int z, Block block, ushort look) => (X, Y, Z, Block, Look) = ((sbyte)x, (sbyte)y, (sbyte)z, block, look);
     }
 
     /// <summary>A whole plot with a house on it, turned as it stands in the world. Row -1 is the ground.</summary>
@@ -59,7 +59,8 @@ namespace Glubina.Core
         /// <summary>The ground stays what it is.</summary>
         public const byte Leave = 255;
 
-        public readonly byte[] Blocks = new byte[Wide * Wide * High], Looks = new byte[Wide * Wide * High];
+        public readonly byte[] Blocks = new byte[Wide * Wide * High];
+        public readonly ushort[] Looks = new ushort[Wide * Wide * High];
 
         /// <summary>Where smoke comes out of stacks and chimneys.</summary>
         public Cell[] Smokes = Array.Empty<Cell>();
@@ -85,7 +86,7 @@ namespace Glubina.Core
 
         public static int At(int x, int y, int z) => x + Half + (z + Half) * Wide + (y + 1) * Wide * Wide;
 
-        public void Put(int x, int y, int z, Block block, byte look)
+        public void Put(int x, int y, int z, Block block, ushort look)
         {
             if (Math.Abs(x) > Half || Math.Abs(z) > Half || y < -1 || y >= High - 1) return;
             int at = At(x, y, z);

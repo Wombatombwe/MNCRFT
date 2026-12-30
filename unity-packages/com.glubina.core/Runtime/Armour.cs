@@ -79,7 +79,7 @@ namespace Glubina.Core
             }
         }
 
-        static bool IsRich(Block block) => block == Block.Coal || block == Block.Iron || block == Block.Crystal || block == Block.CopperOre || block == Block.GoldOre;
+        static bool IsRich(Block block) => block == Block.Coal || block == Block.Iron || block == Block.Crystal || block == Block.CopperOre || block == Block.GoldOre || block >= Block.SilverOre && block <= Block.EmeraldOre;
 
         /// <summary>Whether all four pieces are of this kind: only then it does what is its own.</summary>
         public bool Suited(Mail mail)

@@ -76,7 +76,7 @@ namespace Glubina.Core
                     int at = cube * Column.Whole + i;
                     solid[at] = Dense[all[i]];
                     if (Shading[all[i]]) (shading ??= new bool[sky.Length])[at] = true;
-                    byte light = Blocks.Info((Block)all[i]).Light;
+                    byte light = Blocks.Info(Blocks.Plain[all[i]]).Light;
                     if (light == 0) continue;
                     lamp[at] = light;
                     next.Enqueue(at);

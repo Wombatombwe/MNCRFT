@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace Glubina.Core
 {
-    /// <summary>What shapes are made of. Values are saved in worlds: append only, and never more than 31.</summary>
+    /// <summary>What shapes are made of. Values are saved in worlds: append only, and never more than 63.</summary>
     public enum Stuff : byte
     {
         None,
@@ -12,7 +12,10 @@ namespace Glubina.Core
         Crystal, Amethyst, Ice, Glass,
         Iron, Copper, Gold,
         Red, Blue, Green, White,
-        Hedge
+        Hedge,
+        Maple, Acacia, Palm, Redwood, Bamboo,
+        Granite, Marble, RedSandstone, Obsidian, Jade,
+        Silver, Ruby, Emerald
     }
 
     public enum StuffKind : byte { None, Wood, Stone, Straw, Crystal, Glass, Metal, Cloth, Hedge }
@@ -44,14 +47,18 @@ namespace Glubina.Core
 
     public static class Stuffs
     {
-        /// <summary>Kinds of stuff there is room for in the byte of a cell.</summary>
-        public const int Most = 32;
-        public const int Count = 29;
+        /// <summary>Kinds of stuff there is room for.</summary>
+        public const int Most = 64;
+        /// <summary>So many of them lie side by side in the numbers of the bag. The rest came later and has numbers of its own.</summary>
+        internal const int Row = 32;
+        public const int Count = 42;
 
         // Tiles of the atlas that are no blocks.
         internal const int BirchPlanks = 94, SprucePlanks = 95, CherryPlanks = 96, CharPlanks = 97, StalkPlanks = 98,
             IronPlates = 99, CopperPlates = 100, GoldPlates = 101, CrystalBricks = 102, AmethystBricks = 103,
-            BlueCloth = 104, GreenCloth = 105, WhiteCloth = 106, HewnStone = 107, GlassPane = 108;
+            BlueCloth = 104, GreenCloth = 105, WhiteCloth = 106, HewnStone = 107, GlassPane = 108,
+            // Of the nature set, in the order of the stuffs, then its leaves and a living cane.
+            FirstNature = 109, RedLeaf = 122, AcaciaLeaf = 123, PalmLeaf = 124, Cane = 125;
 
         static readonly StuffInfo[] Infos =
         {
@@ -83,8 +90,23 @@ namespace Glubina.Core
             new StuffInfo(StuffKind.Cloth, BlueCloth, Block.Air, Block.Bush, 4, 0.4f),
             new StuffInfo(StuffKind.Cloth, GreenCloth, Block.Air, Block.Bush, 4, 0.4f),
             new StuffInfo(StuffKind.Cloth, WhiteCloth, Block.Air, Block.Bush, 4, 0.4f),
-            new StuffInfo(StuffKind.Hedge, (int)Block.Leaves, Block.Air, Block.Bush, 4, 0.3f)
+            new StuffInfo(StuffKind.Hedge, (int)Block.Leaves, Block.Air, Block.Bush, 4, 0.3f),
+            Wild(StuffKind.Wood, 0, Block.Maple, 4, 1.1f),
+            Wild(StuffKind.Wood, 1, Block.Acacia, 4, 1.1f),
+            Wild(StuffKind.Wood, 2, Block.Palm, 4, 0.9f),
+            Wild(StuffKind.Wood, 3, Block.Redwood, 4, 1.2f),
+            Wild(StuffKind.Wood, 4, Block.Bamboo, 4, 0.8f),
+            Wild(StuffKind.Stone, 5, Block.Granite, 1, 1.8f),
+            Wild(StuffKind.Stone, 6, Block.Marble, 1, 1.5f),
+            Wild(StuffKind.Stone, 7, Block.RedSandstone, 1, 1.5f),
+            Wild(StuffKind.Stone, 8, Block.Obsidian, 2, 2.6f),
+            Wild(StuffKind.Stone, 9, Block.Jade, 2, 1.7f),
+            Wild(StuffKind.Metal, 10, Block.SilverOre, 4, 2.1f),
+            Wild(StuffKind.Crystal, 11, Block.RubyOre, 2, 2f),
+            Wild(StuffKind.Crystal, 12, Block.EmeraldOre, 2, 2f)
         };
+
+        static StuffInfo Wild(StuffKind kind, int tile, Block raw, int worth, float hard) => new StuffInfo(kind, FirstNature + tile, Block.Air, raw, worth, hard);
 
         public static StuffInfo Info(Stuff stuff) => (int)stuff < Count ? Infos[(int)stuff] : default;
 

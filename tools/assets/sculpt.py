@@ -1291,7 +1291,7 @@ PICTURE = 256
 
 
 def hanging():
-    """The second row of the sheet: a fringe of blades, a vine, daisies, a vine in flower, roots."""
+    """The second row of the sheet: a fringe of blades, a vine, daisies, a vine in flower, roots, and leaves of maple, acacia, palm and bamboo."""
     big = 4
     row = np.zeros((PICTURE, PICTURE * 16, 4), np.uint8)
     rgba = lambda c, a=1.0: tuple(int(np.clip(w * a, 0, 1) * 255) for w in c) + (255,)
@@ -1328,7 +1328,31 @@ def hanging():
             shape(draw, x, y, k * np.pi / 4 + 0.2, r, r * 0.24, ["b8c4d8", "eef2fa", "ffffff"], rng.uniform(0.5, 0.9), 0.4)
         draw.ellipse([(x - r * 0.3) * big, (y - r * 0.3) * big, (x + r * 0.3) * big, (y + r * 0.3) * big], fill=rgba(rgb("f2b632")))
 
-    for n in range(5):
+    def twig(draw, x, y, turn, long, wide, colour, bend=0.0):
+        """Returns the points along it, so that leaves can sit on them."""
+        points = [(x, y, turn)]
+        for _ in range(12):
+            turn += bend / 12
+            x, y = x + np.cos(turn) * long / 12, y + np.sin(turn) * long / 12
+            points.append((x, y, turn))
+        for k in range(12):
+            draw.line([(a * big, b * big) for a, b, _ in points[k:k + 2]], fill=rgba(rgb(colour)), width=max(1, int(wide * big * (1 - k / 16))), joint="curve")
+        return points
+
+    def star(draw, x, y, turn, size, tone):
+        """A leaf of a maple."""
+        outline = [(0.0, -0.05), (0.35, -0.3), (0.2, -0.75), (0.55, -0.62), (0.62, -0.95), (0.85, -0.55), (0.95, -0.3), (1.12, -0.42), (1.2, -0.2), (1.62, 0)]
+        outline += [(a, -b) for a, b in outline[::-1][1:]]
+        c, s = np.cos(turn), np.sin(turn)
+        at = lambda a, b: ((x + (a * c - b * s) * size) * big, (y + (a * s + b * c) * size) * big)
+        half = len(outline) // 2
+        draw.polygon([at(a, b) for a, b in outline[:half + 1]], fill=rgba(ramp(np.clip(tone, 0, 1), MAPLE)))
+        draw.polygon([at(a, b) for a, b in outline[half:]] + [at(0, 0)], fill=rgba(ramp(np.clip(tone + 0.18, 0, 1), MAPLE)))
+        for a, b in ((1.5, 0), (0.6, 0.85), (0.6, -0.85), (1.05, 0.36), (1.05, -0.36)):
+            draw.line([at(0.05, 0), at(a, b)], fill=rgba(ramp(np.clip(tone + 0.45, 0, 1), MAPLE)), width=max(1, big // 2))
+
+    MAPLE = ["5e0f0c", "a8241a", "d94a22", "f28a36", "ffd27a"]
+    for n in range(9):
         picture = Image.new("RGBA", (PICTURE * big, PICTURE * big), (60, 110, 30, 0))
         draw = ImageDraw.Draw(picture)
         if n == 0:
@@ -1346,6 +1370,31 @@ def hanging():
         elif n == 3:
             for x, reach in ((70, 235), (180, 160)):
                 vine(draw, x, reach, True)
+        elif n == 5:
+            for k in range(5):
+                points = twig(draw, 128, 236, -np.pi / 2 + (k - 2) * 0.5, 185 - abs(k - 2) * 22, 3, "5a3322", rng.normal(0, 0.35))
+                for i in (3, 5, 7, 9, 11, 12):
+                    star(draw, *points[i][:2], points[i][2] + (0 if i == 12 else (1 if i % 4 == 1 else -1) * 0.8), rng.uniform(20, 28), rng.uniform(0.15, 0.7))
+        elif n == 6:
+            for k in range(7):
+                points = twig(draw, 128, 240, -np.pi / 2 + (k - 3) * 0.42, 165 - abs(k - 3) * 14, 2.4, "6b5a34", rng.normal(0, 0.5))
+                for i in range(3, 13):
+                    for side in (-1, 1):
+                        leaflets = twig(draw, *points[i][:2], points[i][2] + side * 0.95, 27, 1, "7c8038")
+                        for j in range(2, 13, 2):
+                            for other in (-1, 1): shape(draw, *leaflets[j][:2], leaflets[j][2] + other * 1.1, 9.5, 2.4, ["4a5a1c", "7d8c30", "aeb850", "dcdc8a"], rng.uniform(0.2, 0.85))
+        elif n == 7:
+            for k, (way, bend) in enumerate(((-0.35, 1.0), (-1.1, 0.8), (-np.pi / 2, 0.15), (-2.04, -0.8), (-2.79, -1.0))):
+                points = twig(draw, 128, 214 if k != 2 else 230, way, 150 if k != 2 else 190, 4, "9a8a3c", bend)
+                for i in range(1, 13):
+                    for part in (0, 0.5):
+                        x, y, t = points[i]
+                        for side in (-1, 1): shape(draw, x - np.cos(t) * part * 12, y - np.sin(t) * part * 12, t + side * (1.05 - i * 0.035), (46 - abs(i - 5) * 3.4), 3.3, ["1e4a14", "3f7a22", "74a836", "b4d060"], rng.uniform(0.2, 0.8), 0.4)
+        elif n == 8:
+            for k in range(6):
+                points = twig(draw, 128, 60 + k * 5, np.pi / 2 + (k - 2.5) * 0.6, 95, 1.8, "7a9a3a", rng.normal(0, 0.3))
+                for i in (3, 5, 7, 9, 11, 12):
+                    for side in (-1, 1): shape(draw, *points[i][:2], points[i][2] + side * rng.uniform(0.25, 0.75), rng.uniform(50, 76), 5, ["2f6a18", "58962a", "8cc044", "cce882"], rng.uniform(0.15, 0.85), 0.35)
         else:
             def root(x, y, turn, reach, wide, forks):
                 for step in range(9):

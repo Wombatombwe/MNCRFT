@@ -114,6 +114,8 @@ namespace Glubina
                     case StuffKind.Metal: return "metal";
                     default: return "stone";
                 }
+            if (Blocks.IsTrunk(block)) return "wood";
+            if (Blocks.IsLeaves(block)) return "soft";
             if (Blocks.IsWork(block)) return block == Block.RedBricks || block == Block.Tiles || block == Block.Mosaic ? "stone" : "metal";
             switch (block)
             {
@@ -125,6 +127,7 @@ namespace Glubina
                 case Block.BerryBush:
                 case Block.Mushroom:
                 case Block.Sand:
+                case Block.RedSand:
                 case Block.Clay:
                 case Block.Snow:
                 case Block.Mud:
@@ -163,6 +166,9 @@ namespace Glubina
                 case Block.Crate:
                 case Block.Torch: return "wood";
                 case Block.Amethyst:
+                case Block.Obsidian:
+                case Block.RubyOre:
+                case Block.EmeraldOre:
                 case Block.Lamp:
                 case Block.Ice:
                 case Block.Frost:

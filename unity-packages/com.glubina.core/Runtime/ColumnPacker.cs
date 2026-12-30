@@ -49,9 +49,13 @@ namespace Glubina.Core
                     if (there[i] == 0) continue;
                     cubes[i] = new byte[Column.Whole];
                     Fill(packed, cubes[i]);
-                    foreach (byte value in cubes[i])
-                        if (cubes == column.Blocks ? !Blocks.IsKnown(value) : cubes == column.Looks ? (value & 31) >= Stuffs.Count : (value & 15) > World.Full || value >> 4 > World.Full)
-                            throw new InvalidDataException("Unknown block or bad water.");
+                    for (int at = 0; at < Column.Whole; at++)
+                    {
+                        byte value = cubes[i][at];
+                        if (cubes == column.Blocks ? Blocks.IsKnown(value) : cubes == column.Damp ? (value & 15) <= World.Full && value >> 4 <= World.Full
+                            : (value & 31 | (column.Blocks[i] != null && Blocks.IsRaised(column.Blocks[i][at]) ? 32 : 0)) < Stuffs.Count) continue;
+                        throw new InvalidDataException("Unknown block or bad water.");
+                    }
                 }
             }
             return column;

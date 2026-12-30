@@ -259,14 +259,12 @@ namespace Glubina.Core
         static bool Precious(Block block) => block == Block.Hearth || block == Block.Chest || block == Block.Site || block == Block.Crate || block == Block.Pump || block == Block.Heart || block == Block.Vault
             || Blocks.IsTrap(block) || Blocks.IsMachine(block) || Blocks.IsShape(block);
 
-        bool IsPrecious(Cell c) => Precious(world.Get(c)) && !IsPath(c);
+        bool IsPrecious(Cell c) => Precious(world.Get(c)) && !IsPath(c) && !world.IsCane(c);
 
         /// <summary>A stone of the paths they have laid themselves. A new house may stand on it.</summary>
         bool IsPath(Cell c) => Own != null && world.Get(c) == Block.Cube && world.Look(c) == Shapes.Look(Style.Of(Own.Race).Way) && !world.IsSolid(c.Up) && !Blocks.IsShape(world.Get(c.Down));
 
-        static bool Wild(Block block) => Blocks.IsLeaves(block) || Blocks.IsPlant(block) || IsTrunk(block);
-
-        static bool IsTrunk(Block block) => block == Block.Timber || block == Block.Birch || block == Block.Spruce || block == Block.Cherry || block == Block.Charwood || block == Block.Stalk;
+        static bool Wild(Block block) => Blocks.IsLeaves(block) || Blocks.IsPlant(block) || Blocks.IsTrunk(block);
 
         /// <summary>First free row above the ground; trees and houses of wood are not the ground.</summary>
         int GroundAt(int x, int z)
@@ -331,14 +329,14 @@ namespace Glubina.Core
                 for (int y = Math.Min(top, wish) - 1; y < c.Y + Plan.High && away > 0 && !precious; y++) precious = IsPrecious(new Cell(x, y, z));
                 if (precious || away > 1 && world.Water(new Cell(x, top, z)) > 0) continue;
                 Block skin = world.Get(new Cell(x, top - 1, z));
-                if (Blocks.IsShape(skin) || IsTrunk(skin) || !Blocks.IsSolid(skin)) skin = Block.Dirt;
+                if (Blocks.IsShape(skin) || Blocks.IsTrunk(skin) || !Blocks.IsSolid(skin)) skin = Block.Dirt;
                 for (int y = Math.Max(world.Top(x, z), c.Y + Plan.High); y >= wish; y--)
                 {
                     var at = new Cell(x, y, z);
                     Block old = world.Get(at);
                     // Trees go all the way up, but only near the house.
                     if (old == Block.Air || away > 2 && Wild(old) || y >= c.Y + Plan.High && !Wild(old)) continue;
-                    if (IsTrunk(old)) cut++;
+                    if (Blocks.IsTrunk(old)) cut++;
                     world.Set(at, Block.Air);
                 }
                 for (int y = top; y < wish; y++) world.Set(new Cell(x, y, z), y == wish - 1 ? skin : Block.Dirt);

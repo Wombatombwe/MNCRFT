@@ -196,7 +196,7 @@ namespace Glubina.Core
                     default: return Stock.Rock;
                 }
             if (Blocks.IsLeaves(thing) || Blocks.IsPlant(thing)) return Stock.Leaf;
-            if (Blocks.IsDoor(thing) || Blocks.IsHatch(thing)) return Stock.Wood;
+            if (Blocks.IsTrunk(thing) || Blocks.IsDoor(thing) || Blocks.IsHatch(thing)) return Stock.Wood;
             switch (thing)
             {
                 case Block.Growth:
@@ -215,6 +215,7 @@ namespace Glubina.Core
                 case Block.Mud:
                 case Block.Moss:
                 case Block.Mycelium:
+                case Block.RedSand:
                 case Block.Ash: return Stock.Soil;
                 case Block.Timber:
                 case Block.Support:

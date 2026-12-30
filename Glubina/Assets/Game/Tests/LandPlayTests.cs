@@ -108,6 +108,75 @@ namespace Glubina.Tests
             return best;
         }
 
+        /// <summary>The trees of far lands where they grow, and the red canyon.</summary>
+        [UnityTest, Timeout(1200000)]
+        public IEnumerator FarTreesGrow()
+        {
+            yield return Wide(4);
+            Settings.Now.graphic = (int)Beauty.High;
+            Settings.Now.Apply(Camera.main);
+            game.View.Adjust();
+            Land land = World.Land;
+            foreach (Block wanted in new[] { Block.Maple, Block.Acacia, Block.Palm, Block.Redwood, Block.Bamboo, Block.RedSand })
+            {
+                // The column with the most of it among many.
+                Cell best = default;
+                int most = 0, looked = 0;
+                for (int i = 0; i < 2600 && looked < 160; i++)
+                {
+                    int cx = i % 51 * 7 - 178, cz = i / 51 * 7 - 178;
+                    Biome biome = land.BiomeAt(cx * 16 + 8, cz * 16 + 8);
+                    bool fits = wanted == Block.Maple ? biome == Biome.Forest || biome == Biome.Gold : wanted == Block.Acacia ? biome == Biome.Meadow || biome == Biome.Canyon
+                        : wanted == Block.Palm ? biome == Biome.Desert || biome == Biome.Meadow : wanted == Block.Redwood ? biome == Biome.Taiga
+                        : wanted == Block.Bamboo ? biome == Biome.Blossom || biome == Biome.Swamp : biome == Biome.Canyon;
+                    if (!fits) continue;
+                    looked++;
+                    Column column = land.Make(cx, cz);
+                    int count = 0;
+                    Cell at = default;
+                    for (int y = Land.Sea; y < World.EndlessHeight; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                        if (wanted == Block.Bamboo ? column.Get(x, y, z) == Block.Beam && column.LookAt(x, y, z) == Shapes.Cane : column.Get(x, y, z) == wanted)
+                        {
+                            if (count++ == 0) at = new Cell(cx * 16 + x, y, cz * 16 + z);
+                        }
+                    if (count > most) (most, best) = (count, at);
+                }
+                Assert.That(most, Is.GreaterThan(0), wanted + " grows somewhere");
+                World.Streaming.Need(best, 3);
+                yield return Arrive();
+                var (cell, yaw) = Best(World, best, wanted == Block.Redwood ? 20 : 12);
+                Leap(cell, yaw, wanted == Block.Redwood ? -14f : -2f);
+                yield return Arrive();
+                yield return new WaitForSeconds(1.5f);
+                yield return Shot("240_far_" + wanted);
+            }
+        }
+
+        /// <summary>Where to stand to see a place from some way off, with nothing between.</summary>
+        static (Cell cell, float yaw) Best(World world, Cell to, int away)
+        {
+            (Cell, float) best = (Generator.TopCell(world, to.X + 4, to.Z + 4), 225f);
+            int most = -1;
+            for (int way = 0; way < 24; way++)
+            for (int far = away - 4; far <= away + 4; far += 4)
+            {
+                float turn = way * Mathf.PI / 12f;
+                Cell c = Generator.TopCell(world, to.X + (int)(Mathf.Cos(turn) * far), to.Z + (int)(Mathf.Sin(turn) * far));
+                if (c.Y > to.Y + 7 || c.Y < to.Y - 5 || world.IsSolid(c.Up)) continue;
+                Vector3 from = new Vector3(c.X + 0.5f, c.Y + 1.6f, c.Z + 0.5f), along = new Vector3(to.X + 0.5f, to.Y + 2.5f, to.Z + 0.5f) - from;
+                int open = 0;
+                for (float step = 0.5f; step < along.magnitude; step += 0.5f, open++)
+                {
+                    Vector3 p = from + along.normalized * step;
+                    if (world.IsSolid(new Cell(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y), Mathf.FloorToInt(p.z)))) break;
+                }
+                if (open <= most) continue;
+                most = open;
+                best = (c, Mathf.Atan2(along.x, along.z) * Mathf.Rad2Deg);
+            }
+            return best;
+        }
+
         static (Cell cell, float yaw)? Over(Land land, World world, Biome biome)
         {
             (Cell, float)? best = null;

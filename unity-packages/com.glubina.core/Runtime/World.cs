@@ -48,17 +48,23 @@ namespace Glubina.Core
         public Block Get(int x, int y, int z)
         {
             byte[] cube = Blocks[y >> 4];
-            return cube == null ? Block.Air : (Block)cube[At(x, y, z)];
+            return cube == null ? Block.Air : Core.Blocks.Plain[cube[At(x, y, z)]];
         }
 
         /// <summary>Puts a block; of a shape also the stuff and the pose, see <see cref="Shapes"/>.</summary>
-        public void Put(int x, int y, int z, Block block, byte look = 0)
+        public void Put(int x, int y, int z, Block block, ushort look = 0)
         {
-            Write(Blocks, x, y, z, (byte)block);
-            if (look != 0 || Looks[y >> 4] != null) Write(Looks, x, y, z, look);
+            Write(Blocks, x, y, z, look > 255 ? Core.Blocks.Raise(block) : (byte)block);
+            if (look != 0 || Looks[y >> 4] != null) Write(Looks, x, y, z, (byte)look);
         }
 
-        public byte LookAt(int x, int y, int z) => Looks[y >> 4] == null ? (byte)0 : Looks[y >> 4][At(x, y, z)];
+        public ushort LookAt(int x, int y, int z)
+        {
+            byte[] cube = Looks[y >> 4];
+            if (cube == null) return 0;
+            int at = At(x, y, z);
+            return (ushort)(cube[at] | (Core.Blocks.IsRaised(Blocks[y >> 4][at]) ? 256 : 0));
+        }
         public int DampAt(int x, int y, int z) => Damp[y >> 4] == null ? 0 : Damp[y >> 4][At(x, y, z)];
 
         public static void Write(byte[][] cubes, int x, int y, int z, byte value)
@@ -99,7 +105,7 @@ namespace Glubina.Core
                 byte[] all = Blocks[cube];
                 if (all == null) continue;
                 for (int y = Size - 1; y >= 0; y--)
-                    if (Core.Blocks.IsSolid((Block)all[At(x, y, z)])) return cube * Size + y + 1;
+                    if (Core.Blocks.IsSolid(Core.Blocks.Plain[all[At(x, y, z)]])) return cube * Size + y + 1;
             }
             return 0;
         }
@@ -112,7 +118,7 @@ namespace Glubina.Core
                 byte[] all = Blocks[cube];
                 if (all == null) continue;
                 for (int i = 0; i < Whole; i++)
-                    if (wanted[all[i]]) found(new Cell(X * Size + (i & 15), cube * Size + (i >> 8), Z * Size + (i >> 4 & 15)), (Block)all[i]);
+                    if (wanted[all[i]]) found(new Cell(X * Size + (i & 15), cube * Size + (i >> 8), Z * Size + (i >> 4 & 15)), Core.Blocks.Plain[all[i]]);
             }
         }
     }
@@ -369,7 +375,7 @@ namespace Glubina.Core
             if (column != null)
             {
                 byte[] cube = column.Blocks[c.Y >> 4];
-                return cube == null ? Block.Air : (Block)cube[Column.At(c.X, c.Y, c.Z)];
+                return cube == null ? Block.Air : Blocks.Plain[cube[Column.At(c.X, c.Y, c.Z)]];
             }
             return c.Y >= SizeY ? Block.Air : Block.Bedrock;
         }
@@ -377,16 +383,20 @@ namespace Glubina.Core
         public Block Get(int x, int y, int z) => Get(new Cell(x, y, z));
 
         /// <summary>The stuff and the pose of a shape, see <see cref="Shapes"/>. Plain blocks have 0.</summary>
-        public byte Look(Cell c)
+        public ushort Look(Cell c)
         {
             Column column = Holding(c);
-            return column == null ? (byte)0 : column.LookAt(c.X, c.Y, c.Z);
+            return column == null ? (ushort)0 : column.LookAt(c.X, c.Y, c.Z);
         }
+
+        /// <summary>Whether bamboo grows here.</summary>
+        public bool IsCane(Cell c) => Get(c) == Block.Beam && Look(c) == Shapes.Cane;
 
         /// <summary>What a cell holds, as it is carried.</summary>
         public Block Thing(Cell c)
         {
             Block block = Get(c), item = Blocks.Item(block);
+            if (IsCane(c)) return Block.Bamboo;
             return Blocks.HasStuff(block) ? Blocks.Of(item, Shapes.StuffOf(Look(c))) : item;
         }
 
@@ -443,7 +453,7 @@ namespace Glubina.Core
         internal static bool[] Wanted(Func<Block, bool> kinds)
         {
             var wanted = new bool[256];
-            for (int i = 1; i < wanted.Length; i++) wanted[i] = Blocks.IsKnown((byte)i) && kinds((Block)i);
+            for (int i = 1; i < wanted.Length; i++) wanted[i] = Blocks.IsKnown((byte)i) && kinds(Blocks.Plain[i]);
             return wanted;
         }
 
@@ -544,9 +554,9 @@ namespace Glubina.Core
         public const float Surface = 0.9f;
 
         /// <summary>Puts down a thing as it is carried, in some pose.</summary>
-        internal bool SetThing(Cell c, Block item, int pose = 0) => Set(c, Blocks.Base(item), Blocks.IsThing(item) ? Shapes.Look(Blocks.StuffOf(item), pose) : (byte)0);
+        internal bool SetThing(Cell c, Block item, int pose = 0) => Set(c, Blocks.Base(item), Blocks.IsThing(item) ? Shapes.Look(Blocks.StuffOf(item), pose) : (ushort)0);
 
-        public bool Set(Cell c, Block block, byte look = 0)
+        public bool Set(Cell c, Block block, ushort look = 0)
         {
             Column column = Holding(c);
             if (column == null) return false;

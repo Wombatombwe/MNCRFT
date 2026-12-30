@@ -371,7 +371,8 @@ namespace Glubina.Core
         static readonly Block[] Givable =
         {
             Block.Coal, Block.Berries, Block.Mushroom, Block.Meat, Block.Stew, Block.Timber, Block.Birch, Block.Spruce, Block.Cherry, Block.Charwood, Block.Stalk,
-            Block.Rubble, Block.Stone, Block.Slate, Block.Basalt, Block.Sandstone, Block.Clay, Block.PaleClay, Block.Iron, Block.CopperOre, Block.GoldOre
+            Block.Rubble, Block.Stone, Block.Slate, Block.Basalt, Block.Sandstone, Block.Clay, Block.PaleClay, Block.Iron, Block.CopperOre, Block.GoldOre,
+            Block.Maple, Block.Acacia, Block.Palm, Block.Redwood, Block.Bamboo, Block.Granite, Block.Marble, Block.RedSandstone, Block.SilverOre
         };
 
         public const int GiveAtOnce = 16;

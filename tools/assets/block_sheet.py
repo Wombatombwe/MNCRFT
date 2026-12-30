@@ -14,10 +14,11 @@ from PIL import Image
 # Blocks the player never carries have no name in the game.
 NAMES = dict(Grass="Дёрн", Bedrock="Коренная порода", Chest="Сундук", Crate="Ящик с припасами", Mud="Грязь", Cactus="Кактус", Mycelium="Грибница", RedCap="Красная шляпка",
              BlueCap="Синяя шляпка", Magma="Магма", Ash="Пепел", Lightfruit="Светоплод", Timber="Дуб (корень)")
-WOODS = "Oak Birch Spruce Cherry Charwood Stalk"
-PLANKS = dict(Oak="Дубовые доски", Birch="Берёзовые доски", Spruce="Еловые доски", Cherry="Вишнёвые доски", Charwood="Доски огнедрева", Stalk="Грибные доски")
+WOODS, FAR = "Oak Birch Spruce Cherry Charwood Stalk", "Maple Acacia Palm Redwood Bamboo"
+PLANKS = dict(Oak="Дубовые доски", Birch="Берёзовые доски", Spruce="Еловые доски", Cherry="Вишнёвые доски", Charwood="Доски огнедрева", Stalk="Грибные доски", Maple="Кленовые доски", Acacia="Доски акации", Palm="Пальмовые доски", Redwood="Доски секвойи", Bamboo="Плетёный бамбук",
+              Granite="Гранитная кладка", Marble="Мраморные плиты", RedSandstone="Красный кирпич с резьбой", Obsidian="Обсидиановые плиты", Jade="Резной нефрит", Silver="Серебряные листы", Ruby="Рубиновая стена", Emerald="Изумрудная стена")
 CUBES = dict(Iron="Железные листы", Copper="Медные листы", Gold="Золотые листы", Crystal="Кристальная кладка", Amethyst="Аметистовая кладка")
-CLEAR = dict(Crystal="Прозрачный кристалл", Amethyst="Прозрачный аметист", Ice="Прозрачный лёд", Glass="Стекло")
+CLEAR = dict(Crystal="Прозрачный кристалл", Amethyst="Прозрачный аметист", Ruby="Прозрачный рубин", Emerald="Прозрачный изумруд", Ice="Прозрачный лёд", Glass="Стекло")
 MODELS = {15: ("Torch", "Факел"), 21: ("Spikes", "Шипы"), 22: ("Keg", "Бочка с порохом"), 23: ("Turret", "Самострел"), 31: ("Pump", "Насос"), 38: ("Lever", "Рычаг"), 40: ("Plate", "Нажимная плита"),
           42: ("CordCoil", "Шнур"), 43: ("Rail", "Рельсы"), 44: ("Cart", "Вагонетка"), 24: ("Bush", "Куст"), 25: ("BerryBush", "Ягодный куст"), 26: ("Mushroom", "Гриб")}
 # Which stuff shows a shape best.
@@ -94,12 +95,14 @@ def main(resources, shots, out):
     trees = [figure(n, t) for n, t in titles.items() if n.startswith("tree_")]
     body = [
         row(panel("Руды и кристаллы", blocks("Coal Iron CopperOre GoldOre Crystal Amethyst Frost")), panel("Особые блоки", blocks("Hearth Heart Chest Crate Support Lamp Shelf")), panel("Металл", cubes("Iron Copper Gold", CUBES))),
-        row(panel("Камень и породы", blocks("Stone MossStone Slate Basalt Sandstone Clay PaleClay Gravel Rubble Bedrock")), panel("Листва, грибы и плоды", blocks("Leaves GoldLeaves Needles Blossom RedCap BlueCap Lightfruit"))),
+        row(panel("Камень и породы", blocks("Stone MossStone Slate Basalt Sandstone Clay PaleClay Gravel Rubble Bedrock")), panel("Листва, грибы и плоды", blocks("Leaves GoldLeaves Needles Blossom RedLeaves AcaciaLeaves PalmLeaves RedCap BlueCap Lightfruit"))),
         row(panel("Мастерская: кирпич, плитка и металл", blocks("RedBricks Tiles Mosaic Patina RustPlates Stripes Grate SteelLamp"), blocks("Gears Pipes Fan Coils Gauges Boiler Engine"))),
-        row(panel("Земля и природа", blocks("Grass Dirt Mud Sand Snow Ice Moss Mycelium Ash Magma Growth Cactus")), panel("Растения", models(24, 25, 26) + cubes("Hedge", {}))),
+        row(panel("Дальние земли: деревья и их доски", blocks(FAR), cubes(FAR, PLANKS)),
+            panel("Дальние земли: камень и самоцветы", blocks("Granite Marble RedSandstone Obsidian Jade SilverOre RubyOre EmeraldOre"), cubes("Granite Marble RedSandstone Obsidian Jade Silver Ruby Emerald", PLANKS))),
+        row(panel("Земля и природа", blocks("Grass Dirt Mud Sand Snow Ice Moss Mycelium Ash Magma Growth Cactus RedSand")), panel("Растения", models(24, 25, 26) + cubes("Hedge", {}))),
         row(panel("Древесина (стволы и доски)", blocks("Timber Birch Spruce Cherry Charwood Stalk"), cubes(WOODS, PLANKS)),
             panel("Кладка и отделка", cubes("Stone", {}) + blocks("Bricks MossBricks DarkBricks SandBricks Shingles"), blocks("Plaster Thatch Carved Vault") + cubes("Crystal Amethyst", CUBES)),
-            panel("Ткань и стекло", blocks("Cloth") + cubes("Blue Green White", {}), cubes("Crystal Amethyst Ice Glass", CLEAR, "Clear")))]
+            panel("Ткань и стекло", blocks("Cloth") + cubes("Blue Green White", {}), cubes("Crystal Amethyst Ice Glass Ruby Emerald", CLEAR, "Clear")))]
     shown.add("Planks")
     missing = {n[6:] for n in titles if n.startswith("block_")} - shown
     if missing:
@@ -114,7 +117,7 @@ def main(resources, shots, out):
         row(panel("Механизмы и ловушки", models(15, 21, 22, 23, 31, 38, 40, 42, 43, 44)),
             f'<section class="panel sum"><h2>Сколько всего</h2><p><b>{plain}</b> цельных блоков, <b>{placed}</b> механизмов и растений<br><b>{len(shapes)}</b> форм из <b>{len(stuffs)}</b> материалов: <b>{variants}</b> вариантов<br>Всего разных блоков: <b>{total}</b></p></section>'),
         row(panel("Формы для строительства и мебель", "".join(kinds[:15]), "".join(kinds[15:]))),
-        row(panel("Деревья и большие растения", "".join(trees[:10]), "".join(trees[10:]), kind="trees"))]
+        row(panel("Деревья и большие растения", "".join(trees[:12]), "".join(trees[12:]), kind="trees"))]
     page(out, resources, "blocks", "".join(body))
 
     head = '<tr><th></th>' + "".join(f"<th>{html.escape(t)}</th>" for t in stuffs.values()) + '<th class="sum2">Всего</th></tr>'

@@ -112,6 +112,14 @@ namespace Glubina.Core
                 case Block.Cherry:
                 case Block.Charwood:
                 case Block.Stalk:
+                case Block.Maple:
+                case Block.Acacia:
+                case Block.Palm:
+                case Block.Redwood:
+                case Block.Bamboo:
+                case Block.SilverOre:
+                case Block.RubyOre:
+                case Block.EmeraldOre:
                 case Block.Bush: return true;
                 default: return Blocks.IsArmour(item);
             }

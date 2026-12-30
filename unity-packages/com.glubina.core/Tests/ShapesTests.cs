@@ -234,7 +234,7 @@ namespace Glubina.Core.Tests
             var run = new Run(world);
             var c = Generator.SpawnCell(world) + new Cell(3, 4, 3);
             int i = 0;
-            foreach (var (shape, stuff) in Everything().Take(300))
+            foreach (var (shape, stuff) in Everything())
             {
                 world.SetThing(c + new Cell(i % 20, i / 400, i / 20 % 20), Blocks.Of(shape, stuff), i % 8);
                 run.Give(Blocks.Of(shape, stuff), 1 + i % 5);

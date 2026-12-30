@@ -97,17 +97,28 @@ namespace Glubina.Core
                 case Block.Spruce:
                 case Block.Cherry:
                 case Block.Charwood:
-                case Block.Stalk: return Good.Wood;
+                case Block.Stalk:
+                case Block.Maple:
+                case Block.Acacia:
+                case Block.Palm:
+                case Block.Redwood:
+                case Block.Bamboo: return Good.Wood;
                 case Block.Stone:
                 case Block.Slate:
                 case Block.Basalt:
                 case Block.Sandstone:
                 case Block.Clay:
                 case Block.PaleClay:
-                case Block.Rubble: return Good.Stone;
+                case Block.Rubble:
+                case Block.Granite:
+                case Block.Marble:
+                case Block.RedSandstone:
+                case Block.Obsidian:
+                case Block.Jade: return Good.Stone;
                 case Block.Iron:
                 case Block.CopperOre:
-                case Block.GoldOre: return Good.Metal;
+                case Block.GoldOre:
+                case Block.SilverOre: return Good.Metal;
                 default: return null;
             }
         }

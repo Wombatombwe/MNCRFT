@@ -19,9 +19,9 @@ namespace Glubina.Core
             public readonly List<Ruin> Ruins = new List<Ruin>();
             public readonly List<Town> Towns = new List<Town>();
             /// <summary>Where it all goes when nothing but a plan is drawn.</summary>
-            readonly Action<int, int, int, Block, byte> paper;
+            readonly Action<int, int, int, Block, ushort> paper;
 
-            public Draft(Action<int, int, int, Block, byte> paper) => this.paper = paper;
+            public Draft(Action<int, int, int, Block, ushort> paper) => this.paper = paper;
 
             public Draft(int cx, int cz)
             {
@@ -37,7 +37,7 @@ namespace Glubina.Core
 
             public Block Get(int x, int y, int z) => Column.Get(x, y, z);
 
-            public void Put(int x, int y, int z, Block block, byte look = 0)
+            public void Put(int x, int y, int z, Block block, ushort look = 0)
             {
                 if (paper != null)
                 {
@@ -111,6 +111,8 @@ namespace Glubina.Core
                 }
                 for (int storey = 0; storey < Storeys; storey++) draft.Caves[at * Storeys + storey] = CaveAt(storey, x, z, top);
                 bool high = top > Ground + 10;
+                // Great lenses of other rock: granite where this is high, marble where it is low.
+                float mass = Grain(Seed + 250, x / 42f, z / 42f), shift = Grain(Seed + 251, x / 90f, z / 90f) * 14f;
                 for (int y = 0; y < top; y++)
                 {
                     int storey = StoreyOf(y);
@@ -140,7 +142,9 @@ namespace Glubina.Core
                             if (high && layer <= Layer.Roots && y > Ground - 16) layer = Layer.Stone;
                             block = Generator.Rock(layer, vein.At(x, y, z), other.At(x, y, z));
                             if (place.Biome == Biome.Canyon && y > Sea - 12 && (block == Block.Dirt || block == Block.Stone || block == Block.Gravel)) block = Band(y, x, z);
+                            else if (block == Block.Stone || block == Block.Slate || block == Block.Basalt) block = Rarer(block, layer, mass, shift, y, high, vein.At(x, y, z), other.At(x, y, z));
                         }
+                        else if (block == Block.Stone && place.Biome == Biome.Peaks && y >= top - 6) block = mass > 0.2f ? Block.Granite : mass < -0.3f ? Block.Marble : block;
                     }
                     draft.Column.Put(x, y, z, block);
                 }
@@ -157,12 +161,26 @@ namespace Glubina.Core
             return depth < 0.18f ? Layer.Roots : depth < 0.48f ? Layer.Stone : depth < 0.76f ? Layer.Crystal : Layer.Ember;
         }
 
+        /// <summary>What lies here in place of plain rock: a lens of granite or marble, or an ore that is seldom met.</summary>
+        static Block Rarer(Block rock, Layer layer, float mass, float shift, int y, bool high, float vein, float other)
+        {
+            if (layer == Layer.Stone || layer == Layer.Crystal)
+            {
+                if (vein < 0.27f && other < 0.27f) return Block.SilverOre;
+                if (other > 0.75f && vein < 0.28f && (high || layer == Layer.Crystal)) return Block.EmeraldOre;
+            }
+            if (layer >= Layer.Crystal && vein > 0.74f && other < 0.27f) return Block.RubyOre;
+            if (layer == Layer.Ember) return rock;
+            float away = Math.Abs(Mod(y + (int)shift, 36) - 18);
+            return layer == Layer.Stone && mass * 46f > away + 4f ? Block.Granite : mass * 46f < -away - 9f ? Block.Marble : rock;
+        }
+
         /// <summary>Stripes of the canyons, the same at one height for miles.</summary>
         Block Band(int y, int x, int z)
         {
             y += (int)Math.Round(Grain(Seed + 88, x / 60f, z / 60f) * 2.5f);
             float luck = Luck(2, 0, y, 0);
-            return luck < 0.45f ? Block.Clay : luck < 0.72f ? Block.PaleClay : luck < 0.88f ? Block.Sandstone : Block.Clay;
+            return luck < 0.32f ? Block.Clay : luck < 0.56f ? Block.RedSandstone : luck < 0.74f ? Block.PaleClay : luck < 0.82f ? Block.Sandstone : luck < 0.92f ? Block.Clay : Block.RedSandstone;
         }
 
         /// <summary>The top of the land, a few rows deep.</summary>
@@ -175,12 +193,12 @@ namespace Glubina.Core
                 // Beds and banks.
                 if (down > 2) return Block.Air;
                 if (place.Biome == Biome.Swamp) return Block.Mud;
-                return place.Biome == Biome.Canyon ? Block.Clay : place.Cold || patch > 0.32f ? Block.Gravel : Block.Sand;
+                return place.Biome == Biome.Canyon ? Block.RedSand : place.Cold || patch > 0.32f ? Block.Gravel : Block.Sand;
             }
             switch (place.Biome)
             {
                 case Biome.Desert: return down < 4 ? Block.Sand : Block.Sandstone;
-                case Biome.Canyon: return down == 0 && place.Top < Sea + 6 ? Block.Clay : Band(y, x, z);
+                case Biome.Canyon: return down < 2 && steep < 3 && (place.Top < Sea + 6 || patch > 0.05f) ? Block.RedSand : Band(y, x, z);
                 case Biome.Peaks:
                 {
                     float snow = place.Top + patch * 9f;
@@ -219,13 +237,13 @@ namespace Glubina.Core
                     return patch > 0.25f ? Block.Timber : patch < -0.2f ? Block.Moss : Block.Dirt;
                 case Biome.Grotto:
                     if (floor) return below > 0 ? Block.Gravel : wet ? (patch > 0f ? Block.Sand : Block.Gravel) : Block.Moss;
-                    return patch > 0.05f ? Block.MossStone : Block.Stone;
+                    return patch > 0.05f ? Block.MossStone : patch < -0.22f ? Block.Marble : Block.Stone;
                 case Biome.MushroomWood:
                     if (floor) return below > 0 ? Block.Dirt : wet ? Block.Mud : Block.Mycelium;
                     return patch > 0.2f ? Block.Mycelium : patch < -0.28f ? Block.MossStone : Block.Stone;
                 case Biome.MossHalls:
                     if (floor) return below > 0 ? Block.MossStone : wet ? (patch > 0.1f ? Block.Sand : Block.MossStone) : Block.Moss;
-                    return patch > -0.05f ? Block.MossStone : patch < -0.3f ? Block.Moss : Block.Stone;
+                    return patch > 0.3f ? Block.Jade : patch > -0.05f ? Block.MossStone : patch < -0.3f ? Block.Moss : Block.Stone;
                 case Biome.Geode:
                     if (patch > (floor ? 0.24f : 0.12f)) return Block.Amethyst;
                     return patch < -0.38f && !floor ? Block.Crystal : Block.Slate;
@@ -233,10 +251,10 @@ namespace Glubina.Core
                     if (floor) return below > 1 ? Block.Slate : wet ? Block.Gravel : Block.Snow;
                     return patch > 0.27f ? Block.Frost : above > 1 ? Block.Slate : Block.Ice;
                 case Biome.EmberFields:
-                    if (floor) return patch > 0.36f ? Block.Magma : patch < -0.25f && below == 0 ? Block.Ash : Block.Basalt;
-                    return patch > 0.4f ? Block.Magma : Block.Basalt;
+                    if (floor) return patch > 0.36f ? Block.Magma : patch > 0.26f || below < 2 && wet ? Block.Obsidian : patch < -0.25f && below == 0 ? Block.Ash : Block.Basalt;
+                    return patch > 0.4f ? Block.Magma : patch > 0.3f ? Block.Obsidian : Block.Basalt;
                 default:
-                    if (floor) return patch > 0.42f ? Block.Magma : below < 2 ? Block.Ash : Block.Basalt;
+                    if (floor) return patch > 0.42f ? Block.Magma : patch > 0.36f ? Block.Obsidian : below < 2 ? Block.Ash : Block.Basalt;
                     return patch > 0.3f ? Block.Ash : Block.Basalt;
             }
         }
@@ -259,18 +277,21 @@ namespace Glubina.Core
                 if (fromX * fromX + fromZ * fromZ < 15 * 15 || Built(draft, x, z, SkyStorey, 2) || InTown(draft, x, z)) continue;
                 Place place = Top(x, z);
                 float thick = Rise(Grain(Seed + 210, x / 38f, z / 38f), -0.3f, 0.35f);
+                // Kinds that keep together.
+                float grove = Grain(Seed + 241, x / 64f, z / 64f);
+                bool shore = !place.Cold && place.Top <= Sea + (place.Biome == Biome.Desert ? 5 : 2);
                 float often;
                 switch (place.Biome)
                 {
-                    case Biome.Meadow: often = 0.05f + 0.12f * thick; break;
+                    case Biome.Meadow: often = 0.05f + 0.12f * thick + (grove > 0.1f ? 0.06f : 0f); break;
                     case Biome.Forest: often = 0.42f + 0.45f * thick; break;
                     case Biome.Gold: often = 0.36f + 0.4f * thick; break;
-                    case Biome.Blossom: often = 0.18f + 0.3f * thick; break;
+                    case Biome.Blossom: often = grove > 0.12f ? 0.88f : 0.18f + 0.3f * thick; break;
                     case Biome.Taiga: often = 0.35f + 0.5f * thick; break;
                     case Biome.Snow: often = 0.04f + 0.2f * thick; break;
                     case Biome.Peaks: often = place.Top < 196 ? 0.25f * thick : 0f; break;
-                    case Biome.Desert: often = 0.055f; break;
-                    case Biome.Canyon: often = 0.05f; break;
+                    case Biome.Desert: often = shore ? 0.5f : 0.055f; break;
+                    case Biome.Canyon: often = 0.11f; break;
                     default: often = 0.3f + 0.25f * thick; break;
                 }
                 if (luck > often) continue;
@@ -279,21 +300,29 @@ namespace Glubina.Core
                 if (Math.Abs(Top(x + 1, z).Top - top) > 2 || Math.Abs(Top(x, z + 1).Top - top) > 2) continue;
                 float tall = Luck(113, x, 0, z);
                 int kind = (int)(Luck(114, x, 0, z) * 100);
+                if (shore && place.Biome != Biome.Swamp && place.Biome != Biome.Taiga && place.Biome != Biome.Snow && kind < 80)
+                {
+                    Palm(draft, x, top, z, 5 + (int)(tall * 5));
+                    continue;
+                }
                 switch (place.Biome)
                 {
                     case Biome.Gold:
-                        if (kind < 78) Birch(draft, x, top, z, 6 + (int)(tall * 4));
+                        if (grove > 0.08f ? kind < 88 : kind >= 78 && kind < 90) Maple(draft, x, top, z, 5 + (int)(tall * 4));
+                        else if (kind < 78) Birch(draft, x, top, z, 6 + (int)(tall * 4));
                         else if (kind < 94) Oak(draft, x, top, z, 5 + (int)(tall * 3), Block.GoldLeaves);
                         else Boulder(draft, x, top, z, 1.4f + tall);
                         break;
                     case Biome.Blossom:
-                        if (kind < 88) Cherry(draft, x, top, z, 4 + (int)(tall * 3));
+                        if (grove > 0.12f && kind < 90) Canes(draft, x, top, z, 7 + (int)(tall * 6));
+                        else if (kind < 88) Cherry(draft, x, top, z, 4 + (int)(tall * 3));
                         else Boulder(draft, x, top, z, 1.3f + tall);
                         break;
                     case Biome.Taiga:
                     case Biome.Snow:
                     case Biome.Peaks:
-                        if (kind < 90 || place.Biome == Biome.Peaks) Spruce(draft, x, top, z, 7 + (int)(tall * tall * 9), place.Cold || top > 188);
+                        if (place.Biome == Biome.Taiga && grove > 0.05f && kind < 55) Redwood(draft, x, top, z, 16 + (int)(tall * 12));
+                        else if (kind < 90 || place.Biome == Biome.Peaks) Spruce(draft, x, top, z, 7 + (int)(tall * tall * 9), place.Cold || top > 188);
                         else Boulder(draft, x, top, z, 1.5f + tall * 1.4f);
                         break;
                     case Biome.Desert:
@@ -301,14 +330,18 @@ namespace Glubina.Core
                         else Dead(draft, x, top, z, 3 + (int)(tall * 2), kind);
                         break;
                     case Biome.Canyon:
-                        if (kind < 55) Dead(draft, x, top, z, 3 + (int)(tall * 3), kind);
+                        if (kind < 40) Acacia(draft, x, top, z, 3 + (int)(tall * 3));
+                        else if (kind < 62) Dead(draft, x, top, z, 3 + (int)(tall * 3), kind);
                         else Cactus(draft, x, top, z, 2 + (int)(tall * 2), kind);
                         break;
                     case Biome.Swamp:
-                        Willow(draft, x, top, z, 6 + (int)(tall * 3));
+                        if (grove > 0.3f && kind < 60) Canes(draft, x, top, z, 6 + (int)(tall * 5));
+                        else Willow(draft, x, top, z, 6 + (int)(tall * 3));
                         break;
                     default:
                         if (kind < 10 && place.Biome == Biome.Forest) Boulder(draft, x, top, z, 1.3f + tall * 1.2f);
+                        else if (place.Biome == Biome.Forest && grove > 0.2f && kind < 80) Maple(draft, x, top, z, 5 + (int)(tall * 4));
+                        else if (place.Biome == Biome.Meadow && grove > 0.1f) Acacia(draft, x, top, z, 3 + (int)(tall * 3));
                         else if (kind < 26 && place.Biome == Biome.Forest) Birch(draft, x, top, z, 6 + (int)(tall * 3), Block.Leaves);
                         else if (kind > 72) Giant(draft, x, top, z, 8 + (int)(tall * 4));
                         else Oak(draft, x, top, z, 4 + (int)(tall * 3), Block.Leaves);
@@ -426,6 +459,109 @@ namespace Glubina.Core
                 if (away < 8 || away > 15 || Luck(122, x + dx, 0, z + dz) < 0.5f) continue;
                 int down = 1 + (int)(Luck(123, x + dx, 0, z + dz) * 4f);
                 for (int i = 1; i <= down; i++) draft.Fill(x + dx, y + tall - i, z + dz, Block.Leaves);
+            }
+        }
+
+        void Maple(Draft draft, int x, int y, int z, int tall)
+        {
+            Trunk(draft, x, y, z, tall, Block.Maple);
+            Crown(draft, x, y + tall, z, 3.1f, 2.6f, Block.RedLeaves);
+            for (int i = 0; i < 2; i++)
+            {
+                double turn = (Luck(420, x, i, z) + i) * Math.PI;
+                int bx = x + (int)Math.Round(Math.Cos(turn) * 2.2), bz = z + (int)Math.Round(Math.Sin(turn) * 2.2), by = y + tall - 2 - i;
+                draft.Put((x + bx) / 2, by - 1, (z + bz) / 2, Block.Maple);
+                draft.Put(bx, by, bz, Block.Maple);
+                Crown(draft, bx, by + 1, bz, 2.2f, 1.6f, Block.RedLeaves);
+            }
+        }
+
+        /// <summary>A leaning trunk that forks, with a flat roof on each arm.</summary>
+        void Acacia(Draft draft, int x, int y, int z, int tall)
+        {
+            Trunk(draft, x, y, z, tall, Block.Acacia);
+            int way = (int)(Luck(421, x, 0, z) * 4);
+            Cell lean = Cell.Sideways[way], other = Cell.Sideways[(way + 2) % 4];
+            for (int i = 1; i <= 3; i++) draft.Put(x + lean.X * i, y + tall - 2 + i, z + lean.Z * i, Block.Acacia);
+            Crown(draft, x + lean.X * 3, y + tall + 2, z + lean.Z * 3, 3.5f, 1.2f, Block.AcaciaLeaves);
+            for (int i = 1; i <= 2; i++) draft.Put(x + other.X * i, y + tall - 2 + i, z + other.Z * i, Block.Acacia);
+            Crown(draft, x + other.X * 2, y + tall + 1, z + other.Z * 2, 2.6f, 1.1f, Block.AcaciaLeaves);
+        }
+
+        /// <summary>A bent trunk and long leaves that hang down at their ends.</summary>
+        void Palm(Draft draft, int x, int y, int z, int tall)
+        {
+            int way = (int)(Luck(422, x, 0, z) * 4), bend = tall / 2 + (int)(Luck(423, x, 0, z) * 2);
+            Cell lean = Cell.Sideways[way];
+            for (int i = -1; i < tall; i++)
+            {
+                if (i == bend || i == tall - 1 && tall > 7)
+                {
+                    draft.Put(x, y + i, z, Block.Palm);
+                    x += lean.X;
+                    z += lean.Z;
+                }
+                draft.Put(x, y + i, z, Block.Palm);
+            }
+            y += tall;
+            draft.Fill(x, y, z, Block.PalmLeaves);
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dz == 0) continue;
+                bool slant = dx != 0 && dz != 0;
+                int far = slant ? 2 : 3 + (Luck(424, x + dx, y, z + dz) < 0.5f ? 1 : 0);
+                for (int k = 1; k <= far; k++) draft.Fill(x + dx * k, y + (slant ? k > 1 ? -1 : 0 : k == far ? -1 : k == 2 ? 1 : 0), z + dz * k, Block.PalmLeaves);
+                if (!slant) draft.Fill(x + dx * far, y - 2, z + dz * far, Block.PalmLeaves);
+            }
+        }
+
+        /// <summary>The giants of the taiga: bare for a long way, two blocks thick.</summary>
+        void Redwood(Draft draft, int x, int y, int z, int tall)
+        {
+            tall = Math.Min(tall, Height - 6 - y);
+            for (int k = 0; k < 4; k++) Trunk(draft, x + (k & 1), y, z + (k >> 1), k == 0 ? tall : tall - 2 - k, Block.Redwood);
+            for (int k = 0; k < 8; k++)
+            {
+                // Feet of the trunk.
+                int fx = k < 4 ? k / 2 * 3 - 1 : k % 2, fz = k < 4 ? k % 2 : (k - 4) / 2 * 3 - 1;
+                if (Luck(425, x + fx, 0, z + fz) < 0.55f) Trunk(draft, x + fx, y, z + fz, 1 + (int)(Luck(426, x + fx, 0, z + fz) * 2.4f), Block.Redwood);
+            }
+            int low = tall * 2 / 5;
+            for (int up = low; up <= tall + 2; up++)
+            {
+                float part = 1f - (up - low) / (float)(tall + 3 - low), reach = 0.8f + 3.6f * (float)Math.Sqrt(part) * ((up & 1) == 0 ? 1f : 0.62f);
+                if (up == low) reach *= 0.6f;
+                int far = (int)Math.Ceiling(reach) + 1;
+                for (int dz = -far; dz <= far; dz++)
+                for (int dx = -far; dx <= far; dx++)
+                {
+                    float ax = dx - 0.5f, az = dz - 0.5f, away = ax * ax + az * az;
+                    if (away > reach * reach + 0.3f || away > reach * reach * 0.6f && Luck(427, x + dx, y + up, z + dz) < 0.3f) continue;
+                    draft.Fill(x + dx, y + up, z + dz, Block.Needles);
+                }
+            }
+        }
+
+        /// <summary>A clump of bamboo. Each cane stands on the ground it finds.</summary>
+        void Canes(Draft draft, int x, int y, int z, int tall)
+        {
+            for (int dz = -3; dz <= 3; dz++)
+            for (int dx = -3; dx <= 3; dx++)
+            {
+                int cx = x + dx, cz = z + dz;
+                if (dx * dx + dz * dz > 11 || !draft.Holds(cx, y, cz) || Luck(428, cx, 0, cz) > 0.3f || Luck(428, cx - 1, 0, cz) < 0.3f || Luck(428, cx, 0, cz - 1) < 0.3f) continue;
+                int foot = y + 3;
+                while (foot > y - 4 && !draft.Solid(cx, foot - 1, cz)) foot--;
+                if (!Generator.IsSoil(draft.Get(cx, foot - 1, cz)) || draft.Get(cx, foot, cz) != Block.Air || draft.Column.DampAt(cx, foot, cz) != 0) continue;
+                int high = tall - 2 + (int)(Luck(429, cx, 0, cz) * 5);
+                for (int i = 0; i < high; i++) draft.Put(cx, foot + i, cz, Block.Beam, Shapes.Cane);
+                draft.Fill(cx, foot + high, cz, Block.Leaves);
+                for (int i = 0; i < 3; i++)
+                {
+                    Cell side = Cell.Sideways[(int)(Luck(430 + i, cx, 0, cz) * 4)];
+                    draft.Fill(cx + side.X, foot + high - 1 - i * 2, cz + side.Z, Block.Leaves);
+                }
             }
         }
 

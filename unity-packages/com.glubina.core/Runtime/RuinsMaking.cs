@@ -200,7 +200,7 @@ namespace Glubina.Core
             public void Door(int x, int y, int z, Stuff stuff = Stuff.Oak)
             {
                 Cell c = At(x, y, z);
-                byte look = stuff == Stuff.Oak ? (byte)0 : Shapes.Look(stuff);
+                ushort look = stuff == Stuff.Oak ? (ushort)0 : Shapes.Look(stuff);
                 draft.Put(c.X, c.Y, c.Z, Block.Door, look);
                 draft.Put(c.X, c.Y + 1, c.Z, Block.DoorTop, look);
             }

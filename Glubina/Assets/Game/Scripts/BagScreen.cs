@@ -14,7 +14,7 @@ namespace Glubina
     public sealed class BagScreen : MonoBehaviour
     {
         const float Size = 72f, Step = 78f, DragFrom = 8f;
-        const int Across = 9, Down = (Bag.Least - Bag.Quick) / Across, StuffsAcross = 10, ShapesAcross = 6, MostRecipes = 7, PerkPlaces = Perks.Count + Relics.Count;
+        const int Across = 9, Down = (Bag.Least - Bag.Quick) / Across, StuffsAcross = 12, ShapesAcross = 6, MostRecipes = 7, PerkPlaces = Perks.Count + Relics.Count;
         const float High = 840f;
 
         static readonly (string glyph, string name, Recipe[] recipes)[] Trades =
@@ -285,8 +285,8 @@ namespace Glubina
         {
             works = Ui.Node(right, "Works", Ui.Top, new Vector2(0f, -166f), new Vector2(500f, High - 180f));
             for (int i = 0; i < stuffs.Length; i++)
-                stuffs[i] = new Tile(works, "Stuff", Ui.Top, new Vector2((i % StuffsAcross - (StuffsAcross - 1) / 2f) * 48f, -i / StuffsAcross * 48f), 46f);
-            stuffName = Ui.Words(works, "StuffName", Ui.Top, new Vector2(0f, -148f), new Vector2(480f, 30f), Ui.Usual, TextAnchor.MiddleCenter, Ui.Gold, "Strong");
+                stuffs[i] = new Tile(works, "Stuff", Ui.Top, new Vector2((i % StuffsAcross - (StuffsAcross - 1) / 2f) * 41f, -i / StuffsAcross * 40f), 39f);
+            stuffName = Ui.Words(works, "StuffName", Ui.Top, new Vector2(0f, -157f), new Vector2(480f, 26f), Ui.Usual, TextAnchor.MiddleCenter, Ui.Gold, "Strong");
             for (int i = 0; i < shapes.Length; i++)
                 shapes[i] = new Tile(works, "Shape", Ui.Top, new Vector2((i % ShapesAcross - (ShapesAcross - 1) / 2f) * 74f, -182f - i / ShapesAcross * 74f), 70f);
             shapeName = Ui.Words(works, "ShapeName", Ui.Top, new Vector2(0f, -558f), new Vector2(480f, 30f), Ui.Usual, TextAnchor.MiddleLeft, Ui.Bright, "Strong");

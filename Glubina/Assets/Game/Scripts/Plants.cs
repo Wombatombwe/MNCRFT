@@ -13,7 +13,7 @@ namespace Glubina
     {
         const int Pictures = 16, Fern = 3, Flower = 4, Sprig = 7, DryBush = 8, Reeds = 9, CaveFern = 10, Sprouts = 11, Shards = 12, EmberFlower = 13, PaleSprig = 14, NeedleSprig = 15,
             // The second row, of the sculpted look.
-            Fringe = 16, Vine = 17, Daisies = 18, FlowerVine = 19, DeadRoots = 20;
+            Fringe = 16, Vine = 17, Daisies = 18, FlowerVine = 19, DeadRoots = 20, MapleSprig = 21, AcaciaSprig = 22, Frond = 23, CaneSprig = 24;
         static bool sculpted;
         static readonly Color32 White = new Color32(255, 255, 255, 255);
 
@@ -69,6 +69,7 @@ namespace Glubina
             {
                 case Block.Grass:
                 case Block.Sand:
+                case Block.RedSand:
                 case Block.Gravel:
                 case Block.Clay:
                 case Block.Mud:
@@ -104,6 +105,7 @@ namespace Glubina
                     if (sky && NearWater(run, c) && draw < (block == Block.Mud ? 0.5f : 0.22f)) Cross(at, Reeds, 1.2f + Next() * 0.6f, 1.05f, shade, 0.25f, White);
                     else if (sky && block == Block.Sand && draw > 0.988f) Cross(at, DryBush, 0.8f + Next() * 0.4f, 1.1f, shade, 0.2f, White);
                     return;
+                case Block.RedSand:
                 case Block.Clay:
                     if (sky && draw > 0.98f) Cross(at, DryBush, 0.8f + Next() * 0.4f, 1.1f, shade, 0.2f, White);
                     return;
@@ -241,6 +243,14 @@ namespace Glubina
             }
         }
 
+        static bool Bamboo(World world, Cell c)
+        {
+            if (world.IsCane(c.Down)) return true;
+            foreach (Cell side in Cell.Sideways)
+                if (world.IsCane(c + side)) return true;
+            return false;
+        }
+
         static void Crown(Run run, Cell c, Block block, Vector3 at)
         {
             Cell? open = null;
@@ -252,10 +262,32 @@ namespace Glubina
             int picture = block == Block.Leaves ? Sprig : block == Block.Needles ? NeedleSprig : PaleSprig;
             Color32 colour = block == Block.Blossom ? Color32.Lerp(new Color32(238, 150, 186, 255), new Color32(255, 226, 238, 255), tone)
                 : block == Block.GoldLeaves ? Color32.Lerp(new Color32(222, 130, 22, 255), new Color32(255, 214, 84, 255), tone) : White;
+            bool green = block == Block.Leaves;
+            switch (block)
+            {
+                // The old sheet has no pictures for these, so there they borrow.
+                case Block.RedLeaves:
+                    if (sculpted) picture = MapleSprig;
+                    colour = sculpted ? Color32.Lerp(White, new Color32(255, 206, 150, 255), tone) : Color32.Lerp(new Color32(190, 44, 26, 255), new Color32(255, 140, 60, 255), tone);
+                    break;
+                case Block.AcaciaLeaves:
+                    if (sculpted) picture = AcaciaSprig;
+                    colour = sculpted ? White : Color32.Lerp(new Color32(120, 140, 40, 255), new Color32(180, 190, 80, 255), tone);
+                    break;
+                case Block.PalmLeaves:
+                    if (sculpted) picture = Frond;
+                    size *= 1.15f;
+                    break;
+                case Block.Leaves:
+                    if (!sculpted || !Bamboo(run.World, c)) break;
+                    picture = CaneSprig;
+                    green = false;
+                    break;
+            }
             for (int i = 0; i < 3; i++)
             {
                 Quaternion look = Quaternion.Euler(Next() * 30f - 15f, turn + i * 60f, Next() * 360f);
-                Quad(at, look * Vector3.right * size, look * Vector3.up * size, -0.5f, picture, shade, 0.5f, 0.5f, colour, 0f, block == Block.Leaves);
+                Quad(at, look * Vector3.right * size, look * Vector3.up * size, -0.5f, picture, shade, 0.5f, 0.5f, colour, 0f, green);
             }
         }
 

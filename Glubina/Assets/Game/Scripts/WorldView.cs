@@ -650,7 +650,7 @@ namespace Glubina
         /// <summary>One picture for one block; the others spread over two by two.</summary>
         static bool Crafted(int tile) => tile == (int)Block.Support || tile == (int)Block.Hearth || tile == (int)Block.Chest || tile == (int)Block.Vault || tile == (int)Block.Planks
             || tile == (int)Block.Heart || tile == Mesher.RuneTile || tile == EndOfTimber
-            || tile == (int)Block.Lamp || tile == (int)Block.Carved || tile == (int)Block.Shelf || tile == (int)Block.Crate || tile == (int)Block.Cloth || (tile >= 94 && tile <= 106) || tile == 108;
+            || tile == (int)Block.Lamp || tile == (int)Block.Carved || tile == (int)Block.Shelf || tile == (int)Block.Crate || tile == (int)Block.Cloth || (tile >= 94 && tile <= 106) || (tile >= 108 && tile <= 121) || tile == 125;
 
         /// <summary>Where a tile sits in the atlas, pulled in slightly so neighbours never bleed.</summary>
         public static Rect TileArea(int tile)
@@ -775,7 +775,7 @@ namespace Glubina
             }
             var one = new World(3, 3, 3);
             int side = block == Block.Chair || block == Block.Bench || block == Block.Rack ? 0 : block == Block.Stairs ? 2 : 0;
-            one.Set(new Cell(1, 1, 1), block, stuff == Stuff.None ? (byte)0 : Shapes.Look(stuff, side));
+            one.Set(new Cell(1, 1, 1), block, stuff == Stuff.None ? (ushort)0 : Shapes.Look(stuff, side));
             if (block == Block.Fence || block == Block.Wall)
             {
                 // A piece of a row says more than a lonely post.
@@ -1178,8 +1178,9 @@ namespace Glubina
             AverageTiles(solid, Mesher.SolidTiles, sheets[2]);
             AverageTiles(solid, Mesher.SolidTiles + Grid * Grid, sheets[3]);
             foreach (SolidModel model in Solids.Models)
-                if (Blocks.IsWork(model.Block) || sculpted && model.Block != Block.Cube && model.Block != Block.Grass) result[(int)model.Block] = solid[Mesher.SolidTiles + (model.Picture >> 2)];
+                if (Blocks.IsWork(model.Block) || Blocks.IsNature(model.Block) || sculpted && model.Block != Block.Cube && model.Block != Block.Grass) result[(int)model.Block] = solid[Mesher.SolidTiles + (model.Picture >> 2)];
             result[(int)Block.Bush] = result[(int)Block.BerryBush] = result[(int)Block.Leaves];
+            for (int i = 0; i < 3; i++) result[(int)Block.RedLeaves + i] = result[Mesher.LeafTiles + i];
             result[(int)Block.Pump] = new Color32(150, 108, 66, 255);
             for (Block block = Block.Door; block <= Block.Hatch + 1; block++) result[(int)block] = new Color32(128, 90, 56, 255);
             for (Block block = Block.Lever; block <= Block.FoePlate; block++) result[(int)block] = new Color32(126, 131, 139, 255);

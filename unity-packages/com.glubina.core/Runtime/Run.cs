@@ -438,8 +438,8 @@ namespace Glubina.Core
         }
 
         /// <summary>Any wood does where wood is asked for, and any rock where stone is.</summary>
-        static readonly Block[] Woods = { Block.Timber, Block.Birch, Block.Spruce, Block.Cherry, Block.Charwood, Block.Stalk },
-            Rocks = { Block.Stone, Block.MossStone, Block.Sandstone, Block.Clay, Block.PaleClay };
+        static readonly Block[] Woods = { Block.Timber, Block.Birch, Block.Spruce, Block.Cherry, Block.Charwood, Block.Stalk, Block.Maple, Block.Acacia, Block.Palm, Block.Redwood, Block.Bamboo },
+            Rocks = { Block.Stone, Block.MossStone, Block.Sandstone, Block.Clay, Block.PaleClay, Block.Granite, Block.RedSandstone, Block.Marble };
 
         static Block[] Instead(Block item) => item == Block.Timber ? Woods : item == Block.Stone ? Rocks : null;
 

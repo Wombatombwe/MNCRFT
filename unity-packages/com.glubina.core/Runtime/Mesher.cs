@@ -103,6 +103,8 @@ namespace Glubina.Core
 
         /// <summary>The first tile with pictures of blocks that are put together from parts.</summary>
         public const int SolidTiles = 128;
+        /// <summary>The tiles of the leaves of maple, acacia and palm.</summary>
+        public const int LeafTiles = Stuffs.RedLeaf;
 
         static SolidModel[] models = Array.Empty<SolidModel>();
         static readonly int[] ofBlock = new int[256], ofStuff = new int[Stuffs.Most];
@@ -115,10 +117,13 @@ namespace Glubina.Core
             Array.Clear(ofStuff, 0, ofStuff.Length);
             models = all;
             for (int i = 0; i < all.Length; i++)
-                if (old && !Blocks.IsWork(all[i].Block)) continue;
+                if (old && !Only(all[i])) continue;
                 else if (all[i].Stuff != Stuff.None) ofStuff[(int)all[i].Stuff] = i + 1;
                 else ofBlock[(int)all[i].Block] = i + 1;
         }
+
+        /// <summary>Whether what a model shows has no other pictures: it came after the change of the look.</summary>
+        public static bool Only(in SolidModel model) => Blocks.IsWork(model.Block) || Blocks.IsNature(model.Block) || model.Stuff >= Stuff.Maple;
 
         /// <summary>The number of the model of a block, or -1.</summary>
         static int ModelAt(World world, Cell c, Block block) => (block == Block.Cube ? ofStuff[(int)Shapes.StuffOf(world.Look(c))] : (int)block < ofBlock.Length ? ofBlock[(int)block] : 0) - 1;
@@ -214,7 +219,7 @@ namespace Glubina.Core
             }
         }
 
-        static int CubeTile(byte look, int side)
+        static int CubeTile(ushort look, int side)
         {
             StuffInfo info = Stuffs.Info(Shapes.StuffOf(look));
             return side == 2 || side == 3 ? info.Top : info.Side;
@@ -233,7 +238,7 @@ namespace Glubina.Core
         static void AddBoxes(World world, LightMap light, MeshData mesh, Cell local, Cell c, List<Box> boxes, bool cracks)
         {
             Block block = world == null ? Block.Air : world.Get(c);
-            byte look = world == null ? (byte)0 : world.Look(c);
+            ushort look = world == null ? (ushort)0 : world.Look(c);
             for (int k = 0; k < boxes.Count; k++)
             {
                 Box b = boxes[k];
@@ -378,6 +383,7 @@ namespace Glubina.Core
                     case Block.RedCap: return side == 3 ? RedGillsTile : (int)block;
                     case Block.BlueCap: return side == 3 ? BlueGillsTile : (int)block;
                 }
+            if (block >= Block.RedLeaves && block <= Block.PalmLeaves) return Stuffs.RedLeaf + (block - Block.RedLeaves);
             if (block == Block.Shelf && (side == 2 || side == 3)) return (int)Block.Planks;
             if (block != Block.Grass || side == 2) return (int)block;
             return side == 3 ? (int)Block.Dirt : GrassSideTile;
@@ -390,7 +396,7 @@ namespace Glubina.Core
         // By the number of filled cells out of eight around a point: how far it moves towards them, in units of Round.
         static readonly float[] Pull = { 0f, 1.05f, 0.68f, 0.34f, 0f, -0.26f, -0.52f, -0.85f, 0f };
 
-        static bool Natural(Block block) => block == Block.CopperOre || block == Block.GoldOre || block <= Block.Bedrock && block != Block.Heart || block == Block.Leaves || block == Block.Growth || (block >= Block.Sand && block < Block.Bricks && block != Block.Cactus && block != Block.Lightfruit);
+        static bool Natural(Block block) => Blocks.IsNature(block) || block == Block.CopperOre || block == Block.GoldOre || block <= Block.Bedrock && block != Block.Heart || block == Block.Leaves || block == Block.Growth || (block >= Block.Sand && block < Block.Bricks && block != Block.Cactus && block != Block.Lightfruit);
 
         /// <summary>
         /// The cells around the one that is being drawn. Where a point of the surface goes depends only on the place and on

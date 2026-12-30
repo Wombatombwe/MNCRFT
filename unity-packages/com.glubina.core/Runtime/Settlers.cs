@@ -470,7 +470,7 @@ namespace Glubina.Core
                 && Generator.Between(c, world.Heart) > Generator.HallRadius + 6;
         }
 
-        static bool IsOre(Block block) => block == Block.Coal || block == Block.Iron || block == Block.Crystal || block == Block.CopperOre || block == Block.GoldOre || block == Block.Timber;
+        static bool IsOre(Block block) => block == Block.Coal || block == Block.Iron || block == Block.Crystal || block == Block.CopperOre || block == Block.GoldOre || block == Block.Timber || block >= Block.SilverOre && block <= Block.EmeraldOre;
 
         /// <summary>Works on a block. True when it is gone.</summary>
         bool Hack(Helper helper, Cell c, float seconds)

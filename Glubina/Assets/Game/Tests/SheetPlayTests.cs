@@ -59,9 +59,9 @@ namespace Glubina.Tests
                 made++;
             }
 
-            for (Block block = Block.Grass; block <= Block.Coils; block++)
+            for (Block block = Block.Grass; block <= Block.PalmLeaves; block++)
             {
-                if (block >= Block.Cube && !Blocks.IsWork(block) || !Blocks.IsOpaque(block) || !Enum.IsDefined(typeof(Block), block)) continue;
+                if (block >= Block.Cube && !Blocks.IsWork(block) && !Blocks.IsNature(block) || !Blocks.IsOpaque(block) || !Enum.IsDefined(typeof(Block), block)) continue;
                 Mesh mesh = Meshed((MeshData)shaped.Invoke(null, new object[] { block }), out bool panes);
                 Take($"block_{block}", HudWords(block), even, new List<(Mesh, Vector3, bool)> { (mesh, Vector3.zero, panes) });
                 if (made % 10 == 0) yield return null;
@@ -99,6 +99,11 @@ namespace Glubina.Tests
                 ("spruce", "Ель", "Spruce", new object[] { 12, false }),
                 ("snow_spruce", "Ель в снегу", "Spruce", new object[] { 12, true }),
                 ("willow", "Болотная ива", "Willow", new object[] { 7 }),
+                ("maple", "Клён", "Maple", new object[] { 6 }),
+                ("acacia", "Акация", "Acacia", new object[] { 5 }),
+                ("palm", "Пальма", "Palm", new object[] { 8 }),
+                ("redwood", "Секвойя", "Redwood", new object[] { 22 }),
+                ("bamboo", "Бамбук", "Canes", new object[] { 9 }),
                 ("cactus", "Кактус", "Cactus", new object[] { 4, 1 }),
                 ("dead", "Сухое дерево", "Dead", new object[] { 5, 1 }),
                 ("boulder", "Валун", "Boulder", new object[] { 2.3f }),
@@ -114,7 +119,7 @@ namespace Glubina.Tests
                 Type kind = typeof(Land).GetNestedType("Draft", Hidden);
                 object draft = Activator.CreateInstance(kind, 0, 0);
                 var column = (Column)Field(draft, "Column");
-                Block floor = way == "Cactus" || name == "dead" ? Block.Sand : name == "snow_spruce" ? Block.Snow : name.EndsWith("cap") ? Block.Mycelium
+                Block floor = name == "acacia" ? Block.RedSand : way == "Cactus" || name == "dead" || name == "palm" ? Block.Sand : name == "snow_spruce" ? Block.Snow : name.EndsWith("cap") ? Block.Mycelium
                     : name == "burnt" ? Block.Ash : name == "amethyst" ? Block.Basalt : name == "frost" ? Block.Ice : name == "moss_umbrella" || name == "umbrella" ? Block.Moss : Block.Grass;
                 for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++)
                     if (dx * dx + dz * dz < 7) column.Put(x + dx, y - 1, z + dz, floor);
@@ -124,7 +129,7 @@ namespace Glubina.Tests
                 // The middle one of three by three columns, so that nothing touches the edge of the world.
                 var room = new World(48, 48, 48);
                 for (int i = 0; i < 16; i++) for (int j = 1; j < 40; j++) for (int k = 0; k < 16; k++)
-                    if (column.Get(i, j, k) != Block.Air) room.Set(new Cell(16 + i, j, 16 + k), column.Get(i, j, k));
+                    if (column.Get(i, j, k) != Block.Air) room.Set(new Cell(16 + i, j, 16 + k), column.Get(i, j, k), column.LookAt(i, j, k));
                 var light = new LightMap(room);
                 var parts = new List<(Mesh, Vector3, bool)>();
                 for (int up = 0; up < 3; up++)

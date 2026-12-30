@@ -234,7 +234,7 @@ namespace Glubina.Core
         {
             closing.Remove(gate);
             Block block = world.Get(gate);
-            byte look = world.Look(gate);
+            ushort look = world.Look(gate);
             if (block == Block.Hatch) world.Set(gate, Block.OpenHatch, look);
             else if (block == Block.Gate) world.Set(gate, Block.OpenGate, look);
             else if (block == Block.Door)
@@ -261,7 +261,7 @@ namespace Glubina.Core
                 }
                 if ((closing[c] -= seconds) > 0f || InTheWay(player, c, block == Block.OpenDoor ? 2f : 1f)) continue;
                 closing.Remove(c);
-                byte look = world.Look(c);
+                ushort look = world.Look(c);
                 if (block == Block.OpenHatch) world.Set(c, Block.Hatch, look);
                 else if (block == Block.OpenGate) world.Set(c, Block.Gate, look);
                 else
