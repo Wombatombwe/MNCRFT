@@ -208,21 +208,21 @@ namespace Glubina
         }
 
         /// <summary>Puts a hand somewhere. All of it in the world: the way of the handle in the fist, and where the elbow should be.</summary>
-        void Reach(Limb arm, Vector3 fist, Vector3 handle, Vector3 elbow)
+        void Reach(Limb arm, Vector3 fist, Vector3 handle, Vector3 elbow, bool far)
         {
             Vector3 back = (elbow - fist).normalized, flat = (back - handle * Vector3.Dot(back, handle)).normalized, ahead = (handle - back * Vector3.Dot(back, handle)).normalized;
             arm.Parts[0].SetPositionAndRotation(fist, Quaternion.LookRotation(handle, flat));
             Quaternion along = Quaternion.LookRotation(ahead, back);
             float size = arm.Parts[0].lossyScale.x;
-            // However far the hand is, the arm goes on until it leaves the picture.
-            float longer = Mathf.Clamp((elbow - fist).magnitude / ((arm.Fore + arm.Upper) * size), 1f, 2f);
+            // A hand far up on a barrel has an arm that goes on until it leaves the picture.
+            float longer = !far ? 1f : Mathf.Clamp((elbow - fist).magnitude / ((arm.Fore + arm.Upper) * size), 1f, 2f);
             arm.Parts[1].SetPositionAndRotation(fist + back * (arm.Fore * longer * size), along);
             arm.Parts[2].SetPositionAndRotation(fist + back * ((arm.Fore + arm.Upper) * longer * size), along);
             for (int i = 1; i < 3; i++) arm.Parts[i].localScale = new Vector3(Near, Near * longer, Near);
         }
 
-        public void ReachRight(Vector3 fist, Vector3 handle, Vector3 elbow) => Reach(right, fist, handle, elbow);
-        public void ReachLeft(Vector3 fist, Vector3 handle, Vector3 elbow) => Reach(left, fist, handle, elbow);
+        public void ReachRight(Vector3 fist, Vector3 handle, Vector3 elbow) => Reach(right, fist, handle, elbow, false);
+        public void ReachLeft(Vector3 fist, Vector3 handle, Vector3 elbow, bool far = false) => Reach(left, fist, handle, elbow, far);
 
         /// <summary>The hands before the eyes are there only when looking from them.</summary>
         public bool Hands

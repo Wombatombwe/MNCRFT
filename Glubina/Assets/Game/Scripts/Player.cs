@@ -658,7 +658,7 @@ namespace Glubina
                 if (lampAside > 0.5f)
                 {
                     var (other, way) = armed.Left(play.Now);
-                    person.ReachLeft(other, way, from.TransformPoint(new Vector3(-0.6f, -0.95f, 0.12f) + hand.localPosition));
+                    person.ReachLeft(other, way, from.TransformPoint(new Vector3(-0.6f, -0.95f, 0.12f) + hand.localPosition), true);
                     return;
                 }
             }
