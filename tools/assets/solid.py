@@ -2,7 +2,7 @@
 Blocks put together from solid parts: stones, boards, bricks, plates. The game gets their shapes for what is near, and
 pictures of all six sides, which lie on those shapes and, further off, on plain faces.
 
-Usage: solid.py RESOURCES_DIR             writes Textures/sculpt_solid.png, _relief.png and solid_parts.bytes (about 25 minutes; needs OpenEXR)
+Usage: solid.py RESOURCES_DIR             writes Textures/sculpt_solid.png, sculpt_solid_more.png, their _relief.png and solid_parts.bytes (about 25 minutes; needs OpenEXR)
        solid.py --look OUT_DIR [NAME,...]  pictures to look at while working; "pile" is a small building
        solid.py --icons RESOURCES_DIR      puts these blocks into Textures/items.png, the pictures for the bag; after icons.py
 """
@@ -853,9 +853,19 @@ def bake():
                 for sheet, picture in zip(sheets, cells[(i, s)]): sheet[y:y + CELL, x:x + CELL] = np.clip(picture * 255 + 0.5, 0, 255)
                 at += 1
             i += 1
-    for sheet, name in zip(sheets, names): Image.fromarray(sheet).save(out / f"{name}.png")
+    for sheet, name in zip(sheets, names): store(sheet, out, name)
     (out / "solid_parts.bytes").write_bytes(data); print("TILES", tiles, "BYTES", len(data))
 cells = {}
+def store(sheet, out, name):
+    """Unity packs only sheets whose sides are powers of two: the first 64 tiles, counted from below, and the rest."""
+    from PIL import Image
+    side = sheet.shape[1]; rest = sheet[:-side]; high = side // ACROSS
+    if len(rest) > side: sys.exit("Too many tiles for two sheets.")
+    while high < len(rest): high *= 2
+    more = np.zeros((high, side, 4), np.uint8)
+    if len(rest): more[-len(rest):] = rest
+    Image.fromarray(sheet[-side:]).save(out / f"{name}.png")
+    Image.fromarray(more).save(out / (name.replace("solid", "solid_more") + ".png"))
 def green(c):
     """How much of a picture is grass. The game tints it as it does all that is green."""
     return np.clip((c[..., 1:2] - np.maximum(c[..., :1], c[..., 2:3])) * 9 - 0.35, 0, 1)

@@ -137,7 +137,7 @@ namespace Glubina
             sculpted = Settings.Now.Sculpted;
             Destroy(tileLooks);
             Destroy(tileReliefs);
-            string[] sheets = sculpted ? new[] { "sculpt", "sculpt_more", "sculpt_solid", "sculpt_relief", "sculpt_more_relief", "sculpt_solid_relief" } : new[] { "blocks", "blocks_more", "sculpt_solid", "relief", "more_relief", "sculpt_solid_relief" };
+            string[] sheets = sculpted ? new[] { "sculpt", "sculpt_more", "sculpt_solid", "sculpt_solid_more", "sculpt_relief", "sculpt_more_relief", "sculpt_solid_relief", "sculpt_solid_more_relief" } : new[] { "blocks", "blocks_more", "sculpt_solid", "sculpt_solid_more", "relief", "more_relief", "sculpt_solid_relief", "sculpt_solid_more_relief" };
             Texture2D[] flat = Array.ConvertAll(sheets, sheet => Art.Load<Texture2D>("Textures/" + sheet));
             int half = flat.Length / 2;
             tileLooks = Cut(false, flat[..half]);
@@ -1176,6 +1176,7 @@ namespace Glubina
             // Their numbers are used by blocks too, so they are kept apart.
             var solid = new Color32[TilesAtMost];
             AverageTiles(solid, Mesher.SolidTiles, sheets[2]);
+            AverageTiles(solid, Mesher.SolidTiles + Grid * Grid, sheets[3]);
             foreach (SolidModel model in Solids.Models)
                 if (Blocks.IsWork(model.Block) || sculpted && model.Block != Block.Cube && model.Block != Block.Grass) result[(int)model.Block] = solid[Mesher.SolidTiles + (model.Picture >> 2)];
             result[(int)Block.Bush] = result[(int)Block.BerryBush] = result[(int)Block.Leaves];

@@ -20,7 +20,7 @@ namespace Glubina.Editor
             importer.filterMode = FilterMode.Trilinear;
             importer.anisoLevel = 4;
             importer.wrapMode = TextureWrapMode.Clamp;
-            importer.maxTextureSize = assetPath.Contains("sculpt_solid") ? 8192 : 4096;
+            importer.maxTextureSize = 4096;
             // A plain average of four never mixes neighbours of the atlas: their sides are powers of two.
             importer.mipmapEnabled = true;
             importer.mipmapFilter = TextureImporterMipFilter.BoxFilter;
