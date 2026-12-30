@@ -1,14 +1,10 @@
-// The sky: its colour from the land up, and over it clouds that catch the sun. Two materials, because the sun hangs between them.
+// The sky: its colour from the land up, and over it clouds built of great blocks. Two materials, because the sun hangs between them.
 Shader "Glubina/Dome"
 {
     Properties
     {
         _Clouds ("Draw clouds and not the sky", Float) = 0
         _Open ("How much of the sky is seen", Float) = 1
-        _Cover ("How cloudy", Float) = 0.4
-        _Top ("Colour overhead", Color) = (0.1, 0.3, 0.7, 1)
-        _Lit ("Bright side of a cloud", Color) = (1, 1, 1, 1)
-        _Dark ("Dark side of a cloud", Color) = (0.5, 0.5, 0.6, 1)
     }
     SubShader
     {
@@ -24,17 +20,12 @@ Shader "Glubina/Dome"
             #pragma vertex Vertex
             #pragma fragment Fragment
             #pragma multi_compile_fragment _ GLUBINA_PLAIN
-#if defined(GLUBINA_PLAIN)
-            #define OCTAVES 3
-#else
-            #define OCTAVES 5
-#endif
+            #pragma target 4.5
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "GlubinaAir.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-            float4 _Top, _Lit, _Dark;
-            float _Clouds, _Open, _Cover;
+            float _Clouds, _Open;
             CBUFFER_END
 
             struct Varyings
@@ -52,54 +43,79 @@ Shader "Glubina/Dome"
                 return o;
             }
 
-            float Hash(float2 p)
-            {
-                float3 q = frac(p.xyx * 0.1031);
-                q += dot(q, q.yzx + 33.33);
-                return frac((q.x + q.y) * q.z);
-            }
+#if defined(GLUBINA_PLAIN)
+            #define STEPS 18
+#else
+            #define STEPS 44
+#endif
+            #define TALL 26.0
 
-            float Noise(float2 p)
-            {
-                float2 i = floor(p), f = p - i;
-                f = f * f * (3.0 - 2.0 * f);
-                return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + float2(1, 1)), f.x), f.y);
-            }
+            float Thick(int2 cell) { return LOAD_TEXTURE2D(_GlubinaCloudMap, cell & (CLOUD_MAP - 1)).r; }
 
-            float Heap(float2 p)
-            {
-                float sum = 0.0, size = 0.5;
-                for (int n = 0; n < OCTAVES; n++)
-                {
-                    sum += Noise(p) * size;
-                    p = float2(p.x * 1.6 + p.y * 1.2, p.y * 1.6 - p.x * 1.2) + 3.7;
-                    size *= 0.5;
-                }
-                return sum;
-            }
-
+            // Walks from block to block through the layer of clouds.
             half4 Fragment(Varyings i) : SV_Target
             {
                 float3 way = normalize(i.way);
-                float high = saturate(way.y);
-                half3 air = GlubinaAir(way);
-                if (_Clouds < 0.5) return half4(lerp(air, _Top.rgb + (air - _GlubinaFog.rgb) * 0.5, smoothstep(0.0, 1.0, pow(high, 0.6))), _Open);
+                if (_Clouds < 0.5)
+                {
+                    half near = saturate(dot(way, _GlubinaSunWay.xyz));
+                    half halo = pow(near, 500.0) * 0.55 + pow(near, 40.0) * 0.1;
+                    return half4(GlubinaHeaven(way) + _GlubinaSunColour.rgb * (halo * _GlubinaSunColour.a), _Open);
+                }
+                if (way.y < 0.025) return 0;
 
-                if (way.y < 0.015) return 0;
-                float2 place = way.xz / (way.y + 0.28) * 2.6 + _Time.y * float2(0.006, 0.0035);
-                float thick = Heap(place);
-                float edge = 1.0 - _Cover;
-                float body = smoothstep(edge, edge + 0.2, thick);
-                // Thinner towards the sun means a lit side.
-#if defined(GLUBINA_PLAIN)
-                float toSun = 0.5;
-#else
-                float toSun = Heap(place + normalize(_GlubinaSunWay.xz + 0.001) * 0.16);
-#endif
-                float lit = saturate(0.55 + (thick - toSun) * 3.2 - (thick - edge) * 0.7);
-                half3 colour = lerp(_Dark.rgb, _Lit.rgb, lit) + (air - _GlubinaFog.rgb) * (1.0 - body * 0.6);
-                float far = smoothstep(0.015, 0.22, way.y);
-                return half4(lerp(air, colour, far), body * far * _Open * 0.94);
+                float3 eye = _WorldSpaceCameraPos;
+                float low = max(_GlubinaClouds.z - eye.y, 1.0), from = low / way.y, to = (low + TALL) / way.y, edge = _GlubinaClouds.w;
+                if (from > 2600.0) return 0;
+                float2 start = (eye.xz + _GlubinaClouds.xy) / CLOUD_BLOCK, along = way.xz / CLOUD_BLOCK;
+                along += (abs(along) < 0.00001) * 0.00001;
+                float2 at = start + along * from;
+                int2 cell = int2(floor(at)), turn = int2(sign(along));
+                float2 next = from + ((float2(cell) + (along > 0.0)) - at) / along, each = abs(1.0 / along);
+                float3 normal = float3(0, -1, 0);
+                float now = from;
+                for (int n = 0; n < STEPS && now < to; n++)
+                {
+                    float leave = min(min(next.x, next.y), to), thick = Thick(cell);
+                    if (thick > edge)
+                    {
+                        // Thicker in the middle, in steps.
+                        float much = saturate((thick - edge) / max(0.32, 1.0 - edge));
+                        float bottom = low + (much < 0.16 ? 5.0 : 0.0), top = low + 9.0 + floor(much * 4.99) * 4.0;
+                        float enter = way.y * now, hit = -1.0;
+                        if (enter >= bottom && enter <= top) hit = now;
+                        else if (enter < bottom && way.y * leave > bottom)
+                        {
+                            hit = bottom / way.y;
+                            normal = float3(0, -1, 0);
+                        }
+                        if (hit > 0.0)
+                        {
+                            float2 place = (start + along * hit) * CLOUD_BLOCK - _GlubinaClouds.xy;
+                            half high = saturate((way.y * hit - low) / TALL), behind = GlubinaCloudOver(place + normalize(_GlubinaSunWay.xz + 0.0001) * 16.0);
+                            half lit = normal.y < -0.5 ? 0.3 - 0.3 * much + 0.16 * (1.0 - _GlubinaSunWay.y) : 0.46 + 0.46 * dot(normal, _GlubinaSunWay.xyz) + 0.3 * high - 0.22 * behind;
+                            // Thin ones let the sun through.
+                            half through = pow(saturate(dot(way, _GlubinaSunWay.xyz)), 12.0) * (1.0 - much);
+                            half3 colour = lerp(_GlubinaCloudDark.rgb, _GlubinaCloudLit.rgb, saturate(lit)) + _GlubinaSunColour.rgb * (through * 0.55);
+                            half clear = exp(-hit * (0.0003 + _GlubinaFog.a * 0.2));
+                            return half4(lerp(GlubinaHeaven(way), colour, clear), (1.0 - smoothstep(1500.0, 2600.0, hit)) * _Open * 0.96);
+                        }
+                    }
+                    now = leave;
+                    if (next.x < next.y)
+                    {
+                        cell.x += turn.x;
+                        next.x += each.x;
+                        normal = float3(-turn.x, 0, 0);
+                    }
+                    else
+                    {
+                        cell.y += turn.y;
+                        next.y += each.y;
+                        normal = float3(0, 0, -turn.y);
+                    }
+                }
+                return 0;
             }
             ENDHLSL
         }

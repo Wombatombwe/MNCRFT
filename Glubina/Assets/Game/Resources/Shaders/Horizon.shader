@@ -42,7 +42,7 @@ Shader "Glubina/Horizon"
                 half3 colour = i.colour * lerp(0.8, 1.15, patch);
                 half facing = 0.8 + 0.2 * i.normalWS.y - 0.06 * abs(i.normalWS.x);
                 half3 light = colour * (_GlubinaSkyLight.rgb * facing * 0.92 + half3(0.02, 0.022, 0.03));
-                if (_GlubinaSunColour.a > 0.0) light += colour * _GlubinaSunColour.rgb * (saturate(dot(i.normalWS, _GlubinaSunWay.xyz)) * 0.95);
+                if (_GlubinaSunColour.a > 0.0) light += colour * _GlubinaSunColour.rgb * (saturate(dot(i.normalWS, _GlubinaSunWay.xyz)) * 0.95 * GlubinaCloudShade(i.positionWS) + 0.045);
                 return half4(GlubinaFog(light, i.positionWS), 1);
             }
             ENDHLSL

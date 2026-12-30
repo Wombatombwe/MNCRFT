@@ -15,6 +15,7 @@ float4 _GlubinaFires[FIRES];    // xyz position, w strength; torches and the Hea
 float _GlubinaFlicker;          // about 1
 float4 _GlubinaDeep;            // rgb light that fills a great cavern
 float4 _GlubinaGlow;            // rgb colour of the light of cells: warm by torches, that of the plants in a cavern
+float4 _GlubinaWet;             // x how wet the open land is, y height of the water over the eyes, or far below when they are dry
 TEXTURE2D(_GlubinaLand);        // rgb half of what green is multiplied with, a whether the blocks are drawn there
 SAMPLER(sampler_GlubinaLand);
 
@@ -55,14 +56,39 @@ half SunReach(float3 position, float3 face, half sky)
 #endif
 }
 
+float GlubinaNoise(float3 p);
+
+/// The bright net that ripples throw on what lies below them.
+half GlubinaNet(float2 at)
+{
+    at = (floor(at * 16.0) + 0.5) / 16.0;
+    float t = _Time.y * 0.55;
+    float a = GlubinaNoise(float3(at * 1.15 + float2(t * 0.5, 0.0), t)), b = GlubinaNoise(float3(at * 1.7 - float2(0.0, t * 0.4), t + 5.0));
+    half net = saturate(1.0 - abs(a - b) * 5.0);
+    return net * net;
+}
+
 half3 GlubinaLight(Surface s, float4 positionCS)
 {
     float3 toEye = normalize(_WorldSpaceCameraPos - s.position);
 #if defined(GLUBINA_PLAIN)
     s.gloss = 0.0;
+#else
+    // Rain darkens what lies open and leaves puddles that mirror the sky.
+    half puddle = 0.0;
+    UNITY_BRANCH
+    if (_GlubinaWet.x > 0.01 && s.sky > 0.85 && s.through < 0.1)
+    {
+        half wet = _GlubinaWet.x * saturate(s.sky * 8.0 - 7.0);
+        puddle = wet * saturate(s.face.y * 4.0 - 3.0) * smoothstep(0.47, 0.54, GlubinaNoise(s.position * float3(0.45, 0.45, 0.45)) * 0.7 + GlubinaNoise(s.position * 1.9) * 0.3) * saturate(1.25 - s.occlusion * 0.25);
+        s.colour *= 1.0 - 0.42 * wet - 0.24 * puddle;
+        s.gloss = lerp(max(s.gloss, 0.55 * wet), 0.92, puddle);
+        s.normal = normalize(lerp(s.normal, s.face, puddle * 0.9));
+    }
 #endif
     half closed = 1.0;
-#if defined(_SCREEN_SPACE_OCCLUSION)
+    // The plain picture has none, but the build may leave only the shader that asks for it: then everything in the shade was black.
+#if defined(_SCREEN_SPACE_OCCLUSION) && !defined(GLUBINA_PLAIN)
     closed = SampleAmbientOcclusion(GetNormalizedScreenSpaceUV(positionCS));
 #endif
     half corner = lerp(0.4, 1.0, s.occlusion) * closed;
@@ -72,7 +98,17 @@ half3 GlubinaLight(Surface s, float4 positionCS)
     half facing = 0.8 + 0.2 * s.normal.y - 0.06 * abs(s.face.x);
     half3 wide = half3(0.020, 0.022, 0.030) + _GlubinaSkyLight.rgb * (s.sky * s.sky * facing) + _GlubinaDeep.rgb * ((1.0 - s.sky) * (0.86 + 0.14 * s.normal.y));
 
+    // What the sunlit land throws back up.
+    if (_GlubinaSunColour.a > 0.0) wide += _GlubinaSunColour.rgb * half3(0.085, 0.082, 0.055) * (s.sky * s.sky * (0.75 - 0.45 * s.normal.y));
+
     half3 colour = s.colour * wide * corner;
+#if !defined(GLUBINA_PLAIN)
+    if (puddle > 0.0)
+    {
+        half edge = pow(1.0 - saturate(dot(s.normal, toEye)), 3.0);
+        colour += GlubinaMirrored(s.position, reflect(-toEye, s.normal)) * (puddle * (0.14 + 0.8 * edge));
+    }
+#endif
 
     // Sun or moon.
     UNITY_BRANCH
@@ -81,6 +117,10 @@ half3 GlubinaLight(Surface s, float4 positionCS)
         half facingSun = dot(s.normal, _GlubinaSunWay.xyz);
         half fall = saturate(facingSun) * (1.0 - s.through) + s.through * (0.55 + 0.35 * abs(facingSun));
         half3 sun = _GlubinaSunColour.rgb * SunReach(s.position, s.face, s.sky) * cornerLight;
+        sun *= GlubinaCloudShade(s.position);
+#if !defined(GLUBINA_PLAIN)
+        if (s.position.y < _GlubinaWet.y) sun *= 0.55 + 2.2 * GlubinaNet(s.position.xz + _GlubinaSunWay.xz * (_GlubinaWet.y - s.position.y));
+#endif
         colour += sun * (s.colour * fall + Shine(s.normal, _GlubinaSunWay.xyz, toEye, s.gloss));
     }
 

@@ -11,8 +11,11 @@ namespace Glubina
         const float Far = 235f, DropSpeed = 22f, DropsPerSecond = 520f, RainAround = 13f, RainAbove = 9f, FlakeSpeed = 2.6f, FlakesPerSecond = 260f;
         static readonly int WayId = Shader.PropertyToID("_GlubinaSunWay"), ColourId = Shader.PropertyToID("_GlubinaSunColour");
         static readonly int SkyLightId = Shader.PropertyToID("_GlubinaSkyLight"), HazeId = Shader.PropertyToID("_GlubinaHaze");
-        static readonly int OpenId = Shader.PropertyToID("_Open"), CoverId = Shader.PropertyToID("_Cover"), TopId = Shader.PropertyToID("_Top");
-        static readonly int LitId = Shader.PropertyToID("_Lit"), DarkId = Shader.PropertyToID("_Dark");
+        static readonly int OpenId = Shader.PropertyToID("_Open"), TopId = Shader.PropertyToID("_GlubinaTop");
+        static readonly int LitId = Shader.PropertyToID("_GlubinaCloudLit"), DarkId = Shader.PropertyToID("_GlubinaCloudDark");
+        static readonly int CloudsId = Shader.PropertyToID("_GlubinaClouds"), CloudMapId = Shader.PropertyToID("_GlubinaCloudMap"), WetId = Shader.PropertyToID("_GlubinaWet");
+        const int MapSize = 256;
+        const float CloudBlock = 10f;
         static readonly int TintId = Shader.PropertyToID("_Tint");
 
         Run run;
@@ -24,13 +27,17 @@ namespace Glubina
         MaterialPropertyBlock tint;
         Mesh sun, moon, stars, ball;
         ParticleSystem rain, snow;
-        float drops;
+        float drops, drift;
+        Texture2D cloudMap;
+        Shafts shafts;
         bool begun;
 
         /// <summary>0 dry, 1 raining.</summary>
         public float Rain { get; private set; }
         public float Snow { get; private set; }
         float Falling => Mathf.Max(Rain, Snow);
+        /// <summary>How wet the open land is. It dries slowly.</summary>
+        public float Wet { get; private set; }
         /// <summary>0 clear air, 1 thick fog.</summary>
         public float Mist { get; private set; }
         /// <summary>How much of the sky is seen from where the eyes are.</summary>
@@ -51,6 +58,9 @@ namespace Glubina
             clouds = new Material(sky) { renderQueue = 3010 };
             clouds.SetFloat("_Clouds", 1f);
             ball = Ball();
+            cloudMap = CloudMap();
+            Shader.SetGlobalTexture(CloudMapId, cloudMap);
+            shafts = new Shafts();
             lamp = new GameObject("Sun").AddComponent<Light>();
             lamp.transform.SetParent(transform, false);
             lamp.type = LightType.Directional;
@@ -72,6 +82,8 @@ namespace Glubina
             Destroy(dome);
             Destroy(clouds);
             Destroy(ball);
+            Destroy(cloudMap);
+            shafts?.Drop();
             Destroy(sun);
             Destroy(moon);
             Destroy(stars);
@@ -81,7 +93,11 @@ namespace Glubina
         {
             Weather now = siege.Weather;
             float step = begun ? seconds * 0.2f : 1f;
+            Wet = begun ? Mathf.MoveTowards(Wet, now == Weather.Rain ? 1f : 0f, seconds * (now == Weather.Rain ? 0.09f : 0.018f)) : now == Weather.Rain ? 1f : 0f;
             begun = true;
+            drift += seconds * 1.8f;
+            float over = run.World.WaterOver(eye.x, eye.y, eye.z);
+            Shader.SetGlobalVector(WetId, new Vector4(Wet, over > 0f ? eye.y + over : -1000f, 0f, 0f));
             Rain = Mathf.MoveTowards(Rain, now == Weather.Rain ? 1f : 0f, step);
             Snow = Mathf.MoveTowards(Snow, now == Weather.Snow ? 1f : 0f, step);
             Mist = Mathf.MoveTowards(Mist, now == Weather.Fog ? 1f : 0f, step);
@@ -153,13 +169,18 @@ namespace Glubina
 
             float grey = Mathf.Max(Falling, Mist);
             Color top = Color.Lerp(new Color(0.003f, 0.006f, 0.02f), new Color(0.055f, 0.19f, 0.52f), day);
-            dome.SetColor(TopId, Color.Lerp(top, Color.Lerp(new Color(0.006f, 0.008f, 0.013f), new Color(0.13f, 0.16f, 0.2f), day), grey));
+            top = Color.Lerp(top, Color.Lerp(new Color(0.006f, 0.008f, 0.013f), new Color(0.13f, 0.16f, 0.2f), day), grey);
+            Shader.SetGlobalVector(TopId, new Vector4(top.r, top.g, top.b, 1f - Mist));
             // In fog there is no sky, only the colour of the air behind everything.
             dome.SetFloat(OpenId, Open * (1f - Mist));
             clouds.SetFloat(OpenId, Open * (1f - Mist));
-            clouds.SetFloat(CoverId, Mathf.Lerp(0.5f, 0.78f, Falling));
-            clouds.SetColor(LitId, Color.Lerp(direct * 0.5f + wide * 0.75f, wide * 0.55f, grey));
-            clouds.SetColor(DarkId, Color.Lerp(direct * 0.16f + wide * 0.62f, wide * 0.24f, grey));
+            float tile = MapSize * CloudBlock, height = run.World.Endless ? Land.Highest + 32f : Generator.Ground(run.World) + 90f;
+            Shader.SetGlobalVector(CloudsId, new Vector4(drift % tile, drift * 0.55f % tile, height, 1f - Mathf.Lerp(0.36f, 0.86f, Falling)));
+            Color lit = Color.Lerp(direct * 0.62f + wide * 0.85f, wide * 0.6f, grey), shaded = Color.Lerp(direct * 0.08f + wide * 0.56f, wide * 0.26f, grey);
+            Shader.SetGlobalVector(LitId, new Vector4(lit.r, lit.g, lit.b, 0.62f * (1f - grey)));
+            Shader.SetGlobalVector(DarkId, shaded);
+            // Low light and damp air show the rays best.
+            shafts.Strength = any ? Open * (1f - Mist) * (bySun ? Mathf.Lerp(1f, 0.5f, high) : 0.8f) * (1f + 0.5f * Wet) : 0f;
         }
 
         void Hang(Mesh what, Vector3 at, Quaternion turn, float strength, float shine = 1f)
@@ -241,6 +262,38 @@ namespace Glubina
             mesh.SetIndices(corners, MeshTopology.Quads, 0);
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        /// <summary>
+        /// How thick the clouds are over each square. The map repeats without a seam, and each value is as frequent as any other,
+        /// so a cover of a third really covers a third of the sky.
+        /// </summary>
+        static Texture2D CloudMap()
+        {
+            var luck = new System.Random(11);
+            var thick = new float[MapSize * MapSize];
+            foreach (var (cells, weight) in new[] { (12, 1f), (26, 0.62f), (54, 0.3f), (128, 0.12f) })
+            {
+                var knots = new float[cells * cells];
+                for (int i = 0; i < knots.Length; i++) knots[i] = (float)luck.NextDouble() * weight;
+                for (int y = 0; y < MapSize; y++)
+                for (int x = 0; x < MapSize; x++)
+                {
+                    float px = (float)x * cells / MapSize, py = (float)y * cells / MapSize;
+                    int ix = (int)px, iy = (int)py, jx = (ix + 1) % cells, jy = (iy + 1) % cells;
+                    float fx = Mathf.SmoothStep(0f, 1f, px - ix), fy = Mathf.SmoothStep(0f, 1f, py - iy);
+                    thick[y * MapSize + x] += Mathf.Lerp(Mathf.Lerp(knots[iy * cells + ix], knots[iy * cells + jx], fx), Mathf.Lerp(knots[jy * cells + ix], knots[jy * cells + jx], fx), fy);
+                }
+            }
+            var order = new int[thick.Length];
+            for (int i = 0; i < order.Length; i++) order[i] = i;
+            System.Array.Sort(thick, order);
+            var values = new byte[thick.Length];
+            for (int i = 0; i < order.Length; i++) values[order[i]] = (byte)(i * 256L / order.Length);
+            var map = new Texture2D(MapSize, MapSize, TextureFormat.R8, false, true) { name = "Clouds", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
+            map.SetPixelData(values, 0);
+            map.Apply(false, true);
+            return map;
         }
 
         static Mesh Ball()

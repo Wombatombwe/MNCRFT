@@ -125,12 +125,16 @@ namespace Glubina
             QualitySettings.vSyncCount = sync ? 1 : 0;
             // Without a limit the menu alone would keep the graphics card at full load.
             Application.targetFrameRate = sync ? -1 : 240;
+            Shader.SetGlobalFloat("_GlubinaMirror", Beauty == Beauty.High ? 26f : Beauty == Beauty.Middle ? 0f : -1f);
+            eye.GetUniversalAdditionalCameraData().antialiasing = Beauty == Beauty.High ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : Beauty == Beauty.Middle ? AntialiasingMode.FastApproximateAntialiasing : AntialiasingMode.None;
 #if !UNITY_EDITOR
             // In the Editor this would change the asset in the project.
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
             {
                 pipeline.msaaSampleCount = 1 << smoothing;
                 pipeline.renderScale = scale / 100f;
+                // For water: what lies behind it, how far, and what it mirrors.
+                pipeline.supportsCameraDepthTexture = pipeline.supportsCameraOpaqueTexture = Beauty != Beauty.Low;
                 pipeline.shadowDistance = Beauty == Beauty.High ? 90f : 55f;
                 pipeline.mainLightShadowmapResolution = Beauty == Beauty.High ? 4096 : 2048;
                 foreach (ScriptableRendererData renderer in pipeline.rendererDataList)

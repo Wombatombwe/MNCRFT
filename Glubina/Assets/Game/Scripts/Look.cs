@@ -20,9 +20,14 @@ namespace Glubina
             bloom.intensity.Override(0.45f);
             bloom.scatter.Override(0.62f);
             var colours = profile.Add<ColorAdjustments>();
-            colours.postExposure.Override(0.12f);
-            colours.contrast.Override(10f);
-            colours.saturation.Override(8f);
+            // Bright things keep their colour instead of turning into white spots.
+            profile.Add<Tonemapping>().mode.Override(TonemappingMode.Neutral);
+            colours.postExposure.Override(0.34f);
+            colours.contrast.Override(16f);
+            colours.saturation.Override(14f);
+            var tones = profile.Add<SplitToning>();
+            tones.shadows.Override(new Color(0.44f, 0.48f, 0.58f));
+            tones.highlights.Override(new Color(0.56f, 0.51f, 0.44f));
             profile.Add<Vignette>().intensity.Override(0.22f);
             blur = profile.Add<DepthOfField>();
             blur.mode.Override(DepthOfFieldMode.Off);

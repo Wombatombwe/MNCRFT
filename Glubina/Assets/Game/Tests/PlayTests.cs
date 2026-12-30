@@ -1596,7 +1596,7 @@ namespace Glubina.Tests
         [UnityTest]
         public IEnumerator TheRichestPictureIsDrawn()
         {
-            foreach (string name in new[] { "Blocks", "VertexColour", "Plants", "Dome", "Sky", "Cracks" })
+            foreach (string name in new[] { "Blocks", "VertexColour", "Plants", "Dome", "Sky", "Cracks", "Water", "Glass", "Horizon", "Shafts" })
                 Assert.That(Resources.Load<Shader>("Shaders/" + name).isSupported, Is.True, name);
             Settings.Now.graphic = (int)Beauty.High;
             Settings.Now.lesson = Lessons.Count;

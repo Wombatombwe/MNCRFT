@@ -19,6 +19,10 @@ Shader "Glubina/Water"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ GLUBINA_PLAIN
             #include "GlubinaLight.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
+
+            float _GlubinaMirror;   // steps to look for what the water mirrors; below 0 there is no picture of what lies behind it either
 
             struct Attributes
             {
@@ -51,6 +55,80 @@ Shader "Glubina/Water"
                 float t = _Time.y;
                 return GlubinaNoise(float3(at * 1.7 + float2(t * 0.22, t * 0.13), t * 0.35)) * 0.6
                      + GlubinaNoise(float3(at * 3.9 - float2(t * 0.31, -t * 0.24), t * 0.5 + 9.0)) * 0.4;
+            }
+
+            half3 Behind(float2 uv) { return SAMPLE_TEXTURE2D_X_LOD(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv, 0).rgb; }
+            float Far(float2 uv) { return LinearEyeDepth(SAMPLE_TEXTURE2D_X_LOD(_CameraDepthTexture, sampler_PointClamp, uv, 0).r, _ZBufferParams); }
+            float2 OnScreen(float4 clip) { return float2(clip.x, clip.y * _ProjectionParams.x) / clip.w * 0.5 + 0.5; }
+
+            // Follows a mirrored look over the picture until it meets something. a is how sure it is.
+            half4 Meet(float3 from, float3 way)
+            {
+                float pace = 0.3;
+                float3 at = from + way * 0.05;
+                [loop] for (int n = 0; n < (int)_GlubinaMirror; n++)
+                {
+                    float3 before = at;
+                    at += way * pace;
+                    float4 seen = TransformWorldToHClip(at);
+                    float2 uv = OnScreen(seen);
+                    if (seen.w < 0.1 || any(uv < 0.0) || any(uv > 1.0)) break;
+                    float there = Far(uv), over = seen.w - there;
+                    // What the hands hold is not out there.
+                    if (over > 0.0 && over < pace * 1.6 + 0.4 && there > 1.6)
+                    {
+                        [loop] for (int k = 0; k < 5; k++)
+                        {
+                            float3 middle = (before + at) * 0.5;
+                            float4 mid = TransformWorldToHClip(middle);
+                            float2 place = OnScreen(mid);
+                            if (mid.w > Far(place)) { at = middle; uv = place; }
+                            else before = middle;
+                        }
+                        float2 rim = saturate(min(uv, 1.0 - uv) * float2(8.0, 7.0));
+                        return half4(Behind(uv), rim.x * rim.y);
+                    }
+                    pace *= 1.17;
+                }
+                return 0;
+            }
+
+            // The colour of clear water: what lies behind it, bent and tinted by its depth, and the mirror on top.
+            half3 Clear(Varyings i, float3 normal, float2 bend, float3 toEye, float away, half foam, half3 foamLight)
+            {
+                float2 uv = GetNormalizedScreenSpaceUV(i.positionCS);
+                float here = TransformWorldToHClip(i.positionWS).w, slant = away / max(here, 0.01);
+                float behind = Far(uv);
+                float2 bent = uv + bend * (0.045 * saturate((behind - here) * 0.7) / (1.0 + here * 0.12));
+                float other = Far(bent);
+                if (other > here) behind = other;
+                else bent = uv;
+                float through = max(behind - here, 0.0) * slant;
+                half3 ground = Behind(bent);
+                half3 left = exp(-through * half3(0.36, 0.105, 0.085));
+                half reach = SunReach(i.positionWS, float3(0, 1, 0), i.shade.x) * GlubinaCloudShade(i.positionWS) * _GlubinaSunColour.a;
+                // The sun draws its net on the ground.
+                float3 bed = i.positionWS - toEye * through;
+                half down = max(i.positionWS.y - bed.y, 0.0);
+                ground *= 1.0 + (GlubinaNet(bed.xz + _GlubinaSunWay.xz * down) * 1.5 - 0.3) * reach * saturate(down * 3.0) * exp(-down * 0.35) * saturate(_GlubinaSunColour.g) * saturate(1.5 - away / 30.0);
+                half sky = i.shade.x * i.shade.x;
+                half3 own = half3(0.012, 0.082, 0.118) * (_GlubinaSkyLight.rgb * sky * 1.5 + _GlubinaSunColour.rgb * (reach * 0.55) + _GlubinaDeep.rgb * (1.0 - i.shade.x) + _GlubinaGlow.rgb * (i.shade.y * i.shade.y * 0.6) + 0.02);
+                half3 light = ground * left + own * (1.0 - left);
+
+                half3 way = reflect(-toEye, normal);
+                way.y = abs(way.y);
+                way = normalize(way);
+                half3 mirror = GlubinaMirrored(i.positionWS, way) * sky;
+                if (_GlubinaMirror > 0.5)
+                {
+                    half4 met = Meet(i.positionWS, way);
+                    mirror = lerp(mirror, met.rgb, met.a);
+                }
+                half edge = 0.025 + 0.9 * pow(1.0 - saturate(dot(normal, toEye)), 5.0);
+                light = lerp(light, mirror, edge);
+                // The path of the sun over the water.
+                light += _GlubinaSunColour.rgb * (reach * pow(saturate(dot(normalize(_GlubinaSunWay.xyz + toEye), normal)), 420.0) * 7.0);
+                return lerp(light, foamLight, foam);
             }
 
             half4 Fragment(Varyings i, bool front : SV_IsFrontFace) : SV_Target
@@ -93,7 +171,17 @@ Shader "Glubina/Water"
                 half foam = saturate(crest * 0.18 + shore * 0.38 + falling * smoothstep(0.45, 0.62, here) * 0.75);
                 s.colour = half3(0.62, 0.80, 0.82);
                 s.gloss = 0.1;
-                light = lerp(light, GlubinaLight(s, i.positionCS), foam);
+                half3 foamLight = GlubinaLight(s, i.positionCS);
+#if !defined(GLUBINA_PLAIN)
+                UNITY_BRANCH
+                if (_GlubinaMirror >= 0.0 && front)
+                {
+                    // Close to level the mirror must not break up into sand.
+                    float3 still = top ? normalize(lerp(normal, face, 0.45 + 0.4 * saturate(away / 40.0))) : normal;
+                    return half4(GlubinaFog(Clear(i, still, bend, toEye, away, saturate(foam - crest * 0.16) * 0.85, foamLight), i.positionWS), 1);
+                }
+#endif
+                light = lerp(light, foamLight, foam);
 
                 // At a low angle water is a mirror of the sky; under the rock there is nothing to mirror.
                 half edge = pow(1.0 - saturate(abs(dot(normal, toEye))), 4.0);
