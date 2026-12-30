@@ -80,7 +80,7 @@ namespace Glubina
         };
 
         /// <summary>The same, as "short of ...".</summary>
-        static string Short(Race race, Good good) => good switch
+        public static string Short(Race race, Good good) => good switch
         {
             Good.Food => race == Race.Machine ? "топлива" : "еды", Good.Wood => "дерева", Good.Stone => "камня", Good.Metal => "металла", _ => "инструментов"
         };
@@ -93,6 +93,12 @@ namespace Glubina
             Town town = one.Town;
             if (town.State == TownState.Leaving) return town.Race == Race.Machine ? "«Ресурс исчерпан. Снимаемся с места.»" : "«Уходим. Здесь нам больше не прокормиться.»";
             if (town.Hungry) return town.Race == Race.Machine ? "«Баки пусты. Топливо, срочно.»" : "«В котлах пусто. Помоги едой, если есть чем.»";
+            if (town.Own)
+                return town.Race switch
+                {
+                    Race.Elf => "«Корни держат крепко. Что посадим дальше?»", Race.Dwarf => "«Кладём камень к камню, старшой. Что ещё?»", Race.Orc => "«Вождь! Говори, что делать.»",
+                    Race.Machine => "«Начальник смены опознан. Жду наряд.»", _ => "«Доброго дня! Работа кипит. Что прикажешь?»"
+                };
             bool friend = town.Goodwill >= 8f;
             switch (town.Race)
             {
@@ -117,6 +123,14 @@ namespace Glubina
         public static string Tell(TownNews what, Town town, Town other)
         {
             string title = Title(town);
+            if (town.Own)
+                switch (what)
+                {
+                    case TownNews.Built: return town.Finished is House done ? $"«{Name(town)}»: {(done.Level == 1 ? "готова новая постройка" : "улучшение закончено")} — {Name(town.Race, done.Kind)}" : null;
+                    case TownNews.Grown: return $"«{Name(town)}»: новый житель, теперь их {town.People}";
+                    case TownNews.Hungry: return $"«{Name(town)}»: {(town.Race == Race.Machine ? "кончилось топливо" : "голод")}. T — отдать припасы";
+                    case TownNews.Raided: return $"«{Name(town)}»: набег! Часть припасов потеряна. Поможет {Name(town.Race, HouseKind.Barracks)}";
+                }
             switch (what)
             {
                 case TownNews.Met:

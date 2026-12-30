@@ -15,6 +15,15 @@ namespace Glubina
         public Choice(string glyph, string title, string text, bool closed = false) => (Glyph, Title, Text, Closed) = (glyph, title, text, closed);
     }
 
+    /// <summary>One line of a list.</summary>
+    public readonly struct Row
+    {
+        public readonly string Glyph, Title, Text, Value;
+        public readonly bool Open;
+
+        public Row(string glyph, string title, string text, string value, bool open = true) => (Glyph, Title, Text, Value, Open) = (glyph, title, text, value, open);
+    }
+
     /// <summary>A button that does the same as a key.</summary>
     public readonly struct Press
     {
@@ -28,7 +37,7 @@ namespace Glubina
     public sealed partial class Hud
     {
         const int MaxCards = 4, MaxRows = 17, MaxPresses = 5;
-        const float CardWidth = 400f, CardStep = 424f, ValueWidth = 260f, RowStep = 46f;
+        const float CardWidth = 400f, CardStep = 424f, ValueWidth = 370f, RowStep = 46f;
 
         sealed class CardView
         {
@@ -142,7 +151,7 @@ namespace Glubina
             string[] lines =
             {
                 "WASD — идти    Shift — бег    Пробел — прыжок    1–9 — выбрать вещь    Колесо — перебирать вещи",
-                "ЛКМ — копать или бить    ПКМ — поставить или съесть    E — говорить и открывать    V — вид со стороны    B — жест",
+                "ЛКМ — копать или бить    ПКМ — поставить или съесть    E — говорить и открывать    T — своё поселение    V — вид    B — жест",
                 "Q — особый удар    H (держать) — рог: домой и обратно    F — лампа    G — поесть    Tab — сумка и ремесло    Esc — пауза"
             };
             for (int i = 0; i < lines.Length; i++) new KeyLine(help, "Keys", Ui.Half, new Vector2(0f, 46f - 46f * i), Ui.Small, TextAnchor.MiddleCenter).Set(lines[i]);
@@ -258,7 +267,11 @@ namespace Glubina
         public int CardAt(Vector2 point) => System.Array.FindIndex(cards, c => Ui.Over(c.Area, point));
 
         /// <summary>The row of a list under a point of the screen, or -1.</summary>
-        public int RowAt(Vector2 point) => System.Array.FindIndex(rows, r => Ui.Over(r.Area, point));
+        public int RowAt(Vector2 point)
+        {
+            int at = System.Array.FindIndex(rows, r => r.Area.gameObject.activeSelf && Ui.Over(r.Area, point));
+            return at < 0 ? -1 : at + firstRow;
+        }
 
         /// <summary>The key whose button is under a point of the screen, or none.</summary>
         public Key PressAt(Vector2 point)
@@ -281,13 +294,33 @@ namespace Glubina
             row.Value.color = valueColour;
         }
 
+        /// <summary>The line at the top: a long list moves along with the mark.</summary>
+        int firstRow;
+        const int RowsSeen = 12;
+
+        /// <summary>A list of anything. Lines that are not open now are pale.</summary>
+        public void ShowRows(string words, string text, IReadOnlyList<Row> all, int marked, string said, IReadOnlyList<Press> wanted)
+        {
+            int count = Mathf.Min(RowsSeen, all.Count), first = shownScreen == "list" + words ? firstRow : 0;
+            first = Mathf.Clamp(first, Mathf.Max(0, marked - count + 1), marked);
+            first = Mathf.Clamp(first, 0, all.Count - count);
+            for (int i = 0; i < count; i++)
+            {
+                Row row = all[first + i];
+                ShowRow(i, row.Glyph, row.Title, row.Text, row.Value, row.Open ? Ui.Bright : new Color(Ui.Bright.r, Ui.Bright.g, Ui.Bright.b, 0.6f), row.Open ? Ui.Gold : Ui.Faint);
+            }
+            ShowList(words, text, count, marked - first, said != "" || all.Count <= count ? said : $"{first + 1}–{first + count} из {all.Count}", wanted);
+            firstRow = first;
+        }
+
         void ShowList(string words, string text, int count, int marked, string said, IReadOnlyList<Press> wanted)
         {
             Cover("list", words, text);
-            float whole = 150f + (text != "" ? 50f : 0f) + count * RowStep + 40f + 60f, y = Mathf.Min(520f, whole / 2f);
+            firstRow = 0;
+            float high = text == "" ? 0f : Mathf.Max(50f, details.preferredHeight + 22f), whole = 150f + high + count * RowStep + 40f + 60f, y = Mathf.Min(520f, whole / 2f);
             Come(heading, new Vector2(0f, y - 65f), 0f, new Vector2(0f, 24f));
             Come(details.rectTransform, new Vector2(0f, y - 146f), 0.05f, new Vector2(0f, -10f));
-            y -= 150f + (text != "" ? 50f : 0f);
+            y -= 150f + high;
             list.gameObject.SetActive(true);
             list.pivot = Ui.Top;
             Come(list, new Vector2(0f, y), 0.08f, new Vector2(0f, -16f));
@@ -324,6 +357,7 @@ namespace Glubina
         /// <summary>-1 on the left half of the words of a row's value, 1 on the right half, 0 elsewhere.</summary>
         public int SideOfValue(int row, Vector2 point)
         {
+            row -= firstRow;
             RectTransform value = rows[row].Value.rectTransform;
             if (!RectTransformUtility.RectangleContainsScreenPoint(value, point)) return 0;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(value, point, null, out Vector2 local);

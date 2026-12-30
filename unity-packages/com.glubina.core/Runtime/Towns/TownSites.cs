@@ -8,7 +8,7 @@ namespace Glubina.Core
     /// A place where a town can stand: plots in five rows of five without the corners, and roads between them. The seed
     /// decides it. Who lives there, if anybody, is up to <see cref="Town"/>.
     /// </summary>
-    public sealed class TownSite
+    public sealed partial class TownSite
     {
         public const int Across = 5, Slots = Across * Across, Middle = Slots / 2;
         /// <summary>From the middle of a plot to the next, and from its middle to its edge.</summary>
@@ -29,7 +29,7 @@ namespace Glubina.Core
         /// <summary>Quarter turns of what stands on each plot: the front looks to a road.</summary>
         internal readonly int[] Turns = new int[Slots];
         /// <summary>Plots from the middle outwards.</summary>
-        internal readonly int[] Order;
+        internal int[] Order { get; private set; }
 
         internal TownSite(int gridX, int gridZ, int x, int z, Biome biome, Race native, int[] floors)
         {
@@ -49,7 +49,7 @@ namespace Glubina.Core
             return i * i + j * j;
         }
 
-        internal bool Has(int slot) => Floors[slot] != 0;
+        internal bool Has(int slot) => Own ? spots[slot].Y != 0 : Floors[slot] != 0;
 
         internal bool Has(int i, int j) => i >= -2 && i <= 2 && j >= -2 && j <= 2 && Floors[i + 2 + (j + 2) * Across] != 0;
 
@@ -70,26 +70,28 @@ namespace Glubina.Core
         }
 
         /// <summary>The middle of a plot, first free row.</summary>
-        public Cell Plot(int slot) => new Cell(Cell.X + (slot % Across - 2) * Step, Floors[slot], Cell.Z + (slot / Across - 2) * Step);
+        public Cell Plot(int slot) => Own ? spots[slot] : new Cell(Cell.X + (slot % Across - 2) * Step, Floors[slot], Cell.Z + (slot / Across - 2) * Step);
 
         /// <summary>The road before the front of a plot.</summary>
         internal Cell Gate(int slot)
         {
             Cell c = Plot(slot);
             var (x, z) = Fronts[Turns[slot]];
-            int gx = c.X + x * (Half + 3), gz = c.Z + z * (Half + 3);
+            int away = Half + (Own ? 2 : 3), gx = c.X + x * away, gz = c.Z + z * away;
+            if (Own) return new Cell(gx, c.Y, gz);
             return new Cell(gx, Ground(gx, gz, c.Y, out _, out _), gz);
         }
 
         /// <summary>The plot a place lies in, or -1.</summary>
         public int SlotAt(int x, int z)
         {
+            if (Own) return Array.FindIndex(spots, c => c.Y != 0 && Math.Abs(x - c.X) <= Half && Math.Abs(z - c.Z) <= Half);
             int i = Land.Floor(x - Cell.X + Step / 2, Step), j = Land.Floor(z - Cell.Z + Step / 2, Step);
             if (!Has(i, j) || Math.Abs(x - Cell.X - i * Step) > Half || Math.Abs(z - Cell.Z - j * Step) > Half) return -1;
             return i + 2 + (j + 2) * Across;
         }
 
-        public bool Near(int x, int z, int more = 0) => Math.Abs(x - Cell.X) <= Reach + more && Math.Abs(z - Cell.Z) <= Reach + more;
+        public bool Near(int x, int z, int more = 0) => Math.Abs(x - Cell.X) <= (Own ? OwnReach : Reach) + more && Math.Abs(z - Cell.Z) <= (Own ? OwnReach : Reach) + more;
 
         /// <summary>
         /// How high the ground has to be at a place where the bare land reaches up to <paramref name="top"/>. Plots are

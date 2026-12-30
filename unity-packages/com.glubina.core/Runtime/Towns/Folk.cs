@@ -54,6 +54,8 @@ namespace Glubina.Core
         readonly List<(int cost, Cell cell)> heap = new List<(int, Cell)>();
         Town shown;
         int turn;
+        /// <summary>While a path is laid: the town whose yards it had better not cross.</summary>
+        TownSite around;
         /// <summary>Who looks for a way just now, to where, and what they are up to there.</summary>
         Dweller seeker;
         Cell seekFrom, seekTo;
@@ -380,6 +382,7 @@ namespace Glubina.Core
 
                 void Visit(Cell n, int cost)
                 {
+                    if (around != null && around.SlotAt(n.X, n.Z) >= 0) cost += 60;
                     if (visited.TryGetValue(n, out var old) && old.far <= far + cost) return;
                     visited[n] = (c, far + cost);
                     Push(far + cost + Guess(n, to), n);

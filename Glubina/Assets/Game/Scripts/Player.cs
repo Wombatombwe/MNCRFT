@@ -54,6 +54,8 @@ namespace Glubina
         public float Yaw => yaw;
         public float Pitch => pitch;
         public Cell? Target { get; private set; }
+        /// <summary>The mouse is needed for something else: nothing is dug, struck or put down.</summary>
+        public bool HandsBusy;
 
         public void Begin(Run newRun, Siege newSiege, WorldView newView, Sounds newSounds, Hud newHud, Camera camera, Body newBody, float newYaw, float newPitch)
         {
@@ -281,8 +283,17 @@ namespace Glubina
             if (!busy)
             {
                 Aim();
-                if (!Fight(mouse)) Dig(mouse, seconds);
-                if (mouse.rightButton.wasPressedThisFrame) Put();
+                if (HandsBusy)
+                {
+                    run.StopMining();
+                    coming = false;
+                    play.Keep(false, seconds);
+                }
+                else
+                {
+                    if (!Fight(mouse)) Dig(mouse, seconds);
+                    if (mouse.rightButton.wasPressedThisFrame) Put();
+                }
             }
             else
             {

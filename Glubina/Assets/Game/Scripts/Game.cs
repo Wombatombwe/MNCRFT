@@ -589,6 +589,7 @@ namespace Glubina
 
         string Invitation()
         {
+            if (placing && playing) return PlacingWords();
             Site site = playing ? Ahead() : null;
             if (site == null)
             {
@@ -878,7 +879,11 @@ namespace Glubina
                     player.Speak("hurt");
                 }
                 React(seconds);
-                if (keys.eKey.wasPressedThisFrame && !hud.Bags.IsOpen && run.State == RunState.Playing) Meet(Ahead());
+                if (placing) Place(keys, mouse, seconds);
+                else FreeHands(mouse);
+                if (keys.eKey.wasPressedThisFrame && !placing && !hud.Bags.IsOpen && run.State == RunState.Playing) Meet(Ahead());
+                if (keys.tKey.wasPressedThisFrame && playing && !hud.Bags.IsOpen && siege.Riding == null && run.State == RunState.Playing) OpenOwn();
+                if (placing && (hud.Bags.IsOpen || siege.Riding != null || run.State != RunState.Playing)) StopPlacing();
                 Learn(seconds);
                 OfferPerk(seconds);
                 saveIn -= seconds;
@@ -886,7 +891,8 @@ namespace Glubina
                 if (keys.escapeKey.wasPressedThisFrame && run.State == RunState.Playing)
                 {
                     if (hud.Bags.IsOpen) CloseBag();
-                    else
+                    else if (placing) StopPlacing();
+                    else if (playing)
                     {
                         Pause(true);
                         ShowScreen("Пауза", Build() + Memory() + "\n\n" + (Store() ? "Игра сохранена" : "Не удалось сохранить игру"), true, Resume, Mirror, Tune, Anew, Leave);
@@ -908,6 +914,10 @@ namespace Glubina
             else if (pick != null)
             {
                 ChooseCard(keys);
+            }
+            else if (page != OwnPage.None)
+            {
+                UseOwn(keys);
             }
             else if (Pressed(keys, Key.C) && !sureAboutNew && run.State == RunState.Playing)
             {
@@ -985,7 +995,7 @@ namespace Glubina
             }
             for (int i = 0; i < Bag.Quick; i++)
                 if (keys[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame) bag.Chosen = i;
-            float wheel = mouse != null ? mouse.scroll.ReadValue().y : 0f;
+            float wheel = mouse != null && !placing ? mouse.scroll.ReadValue().y : 0f;
             if (wheel != 0f) bag.Chosen += wheel > 0f ? -1 : 1;
         }
 

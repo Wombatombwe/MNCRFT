@@ -20,6 +20,8 @@ namespace Glubina.Core
         public int Level => Stage & 15;
         /// <summary>The level being built, or 0.</summary>
         public int Target => Stage >> 4;
+        /// <summary>The level the player has asked for and that waits for its turn, or 0.</summary>
+        public int Ordered { get; internal set; }
         /// <summary>How much of the work on it is done, 0..1.</summary>
         public float Done { get; internal set; }
 
@@ -30,7 +32,7 @@ namespace Glubina.Core
     /// People of one race who live together, feed themselves and build: a hall, homes, places to work. It goes on whether
     /// anybody looks or not. Changes only on the main thread.
     /// </summary>
-    public sealed class Town
+    public sealed partial class Town
     {
         /// <summary>The town thinks this often, in days.</summary>
         internal const float Beat = 1f / 96f;
@@ -149,7 +151,7 @@ namespace Glubina.Core
             }
         }
 
-        float StoreRoom => 90f + 110f * Sum(HouseKind.Store);
+        public int StoreRoom => (Own ? 150 : 90) + 110 * Sum(HouseKind.Store);
 
         int Sum(HouseKind kind)
         {
@@ -166,13 +168,15 @@ namespace Glubina.Core
 
         int[] Jobs()
         {
-            // One is always a builder. Everybody else takes the first free place, one after another.
+            // One is always a builder. Everybody else takes the first free place, one after another; the player's people
+            // first fill what is wanted most, and leave alone what is to rest.
             int left = People - 1;
             var at = new int[Peoples.Houses];
+            for (int zeal = zeals == null ? 1 : 2; zeal > 0; zeal--)
             for (int round = 0; round < 9 && left > 0; round++)
                 foreach (HouseKind each in ByNeed)
                 {
-                    if (left == 0 || round >= Sum(each) * (each == HouseKind.Farm ? 2 : 1)) continue;
+                    if (left == 0 || round >= Sum(each) * (each == HouseKind.Farm ? 2 : 1) || zeals != null && zeals[(int)each] != zeal) continue;
                     at[(int)each]++;
                     left--;
                 }
@@ -209,7 +213,7 @@ namespace Glubina.Core
                 Add(Good.Metal, -forged);
                 Add(Good.Tools, forged);
             }
-            Wealth = Math.Max(0f, Wealth - days * People / 2600f);
+            if (!Own) Wealth = Math.Max(0f, Wealth - days * People / 2600f);
 
             float eaten = days * People;
             if (stock[(int)Good.Food] >= eaten)
@@ -253,6 +257,8 @@ namespace Glubina.Core
                     else news = night;
                 }
             }
+            // The player's people stay whatever comes.
+            if (Own) return news;
             if (news == News.None && Trouble >= MostTrouble) return News.MustGo;
             Colony += days;
             if (news == News.None && Colony > 20f && Level == Peoples.HighestLevel && People >= ColonyFrom && !Hungry)
@@ -302,14 +308,16 @@ namespace Glubina.Core
             if (house == null)
             {
                 Lacks = null;
-                Plan();
+                if (Own) Obey();
+                else Plan();
                 return false;
             }
             bool tools = stock[(int)Good.Tools] > 0f;
-            float speed = (0.65f + 0.35f * builders) * (tools ? 1.35f : 1f) * (Hungry ? 0.5f : 1f);
+            float speed = (0.65f + 0.35f * builders) * (tools ? 1.35f : 1f) * (Hungry ? 0.5f : 1f) * (Own ? OwnHaste : 1f);
             if (tools) Add(Good.Tools, -days * 0.8f);
             house.Done = Math.Min(1f, house.Done + days * speed / Peoples.Work(house.Kind, house.Target));
             if (house.Done < 1f) return false;
+            Finished = house;
             house.Dated = now;
             house.Done = 0f;
             house.Stage = house.Target;
@@ -415,9 +423,10 @@ namespace Glubina.Core
         }
 
         /// <summary>Null when the land has no place for it any more.</summary>
-        internal static Town Read(BinaryReader from, Land land)
+        internal static Town Read(BinaryReader from, Land land, TownSite own = null)
         {
-            TownSite site = land.SiteIn(from.ReadInt32(), from.ReadInt32());
+            int gx = from.ReadInt32(), gz = from.ReadInt32();
+            TownSite site = own ?? land.SiteIn(gx, gz);
             var race = (Race)from.ReadByte();
             if ((int)race >= Peoples.Count) throw new InvalidDataException("Unknown race.");
             var town = new Town(site, race, from.ReadInt32()) { State = (TownState)from.ReadByte(), People = from.ReadInt32(), Goodwill = from.ReadSingle(), Gifts = from.ReadInt32(), Met = from.ReadBoolean() };

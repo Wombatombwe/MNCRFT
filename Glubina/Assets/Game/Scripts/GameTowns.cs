@@ -23,7 +23,7 @@ namespace Glubina
                 // In a fight there are other things to listen to, and what is only built is seen on the spot.
                 if (siege.Attacked && what != TownNews.Raided) continue;
                 string told = Hud.Tell(what, town, other);
-                if (what == TownNews.Built && run.World.Towns.At(player.Feet) == town)
+                if (what == TownNews.Built && !town.Own && run.World.Towns.At(player.Feet) == town)
                 {
                     sounds.Play("craft", null, 0.6f);
                     hud.Say($"«{Hud.Name(town)}»: стройка закончена", 3f);
@@ -39,6 +39,11 @@ namespace Glubina
             Town town = one.Town;
             Towns towns = run.World.Towns;
             towns.Greet(one, player.Body);
+            if (town.Own)
+            {
+                OpenOwn($"{Hud.Name(one)}, {Hud.Name(town.Race, one.Calling)}: {Hud.Says(one)}");
+                return;
+            }
             string words = $"{Hud.Name(one)}, {Hud.Name(town.Race, one.Calling)}: {(note != "" ? note : Hud.Says(one))}\n{Hud.State(town)}";
             Pause(true);
             if (towns.HasGift(town) && note == "")

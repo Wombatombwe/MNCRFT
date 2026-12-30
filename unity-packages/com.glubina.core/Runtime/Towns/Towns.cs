@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 namespace Glubina.Core
 {
-    public enum TownNews { Built, Hungry, Raided, Held, Leaves, Moved, Founded, Met }
+    public enum TownNews { Built, Hungry, Raided, Held, Leaves, Moved, Founded, Met, Grown }
 
     /// <summary>
     /// All towns anybody has come near to. They grow by themselves, move away when a place no longer feeds them, and found
@@ -82,6 +82,9 @@ namespace Glubina.Core
 
         // ---- Every tick
 
+        Cell about;
+        readonly HashSet<Town> asked = new HashSet<Town>();
+
         internal void Tick(float seconds, Body player, Siege siege)
         {
             news.Clear();
@@ -90,6 +93,7 @@ namespace Glubina.Core
             if (look <= 0f)
             {
                 look = 1f;
+                about = player.Feet;
                 Notice();
             }
             beat += seconds / Siege.DayLength;
@@ -110,8 +114,9 @@ namespace Glubina.Core
         {
             foreach (Town town in land.KnownTowns)
             {
-                if (!known.Add(town)) continue;
-                all.Add(town);
+                if (known.Add(town)) all.Add(town);
+                // Only around the player: one place leads to the next, and the world has no end.
+                if (Flat(town.Site.Cell, about) > SpreadReach || !asked.Add(town)) continue;
                 foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1) })
                 {
                     // Where they could go once is found out aside.
@@ -142,7 +147,9 @@ namespace Glubina.Core
             more.Clear();
             House work = town.Work;
             int stage = work?.Stage ?? 0, placed = work?.Placed ?? 0;
+            int people = town.People;
             Town.News what = town.Live(Now, more);
+            if (town.Own && town.People > people) Tell(TownNews.Grown, town);
             if (work != null && work.Stage != stage)
             {
                 // The last touches.
@@ -150,6 +157,7 @@ namespace Glubina.Core
                 PlanStep[] steps = land.StepsOf(town, work, stage & 15, stage >> 4);
                 if (Here(c))
                     for (; placed < steps.Length; placed++) Do(c, steps[placed]);
+                if (town.Own && (stage & 15) == 0) Pave(town, work);
             }
             Hear(what, town, player);
             foreach (Town.News each in more) Hear(each, town, player);
@@ -172,14 +180,28 @@ namespace Glubina.Core
                     if (heard) Tell(TownNews.Leaves, town);
                     break;
                 case Town.News.Colony:
+                    // Far from the player nobody spreads, and nobody where it is full: or there would be no end of towns.
+                    if (Flat(town.Site.Cell, player) > SpreadReach || Crowd(town.Site.Cell) >= MostNeighbours) return;
                     TownSite site = FreePlace(town, player);
-                    if (site == null) return;
+                    if (site == null || Flat(site.Cell, player) > SpreadReach) return;
                     Town young = Town.New(site, town, town.Colonize(), 0.35f);
                     young.Goodwill = town.Goodwill / 2f;
                     Wake(young);
                     if (heard) Tell(TownNews.Founded, town, young);
                     break;
             }
+        }
+
+        const float SpreadReach = 1000f, CrowdReach = 650f;
+        const int MostNeighbours = 6;
+
+        /// <summary>How many towns live around a place.</summary>
+        int Crowd(Cell c)
+        {
+            int count = 0;
+            foreach (Town town in all)
+                if (town.State != TownState.Left && Flat(town.Site.Cell, c) < CrowdReach) count++;
+            return count;
         }
 
         /// <summary>The best place nobody has ever lived in: near, and in land they like. Null when none is known.</summary>
@@ -190,7 +212,7 @@ namespace Glubina.Core
             foreach (TownSite site in land.KnownSites)
             {
                 float away = Flat(site.Cell, town.Site.Cell);
-                if (away > FarthestMove || Flat(site.Cell, player) < Unseen || !world.IsUntouched(site)) continue;
+                if (away > FarthestMove || Flat(site.Cell, player) < Unseen || !world.IsUntouched(site) || Own != null && site.Near(Own.Site.Cell.X, Own.Site.Cell.Z, TownSite.OwnReach)) continue;
                 // A strange land is as bad as a long way.
                 if (!Peoples.Likes(town.Race, site.Biome)) away += 450f;
                 if (away >= least || land.TownIn(site) != null) continue;
@@ -338,12 +360,14 @@ namespace Glubina.Core
             {
                 if (Peoples.GoodOf(town.Race, item) != good) continue;
                 int some = Math.Min(run.Count(item), GiveAtOnce - given);
+                // Nothing is wasted at home.
+                if (town.Own) some = Math.Min(some, town.StoreRoom - town.Stock(good) - given);
                 if (some <= 0) continue;
                 run.Give(item, -some);
                 given += some;
             }
             if (given == 0) return 0;
-            town.Add(good, given * (good == Good.Food ? 2 : 1));
+            town.Add(good, given * (good == Good.Food && !town.Own ? 2 : 1));
             // Help in need is worth twice as much.
             bool need = good == Good.Food ? town.Hungry : town.Lacks == good;
             town.Goodwill += given * (good == Good.Metal ? 0.5f : 0.2f) * (need ? 2f : 1f);
@@ -353,7 +377,7 @@ namespace Glubina.Core
         /// <summary>How much goodwill the next present takes.</summary>
         public static float GiftAt(int number) => 8f * (number + 1) * (1f + 0.35f * number);
 
-        public bool HasGift(Town town) => town.State == TownState.Living && town.Goodwill >= GiftAt(town.Gifts);
+        public bool HasGift(Town town) => !town.Own && town.State == TownState.Living && town.Goodwill >= GiftAt(town.Gifts);
 
         /// <summary>What a grateful town gives: things of its own land.</summary>
         public (Block item, int count) Gift(Town town)
@@ -391,8 +415,9 @@ namespace Glubina.Core
                 to.Write(x);
                 to.Write(z);
             }
-            to.Write(all.Count);
-            foreach (Town town in all) town.Write(to);
+            to.Write(all.Count - (Own != null ? 1 : 0));
+            foreach (Town town in all)
+                if (!town.Own) town.Write(to);
             var seen = new Dictionary<(int x, int z), float>(dates);
             foreach (var (x, z) in world.Loaded)
                 if (world.IsChanged(x, z) && Touches(x, z)) seen[(x, z)] = Now;
@@ -403,6 +428,7 @@ namespace Glubina.Core
                 to.Write(pair.Key.z);
                 to.Write(pair.Value);
             }
+            WriteOwn(to);
             to.Flush();
             return content.ToArray();
         }
@@ -423,6 +449,8 @@ namespace Glubina.Core
             int seen = from.ReadInt32();
             if (seen < 0 || seen > bytes.Length) throw new InvalidDataException("Bad towns.");
             for (int i = 0; i < seen; i++) dates[(from.ReadInt32(), from.ReadInt32())] = from.ReadSingle();
+            // Before there were towns of the player it ended here.
+            if (from.BaseStream.Position < from.BaseStream.Length) ReadOwn(from);
         }
     }
 }

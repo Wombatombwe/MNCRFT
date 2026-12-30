@@ -135,7 +135,7 @@ namespace Glubina.Core
             return steps.ToArray();
         });
 
-        Plan DrawPlan(HouseKind kind, Race race, int level, int turn, int way)
+        internal Plan DrawPlan(HouseKind kind, Race race, int level, int turn, int way)
         {
             var plan = new Plan();
             var spot = new Ruin(new Cell(0, 0, 0), turn);
