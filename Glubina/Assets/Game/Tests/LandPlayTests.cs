@@ -137,7 +137,8 @@ namespace Glubina.Tests
             return best;
         }
 
-        int Points() => game.View.GetComponentsInChildren<MeshFilter>().Sum(part => part.sharedMesh ? part.sharedMesh.vertexCount : 0);
+        /// <summary>Corners of the blocks near by that are put together from parts.</summary>
+        int PartsNear() => game.View.GetComponentsInChildren<MeshFilter>().Sum(part => part.sharedMesh && part.sharedMesh.name.EndsWith(" parts") ? part.sharedMesh.vertexCount : 0);
 
         [UnityTest, Timeout(540000)]
         public IEnumerator BlocksHaveTheirNewAndTheirFormerLook()
@@ -164,15 +165,12 @@ namespace Glubina.Tests
             game.Run.Rest(99f, 99f);
             Leap(stage + new Cell(7, 0, -6), 0f, 2f);
             yield return Arrive();
-            // By itself, a computer that draws in software takes the simple picture. GLUBINA_FINE=1: the best one.
-            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GLUBINA_FINE")))
-            {
-                Settings.Now.graphic = (int)Beauty.High;
-                Settings.Now.distance = 0;
-                Settings.Now.Apply(Camera.main);
-                game.View.Adjust();
-                yield return Arrive();
-            }
+            // By itself, a computer that draws in software takes the simple picture, which has no parts.
+            Settings.Now.graphic = (int)Beauty.High;
+            Settings.Now.distance = 0;
+            Settings.Now.Apply(Camera.main);
+            game.View.Adjust();
+            yield return Arrive();
             for (int i = 0; i < 3; i++) yield return null;
             yield return Shot("blocks_new");
             Leap(stage + new Cell(6, 0, -2), 0f, 24f);
@@ -181,7 +179,7 @@ namespace Glubina.Tests
             Leap(stage + new Cell(1, 0, -2), 0f, 24f);
             for (int i = 0; i < 3; i++) yield return null;
             yield return Shot("blocks_near_grass");
-            int full = Points();
+            Assert.That(PartsNear(), Is.GreaterThan(1000), "blocks near by are put together from parts");
 
             yield return Tap(Key.Escape);
             yield return Tap(Key.N);
@@ -194,7 +192,7 @@ namespace Glubina.Tests
             yield return Arrive();
             for (int i = 0; i < 3; i++) yield return null;
             yield return Shot("blocks_old");
-            Assert.That(Points(), Is.LessThan(full), "no gems and no hanging grass");
+            Assert.That(PartsNear(), Is.Zero, "the former look has plain blocks");
 
             yield return Tap(Key.Escape);
             yield return Tap(Key.N);

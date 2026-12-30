@@ -75,6 +75,17 @@ namespace Glubina.Tests
             game.Player.Stand(yard + new Cell(3, 0, 2), 0f, -5f);
             yield return new WaitForSeconds(1f);
             yield return Shot("214_parts_seams");
+            // Turf hangs over a pond.
+            for (int x = 0; x < 9; x++) for (int y = 0; y < 5; y++) for (int z = 3; z < 5; z++) World.Set(yard + new Cell(x, y, z), Block.Air);
+            for (int x = 1; x < 8; x++) for (int z = 3; z < 7; z++)
+            {
+                World.Set(yard + new Cell(x, -1, z), Block.Air);
+                World.Set(yard + new Cell(x, -2, z), Block.Air);
+                World.SetWater(yard + new Cell(x, -2, z), World.Full);
+            }
+            game.Player.Stand(yard + new Cell(4, 0, 1), 0f, 22f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("215_parts_pond");
             // Digging draws a chunk anew within a frame. This one is a meadow with a wall on it.
             Cell chunk = new Cell(yard.X >> 4, yard.Y - 1 >> 4, yard.Z >> 4);
             var shape = new MeshData();
