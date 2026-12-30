@@ -106,6 +106,49 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
+        public void BlocksOfPartsKnowTheirNeighbours()
+        {
+            float[] Deep(float d) => Enumerable.Repeat(d, 6).ToArray();
+            Mesher.Use(new[]
+            {
+                new SolidModel { Block = Block.Stone, Variants = 4, Picture = 0, Inset = Deep(0.07f) },
+                new SolidModel { Block = Block.Bricks, Variants = 2, Picture = 24, Inset = Deep(0.03f) }
+            });
+            try
+            {
+                // Along x: air, stone, bricks, plaster. All of them lie on plaster, open at the top.
+                var world = new World(6, 5, 5);
+                for (int x = 0; x < 6; x++) for (int z = 0; z < 5; z++) world.Set(new Cell(x, 0, z), Block.Plaster);
+                world.Set(new Cell(1, 1, 2), Block.Stone);
+                world.Set(new Cell(2, 1, 2), Block.Bricks);
+                world.Set(new Cell(3, 1, 2), Block.Plaster);
+                var light = new LightMap(world);
+                var near = new MeshData();
+                Mesher.Build(world, light, new Cell(0, 0, 0), near, true);
+                Assert.That(near.Solids.Count, Is.EqualTo(2));
+                Solid stone = near.Solids.Single(s => s.Model == 0), bricks = near.Solids.Single(s => s.Model == 1);
+                // Seen from -x, the top and both sides, not from the bricks and not from below.
+                Assert.That(stone.Sides, Is.EqualTo(0b110110));
+                Assert.That(bricks.Sides, Is.EqualTo(0b110100));
+                Assert.That(near.Around.Count, Is.EqualTo((4 + 3) * Solid.PerSide));
+                int firstOf(Solid s) => near.Solids.IndexOf(s) == 0 ? 0 : (near.Solids[0].Sides == stone.Sides ? 4 : 3) * Solid.PerSide;
+                // The top is the second side of the stone that is seen and the first one of the bricks.
+                float[] Edges(int from) => near.Around.Skip(from + 12).Take(4).ToArray();
+                Assert.That(Edges(firstOf(stone) + Solid.PerSide), Is.EqualTo(new[] { Solid.Open, 0.03f, Solid.Open, Solid.Open }));
+                Assert.That(Edges(firstOf(bricks)), Is.EqualTo(new[] { Solid.GoesOn, 0f, Solid.Open, Solid.Open }));
+
+                // Further off the same faces are flat, with the pictures of the same variant.
+                var far = new MeshData();
+                Mesher.Build(world, light, new Cell(0, 0, 0), far);
+                Assert.That(far.Solids, Is.Empty);
+                Assert.That(far.Tiles.Count(t => t >= Mesher.SolidTiles), Is.EqualTo((4 + 3) * 4));
+                int picture = stone.Variant * 6 + 2;
+                Assert.That(far.Tiles, Does.Contain(Mesher.SolidTiles + (picture >> 2)));
+            }
+            finally { Mesher.Use(Array.Empty<SolidModel>()); }
+        }
+
+        [Test]
         public void NothingFallsWithoutSupports()
         {
             World world = Filled(32, 32, 32, Block.Stone, 28);

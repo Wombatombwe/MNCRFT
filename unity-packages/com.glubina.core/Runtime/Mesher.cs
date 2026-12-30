@@ -21,6 +21,10 @@ namespace Glubina.Core
         public readonly List<int> Triangles = new List<int>();
         /// <summary>Those one sees through.</summary>
         public readonly List<int> Glass = new List<int>();
+        /// <summary>Blocks put together from parts, whose shape the engine side knows.</summary>
+        public readonly List<Solid> Solids = new List<Solid>();
+        /// <summary>For each open side of each of them <see cref="Solid.PerSide"/> numbers, in the order of the sides.</summary>
+        public readonly List<float> Around = new List<float>();
 
         /// <summary>Added to a side: part of a shape, which knows itself how its picture lies; too thin for hollows; the picture lies on its side.</summary>
         public const int Shape = 8, Thin = 16, Turned = 32;
@@ -37,7 +41,41 @@ namespace Glubina.Core
             Shade.Clear();
             Triangles.Clear();
             Glass.Clear();
+            Solids.Clear();
+            Around.Clear();
         }
+    }
+
+    /// <summary>A block put together from parts, as it stands in a chunk.</summary>
+    public readonly struct Solid
+    {
+        /// <summary>
+        /// Of each open side: sky light, lamp light and occlusion at its four corners, which go around from the lowest place;
+        /// then what is beyond its four edges, low and high along the picture, low and high up it.
+        /// </summary>
+        public const int PerSide = 16;
+        /// <summary>Beyond an edge: nothing, so the block ends there, or a block whose parts go on. Else how deep the wall begins that closes the joints.</summary>
+        public const float Open = -1f, GoesOn = -2f;
+
+        public readonly Cell At;
+        public readonly int Model, Variant;
+        /// <summary>One bit for each side in Cell.Neighbours that is seen.</summary>
+        public readonly int Sides;
+
+        public Solid(Cell at, int model, int variant, int sides) => (At, Model, Variant, Sides) = (at, model, variant, sides);
+    }
+
+    /// <summary>A kind of block that is put together from parts, see tools/assets/solid.py.</summary>
+    public sealed class SolidModel
+    {
+        public Block Block;
+        /// <summary>Of which stuff, when the block is a <see cref="Core.Block.Cube"/>.</summary>
+        public Stuff Stuff;
+        public int Variants;
+        /// <summary>The first of its pictures, four of which make a tile. Each variant has six.</summary>
+        public int Picture;
+        /// <summary>How deep the ground between the parts lies on each side.</summary>
+        public float[] Inset;
     }
 
     public static class Mesher
@@ -63,8 +101,80 @@ namespace Glubina.Core
             new Cell(0, 0, 1), new Cell(0, 1, 0), new Cell(0, 1, 0)
         };
 
-        /// <summary>Builds visible faces of one chunk. Torches, traps and sites are drawn as models, not here.</summary>
-        public static void Build(World world, LightMap light, Cell chunk, MeshData mesh)
+        /// <summary>The first tile with pictures of blocks that are put together from parts.</summary>
+        public const int SolidTiles = 128;
+
+        static SolidModel[] models = Array.Empty<SolidModel>();
+        static readonly int[] ofBlock = new int[256], ofStuff = new int[Stuffs.Most];
+
+        /// <summary>Tells which blocks are put together from parts. None in the old look.</summary>
+        public static void Use(SolidModel[] all)
+        {
+            Array.Clear(ofBlock, 0, ofBlock.Length);
+            Array.Clear(ofStuff, 0, ofStuff.Length);
+            models = all;
+            for (int i = 0; i < all.Length; i++)
+                if (all[i].Stuff != Stuff.None) ofStuff[(int)all[i].Stuff] = i + 1;
+                else ofBlock[(int)all[i].Block] = i + 1;
+        }
+
+        /// <summary>The number of the model of a block, or -1.</summary>
+        static int ModelAt(World world, Cell c, Block block) => (block == Block.Cube ? ofStuff[(int)Shapes.StuffOf(world.Look(c))] : (int)block < ofBlock.Length ? ofBlock[(int)block] : 0) - 1;
+
+        /// <summary>The same block always looks the same, wherever it is seen from.</summary>
+        static int VariantAt(Cell c, int many)
+        {
+            unchecked
+            {
+                uint h = (uint)c.X * 374761393u + (uint)c.Y * 668265263u + (uint)c.Z * 2147483647u;
+                h = (h ^ (h >> 13)) * 1274126177u;
+                return (int)((h ^ (h >> 16)) % (uint)many);
+            }
+        }
+
+        /// <summary>Along the picture and up it, for sides that look along x, y and z.</summary>
+        static readonly Cell[] Along = { new Cell(0, 0, 1), new Cell(1, 0, 0), new Cell(1, 0, 0) }, Upward = { new Cell(0, 1, 0), new Cell(0, 0, 1), new Cell(0, 1, 0) };
+
+        static bool AddSolid(World world, LightMap light, MeshData mesh, Cell local, Cell c, int model)
+        {
+            int sides = 0;
+            for (int side = 0; side < 6; side++)
+                if (!Blocks.IsOpaque(world.Get(c + Cell.Neighbours[side]))) sides |= 1 << side;
+            if (sides == 0) return false;
+            mesh.Solids.Add(new Solid(local, model, VariantAt(c, models[model].Variants), sides));
+            for (int side = 0; side < 6; side++)
+            {
+                if ((sides >> side & 1) == 0) continue;
+                Cell n = Cell.Neighbours[side], along = Along[side >> 1], up = Upward[side >> 1];
+                Corners(world, light, c + n, side);
+                bool turned = Right[side].X + Right[side].Z < 0;
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    int from = turned ? corner ^ 1 : corner;
+                    for (int k = 0; k < 3; k++) mesh.Around.Add(lights[from * 3 + k]);
+                }
+                for (int edge = 0; edge < 4; edge++)
+                {
+                    Cell way = edge < 2 ? along : up, next = (edge & 1) == 0 ? c + new Cell(-way.X, -way.Y, -way.Z) : c + way;
+                    Block beyond = world.Get(next);
+                    if (!Blocks.IsOpaque(beyond))
+                    {
+                        mesh.Around.Add(Solid.Open);
+                        continue;
+                    }
+                    int other = Blocks.IsOpaque(world.Get(next + n)) ? -1 : ModelAt(world, next, beyond);
+                    float deep = other < 0 ? 0f : models[other].Inset[side];
+                    mesh.Around.Add(deep >= models[model].Inset[side] ? Solid.GoesOn : deep);
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Builds visible faces of one chunk. Torches, traps and sites are drawn as models, not here.
+        /// Near ones have blocks put together from parts; further off these are plain faces with a picture of the parts.
+        /// </summary>
+        public static void Build(World world, LightMap light, Cell chunk, MeshData mesh, bool near = false)
         {
             mesh.Clear();
             around ??= new Around();
@@ -83,6 +193,13 @@ namespace Glubina.Core
                     continue;
                 }
                 if (!Blocks.IsOpaque(block)) continue;
+                int model = models.Length == 0 ? -1 : ModelAt(world, c, block);
+                if (model >= 0 && near)
+                {
+                    AddSolid(world, light, mesh, local, c, model);
+                    continue;
+                }
+                int picture = model < 0 ? -1 : models[model].Picture + VariantAt(c, models[model].Variants) * 6;
                 bool seen = false;
                 for (int side = 0; side < 6; side++)
                 {
@@ -90,7 +207,7 @@ namespace Glubina.Core
                     if (Blocks.IsOpaque(world.Get(front))) continue;
                     if (!seen) around.Look(world, c);
                     seen = true;
-                    AddFace(world, light, mesh, local, front, side, block == Block.Vault && Rune(world, c, side) ? RuneTile : block == Block.Cube ? CubeTile(world.Look(c), side) : Tile(block, side));
+                    AddFace(world, light, mesh, local, front, side, block == Block.Vault && Rune(world, c, side) ? RuneTile : block == Block.Cube ? CubeTile(world.Look(c), side) : Tile(block, side), picture < 0 ? -1 : picture + side);
                 }
             }
         }
@@ -129,7 +246,8 @@ namespace Glubina.Core
                     {
                         Cell front = c + n;
                         Block next = world.Get(front);
-                        if (Blocks.IsOpaque(next) || (b.Glass && next == block && world.Look(front) == look)) continue;
+                        // Between the parts of a block one can see what lies against it.
+                        if ((Blocks.IsOpaque(next) && (models.Length == 0 || ModelAt(world, front, next) < 0)) || (b.Glass && next == block && world.Look(front) == look)) continue;
                     }
                     if (Inside(boxes, k, side, plane)) continue;
                     int axis = side >> 1, first = mesh.VertexCount;
@@ -294,7 +412,8 @@ namespace Glubina.Core
                     int i = Index(x, y, z);
                     filled[i] = Blocks.IsOpaque(block);
                     natural[i] = !filled[i] || Natural(block);
-                    leant[i] = Shapes.Reaches(block);
+                    // Blocks of parts are softened by their parts and never by the edge.
+                    leant[i] = Shapes.Reaches(block) || filled[i] && models.Length > 0 && ModelAt(world, new Cell(c.X + x, c.Y + y, c.Z + z), block) >= 0;
                     wet[i] = y <= 0 && !filled[i] && world.Water(new Cell(c.X + x, c.Y + y, c.Z + z)) > 0;
                 }
             }
@@ -390,22 +509,15 @@ namespace Glubina.Core
             }
         }
 
-        static void AddFace(World world, LightMap light, MeshData mesh, Cell local, Cell front, int side, int tile)
+        /// <summary>Works out the light at the corners of a face: sky, lamp and occlusion of each, in the order of <see cref="AddFace"/>.</summary>
+        static void Corners(World world, LightMap light, Cell front, int side)
         {
-            Cell n = Cell.Neighbours[side], r = Right[side], u = Up[side];
+            Cell r = Right[side], u = Up[side];
             lights ??= new float[12];
-            bool flat0 = true, flat1 = true, flat2 = true, flat3 = true;
             for (int corner = 0; corner < 4; corner++)
             {
                 int cr = corner == 1 || corner == 2 ? 1 : -1;
                 int cu = corner >= 2 ? 1 : -1;
-                int sx = n.X + cr * r.X + cu * u.X, sy = n.Y + cr * r.Y + cu * u.Y, sz = n.Z + cr * r.Z + cu * u.Z;
-                bool flat = around.Point(sx, sy, sz, out _, out _, out _);
-                if (corner == 0) flat0 = flat;
-                else if (corner == 1) flat1 = flat;
-                else if (corner == 2) flat2 = flat;
-                else flat3 = flat;
-
                 Cell a = front + new Cell(cr * r.X, cr * r.Y, cr * r.Z);
                 Cell b = front + new Cell(cu * u.X, cu * u.Y, cu * u.Z);
                 Cell d = a + new Cell(cu * u.X, cu * u.Y, cu * u.Z);
@@ -417,6 +529,27 @@ namespace Glubina.Core
                 lights[corner * 3] = sky / (open * LightMap.Max);
                 lights[corner * 3 + 1] = lamp / (open * LightMap.Max);
                 lights[corner * 3 + 2] = sa && sb ? 0f : (3 - (sa ? 1 : 0) - (sb ? 1 : 0) - (sd ? 1 : 0)) / 3f;
+            }
+        }
+
+        /// <param name="picture">Which quarter of a tile has the picture of this side, for blocks put together from parts, or -1.</param>
+        static void AddFace(World world, LightMap light, MeshData mesh, Cell local, Cell front, int side, int tile, int picture = -1)
+        {
+            Cell n = Cell.Neighbours[side], r = Right[side], u = Up[side];
+            Corners(world, light, front, side);
+            if (picture >= 0) tile = SolidTiles + (picture >> 2);
+            bool mirrored = r.X + r.Z < 0;
+            bool flat0 = true, flat1 = true, flat2 = true, flat3 = true;
+            for (int corner = 0; corner < 4; corner++)
+            {
+                int cr = corner == 1 || corner == 2 ? 1 : -1;
+                int cu = corner >= 2 ? 1 : -1;
+                int sx = n.X + cr * r.X + cu * u.X, sy = n.Y + cr * r.Y + cu * u.Y, sz = n.Z + cr * r.Z + cu * u.Z;
+                bool flat = around.Point(sx, sy, sz, out Float3 move, out _, out _) || picture >= 0 && move.X == 0f && move.Y == 0f && move.Z == 0f;
+                if (corner == 0) flat0 = flat;
+                else if (corner == 1) flat1 = flat;
+                else if (corner == 2) flat2 = flat;
+                else flat3 = flat;
             }
 
             int c0 = Add(0f, 0f), c1 = Add(1f, 0f), c2 = Add(1f, 1f), c3 = Add(0f, 1f);
@@ -503,10 +636,19 @@ namespace Glubina.Core
                 mesh.Normals.Add(nx);
                 mesh.Normals.Add(ny);
                 mesh.Normals.Add(nz);
-                mesh.Uvs.Add(pr + 0.5f);
-                mesh.Uvs.Add(pu + 0.5f);
+                if (picture >= 0)
+                {
+                    // A little less than its quarter, or the one beside it would show at the edges.
+                    mesh.Uvs.Add((picture & 1) + 0.5f + (mirrored ? -pr : pr) * 0.994f);
+                    mesh.Uvs.Add((picture >> 1 & 1) + 0.5f + pu * 0.994f);
+                }
+                else
+                {
+                    mesh.Uvs.Add(pr + 0.5f);
+                    mesh.Uvs.Add(pu + 0.5f);
+                }
                 mesh.Tiles.Add(tile);
-                mesh.Sides.Add(side);
+                mesh.Sides.Add(picture >= 0 ? side | MeshData.Shape | MeshData.Thin : side);
                 for (int k = 0; k < 3; k++) mesh.Shade.Add(lights[k] * w0 + lights[3 + k] * w1 + lights[6 + k] * w2 + lights[9 + k] * w3);
                 return mesh.VertexCount - 1;
             }

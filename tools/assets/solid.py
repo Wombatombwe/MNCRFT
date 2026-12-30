@@ -1,9 +1,17 @@
-"""Samples of blocks put together from solid parts. Not in the game yet. Usage: solid.py OUT_DIR [NAME,NAME... or pile]"""
+"""
+Blocks put together from solid parts: stones, boards, bricks, plates. The game gets their shapes for what is near, and
+pictures of all six sides, which lie on those shapes and, further off, on plain faces.
+
+Usage: solid.py RESOURCES_DIR             writes Textures/sculpt_solid.png, _relief.png and solid_parts.bytes (about ten minutes; needs OpenEXR)
+       solid.py --look OUT_DIR [NAME,...]  pictures to look at while working; "pile" is a small building
+       solid.py --icons RESOURCES_DIR      puts these blocks into Textures/items.png, the pictures for the bag; after icons.py
+"""
 import bpy, bmesh, sys, math
 import numpy as np
 from mathutils import Vector
 from mathutils.noise import noise
-OUT = sys.argv[1]; ONLY = sys.argv[2].split(",") if len(sys.argv) > 2 else None
+LOOK = sys.argv[1] in ("--look", "--icons")
+OUT = sys.argv[2 if LOOK else 1]; ONLY = sys.argv[3].split(",") if len(sys.argv) > 3 else None
 rng = np.random.default_rng(5)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -50,12 +58,12 @@ def material(name, colours, kind="rock", rough=0.85, metal=0, worn=0.5, bump=0.2
     else:
         g = math_("MULTIPLY", math_("SUBTRACT", noise_(v, 26 * fine, 8, 0.72), 0.5), 0.9); big = noise_(v, 5 * fine, 4)
     # Edges struck pale, joints dark.
-    b = N.new("ShaderNodeBevel"); b.samples = 8; b.inputs["Radius"].default_value = 0.02
+    b = N.new("ShaderNodeBevel"); b.samples = 8 if LOOK else 4; b.inputs["Radius"].default_value = 0.02
     geo = N.new("ShaderNodeNewGeometry")
     dot = N.new("ShaderNodeVectorMath"); dot.operation = "DOT_PRODUCT"; L.new(b.outputs[0], dot.inputs[0]); L.new(geo.outputs["Normal"], dot.inputs[1])
     edge = math_("MULTIPLY", math_("SUBTRACT", 1.0, dot.outputs["Value"]), 9.0, True)
     edge = math_("MULTIPLY", edge, math_("MULTIPLY", noise_(v, 16, 4), 1.7), True)
-    ao = N.new("ShaderNodeAmbientOcclusion"); ao.inputs["Distance"].default_value = 0.09; ao.samples = 12
+    ao = N.new("ShaderNodeAmbientOcclusion"); ao.inputs["Distance"].default_value = 0.09; ao.samples = 12 if LOOK else 4
     value = math_("ADD", math_("ADD", t, g), math_("ADD", math_("MULTIPLY", math_("SUBTRACT", big, 0.5), 0.55), math_("MULTIPLY", edge, worn)))
     r = ramp(nt, colours); L.new(value, r.inputs[0])
     dark = N.new("ShaderNodeMix"); dark.data_type = "RGBA"; dark.blend_type = "MULTIPLY"; dark.inputs[0].default_value = 1
@@ -64,6 +72,11 @@ def material(name, colours, kind="rock", rough=0.85, metal=0, worn=0.5, bump=0.2
     L.new(dark.outputs[2], p.inputs["Base Color"])
     p.inputs["Roughness"].default_value = rough; p.inputs["Metallic"].default_value = metal
     h = N.new("ShaderNodeBump"); h.inputs["Strength"].default_value = bump; h.inputs["Distance"].default_value = 0.02; L.new(g, h.inputs["Height"]); L.new(h.outputs[0], p.inputs["Normal"])
+    # For the game each of these is a picture of its own: colour, bent normal, and gloss, light and depth.
+    half = N.new("ShaderNodeVectorMath"); half.operation = "MULTIPLY_ADD"; half.inputs[1].default_value = half.inputs[2].default_value = (0.5, 0.5, 0.5); L.new(h.outputs[0], half.inputs[0])
+    rest = N.new("ShaderNodeCombineXYZ"); rest.inputs[0].default_value, rest.inputs[1].default_value = 1 - rough, min(glow, 1)
+    L.new(N.new("ShaderNodeCameraData").outputs["View Z Depth"], rest.inputs[2])
+    m["sockets"] = [dark.name, half.name, rest.name]
     if glow:
         L.new(r.outputs[0], p.inputs["Emission Color"]); p.inputs["Emission Strength"].default_value = glow
     return m
@@ -72,6 +85,7 @@ M = {
  "stone": material("stone", ["34373f", "555964", "777c88", "9a9fa9", "c6cad0"], worn=0.35),
  "dark": material("dark", ["15161a", "24262c", "34363e"], worn=0),
  "mortar": material("mortar", ["3a332e", "5a5049", "7d7168"], worn=0, fine=2),
+ "ashlar": material("ashlar", ["3d3f47", "60636e", "858994", "a7abb5", "d3d7de"], worn=0.35, bump=0.35),
  "brick": material("brick", ["4e1d14", "7c3222", "a34a31", "c06a48", "dd9a74"], worn=0.3, bump=0.4),
  "oak": material("oak", ["4a2a14", "7b4c26", "a8713c", "cb9658", "ecc48a"], "wood", 0.7, worn=0.28, bump=0.35),
  "gap": material("gap", ["1c0f08", "2c1a0f"], worn=0),
@@ -86,8 +100,13 @@ M = {
 
 # ---- Parts
 class Block:
-    def __init__(self): self.verts, self.faces, self.mats, self.tones, self.places = [], [], [], [], []
-    def add(self, bm, mat, tone=0.45, place=None):
+    """Fine parts are only in the pictures, rough ones only in the shape, the others in both."""
+    def __init__(self): self.verts, self.faces, self.mats, self.tones, self.places, self.rough = [], [], [], [], [], []
+    def add(self, bm, mat, tone=0.45, place=None, fine=False, rough=False, kernel=False):
+        if not fine and not kernel:
+            bm.normal_update()
+            for f in bm.faces: self.rough.append([tuple(v.co) for v in f.verts])
+        if rough: bm.free(); return
         base = len(self.verts); bm.verts.ensure_lookup_table(); bm.verts.index_update()
         off = Vector(rng.uniform(-9, 9, 3))
         for v in bm.verts:
@@ -115,8 +134,14 @@ def cut(bm, point, normal):
     e = [g for g in r["geom_cut"] if isinstance(g, bmesh.types.BMEdge)]
     if e: bmesh.ops.edgeloop_fill(bm, edges=e)
 def tidy(bm): bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.004); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-def core(b, mat, inset): b.add(box((inset,) * 3, (1 - inset,) * 3), mat, 0.4)
-def stones(b, sites, mat, gap=0.011, bevel=0.022, uneven=0.03, chips=2, tones=(0.28, 0.62), sunk=lambda c: 0.0, lid=1.0):
+def core(b, mat, inset, top=None):
+    """What one sees between the parts. The game draws it itself."""
+    top = inset if top is None else top
+    b.inset = [inset, inset, top, top, inset, inset]
+    # In the pictures it lies a little deeper, so that it never shows through parts of the same height.
+    i, t = inset + 0.012, top + 0.012; b.add(box((i, i, t), (1 - i, 1 - i, 1 - t)), mat, 0.4, kernel=True)
+def stones(b, sites, mat, gap=0.011, bevel=0.022, uneven=0.03, chips=2, tones=(0.28, 0.62), sunk=lambda c: 0.0, lid=1.0, plain=False):
+    """Stones that fill the block. Plain ones keep their sharp edges in the shape; the picture rounds them."""
     for i, s in enumerate(sites):
         d = rng.uniform(0, uneven, 6) + sunk(s)
         hi = 1 - d[3:]; hi[2] = min(hi[2], lid)
@@ -135,8 +160,9 @@ def stones(b, sites, mat, gap=0.011, bevel=0.022, uneven=0.03, chips=2, tones=(0
         tidy(bm)
         # Whatever touches no side is never seen.
         if all(0.13 < v.co[k] < 0.87 for v in bm.verts for k in range(3)): bm.free(); continue
+        if plain: b.add(bm.copy(), mat, rough=True)
         bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=1, affect="EDGES", clamp_overlap=True)
-        b.add(bm, mat, rng.uniform(*tones))
+        b.add(bm, mat, rng.uniform(*tones), fine=plain)
 def scatter(n, least):
     p = []
     for _ in range(9000):
@@ -146,7 +172,7 @@ def scatter(n, least):
 
 def stone():
     b = Block(); core(b, "dark", 0.07); stones(b, scatter(22, 0.29), "stone"); return b
-def bricks():
+def bricks(mat="ashlar"):
     b = Block(); core(b, "mortar", 0.034)
     for z in range(4):
         cuts = [0, 0.5, 1] if z % 2 == 0 else [0, 0.25, 0.75, 1]
@@ -161,8 +187,8 @@ def bricks():
                     c = (Vector(lo) + Vector(hi)) / 2; n = Vector(rng.choice([-1, 1], 3) * rng.uniform(0.5, 1, 3)); n.normalize()
                     far = max((v.co - c).dot(n) for v in bm.verts); cut(bm, c + n * far * rng.uniform(0.9, 0.97), n)
                 tidy(bm); bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.013, segments=1, affect="EDGES", clamp_overlap=True)
-                b.add(bm, "brick", rng.uniform(0.22, 0.66))
-    return b
+                b.add(bm, mat, rng.uniform(0.22, 0.66))
+    moss(b, 2, (0.1, 0.5)); return b
 def plank(b, lo, hi, axis=0, tone=None, bevel=0.014, mat="oak"):
     c = [(lo[i] + hi[i]) / 2 for i in range(3)]
     o = [k for k in range(3) if k != axis]; shift = rng.uniform(-0.22, 0.22, 2); far = rng.uniform(0, 50)
@@ -185,9 +211,8 @@ def planks():
                 for a in (0.09, 0.91): nail(b, (a, y0 if j == 0 else y1, z / 4 + 0.125), (0, -1 if j == 0 else 1, 0), 0.016)
     return b
 def timber():
-    b = Block(); core(b, "gap", 0.075)
-    for w in ((0.09, 0.09, 0), (0.91, 0.91, 1)): pass
-    bm = box((0.085, 0.085, 0.0), (0.915, 0.915, 0.985), 0.02); b.add(bm, "oak", 0.62, lambda v: Vector((v[2] * 1.0, v[0] - 0.47, v[1] - 0.53)))
+    b = Block(); core(b, "gap", 0.083, 0.015); b.dark = 0.075
+    bm = box((0.085, 0.085, 0.0), (0.915, 0.915, 0.985), 0.02); b.add(bm, "oak", 0.62, lambda v: Vector((v[2] * 1.0, v[0] - 0.47, v[1] - 0.53)), fine=True)
     # Bark: plates of uneven length around the whole trunk, the corner ones go round the corner.
     for side in range(4):
         x = 0.0
@@ -210,7 +235,7 @@ def timber():
             cut(bm, Vector((0.05 + rng.uniform(-0.01, 0.01), 0, 0)) , Vector((-1, -1, 0))); tidy(bm)
             bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.014, segments=1, affect="EDGES", clamp_overlap=True)
             turn(bm, side); b.add(bm, "bark", rng.uniform(0.25, 0.55))
-    return b
+    moss(b, 3, (0.15, 0.6)); return b
 def turn(bm, n):
     for v in bm.verts:
         x, y = v.co.x - 0.5, v.co.y - 0.5
@@ -247,7 +272,7 @@ def iron():
                     nail(b, at, n, 0.026, "brass", 0.02)
     return b
 def lamp():
-    b = Block(); b.add(box((0.1,) * 3, (0.9,) * 3, 0.05), "light", 0.6); frame(b, 0.12, "iron")
+    b = Block(); core(b, "light", 0.1); frame(b, 0.12, "iron")
     for axis, s, o, n in faces():
         for k, m in ((o[0], o[1]), (o[1], o[0])):
             lo, hi = [0] * 3, [0] * 3
@@ -283,60 +308,254 @@ def ore():
             w = n * 0.9 + rng.normal(0, 0.45, 3); side = rng.normal(0, 0.075, 3) * (1 - abs(n))
             crystal(b, p - n * 0.1 + side, w, rng.uniform(0.2, 0.28) * (1.2 if k == 0 else 0.8), rng.uniform(0.04, 0.062) * (1.25 if k == 0 else 0.9))
     return b
-def grass():
-    b = Block(); b.add(box((0.035,) * 3, (0.965, 0.965, 0.9)), "earth", 0.3)
-    stones(b, [q * np.array([1, 1, 0.85]) for q in scatter(80, 0.17)], "earth", 0.001, 0.022, 0.03, 3, (0.3, 0.55), lid=0.86)
+def moss(b, many, heights=(0.1, 0.9), top=0):
+    """Cushions of moss on the sides, and on the top as many as wanted."""
+    for k in range(many + top):
+        over, side, a, h, size = k >= many, rng.integers(4), rng.uniform(0.2, 0.8), rng.uniform(*heights), rng.uniform(0.09, 0.17)
+        def lay(x, y, z):       # x along the wall, y up, z out of it
+            v = Vector((a + x, 0.5 + y, 0.965 + z)) if over else Vector((a + x, 0.035 - z, h + y))
+            for _ in range(0 if over else side): v.x, v.y = 1 - v.y, v.x
+            return v
+        spots = [(rng.normal(0, size * 0.45), rng.normal(0, size * 0.6), rng.uniform(0.35, 0.8) * size) for _ in range(4)]
+        for x, y, r in spots:
+            bm = bmesh.new(); ring = [bm.verts.new(lay(x + math.cos(t) * r * 0.8 * w, y + math.sin(t) * r * w, -0.03)) for t, w in ((k * math.pi / 3, rng.uniform(0.75, 1.15)) for k in range(6))]
+            inner = [bm.verts.new(lay(x + math.cos(t) * r * 0.45, y + math.sin(t) * r * 0.5, 0.012 + rng.uniform(0, 0.012))) for t in (k * math.pi / 3 for k in range(6))]
+            bm.faces.new(inner)
+            for k in range(6): bm.faces.new((ring[k], ring[(k + 1) % 6], inner[(k + 1) % 6], inner[k]))
+            outward(bm, lay(x, y, -0.2)); b.add(bm, "turf", 0.16)
+            for _ in range(int(900 * r)):
+                t, q, w = rng.uniform(0, 6.28), math.sqrt(rng.random()) * r, rng.uniform(0, 6.28); u, v = x + math.cos(t) * q * 0.85, y + math.sin(t) * q
+                out = 0.022 * (1 - (q / r) ** 3); l, n = rng.uniform(0.018, 0.034), 0.0065
+                bm = bmesh.new(); p = [bm.verts.new(lay(*c)) for c in ((u - n * math.sin(w), v + n * math.cos(w), out - 0.004), (u + n * math.sin(w), v - n * math.cos(w), out - 0.004), (u + l * math.cos(w), v + l * math.sin(w), out + 0.012))]
+                bm.faces.new(p); b.add(bm, "turf", rng.uniform(0.2, 0.75), fine=True)
+def outward(bm, middle):
+    bm.normal_update(); wrong = [f for f in bm.faces if f.normal.dot(f.calc_center_median() - middle) < 0]
+    if wrong: bmesh.ops.reverse_faces(bm, faces=wrong)
+def dirt(): return grass(False)
+def grass(green=True):
+    b = Block(); core(b, "earth", 0.04, 0.09 if green else None)
+    if green: b.inset[3] = 0.04
+    stones(b, [q * np.array([1, 1, 0.85 if green else 1]) for q in scatter(80, 0.17)], "earth", 0.001, 0.022, 0.03, 2, (0.3, 0.55), lid=0.86 if green else 1.0, plain=True)
     for _ in range(9):
-        a, h, side = rng.uniform(0.1, 0.9), rng.uniform(0.1, 0.55), rng.integers(4); r = rng.uniform(0.04, 0.075)
+        a, h, side = rng.uniform(0.1, 0.9), rng.uniform(0.1, 0.55 if green else 0.9), rng.integers(4); r = rng.uniform(0.04, 0.075)
         bm = box((a - r, -0.004, h - r * 0.7), (a + r, 0.08, h + r * 0.7), 0.022, 0.012); turn(bm, side); b.add(bm, "stone", rng.uniform(0.35, 0.6))
-    b.add(box((0.004, 0.004, 0.84), (0.996, 0.996, 0.94), 0.012), "turf", 0.2)
-    for _ in range(26):
-        x, y = rng.uniform(0.1, 0.9, 2); q = rng.uniform(0.06, 0.1, 2); b.add(box((x - q[0], y - q[1], 0.9), (x + q[0], y + q[1], 0.955 + rng.uniform(0, 0.02)), 0.03, 0.015), "turf", rng.uniform(0.2, 0.45))
-    def blade(x, y, z, way, long, wide, drop, tone):
+    if not green: return b
+    # A soft ground that never falls below the edge of the block.
+    many = 7; bm = bmesh.new(); shift = rng.uniform(0, 50, 2)
+    grid = [[bm.verts.new((i / many, j / many, 0.93 if i in (0, many) or j in (0, many) else 0.95 + 0.05 * noise(Vector((i * 0.55 + shift[0], j * 0.55 + shift[1], 0)))))
+             for j in range(many + 1)] for i in range(many + 1)]
+    for i in range(many):
+        for j in range(many): bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]))
+    outward(bm, Vector((0.5, 0.5, 0))); b.add(bm, "turf", 0.2)
+    b.add(box((0.004, 0.004, 0.84), (0.996, 0.996, 0.932)), "turf", 0.2)
+    def blade(x, y, z, way, long, wide, drop, tone, fine=True):
         d, s = Vector((math.cos(way), math.sin(way), 0)), Vector((-math.sin(way), math.cos(way), 0)) * wide
         o = Vector((x, y, z)); up = Vector((0, 0, 1))
         a, c = o + d * long * 0.5 + up * long * (0.42 if drop < 1 else 0.1), o + d * long * (0.95 if drop < 1 else 0.62) + up * long * (0.5 - drop)
         bm = bmesh.new(); v = [bm.verts.new(p) for p in (o - s, o + s, a + s * 0.9, a - s * 0.9, c)]
-        bm.faces.new((v[0], v[1], v[2], v[3])); bm.faces.new((v[3], v[2], v[4])); b.add(bm, "turf", tone)
-    for _ in range(420): blade(*rng.uniform(0.02, 0.98, 2), 0.94, rng.uniform(0, 6.28), rng.uniform(0.07, 0.13), 0.017, 0.25, rng.uniform(0.35, 0.75))
+        bm.faces.new((v[0], v[1], v[2], v[3])); bm.faces.new((v[3], v[2], v[4])); outward(bm, Vector((0.5, 0.5, 0.5))); b.add(bm, "turf", tone, fine=fine)
+    for _ in range(620): blade(*rng.uniform(0.02, 0.98, 2), 0.94, rng.uniform(0, 6.28), rng.uniform(0.07, 0.13), 0.017, 0.25, rng.uniform(0.35, 0.75))
     for side in range(4):
-        for row in range(2):
-            for k in range(20):
-                a = (k + rng.uniform(0.1, 0.9)) / 20; x, y = a - 0.5, -0.497 + 0.0
+        for row in range(3):
+            for k in range(16):
+                a = (k + rng.uniform(0.1, 0.9)) / 16; x, y = a - 0.5, -0.497 + 0.0
                 for _ in range(side): x, y = -y, x
-                blade(x + 0.5, y + 0.5, 0.95 - row * 0.05, -math.pi / 2 + side * math.pi / 2 + rng.normal(0, 0.15), rng.uniform(0.05, 0.075), 0.022, rng.uniform(1.8, 4.2), rng.uniform(0.3, 0.7))
+                blade(x + 0.5, y + 0.5, 0.95 - row * 0.035, -math.pi / 2 + side * math.pi / 2 + rng.normal(0, 0.15), rng.uniform(0.05, 0.075), 0.022, rng.uniform(1.8, 4.2), rng.uniform(0.3, 0.7), row > 0)
     return b
 
-BLOCKS = dict(stone=stone, bricks=bricks, planks=planks, timber=timber, iron=iron, lamp=lamp, ore=ore, grass=grass)
-meshes = {}
-for n, f in BLOCKS.items():
-    if ONLY and n not in ONLY and n != "pile" and "pile" not in ONLY: continue
-    b = f(); meshes[n] = b.build(n); print("TRIANGLES", n, b.count)
+BLOCKS = dict(stone=stone, bricks=bricks, planks=planks, timber=timber, iron=iron, lamp=lamp, ore=ore, grass=grass, dirt=dirt)
 
-# ---- Light and camera
-w = bpy.data.worlds.new("w"); scene.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (0.42, 0.52, 0.68, 1); w.node_tree.nodes["Background"].inputs[1].default_value = 0.75
-sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN")); sun.data.energy = 3.6; sun.data.angle = 0.03; sun.data.color = (1, 0.93, 0.82); sun.rotation_euler = (math.radians(42), math.radians(8), math.radians(-28)); scene.collection.objects.link(sun)
-cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); scene.collection.objects.link(cam); scene.camera = cam
-scene.render.engine = "CYCLES"; scene.cycles.samples = 24; scene.cycles.use_denoising = True; scene.cycles.max_bounces = 4
-scene.view_settings.view_transform = "Standard"; scene.render.film_transparent = True
-def look(at, away, lens=70):
-    d = Vector((0.72, -1, 0.66)).normalized(); cam.location = Vector(at) + d * away; cam.data.lens = lens
-    cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
-def shot(path, w_, h_):
-    scene.render.resolution_x, scene.render.resolution_y = w_, h_; scene.render.filepath = path; bpy.ops.render.render(write_still=True)
-def put(n, p, turns=0):
-    o = bpy.data.objects.new(n, meshes[n]); scene.collection.objects.link(o)
-    o.rotation_euler = (0, 0, turns * math.pi / 2); c = [(0, 0), (1, 0), (1, 1), (0, 1)][turns % 4]
-    o.location = (p[0] + c[0], p[1] + c[1], p[2]); return o
-for n in meshes:
-    if ONLY and n not in ONLY: continue
-    o = put(n, (0, 0, 0)); look((0.5, 0.5, 0.47), 4.6); shot(f"{OUT}/{n}.png", 560, 560); bpy.data.objects.remove(o)
-if not ONLY or "pile" in ONLY:
-    rows = [(x, y, 0, "grass") for x in range(-1, 7) for y in range(-3, 4) if y < 1] 
-    rows += [(x, 1, 0, "stone") for x in range(-1, 7)]
-    rows += [(0, 1, z, "timber") for z in (1, 2, 3)] + [(5, 1, z, "timber") for z in (1, 2, 3)]
-    rows += [(x, 1, z, "stone" if z == 1 else "bricks") for x in (1, 2, 3, 4) for z in (1, 2, 3) if not (x == 3 and z == 2)]
-    rows += [(x, 1, 4, "planks") for x in range(0, 6)] + [(3, 1, 2, "lamp")]
-    rows += [(6, 0, 1, "ore"), (6, 1, 1, "ore"), (6, 1, 2, "iron"), (-1, 1, 1, "ore"), (-1, 0, 1, "stone"), (6, -1, 1, "stone"), (0, -1, 1, "planks"), (0, -1, 2, "iron")]
-    for x, y, z, n in rows: put(n, (x, y, z), int(rng.integers(4)) if n not in ("planks", "bricks") else 0)
-    look((2.9, 0.3, 2.0), 11.5, 50); shot(f"{OUT}/pile.png", 1200, 800)
+def samples():
+    meshes = {}
+    for n, f in BLOCKS.items():
+        if ONLY and n not in ONLY and "pile" not in ONLY: continue
+        b = f(); meshes[n] = b.build(n); print("TRIANGLES", n, b.count)
+
+    # ---- Light and camera
+    w = bpy.data.worlds.new("w"); scene.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (0.42, 0.52, 0.68, 1); w.node_tree.nodes["Background"].inputs[1].default_value = 0.75
+    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN")); sun.data.energy = 3.6; sun.data.angle = 0.03; sun.data.color = (1, 0.93, 0.82); sun.rotation_euler = (math.radians(42), math.radians(8), math.radians(-28)); scene.collection.objects.link(sun)
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); scene.collection.objects.link(cam); scene.camera = cam
+    scene.render.engine = "CYCLES"; scene.cycles.samples = 24; scene.cycles.use_denoising = True; scene.cycles.max_bounces = 4
+    scene.view_settings.view_transform = "Standard"; scene.render.film_transparent = True
+    def look(at, away, lens=70):
+        d = Vector((0.72, -1, 0.66)).normalized(); cam.location = Vector(at) + d * away; cam.data.lens = lens
+        cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+    def shot(path, w_, h_):
+        scene.render.resolution_x, scene.render.resolution_y = w_, h_; scene.render.filepath = path; bpy.ops.render.render(write_still=True)
+    def put(n, p, turns=0):
+        o = bpy.data.objects.new(n, meshes[n]); scene.collection.objects.link(o)
+        o.rotation_euler = (0, 0, turns * math.pi / 2); c = [(0, 0), (1, 0), (1, 1), (0, 1)][turns % 4]
+        o.location = (p[0] + c[0], p[1] + c[1], p[2]); return o
+    if sys.argv[1] == "--icons":
+        # As in icons.py.
+        from PIL import Image
+        sheet = Image.open(f"{OUT}/Textures/items.png").convert("RGBA"); cam.data.type = "ORTHO"; cam.data.ortho_scale = 1.72; scene.cycles.samples = 64
+        d = Vector((-0.566, -0.566, 0.62)).normalized(); cam.location = Vector((0.5, 0.5, 0.5)) + d * 9; cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+        sun.data.angle = 0.1; sun.rotation_euler = (math.radians(38), math.radians(8), math.radians(20))
+        for n, block, stuff, _ in GAME:
+            # The crystal in the bag is a shard, not the ore.
+            if stuff or n == "ore": continue
+            o = put(n, (0, 0, 0)); path = f"{bpy.app.tempdir}icon.png"; shot(path, 160, 160); bpy.data.objects.remove(o)
+            sheet.paste(Image.open(path).convert("RGBA"), (block % 12 * 160, block // 12 * 160))
+        sheet.save(f"{OUT}/Textures/items.png", optimize=True); return
+    for n in meshes:
+        if ONLY and n not in ONLY: continue
+        o = put(n, (0, 0, 0)); look((0.5, 0.5, 0.47), 4.6); shot(f"{OUT}/{n}.png", 560, 560); bpy.data.objects.remove(o)
+    if not ONLY or "pile" in ONLY:
+        rows = [(x, y, 0, "grass") for x in range(-1, 7) for y in range(-3, 4) if y < 1] 
+        rows += [(x, 1, 0, "stone") for x in range(-1, 7)]
+        rows += [(0, 1, z, "timber") for z in (1, 2, 3)] + [(5, 1, z, "timber") for z in (1, 2, 3)]
+        rows += [(x, 1, z, "stone" if z == 1 else "bricks") for x in (1, 2, 3, 4) for z in (1, 2, 3) if not (x == 3 and z == 2)]
+        rows += [(x, 1, 4, "planks") for x in range(0, 6)] + [(3, 1, 2, "lamp")]
+        rows += [(6, 0, 1, "ore"), (6, 1, 1, "ore"), (6, 1, 2, "iron"), (-1, 1, 1, "ore"), (-1, 0, 1, "stone"), (6, -1, 1, "stone"), (0, -1, 1, "planks"), (0, -1, 2, "iron")]
+        for x, y, z, n in rows: put(n, (x, y, z), int(rng.integers(4)) if n not in ("planks", "bricks") else 0)
+        look((2.9, 0.3, 2.0), 11.5, 50); shot(f"{OUT}/pile.png", 1200, 800)
+
+# ---- For the game
+
+# Name, number of the block and of its stuff in the game, how many different ones there are.
+GAME = [("stone", 3, 0, 4), ("grass", 1, 0, 3), ("dirt", 2, 0, 3), ("ore", 10, 0, 3), ("bricks", 80, 0, 2), ("planks", 29, 0, 3), ("timber", 6, 0, 3), ("iron", 0, 21, 2), ("lamp", 83, 0, 1)]
+CELL, PAD, ACROSS, DEEP = 256, 32, 8, 0.12
+# Sides as in Cell.Neighbours of the game, whose y is up: out, right and up of the picture, all in the axes of Blender.
+SIDES = [((1, 0, 0), 1, 2), ((-1, 0, 0), 1, 2), ((0, 0, 1), 0, 1), ((0, 0, -1), 0, 1), ((0, 1, 0), 0, 2), ((0, -1, 0), 0, 2)]
+
+def groups(b):
+    """The triangles that can be seen, by the sides they are seen from, the best one first."""
+    from mathutils.bvhtree import BVHTree
+    faces_ = list(b.rough); i = b.inset
+    lo, hi = (i[1], i[5], i[3]), (1 - i[0], 1 - i[4], 1 - i[2])
+    points = [Vector((lo[0] if k & 1 else hi[0], lo[1] if k & 2 else hi[1], lo[2] if k & 4 else hi[2])) for k in range(8)]
+    walls = [(0, 2, 6, 4), (1, 3, 7, 5), (0, 1, 5, 4), (2, 3, 7, 6), (0, 1, 3, 2), (4, 5, 7, 6)]
+    verts, polys = [], []
+    for f in [[points[k] for k in w] for w in walls] + faces_: polys.append(range(len(verts), len(verts) + len(f))); verts += [Vector(p) for p in f]
+    tree = BVHTree.FromPolygons(verts, polys)
+    found = {}
+    for f in faces_:
+        p = [Vector(q) for q in f]
+        n = sum(((p[k] - p[0]).cross(p[k + 1] - p[0]) for k in range(1, len(p) - 1)), Vector())
+        if n.length < 1e-6: continue
+        n.normalize(); middle = sum(p, Vector()) / len(p)
+        spots = [middle] + [middle.lerp(q, 0.88) for q in p] + [(p[k] + p[k - 1]) / 2 * 0.9 + middle * 0.1 for k in range(len(p))]
+        sides = []
+        for s, (out, _, _) in enumerate(SIDES):
+            out = Vector(out); facing = n.dot(out)
+            if facing < -0.02: continue
+            for q in spots:
+                if (q - Vector((0.5,) * 3)).dot(out) < 0.5 - 0.13: continue
+                ways = [out + n * k for k in (0.15, 0.6, 1.8)] + [out * 0.6 + n * 0.3 + Vector(rng.normal(0, 0.4, 3)) for _ in range(5)]
+                if any(w.dot(n) > 0.01 and w.dot(out) > 0.05 and tree.ray_cast(q + n * 0.0015, w.normalized())[0] is None for w in ways):
+                    sides.append((facing, s)); break
+        if not sides: continue
+        key = tuple(s for _, s in sorted(sides, reverse=True))
+        vs, ts, known = found.setdefault(key, ([], [], {}))
+        at = []
+        for q in f:
+            k = tuple(round(c, 4) for c in q)
+            if k not in known: known[k] = len(vs); vs.append(k)
+            at.append(known[k])
+        ts += [(at[0], at[k], at[k + 1]) for k in range(1, len(at) - 1)]
+    return found
+
+def bake():
+    import struct
+    from pathlib import Path
+    from PIL import Image
+    from scipy import ndimage
+    out = Path(OUT) / "Textures"
+    data, objects, cell = bytearray(struct.pack("<i", len(GAME))), [], 0
+    for name, block, stuff, many in GAME:
+        head = None
+        for v in range(many):
+            b = BLOCKS[name]()
+            if head is None: head = True; data += struct.pack("<HBBi6f", block, stuff, many, cell, *b.inset)
+            all_ = groups(b); data += struct.pack("<H", len(all_)); per = [0] * 6
+            for key, (vs, ts, _) in all_.items():
+                data += struct.pack("<B6B", len(key), *(list(key) + [0] * (6 - len(key)))) + struct.pack("<HH", len(vs), len(ts))
+                # Up is y in the game. That mirrors the shape, so the corners go round the other way, which is what Unity wants anyway.
+                for x, y, z in vs: data += struct.pack("<3f", x, z, y)
+                for t in ts: data += struct.pack("<3H", *t)
+                for s in key: per[s] += len(ts)
+            print("SHAPE", name, v, per, len(all_), flush=True)
+            o = bpy.data.objects.new(f"{name}{v}", b.build(f"{name}{v}")); scene.collection.objects.link(o); objects.append(o)
+        cell += many * 6
+    scene.cycles.samples = 24; scene.cycles.use_denoising = False; scene.cycles.max_bounces = 0; scene.render.film_transparent = True
+    camera = bpy.data.objects.new("bake", bpy.data.cameras.new("bake")); camera.data.type = "ORTHO"; scene.collection.objects.link(camera); scene.camera = camera
+    wide = 6; rows = -(-len(objects) // wide); step = (CELL + 2 * PAD) / CELL
+    scene.render.resolution_x, scene.render.resolution_y = wide * (CELL + 2 * PAD), rows * (CELL + 2 * PAD)
+    camera.data.ortho_scale = max(wide, rows) * step
+    scene.render.image_settings.file_format = "OPEN_EXR"; scene.render.image_settings.color_mode = "RGBA"; scene.render.image_settings.color_depth = "32"
+    tiles = -(-cell // 4); height = -(-tiles // ACROSS); size = CELL * 2
+    names = ("sculpt_solid", "sculpt_solid_relief")
+    sheets = [np.zeros((height * size, ACROSS * size, 4), np.uint8) for _ in names]
+    # Each side is drawn by a process of its own, two at a time. Blender falls over now and then, so each may try again.
+    if len(sys.argv) > 2: mine = [int(sys.argv[2])]
+    else:
+        import subprocess, tempfile
+        from concurrent.futures import ThreadPoolExecutor
+        mine, parts = [], tempfile.mkdtemp()
+        def draw(k): return any(subprocess.run([sys.executable, "-B", __file__, OUT, str(k), parts], stdout=subprocess.DEVNULL).returncode == 0 for _ in range(4))
+        with ThreadPoolExecutor(2) as pool:
+            if not all(pool.map(draw, range(6))): sys.exit("Some sides could not be drawn.")
+        for k in range(6):
+            for i, pair in enumerate(np.load(f"{parts}/{k}.npy")): cells[(i, k)] = pair
+    for s, (way, right, up) in enumerate(SIDES):
+        if s not in mine: continue
+        w = Vector(way); axis = [k for k in range(3) if way[k]][0]
+        for i, o in enumerate(objects):
+            at = [0.0] * 3; at[right], at[up] = (i % wide) * step, (i // wide) * step; o.location = at
+        look_ = (-w).to_track_quat("-Z", "Y" if axis != 2 else "Y"); r_, u_ = look_ @ Vector((1, 0, 0)), look_ @ Vector((0, 1, 0))
+        middle = [0.5] * 3; middle[right], middle[up] = (wide * step - (step - 1)) / 2, (rows * step - (step - 1)) / 2
+        # Whatever the camera calls right and up, the picture is turned to the axes afterwards.
+        z = Vector([0, 0, 0]); z[up] = 1; x = z.cross(w)
+        from mathutils import Matrix
+        camera.rotation_euler = Matrix((x, z, w)).transposed().to_euler(); camera.location = Vector(middle) + w * 5
+        mirrored = x[right] < 0
+        layers = {}
+        for k, n in enumerate(("colour", "bent", "rest")):
+            for m in M.values(): show(m, k)
+            scene.cycles.samples = 20 if k == 0 else 12
+            path = f"{bpy.app.tempdir}solid_{s}_{n}.exr"; scene.render.filepath = path; bpy.ops.render.render(write_still=True)
+            layers[n] = read(path)
+        layers["alpha"] = layers["colour"][..., 3:]
+        full = {k: (v[:, ::-1] if mirrored else v) for k, v in layers.items()}
+        for i in range(len(objects)):
+            # Rows from below, columns from the left.
+            c, l = i % wide, i // wide; k = CELL + 2 * PAD
+            area = np.s_[(rows - 1 - l) * k + PAD:(rows - l) * k - PAD, c * k + PAD:(c + 1) * k - PAD]
+            colour, bent, rest, alpha = (full[n][area] for n in ("colour", "bent", "rest", "alpha"))
+            near = ndimage.distance_transform_edt(alpha[..., 0] < 0.98, return_distances=False, return_indices=True)
+            a = np.maximum(alpha, 1e-3); part = lambda v: (v / a)[tuple(near)]
+            n = part(bent)[..., :3] * 2 - 1; n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)
+            deep = np.clip(part(rest)[..., 2:3] - 4.5, 0, DEEP) / DEEP
+            c_ = np.clip(part(colour)[..., :3], 0, 1); c_ = np.where(c_ < 0.0031308, c_ * 12.92, 1.055 * c_ ** (1 / 2.4) - 0.055)
+            shine = part(rest)[..., 1:2]
+            if objects[i].name.startswith("grass"): shine = green(c_)
+            cells[(i, s)] = (np.concatenate([c_[..., :3], 1 - shine], -1), np.concatenate([n[..., right:right + 1] * 0.5 + 0.5, n[..., up:up + 1] * 0.5 + 0.5, part(rest)[..., :1], 1 - deep[..., :1]], -1))
+    if len(sys.argv) > 2:
+        np.save(f"{sys.argv[3]}/{mine[0]}.npy", np.array([cells[(i, mine[0])] for i in range(len(objects))], np.float32)); return
+    i = 0; at = 0
+    for name, _, _, many in GAME:
+        for v in range(many):
+            for s in range(6):
+                tile, quarter = divmod(at, 4); row, column = divmod(tile, ACROSS)
+                y = (height - 1 - row) * size + (1 - (quarter >> 1)) * CELL; x = column * size + (quarter & 1) * CELL
+                for sheet, picture in zip(sheets, cells[(i, s)]): sheet[y:y + CELL, x:x + CELL] = np.clip(picture * 255 + 0.5, 0, 255)
+                at += 1
+            i += 1
+    for sheet, name in zip(sheets, names): Image.fromarray(sheet).save(out / f"{name}.png")
+    (out / "solid_parts.bytes").write_bytes(data); print("TILES", tiles, "BYTES", len(data))
+cells = {}
+def green(c):
+    """How much of a picture is grass. The game tints it as it does all that is green."""
+    return np.clip((c[..., 1:2] - np.maximum(c[..., :1], c[..., 2:3])) * 9 - 0.35, 0, 1)
+def read(path):
+    import OpenEXR
+    with OpenEXR.File(path, separate_channels=True) as f: return np.stack([next(c.pixels for n, c in f.channels().items() if n.split(".")[-1] == k) for k in "RGBA"], -1).astype(float)
+def show(m, k):
+    """Lets a material shine in one of the colours it has for the game."""
+    N, L = m.node_tree.nodes, m.node_tree.links; e = N.get("shine")
+    if not e: e = N.new("ShaderNodeEmission"); e.name = "shine"; L.new(e.outputs[0], N["Material Output"].inputs["Surface"])
+    n = N[m["sockets"][k]]; L.new(n.outputs[2] if k == 0 else n.outputs[0], e.inputs["Color"])
+
+if LOOK: samples()
+else: bake()

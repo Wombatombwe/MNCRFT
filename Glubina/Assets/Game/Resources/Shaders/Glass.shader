@@ -62,7 +62,7 @@ Shader "Glubina/Glass"
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = _Held > 0.5 ? TransformObjectToWorldNormal(v.normalOS) : v.normalOS;
                 o.uv = v.uv.xy;
-                o.tile = fmod(v.uv.z, 128.0);
+                o.tile = fmod(v.uv.z, 512.0);
                 o.shade = v.shade;
                 if (_Held > 0.5) o.shade.xy = _Local.xy;
                 return o;

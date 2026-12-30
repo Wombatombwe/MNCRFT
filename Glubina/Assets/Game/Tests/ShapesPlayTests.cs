@@ -28,6 +28,53 @@ namespace Glubina.Tests
             return from;
         }
 
+        /// <summary>Blocks put together from parts: each alone, in walls with one another and with those that are not, close by and far off.</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator BlocksAreMadeOfParts()
+        {
+            yield return Tap(Key.Enter);
+            Cell yard = Yard(24, 24);
+            Block[] kinds = Solids.Models.Select(m => m.Block).ToArray();
+            Stuff[] stuffs = Solids.Models.Select(m => m.Stuff).ToArray();
+            void Lay(Cell c, int kind) => World.Set(c, kinds[kind], stuffs[kind] == Stuff.None ? (byte)0 : Shapes.Look(stuffs[kind], 0));
+            for (int i = 0; i < kinds.Length; i++) Lay(yard + new Cell(i * 2 - 2, 0, 4), i);
+            // A wall of each, side by side, with a step and a hole.
+            for (int i = 0; i < kinds.Length; i++)
+            for (int x = 0; x < 2; x++)
+            for (int y = 0; y < 3; y++)
+                if (x + y < 3) Lay(yard + new Cell(i * 2 + x - 2, y, 8 + (i & 1)), i);
+            game.Player.Stand(yard + new Cell(6, 0, -1), 0f, 8f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("210_parts");
+            game.Player.Stand(yard + new Cell(1, 0, 1), 0f, 22f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("211_parts_near");
+            game.Player.Stand(yard + new Cell(12, 0, 1), 0f, 22f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("212_parts_near");
+            // Next to old blocks, half blocks, stairs and water.
+            for (int x = 0; x < 14; x++) for (int z = 0; z < 12; z++) for (int y = 0; y < 5; y++) World.Set(yard + new Cell(x - 2, y, z), Block.Air);
+            var random = new System.Random(5);
+            Block[] old = { Block.Plaster, Block.Slate, Block.Sand, Block.Moss, Block.Birch };
+            for (int x = 0; x < 9; x++) for (int y = 0; y < 4; y++)
+            {
+                Cell c = yard + new Cell(x, y, 4);
+                if (random.Next(3) == 0) World.Set(c, old[random.Next(old.Length)]);
+                else Lay(c, random.Next(kinds.Length));
+            }
+            for (int x = 0; x < 9; x++) Set(yard + new Cell(x, 0, 3), x < 5 ? Block.Slab : Block.Stairs, x % 2 == 0 ? Stuff.Oak : Stuff.Stone, 0);
+            for (int x = 1; x < 4; x++) World.Set(yard + new Cell(x, -1, 1), Block.Air);
+            for (int x = 1; x < 4; x++) World.SetWater(yard + new Cell(x, -1, 1), World.Full);
+            game.Player.Stand(yard + new Cell(3, 1, -1), 0f, 18f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("213_parts_mixed");
+            game.Player.Stand(yard + new Cell(3, 0, 2), 0f, -5f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("214_parts_seams");
+            Assert.That(Solids.Longest, Is.LessThan(60f), "milliseconds for one chunk");
+            Debug.Log($"SOLIDS longest {Solids.Longest:0.0} ms, triangles now {Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None).Length}");
+        }
+
         [UnityTest, Timeout(300000)]
         public IEnumerator EveryShapeIsSeen()
         {

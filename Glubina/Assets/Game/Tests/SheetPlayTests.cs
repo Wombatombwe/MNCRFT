@@ -78,7 +78,7 @@ namespace Glubina.Tests
                     room.Set(new Cell(1, 1, 1), Block.Bed, Shapes.Look(stuff, 2));
                     room.Set(new Cell(1, 1, 1) + Cell.Sideways[2], Block.BedHead, Shapes.Look(stuff, 2));
                     var data = new MeshData();
-                    Mesher.Build(room, new LightMap(room), new Cell(0, 0, 0), data);
+                    Mesher.Build(room, new LightMap(room), new Cell(0, 0, 0), data, true);
                     parts.Add((Meshed(data, out bool panes), Vector3.zero, panes));
                 }
                 else parts.Add((Meshed((MeshData)shaped.Invoke(null, new object[] { Blocks.Of(shape, stuff) }), out bool panes), Vector3.zero, panes));
@@ -130,7 +130,7 @@ namespace Glubina.Tests
                 for (int up = 0; up < 3; up++)
                 {
                     var data = new MeshData();
-                    Mesher.Build(room, light, new Cell(1, up, 1), data);
+                    Mesher.Build(room, light, new Cell(1, up, 1), data, true);
                     if (data.Triangles.Count > 0) parts.Add((Meshed(data, out bool panes), Vector3.up * up * 16, panes));
                 }
                 Take($"tree_{name}", title, turned, parts);

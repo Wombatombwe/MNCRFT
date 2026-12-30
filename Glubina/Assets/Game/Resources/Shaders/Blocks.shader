@@ -5,6 +5,7 @@ Shader "Glubina/Blocks"
         _Colours ("Colours", 2DArray) = "" {}
         _Reliefs ("Relief", 2DArray) = "" {}
         _Depth ("Depth of the relief", Float) = 0.05
+        _Turf ("First tile with grass on parts, and the first after it", Vector) = (0, 0, 0, 0)
         _Sculpted ("Blocks with a shape of their own", Float) = 0
         _Held ("One block in the hand", Float) = 0
         _Local ("Sky and lamp of what is in the hand", Vector) = (1, 0, 0, 0)
@@ -29,6 +30,10 @@ Shader "Glubina/Blocks"
             #define DIRT 2
             #define SIDE_OF_GRASS 63
             #define SEEN_DEEP 14.0
+            // WorldView.TilesAtMost
+            #define TILES 512.0
+            // Mesher.SolidTiles
+            #define SOLID_TILES 128.0
 
             TEXTURE2D_ARRAY(_Colours);
             SAMPLER(sampler_Colours);
@@ -36,6 +41,7 @@ Shader "Glubina/Blocks"
             SAMPLER(sampler_Reliefs);
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
+            float4 _Turf;
             float _Sculpted;
             float _Held;
             float4 _Local;
@@ -105,11 +111,11 @@ Shader "Glubina/Blocks"
             half4 Fragment(Varyings i) : SV_Target
             {
                 float3 face = normalize(i.normalWS);
-                float axis = floor(i.kind.x / 128.0 + 0.001);
+                float axis = floor(i.kind.x / TILES + 0.001);
                 // Relief is drawn along these two directions of the world.
                 float3 right = axis < 0.5 ? float3(0, 0, 1) : float3(1, 0, 0);
                 float3 up = axis > 0.5 && axis < 1.5 ? float3(0, 0, 1) : float3(0, 1, 0);
-                float tile = round(i.kind.x - axis * 128.0), perMetre = i.kind.y;
+                float tile = round(i.kind.x - axis * TILES), perMetre = i.kind.y;
                 bool turned = perMetre > 15.9;
                 if (turned)
                 {
@@ -153,6 +159,17 @@ Shader "Glubina/Blocks"
 #endif
                 uv = Pick(uv, axis, cells);
 
+                // Four sides of a block of parts share a tile. From afar they must not run into one another.
+                if (tile >= SOLID_TILES)
+                {
+                    float wide = max(max(length(dx), length(dy)), 0.0001), fit = min(1.0, 0.05 / wide);
+                    dx *= fit;
+                    dy *= fit;
+                    wide *= fit;
+                    float2 low = floor(uv * 2.0) * 0.5;
+                    uv = clamp(uv, low + wide, low + 0.5 - wide);
+                }
+
                 half4 colour = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Colours, sampler_Colours, uv, base, dx, dy);
                 half4 relief = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, uv, base, dx, dy);
                 half glow = 1.0 - colour.a, hanging = 0.0;
@@ -183,6 +200,14 @@ Shader "Glubina/Blocks"
                     hanging = max(there, over);
                 }
 
+                // Such a tile says where it is grass, not where it glows.
+                bool turf = tile >= _Turf.x && tile < _Turf.y;
+                if (turf)
+                {
+                    hanging = glow;
+                    glow = 0.0;
+                }
+
                 // Large patches, so that the land does not look like wallpaper.
 #if defined(GLUBINA_PLAIN)
                 float patch = 0.5;
@@ -194,7 +219,7 @@ Shader "Glubina/Blocks"
                 if (green) colour.rgb *= lerp(half3(1.0, 1.0, 1.0), half3(1.14, 1.02, 0.78), saturate(GlubinaNoise(i.positionWS * 0.08 + 7.0) * 1.6 - 0.5));
 #endif
                 if (tile == 1.0 || tile == 17.0) colour.rgb *= GlubinaGreen(i.positionWS);
-                else if (side) colour.rgb *= lerp(half3(1.0, 1.0, 1.0), GlubinaGreen(i.positionWS), hanging);
+                else if (side || turf) colour.rgb *= lerp(half3(1.0, 1.0, 1.0), GlubinaGreen(i.positionWS), hanging);
                 // Blocks stay countable: a hint of a line where two of them meet.
                 if (perMetre < 0.9 && _Sculpted < 0.5)
                 {
@@ -234,6 +259,7 @@ Shader "Glubina/Blocks"
             #include "GlubinaPasses.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
+            float4 _Turf;
             float _Sculpted;
             float _Held;
             float4 _Local;
@@ -253,6 +279,7 @@ Shader "Glubina/Blocks"
             #include "GlubinaPasses.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
+            float4 _Turf;
             float _Sculpted;
             float _Held;
             float4 _Local;
@@ -271,6 +298,7 @@ Shader "Glubina/Blocks"
             #include "GlubinaPasses.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
+            float4 _Turf;
             float _Sculpted;
             float _Held;
             float4 _Local;

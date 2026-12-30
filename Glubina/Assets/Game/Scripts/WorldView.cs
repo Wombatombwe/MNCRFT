@@ -11,7 +11,9 @@ namespace Glubina
     /// <summary>Draws the world: chunk meshes, torches, cracks, debris and the colour of the air.</summary>
     public sealed class WorldView : MonoBehaviour
     {
-        const int Grid = 8, TilesAtMost = 128;
+        const int Grid = 8;
+        /// <summary>The shaders know it as well.</summary>
+        public const int TilesAtMost = 512;
         const int CrackStages = 6, Fires = 12, EndOfTimber = 61, SparksAtMost = 700;
 
         static readonly int FlameId = Shader.PropertyToID("_GlubinaFlame");
@@ -21,6 +23,7 @@ namespace Glubina
         static readonly int FlickerId = Shader.PropertyToID("_GlubinaFlicker");
         static readonly int PlantsId = Shader.PropertyToID("_GlubinaPlants");
         static readonly int DepthId = Shader.PropertyToID("_Depth");
+        internal static readonly int TurfId = Shader.PropertyToID("_Turf");
         static readonly int LocalId = Shader.PropertyToID("_Local");
         static readonly int StageId = Shader.PropertyToID("_Stage");
         static readonly int TintId = Shader.PropertyToID("_Tint");
@@ -134,18 +137,21 @@ namespace Glubina
             sculpted = Settings.Now.Sculpted;
             Destroy(tileLooks);
             Destroy(tileReliefs);
-            string[] sheets = sculpted ? new[] { "sculpt", "sculpt_more", "sculpt_relief", "sculpt_more_relief" } : new[] { "blocks", "blocks_more", "relief", "more_relief" };
+            string[] sheets = sculpted ? new[] { "sculpt", "sculpt_more", "sculpt_solid", "sculpt_relief", "sculpt_more_relief", "sculpt_solid_relief" } : new[] { "blocks", "blocks_more", "relief", "more_relief" };
             Texture2D[] flat = Array.ConvertAll(sheets, sheet => Art.Load<Texture2D>("Textures/" + sheet));
-            tileLooks = Cut(false, flat[0], flat[1]);
-            tileReliefs = Cut(true, flat[2], flat[3]);
+            int half = flat.Length / 2;
+            tileLooks = Cut(false, flat[..half]);
+            tileReliefs = Cut(true, flat[half..]);
+            Mesher.Use(sculpted ? Solids.Models : Array.Empty<SolidModel>());
             // The land in the distance has these colours too.
             tileColours ??= new Color32[TilesAtMost];
-            AverageTiles(tileColours, flat[0], flat[1]);
+            AverageTiles(tileColours, flat);
             foreach (Texture2D sheet in flat) Resources.UnloadAsset(sheet);
             blocks.SetTexture("_Colours", tileLooks);
             blocks.SetTexture("_Reliefs", tileReliefs);
             glass.SetTexture("_Colours", tileLooks);
             glass.SetTexture("_Reliefs", tileReliefs);
+            blocks.SetVector(TurfId, Solids.Turf);
             things.Dress(tileLooks, tileReliefs);
             blocks.SetFloat("_Sculpted", sculpted ? 1f : 0f);
             plantLook.SetTexture("_BaseMap", Art.Load<Texture2D>(sculpted ? "Textures/sculpt_plants" : "Textures/plants"));
@@ -316,6 +322,7 @@ namespace Glubina
                 foreach (Cell chunk in chunks.Keys)
                     if (Away(chunk, from) > Sight(chunk, from) + size * 2) far.Add(chunk);
                 foreach (Cell chunk in far) Drop(chunk);
+                Approach(from);
                 bool endless = run.World.Endless;
                 int reach = Mathf.CeilToInt(Settings.Now.Sight / size), rows = run.World.SizeY / size;
                 int left = endless ? here.X - reach : 0, right = endless ? here.X + reach : run.World.SizeX / size - 1;
@@ -350,10 +357,55 @@ namespace Glubina
                     if (run.World.IsEmpty(chunk)) Place(chunk, null);
                     else batch.Add(chunk);
                 }
-                if (batch.Count > 1) Parallel.For(0, batch.Count, i => Mesher.Build(run.World, run.Light, batch[i], shapes[i]));
-                else if (batch.Count == 1) Mesher.Build(run.World, run.Light, batch[0], shapes[0]);
+                if (batch.Count > 1) Parallel.For(0, batch.Count, i => Mesher.Build(run.World, run.Light, batch[i], shapes[i], close.Contains(batch[i])));
+                else if (batch.Count == 1) Mesher.Build(run.World, run.Light, batch[0], shapes[0], close.Contains(batch[0]));
                 for (int i = 0; i < batch.Count; i++) Place(batch[i], shapes[i]);
             }
+        }
+
+        /// <summary>Chunks whose blocks are put together from parts.</summary>
+        readonly HashSet<Cell> close = new HashSet<Cell>();
+        readonly HashSet<Cell> closer = new HashSet<Cell>();
+
+        // From the middle of a chunk. Its nearest corner may be fourteen metres closer.
+        static float PartsSeen => Settings.Now.Beauty == Beauty.High ? 23f : Settings.Now.Beauty == Beauty.Middle ? 16f : 0f;
+
+        /// <summary>Finds out which chunks are near enough to show the parts of their blocks, and has those drawn anew that were not or no longer are.</summary>
+        void Approach(Vector3 from)
+        {
+            const int size = World.ChunkSize;
+            closer.Clear();
+            float reach = sculpted ? PartsSeen : 0f;
+            int far = Mathf.CeilToInt(reach / size) + 1;
+            var here = new Cell(Mathf.FloorToInt(from.x / size), Mathf.FloorToInt(from.y / size), Mathf.FloorToInt(from.z / size));
+            for (int y = -far; y <= far; y++)
+            for (int z = -far; z <= far; z++)
+            for (int x = -far; x <= far; x++)
+            {
+                Cell chunk = here + new Cell(x, y, z);
+                // Those that are near already stay so a little longer.
+                if (Away(chunk, from) < reach + (close.Contains(chunk) ? 4f : 0f)) closer.Add(chunk);
+            }
+            foreach (Cell chunk in closer)
+                if (!close.Contains(chunk) && chunks.TryGetValue(chunk, out Mesh mesh) && mesh) later.Add(chunk);
+            foreach (Cell chunk in close)
+                if (!closer.Contains(chunk) && chunks.TryGetValue(chunk, out Mesh mesh) && mesh) later.Add(chunk);
+            close.Clear();
+            close.UnionWith(closer);
+        }
+
+        /// <summary>What only has to be drawn with more parts or with fewer, one at a time.</summary>
+        readonly List<Cell> later = new List<Cell>();
+
+        void Refine(Vector3 from)
+        {
+            if (later.Count == 0) return;
+            int next = 0;
+            for (int i = 1; i < later.Count; i++)
+                if (Away(later[i], from) < Away(later[next], from)) next = i;
+            Cell chunk = later[next];
+            later.RemoveAt(next);
+            if (chunks.TryGetValue(chunk, out Mesh mesh) && mesh && run.World.HasAround(chunk.X, chunk.Z)) Build(chunk);
         }
 
         /// <summary>Draws anew what has changed: at once when it is near, and a few at a time when it is further.</summary>
@@ -422,7 +474,7 @@ namespace Glubina
 
         void Build(Cell chunk)
         {
-            Mesher.Build(run.World, run.Light, chunk, data);
+            Mesher.Build(run.World, run.Light, chunk, data, close.Contains(chunk));
             Place(chunk, data);
         }
 
@@ -430,7 +482,7 @@ namespace Glubina
         void Place(Cell chunk, MeshData shape)
         {
             chunks.TryGetValue(chunk, out Mesh mesh);
-            if (!mesh && shape != null && shape.VertexCount > 0) mesh = AddChunk(chunk);
+            if (!mesh && shape != null && shape.VertexCount + shape.Solids.Count > 0) mesh = AddChunk(chunk);
             if (mesh)
             {
                 bool panes = Fill(mesh, shape ?? data);
@@ -503,6 +555,7 @@ namespace Glubina
             triangles.Clear();
             triangles.AddRange(data.Triangles);
             if (sculpted) Sculpted.Set(data, positions, normals, uvs, shades, triangles);
+            Solids.Set(data, positions, normals, uvs, shades, triangles);
             mesh.Clear();
             mesh.SetVertices(positions);
             mesh.SetNormals(normals);
@@ -651,7 +704,7 @@ namespace Glubina
                 one.Set(new Cell(1, 1, 0), block, Shapes.Look(stuff));
                 one.Set(new Cell(1, 1, 2), block, Shapes.Look(stuff));
             }
-            Mesher.Build(one, new LightMap(one), new Cell(0, 0, 0), shape);
+            Mesher.Build(one, new LightMap(one), new Cell(0, 0, 0), shape, true);
             Crop(shape);
             return shape;
         }
@@ -667,6 +720,11 @@ namespace Glubina
                     if (z < 0.999f || z > 2.001f) triangles.RemoveRange(i, 3);
                 }
             for (int i = 0; i < shape.Positions.Count; i++) shape.Positions[i] -= 1f;
+            for (int i = 0; i < shape.Solids.Count; i++)
+            {
+                Solid solid = shape.Solids[i];
+                shape.Solids[i] = new Solid(new Cell(solid.At.X - 1, solid.At.Y - 1, solid.At.Z - 1), solid.Model, solid.Variant, solid.Sides);
+            }
         }
 
         /// <summary>Boxes of a door or a hatch, painted like the blocks.</summary>
@@ -881,6 +939,7 @@ namespace Glubina
             Vector3 eyes = Camera.main.transform.position;
             Refresh(lampPosition);
             Stream(lampPosition);
+            Refine(lampPosition);
             Tend(lampPosition);
             Fluids.Draw(lampPosition, burning ?? System.Array.Empty<Cell>(), shown, Time.timeScale == 0f ? 0f : seconds);
 
@@ -1028,12 +1087,17 @@ namespace Glubina
             Graphics.RenderMesh(parameters, Shell(cell), 0, Matrix4x4.Translate(new Vector3(cell.X, cell.Y, cell.Z)));
         }
 
-        void AverageTiles(Color32[] result, Texture2D sheet, Texture2D more)
+        void AverageTiles(Color32[] result, Texture2D[] sheets)
         {
-            AverageTiles(result, 0, sheet);
-            AverageTiles(result, Grid * Grid, more);
+            AverageTiles(result, 0, sheets[0]);
+            AverageTiles(result, Grid * Grid, sheets[1]);
             if (sculpted)
-                for (int tile = 1; tile < result.Length; tile++) result[tile] = result[Sculpted.Whole(tile)];
+            {
+                for (int tile = 1; tile < Mesher.SolidTiles; tile++) result[tile] = result[Sculpted.Whole(tile)];
+                AverageTiles(result, Mesher.SolidTiles, sheets[2]);
+                foreach (SolidModel model in Solids.Models)
+                    if (model.Block != Block.Cube && model.Block != Block.Grass) result[(int)model.Block] = result[Mesher.SolidTiles + (model.Picture >> 2)];
+            }
             result[(int)Block.Bush] = result[(int)Block.BerryBush] = result[(int)Block.Leaves];
             result[(int)Block.Pump] = new Color32(150, 108, 66, 255);
             for (Block block = Block.Door; block <= Block.Hatch + 1; block++) result[(int)block] = new Color32(128, 90, 56, 255);
