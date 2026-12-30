@@ -223,6 +223,17 @@ namespace Glubina.Tests
             yield return See("213_lines", seat, 0f, 30f);
             yield return See("214_doors", yard + new Cell(6, 0, -3), 0f, 5f);
 
+            // The gable of a log house from below its roof: no sky may shine through beside the stairs.
+            Clear();
+            for (int x = 0; x < 12; x++)
+            {
+                int high = 1 + Mathf.Min(x, 11 - x);
+                for (int y = 0; y < high; y++) World.Set(yard + new Cell(x, y, 6), Block.Timber);
+                for (int z = 0; z < 7; z++) Set(yard + new Cell(x, high, z), Block.Stairs, Stuff.Bricks, x < 6 ? 0 : 1);
+            }
+            yield return See("217_under_a_roof", yard + new Cell(5, 0, 2), 0f, -40f);
+            yield return See("218_under_a_roof", yard + new Cell(7, 0, 1), -25f, -35f);
+
             // A pier and the wall of a house over a pond.
             Clear();
             for (int z = 0; z < 12; z++)
@@ -264,9 +275,9 @@ namespace Glubina.Tests
 
             void Clear()
             {
-                for (int x = -1; x < 18; x++) for (int z = 0; z < 16; z++) for (int y = 0; y < 5; y++) World.Set(yard + new Cell(x, y, z), Block.Air);
+                for (int x = -1; x < 18; x++) for (int z = 0; z < 16; z++) for (int y = 0; y < 8; y++) World.Set(yard + new Cell(x, y, z), Block.Air);
             }
-            Assert.That(shot, Is.EqualTo(10));
+            Assert.That(shot, Is.EqualTo(12));
         }
     }
 }

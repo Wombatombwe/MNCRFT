@@ -278,7 +278,7 @@ namespace Glubina.Core
         /// </summary>
         sealed class Around
         {
-            readonly bool[] filled = new bool[27], natural = new bool[27], wet = new bool[27];
+            readonly bool[] filled = new bool[27], natural = new bool[27], wet = new bool[27], leant = new bool[27];
             Cell at;
 
             static int Index(int x, int y, int z) => (x + 1) + 3 * (z + 1) + 9 * (y + 1);
@@ -294,6 +294,7 @@ namespace Glubina.Core
                     int i = Index(x, y, z);
                     filled[i] = Blocks.IsOpaque(block);
                     natural[i] = !filled[i] || Natural(block);
+                    leant[i] = Shapes.Reaches(block);
                     wet[i] = y <= 0 && !filled[i] && world.Water(new Cell(c.X + x, c.Y + y, c.Z + z)) > 0;
                 }
             }
@@ -306,7 +307,7 @@ namespace Glubina.Core
             {
                 int count = 0;
                 float x = 0f, y = 0f, z = 0f;
-                bool hangs = false, swims = false, rests = false;
+                bool hangs = false, swims = false, rests = false, held = false;
                 soft = true;
                 for (int i = 0; i < 8; i++)
                 {
@@ -314,6 +315,7 @@ namespace Glubina.Core
                     // Out of the corner of this cell into the eight around it; along an edge both halves are the same.
                     int cell = Index(sx == 0 ? 0 : (sx + ox) / 2, sy == 0 ? 0 : (sy + oy) / 2, sz == 0 ? 0 : (sz + oz) / 2);
                     if (!natural[cell]) soft = false;
+                    if (leant[cell]) held = true;
                     if (sy != 0 && oy < 0)
                     {
                         // The cell right above this one.
@@ -340,6 +342,13 @@ namespace Glubina.Core
                     if (level > 0.1f) outward = new Float3(-x / level, 0f, -z / level);
                     move = new Float3(0f, -Dip, 0f);
                     return false;
+                }
+                if (held)
+                {
+                    // A stair or a slab lies against this edge and leaves out the side one cannot see. Were the edge
+                    // round, one could look past it into the shape and out into the sky.
+                    outward = default;
+                    return flat;
                 }
                 float far = -Pull[count] * Round * (soft ? 1f : Crisp);
                 move = new Float3(Exact(outward.X * far), Exact(outward.Y * far), Exact(outward.Z * far));

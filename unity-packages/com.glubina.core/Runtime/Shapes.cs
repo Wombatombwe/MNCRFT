@@ -56,6 +56,23 @@ namespace Glubina.Core
             }
         }
 
+        /// <summary>Lies against the edges of the blocks around it, so that these may not be round there. The others stand clear of them.</summary>
+        internal static bool Reaches(Block block)
+        {
+            if (!Blocks.IsShape(block)) return false;
+            switch (block)
+            {
+                case Block.Cube:
+                case Block.Fence:
+                case Block.Chair:
+                case Block.Chain:
+                case Block.Vase:
+                case Block.Brazier:
+                case Block.Barrel: return false;
+                default: return true;
+            }
+        }
+
         /// <summary>Lets water and gas through although nobody can walk there.</summary>
         internal static bool IsLoose(Block block)
         {

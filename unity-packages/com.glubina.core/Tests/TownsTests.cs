@@ -25,7 +25,7 @@ namespace Glubina.Core.Tests
             {
                 var land = new Land(seed);
                 var watch = System.Diagnostics.Stopwatch.StartNew();
-                List<Town> all = Around(land, 5).ToList();
+                List<Town> all = Around(land, 9).ToList();
                 TestContext.Out.WriteLine($"seed {seed}: {all.Count} towns, {watch.ElapsedMilliseconds} ms, sites {land.KnownSites.Count()}");
                 foreach (var race in all.GroupBy(t => t.Race)) TestContext.Out.WriteLine($"  {race.Key} {race.Count()}, nearest {race.Min(t => Away(land, t)):0}");
                 foreach (Town t in all.OrderBy(t => Away(land, t)).Take(6))
@@ -34,7 +34,7 @@ namespace Glubina.Core.Tests
             foreach (Race race in Enum.GetValues(typeof(Race)))
             {
                 var land = new Land(7);
-                var town = new Town(Around(land, 5).First(t => t.Race == race).Site, race, 1234);
+                var town = new Town(Around(land, 9).First(t => t.Race == race).Site, race, 1234);
                 for (int day = 0; day <= 200; day++)
                 {
                     if (day % 10 == 0) TestContext.Out.WriteLine($"{race} day {day}: people {town.People}/{town.Room} houses {town.Houses.Count} level {town.Level} sum {town.Houses.Sum(h => h.Level)} food {town.Stock(Good.Food)} wood {town.Stock(Good.Wood)} stone {town.Stock(Good.Stone)} metal {town.Stock(Good.Metal)} tools {town.Stock(Good.Tools)} lacks {town.Lacks} trouble {town.Trouble:0.0} wealth {town.Wealth:0.00}");
@@ -58,7 +58,7 @@ namespace Glubina.Core.Tests
             for (int seed = 7; seed < 20; seed++)
             {
                 var land = new Land(seed);
-                Town town = Around(land, 5).FirstOrDefault(t => t.Race == race && t.Houses.Count >= houses && (wish == null || wish(t)));
+                Town town = Around(land, 9).FirstOrDefault(t => t.Race == race && t.Houses.Count >= houses && (wish == null || wish(t)));
                 if (town == null) continue;
                 var world = new World(land);
                 world.Ensure(town.Site.Cell, 5);
@@ -97,9 +97,9 @@ namespace Glubina.Core.Tests
         public void EveryPeopleLivesInItsOwnLand([Values(3, 7, 11)] int seed)
         {
             var land = new Land(seed);
-            List<Town> all = Around(land, 5).ToList();
+            List<Town> all = Around(land, 9).ToList();
             Assert.That(all.Select(t => t.Race).Distinct().Count(), Is.EqualTo(5));
-            Assert.That(all.Min(t => Away(land, t)), Is.InRange(100f, 420f), "The first one is a walk away, and not before the door.");
+            Assert.That(all.Min(t => Away(land, t)), Is.InRange(100f, 1300f), "The first one is a walk away, and not before the door.");
             var again = new Land(seed);
             foreach (Town town in all)
             {
@@ -111,6 +111,43 @@ namespace Glubina.Core.Tests
                 Ruin ruin = land.NearestRuin(town.Site.Cell, r => r.Storey == 4, 2);
                 if (ruin != null) Assert.That(town.Site.Near(ruin.Cell.X, ruin.Cell.Z), Is.False, "no ruin among the houses");
             }
+        }
+
+        [Test]
+        public void AStretchOfLandHasNoneToTwo([Values(3, 7, 11, 42)] int seed)
+        {
+            var land = new Land(seed);
+            List<Town> all = Around(land, 10).ToList();
+            // 21 squares of 300 m each way: about one town in a square kilometre.
+            Assert.That(all.Count, Is.InRange(20, 60));
+            var full = all.GroupBy(t => land.PatchOf(t.Site).First).ToList();
+            Assert.That(full.Max(g => g.Count()), Is.LessThanOrEqualTo(Patch.MostTowns));
+            int empty = land.KnownSites.Select(s => land.PatchOf(s)).Where(p => p != null).Select(p => p.First).Distinct().Count() - full.Count;
+            Assert.That(empty, Is.GreaterThan(full.Count), "Most stretches have none.");
+            foreach (Town a in all)
+            foreach (Town b in all)
+                if (land.PatchOf(a.Site).First != land.PatchOf(b.Site).First) Assert.That(TownsAway(a, b), Is.GreaterThanOrEqualTo(Land.TownsApart));
+            // The same whichever is asked for first.
+            var again = new Land(seed);
+            foreach (TownSite site in land.KnownSites.Reverse().ToList())
+                Assert.That(again.TownIn(again.SiteIn(site.GridX, site.GridZ)) != null, Is.EqualTo(land.TownIn(site) != null));
+        }
+
+        static float TownsAway(Town a, Town b) => Generator.Between(new Cell(a.Site.Cell.X, 0, a.Site.Cell.Z), new Cell(b.Site.Cell.X, 0, b.Site.Cell.Z));
+
+        [Test]
+        public void TheLandNeverFillsUpWithTowns()
+        {
+            var land = new Land(7);
+            var world = new World(land);
+            world.Ensure(land.Camp, 2);
+            Around(land, 6).ToList();
+            var player = new Body(world, land.Camp);
+            for (int i = 0; i < 60; i++) Pass(world, player, 240f, 2f);
+            var living = world.Towns.All.Where(t => t.State != TownState.Left).ToList();
+            TestContext.Out.WriteLine($"{living.Count} living, {world.Towns.All.Count} in all after 60 days");
+            Assert.That(living.GroupBy(t => land.PatchOf(t.Site).First).Max(g => g.Count()), Is.LessThanOrEqualTo(Patch.MostTowns));
+            Assert.That(living.Count, Is.LessThan(40));
         }
 
         [Test]
@@ -135,7 +172,7 @@ namespace Glubina.Core.Tests
             var looks = new HashSet<string>();
             foreach (Race race in Races)
             {
-                Town town = Around(land, 5).First(t => t.Race == race);
+                Town town = Around(land, 9).First(t => t.Race == race);
                 foreach (HouseKind kind in Enum.GetValues(typeof(HouseKind)))
                 {
                     int before = 0;
@@ -206,7 +243,7 @@ namespace Glubina.Core.Tests
         public void TownsLiveLongAndGrow([ValueSource(nameof(Races))] Race race)
         {
             var land = new Land(7);
-            TownSite site = Around(land, 5).First(t => t.Race == race).Site;
+            TownSite site = Around(land, 9).First(t => t.Race == race).Site;
             int great = 0;
             for (int seed = 1; seed <= 20; seed++)
             {
@@ -231,7 +268,7 @@ namespace Glubina.Core.Tests
             var (world, town) = Some(Race.Elf);
             var player = new Body(world, town.Site.Cell);
             Pass(world, player, 2f);
-            Around(world.Land, 4).ToList();
+            Around(world.Land, 6).ToList();
             int people = town.People;
             town.Suffer(20f);
             var heard = new List<(TownNews what, Town town, Town other)>();
@@ -277,7 +314,7 @@ namespace Glubina.Core.Tests
             var land = new Land(7);
             var world = new World(land);
             world.Ensure(land.Camp, 2);
-            Around(land, 4).ToList();
+            Around(land, 6).ToList();
             var player = new Body(world, land.Camp);
             int before = -1, founded = 0;
             for (int i = 0; i < 60 && founded == 0; i++)

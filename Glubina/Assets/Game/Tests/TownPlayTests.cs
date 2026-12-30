@@ -19,8 +19,8 @@ namespace Glubina.Tests
             Land land = World.Land;
             Town best = null;
             float least = float.MaxValue;
-            for (int z = -5; z <= 5; z++)
-            for (int x = -5; x <= 5; x++)
+            for (int z = -10; z <= 10; z++)
+            for (int x = -10; x <= 10; x++)
             {
                 TownSite site = land.SiteIn(x, z);
                 Town town = site == null ? null : land.TownIn(site);

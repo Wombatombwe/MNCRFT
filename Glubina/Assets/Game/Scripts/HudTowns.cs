@@ -158,6 +158,7 @@ namespace Glubina
             Lead(town.Met ? Name(town) : "Дым над крышами", town.Site.Cell, body, yaw);
         }
 
-        const float TownFelt = 260f;
+        /// <summary>Towns are rare, so their smoke is seen from far away.</summary>
+        const float TownFelt = 900f;
     }
 }

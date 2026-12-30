@@ -48,8 +48,8 @@ namespace Glubina.Core.Tests
 
         static void Meet(World world, Race race)
         {
-            for (int z = -5; z <= 5; z++)
-            for (int x = -5; x <= 5; x++)
+            for (int z = -10; z <= 10; z++)
+            for (int x = -10; x <= 10; x++)
                 if (world.Land.SiteIn(x, z) is TownSite site && world.Land.TownIn(site) is Town town && town.Race == race) town.Met = true;
             world.Towns.Notice();
         }

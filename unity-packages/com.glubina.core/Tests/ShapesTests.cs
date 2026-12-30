@@ -474,6 +474,45 @@ high++;
         }
 
         [Test]
+        public void ARoundedBlockLeavesNoSlitBesideAShape([Values(Block.Timber, Block.Bricks, Block.Stone, Block.Planks)] Block whole)
+        {
+            World world = Floor();
+            var light = new LightMap(world);
+            var mesh = new MeshData();
+            var c = new Cell(10, 8, 10);
+            var open = new HashSet<string>();
+            int held = 0;
+            world.Set(c, whole);
+            foreach (var (shape, stuff) in Everything().GroupBy(t => t.shape).Select(g => g.First()))
+            {
+                if (shape == Block.Cube || !Blocks.IsShape(shape)) continue;
+                for (int side = 0; side < 6; side++)
+                for (int pose = 0; pose < 8; pose++)
+                {
+                    Cell n = Cell.Neighbours[side], at = c + n;
+                    world.Set(at, shape, Shapes.Look(stuff, pose));
+                    // Whether what the shape does not draw comes up to the rim of the block.
+                    bool rim = Shapes.Draw(world, at, shape).Any(b => (n.X > 0 ? b.X0 == 0 : n.X < 0 ? b.X1 == 16 : n.Y > 0 ? b.Y0 == 0 : n.Y < 0 ? b.Y1 == 16 : n.Z > 0 ? b.Z0 == 0 : b.Z1 == 16)
+                        && (n.X == 0 && (b.X0 < 1 || b.X1 > 15) || n.Y == 0 && (b.Y0 < 1 || b.Y1 > 15) || n.Z == 0 && (b.Z0 < 1 || b.Z1 > 15)));
+                    Mesher.BuildOne(world, light, c, mesh);
+                    for (int i = 0; i < mesh.VertexCount && rim; i++)
+                    {
+                        if ((mesh.Sides[i] & 7) != side) continue;
+                        held++;
+                        for (int k = 0; k < 3; k++)
+                        {
+                            float v = mesh.Positions[i * 3 + k] * 16f;
+                            if (v != 0f && v != 1f && v != 15f && v != 16f) open.Add($"{shape} {side}");
+                        }
+                    }
+                    world.Set(at, Block.Air);
+                }
+            }
+            Assert.That(open, Is.Empty);
+            Assert.That(held, Is.GreaterThan(1000));
+        }
+
+        [Test]
         public void GatesSideBySideLeaveNoSlit()
         {
             World world = Floor();

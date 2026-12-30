@@ -83,7 +83,9 @@ namespace Glubina.Core
         // ---- Every tick
 
         Cell about;
-        readonly HashSet<Town> asked = new HashSet<Town>();
+        readonly HashSet<(int x, int z)> asked = new HashSet<(int, int)>();
+        /// <summary>So many squares of the grid of towns around the player are looked at ahead.</summary>
+        const int SeenAhead = 3;
 
         internal void Tick(float seconds, Body player, Siege siege)
         {
@@ -94,6 +96,7 @@ namespace Glubina.Core
             {
                 look = 1f;
                 about = player.Feet;
+                LookAhead();
                 Notice();
             }
             beat += seconds / Siege.DayLength;
@@ -113,16 +116,22 @@ namespace Glubina.Core
         internal void Notice()
         {
             foreach (Town town in land.KnownTowns)
-            {
                 if (known.Add(town)) all.Add(town);
-                // Only around the player: one place leads to the next, and the world has no end.
-                if (Flat(town.Site.Cell, about) > SpreadReach || !asked.Add(town)) continue;
-                foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1) })
+        }
+
+        /// <summary>Finds out aside who lives around the player and where others could go: that takes a moment, and one sees smoke from afar.</summary>
+        void LookAhead()
+        {
+            int cx = Land.Floor(about.X, Land.TownStep), cz = Land.Floor(about.Z, Land.TownStep);
+            for (int z = cz - SeenAhead; z <= cz + SeenAhead; z++)
+            for (int x = cx - SeenAhead; x <= cx + SeenAhead; x++)
+            {
+                if (!asked.Add((x, z))) continue;
+                int gx = x, gz = z;
+                Task.Run(() =>
                 {
-                    // Where they could go once is found out aside.
-                    int gx = town.Site.GridX + dx, gz = town.Site.GridZ + dz;
-                    Task.Run(() => { land.SiteIn(gx, gz); });
-                }
+                    if (land.SiteIn(gx, gz) is TownSite site) land.TownIn(site);
+                });
             }
         }
 
@@ -192,8 +201,8 @@ namespace Glubina.Core
             }
         }
 
-        const float SpreadReach = 1000f, CrowdReach = 650f;
-        const int MostNeighbours = 6;
+        const float SpreadReach = 1000f, CrowdReach = 900f;
+        const int MostNeighbours = 3;
 
         /// <summary>How many towns live around a place.</summary>
         int Crowd(Cell c)
@@ -215,10 +224,25 @@ namespace Glubina.Core
                 if (away > FarthestMove || Flat(site.Cell, player) < Unseen || !world.IsUntouched(site) || Own != null && site.Near(Own.Site.Cell.X, Own.Site.Cell.Z, TownSite.OwnReach)) continue;
                 // A strange land is as bad as a long way.
                 if (!Peoples.Likes(town.Race, site.Biome)) away += 450f;
-                if (away >= least || land.TownIn(site) != null) continue;
+                if (away >= least || land.TownIn(site) != null || !HasRoom(site, town)) continue;
                 (least, best) = (away, site);
             }
             return best;
+        }
+
+        /// <summary>Those who move look for land that is not full: no stretch takes more than two towns, and they keep apart.</summary>
+        bool HasRoom(TownSite site, Town mover)
+        {
+            Patch patch = land.PatchOf(site);
+            if (patch == null) return false;
+            int count = 0;
+            foreach (Town town in all)
+            {
+                if (town.State == TownState.Left || town.Own || town == mover && town.State == TownState.Leaving) continue;
+                if (Flat(town.Site.Cell, site.Cell) < Land.TownsApart) return false;
+                if (land.PatchOf(town.Site)?.First == patch.First && ++count >= Patch.MostTowns) return false;
+            }
+            return true;
         }
 
         void Move(Town town, Cell player)

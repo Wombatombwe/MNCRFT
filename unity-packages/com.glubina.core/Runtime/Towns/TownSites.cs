@@ -139,7 +139,7 @@ namespace Glubina.Core
     {
         internal const int TownStep = 300;
         const int TownEdge = TownSite.Reach + 8, TownTries = 26, EnoughPlots = 13, FewestPlots = 9;
-        const float TownsFromCamp = 105f, Peopled = 0.78f;
+        const float TownsFromCamp = 105f;
 
         readonly ConcurrentDictionary<(int x, int z), TownSite> townSites = new ConcurrentDictionary<(int, int), TownSite>();
         /// <summary>Who lives, or has lived, in each place. Null where nobody ever has.</summary>
@@ -173,7 +173,7 @@ namespace Glubina.Core
 
         /// <summary>Who lives in a place, or null. Who has always lived there is known from the seed.</summary>
         internal Town TownIn(TownSite site) => towns.GetOrAdd((site.GridX, site.GridZ), key =>
-            Luck(301, key.x, 0, key.z) > Peopled ? null : Town.Old(site, Bits(Seed + 302, key.x, key.z), Luck(303, key.x, 0, key.z), Now));
+            !IsPeopled(site) ? null : Town.Old(site, Bits(Seed + 302, key.x, key.z), Luck(303, key.x, 0, key.z), Now));
 
         internal void Settle(Town town) => towns[(town.Site.GridX, town.Site.GridZ)] = town;
 
