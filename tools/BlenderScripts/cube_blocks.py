@@ -4,23 +4,27 @@ import math
 
 import numpy as np
 
-from voxel_block import EMPTY, N, SIDES, Stuff, VoxelBlock
+from voxel_block import EMPTY, LOOKS_BESIDE, N, NEXT, SIDES, Stuff, VoxelBlock, patches
 
-MOSS = Stuff("24401a 356020 4b7f2a 6b9f38 93c04e", 1.1)
-IRON = Stuff("1b2027 2c343d 434e59 5f6c78 8b98a4", 0.22)
-BRASS = Stuff("5a3a10 8a5f1c b98a32 dfb65a f8e09a", 0.4)
+# Muted, and near to one another: the shapes and their shadows are what one should see, not single cells.
+MOSS = Stuff("3c5629 4b6932 5c7c3d 6f904b", 0.5)
+IRON = Stuff("343b43 434b55 535c67 66707b 7c8691", 0.3, 0.08)
+BRASS = Stuff("6d5429 876a35 a28246 bb9a5b d0b377", 0.3, 0.08)
 
 
-def moss(block, spots, least=0.55):
-    """Moss that creeps along the joints and over the stones by them. spots: (cell, reach)."""
+def moss(block, spots):
+    """Moss that creeps out of the joints, in patches with a ragged edge that thin out downwards. spots: (cell, reach)."""
     for at in np.ndindex(N, N, N):
         if 0 not in at and N - 1 not in at:
             continue
+        joint = block.cells[at] == EMPTY
+        by = any(block.cells[tuple((a + s) % N for a, s in zip(at, step))] == EMPTY for step in NEXT)
         for middle, reach in spots:
-            far = math.sqrt(sum(min(abs(a - m), N - abs(a - m)) ** 2 for a, m in zip(at, middle)))
-            joint = block.cells[at] == EMPTY
-            if far < reach * (1.25 if joint else 0.8) and block.rng.random() < least + (0.3 if joint else 0):
+            away = [min(abs(a - m), N - abs(a - m)) for a, m in zip(at, middle)]
+            far = math.sqrt(away[0] ** 2 + away[1] ** 2 + (away[2] * 0.7) ** 2) + 1.6 * block.patches[at] + block.rng.uniform(-0.6, 0.6)
+            if far < reach * (1.2 if joint or by else 0.75):
                 block.dot(at, "moss", 0.4 if at[2] == N - 1 else 0.0)
+                block.part[at] = 3000
 
 
 def chip(block, many):
@@ -34,19 +38,32 @@ def chip(block, many):
         block.dot(corners[k], None)
 
 
+def lumps(looks, many, least=7.0):
+    """Middles for so many lumps in each of the looks, none too near to another, the neighbours' included."""
+    rng, places = np.random.default_rng(8), [[] for _ in range(looks)]
+    while min(len(p) for p in places) < many:
+        look = min(range(looks), key=lambda k: len(places[k]))
+        at = rng.uniform(0, N, 3)
+        around = [np.add(p, [(c - 1) * N for c in to]) for to in np.ndindex(3, 3, 3)
+                  for p in places[(look + sum((c - 1) * s for c, s in zip(to, LOOKS_BESIDE))) % looks]]
+        if all(np.linalg.norm(at - p) > least for p in around):
+            places[look].append(at)
+        else:
+            least *= 0.998
+    return places
+
+
 def stone(variant=0):
-    block = VoxelBlock("Block_Stone", dict(stone=Stuff("3f434c 565b66 6f7581 8a909c a9aeb8", 0.38), mortar=Stuff("25272d 30333a 3c4048", 0.6), moss=MOSS), 11)
-    # The stones lie alike in all of them, so they go on in each other; what is broken off and grown over differs.
-    block.rubble([(2, 3, 4), (10, 2, 12), (6, 11, 9), (13, 9, 3), (1, 13, 14), (12, 14, 10), (5, 6, 15), (9, 6, 6)], "stone", "mortar", tones=(-0.55, 0.45))
-    block.rng = np.random.default_rng([11, variant])
-    chip(block, 12)
-    moss(block, ([((12, 0, 8), 2.6), ((5, 9, 15), 2.6), ((15, 9, 6), 2.4)], [], [((3, 15, 4), 2.4), ((11, 11, 15), 2.4)], [((15, 4, 9), 2.2)])[variant], 0.3)
+    block = VoxelBlock("Block_Stone", dict(stone=Stuff("545a64 626974 717884 818894 9198a3", 0.55, 0.14), mortar=Stuff("393d45 454a53 525862", 0.3), moss=MOSS), 11, variant)
+    block.rubble(lumps(4, 5), variant, "stone", "mortar", sunk=0.7)
+    chip(block, 6)
+    moss(block, ([((12, 0, 8), 2.3), ((5, 9, 15), 2.3), ((15, 9, 6), 2.0)], [], [((3, 15, 4), 2.0), ((11, 11, 15), 2.3)], [((15, 4, 9), 2.0)])[variant])
     return block, block.seal("mortar")
 
 
 def planks(variant=0):
     """Long boards, nailed flat round the block: whole lengths, straight seams and the grain along them."""
-    block = VoxelBlock("Block_OakPlanks", dict(oak=Stuff("6a3f1d 8a572b a97040 c48b50 dcae70", 0.7, grain="round"), knot=Stuff("4a2a12 5e371a 74461f", 0.4), gap=Stuff("2a180d 3a2314 4a2e1a", 0.4), nail=Stuff("23262c 343941 4a515b", 0.3), moss=MOSS), 5)
+    block = VoxelBlock("Block_OakPlanks", dict(oak=Stuff("73502f 845e39 957045 a68052 b69262", 0.45, 0.1, grain="round"), knot=Stuff("5a3d24 6a492c 7a5735", 0.2), gap=Stuff("3a2819 473221 543d29", 0.2), nail=Stuff("3f444b 50565e 646b74", 0.1), moss=MOSS), 5, variant)
     block.box((0, 0, 0), (N, N, N), "gap")
     seams, last = (4, 9, 14), N - 1
     rng = np.random.default_rng([5, variant])
@@ -54,7 +71,7 @@ def planks(variant=0):
         for k, seam in enumerate(seams):
             low = seams[k - 1] + 1
             rows = [v % N for v in range(low, low + (seam - low) % N)]
-            tone = (-0.5, 0.45, -0.05)[(k + side // 4) % 3]
+            tone = (-0.45, 0.4, -0.05)[(k + side // 4) % 3]
             for v in rows:
                 if side > 3 or v < last:
                     block.on(side, 0, v, N, v + 1, 0, 1, "oak", tone)
@@ -63,65 +80,71 @@ def planks(variant=0):
     for side in range(6):
         for seam in seams:
             block.on(side, 0, seam, N, seam + 1, 0, 1, None)
-    # Few ends, one to a side, each held by two nails; knots in the boards that have none.
+    # Few ends, one to a side, each held by two nails; knots in the boards that have none; edges worn here and there.
     for side in range(6):
         k = (side + variant) % 2
         low, high, u = seams[k] + 1, seams[k + 1], int(rng.integers(5, 11))
         block.on(side, u, low, u + 1, high, 0, 1, None)
         for x in (u - 2, u + 2):
-            block.on(side, x, low + 1, x + 1, low + 2, 0, 1, "nail", 0.3)
+            block.on(side, x, low + 1, x + 1, low + 2, 0, 1, "nail", 0.2)
         low, u = seams[1 - k] + 1, int(rng.integers(3, 12))
         block.on(side, u, low + 1, u + 2, low + 3, 0, 1, "knot")
+        for seam in seams:
+            u = int(rng.integers(1, 12))
+            if rng.random() < 0.6 and seam + 1 < N - 1:
+                block.on(side, u, seam + 1, u + int(rng.integers(2, 4)), seam + 2, 0, 1, None)
     if variant == 0:
-        moss(block, [((2, 0, 4), 2.0)], 0.3)
+        moss(block, [((2, 0, 4), 1.7)])
     return block, block.seal("gap")
 
 
 def turf(variant=0):
-    block = VoxelBlock("Block_Turf", dict(earth=Stuff("38271b 4c3626 624733 7a5b42 957457", 0.5), pebble=Stuff("5b5d63 74777e 8f939b acb0b8", 0.4), root=Stuff("8a6a44 a88658 c6a574", 0.4), turf=Stuff("2c5a18 3d7721 53942b 70b03a 95cb55", 0.8), petal=Stuff("f0c040 f8dc70 fff2b0", 0.3), white=Stuff("d8dce8 eef0f8 ffffff", 0.3)), 23 + variant)
+    """Sod on earth: a lawn of two heights in soft patches, whose edge hangs over the earth in steps, with its shadow under it."""
+    block = VoxelBlock("Block_Turf", dict(earth=Stuff("4b3829 5a4533 69523d 796149 8a7157", 0.6, 0.15), pebble=Stuff("5f5d59 6e6c68 7f7d78 908e88", 0.2, 0.1), root=Stuff("6f573d 806648 917655", 0.2), turf=Stuff("41632b 4e7431 5d8539 6d9543 7fa550", 0.7, 0.2)), 23, variant)
     block.box((0, 0, 0), (N, N, N), "earth")
+    # All of the earth is one part: its patches run on without edges.
     rng = block.rng
-    # Clods, each with a shade of its own.
-    for _ in range(90):
-        at, size = rng.integers(0, N, 3), rng.integers(2, 5, 3)
-        block.box(at, at + size, "earth", rng.uniform(-1, 1))
     for side in range(4):
-        for _ in range(3):
-            u, v = rng.integers(1, 12), rng.integers(1, 8)
-            block.on(side, u, v, u + rng.integers(2, 4), v + rng.integers(1, 3), 0, 2, "pebble", rng.uniform(-0.4, 0.4))
-        for _ in range(5):
-            u, v = rng.integers(1, 14), rng.integers(1, 10)
-            block.on(side, u, v, u + rng.integers(1, 3), v + 1, 0, 1, None)
-        u, v = int(rng.integers(3, 12)), 9
-        for _ in range(6):
+        # Hollows where a clod has fallen out, stones set in the earth, a root.
+        for _ in range(2):
+            u, v = rng.integers(1, 11), rng.integers(1, 8)
+            wide, cut = rng.integers(3, 6), rng.integers(0, 2)
+            for left, right, row in ((u, u + wide, v), (u + 1, u + wide - cut, v + 1)):
+                block.on(side, left, row, right, row + 1, 1, 2, "earth", 0.45)
+                block.part[block.part == block.parts] = 1
+                block.on(side, left, row, right, row + 1, 0, 1, None)
+        for _ in range(2):
+            u, v = rng.integers(1, 11), rng.integers(1, 7)
+            block.on(side, u, v, u + 3, v + 2, 0, 2, "pebble", rng.uniform(-0.3, 0.3))
+            block.on(side, u + 2, v + 1, u + 3, v + 2, 0, 1, None)
+        u = int(rng.integers(3, 12))
+        for v in range(8, 3, -1):
             block.on(side, u, v, u + 1, v + 1, 0, 1, "root")
-            v, u = v - 1, min(max(u + int(rng.integers(-1, 2)), 1), 14)
+            u = min(max(u + int(rng.integers(-1, 2)), 1), 14)
     block.box((0, 0, 13), (N, N, N), "turf")
-    # Blades hang over the edge, here and there with a shadow under them.
     for side in range(4):
-        long = 2
-        for u in range(N):
-            long = min(max(long + int(rng.integers(-2, 3)), 0), 4)
-            block.on(side, u, 13 - long, u + 1, 13, 0, 1, "turf", rng.uniform(-0.6, 0.6))
-            if 0 < u < 15 and rng.random() < 0.4:
-                block.on(side, u, 12 - long, u + 1, 13 - long, 0, 1, None)
-    # Tufts: lawn of two heights.
-    for x in range(N):
-        for y in range(N):
-            if rng.random() < 0.3:
-                block.dot((x, y, 15), None)
-            else:
-                block.tone[x, y, 15] = rng.uniform(-0.5, 0.9)
-    for x, y in ([(3, 4), (11, 10)], [], [(8, 5)])[variant]:
-        for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            block.dot((x + a, y + b, 15), "white", 0.5)
-        block.dot((x, y, 15), "petal", 0.3)
+        # Tongues of sod, two or three cells wide, and the shade below them.
+        u = 0
+        while u < N:
+            wide, long = int(rng.integers(2, 4)), int(rng.integers(0, 4))
+            block.on(side, u, 13 - long, min(u + wide, N), 13, 0, 1, "turf", -0.12 * long)
+            block.part[block.part == block.parts] = 2000
+            block.on(side, max(u, 1), 12 - long, min(u + wide, N - 1), 13 - long, 0, 1, None)
+            u += wide
+    block.part[:, :, 13:] = 2000
+    low = patches(900 + variant, 900, 4)[:, :, 0]
+    for x, y in np.ndindex(N, N):
+        if low[x, y] < -0.5:
+            block.dot((x, y, 15), None)
+            block.part[x, y, 14] = 2000
+        elif rng.random() < 0.08:
+            block.tone[x, y, 15] = 0.7
     return block, block.seal("turf")
 
 
 def boiler():
-    copper = Stuff("5c2614 8c3f22 b95c34 dc8152 f4ab7c", 0.25)
-    block = VoxelBlock("Block_Boiler", dict(iron=IRON, copper=copper, brass=BRASS, patina=Stuff("2a5a4c 3f7d69 5fa58c 8cc8ae", 0.6), black=Stuff("101216 191c22 252a32", 0.5), ember=Stuff("d8400c f4701a ffa030 ffd060", 1.0, glows=True), dial=Stuff("d8ccb0 ece2ca fbf6e6", 0.3), red=Stuff("6e120c a32318 cf3f2a ec6a4c", 0.4), moss=MOSS), 31)
+    copper = Stuff("743f2a 8a4e34 a05f41 b47250 c78a67", 0.35, 0.08)
+    block = VoxelBlock("Block_Boiler", dict(iron=IRON, copper=copper, brass=BRASS, patina=Stuff("4a6b60 5a7d70 6c9082 82a596", 0.4, 0.1), black=Stuff("23272d 2d3239 393f47", 0.2, 0.05), ember=Stuff("c8501c e0702a f09a44 f6bd68", 0.6, 0.1, glows=True), dial=Stuff("c4baa2 d6cdb6 e6dfcb", 0.1, 0.05), red=Stuff("6c2a23 86372d a04a3c b55f4e", 0.2, 0.05), moss=MOSS), 31)
     block.box((0, 0, 0), (N, N, N), "iron")
     for side in range(4):
         # The belly: sheets of copper behind an iron frame, held by a hoop.
@@ -156,7 +179,7 @@ def boiler():
             block.on(side, 3, 4, 8, 5, 0, 1, "black")
         # Copper turns green where water stands.
         for u in range(2, 14):
-            for v in range(2, 2 + int(block.rng.integers(0, 4))):
+            for v in range(2, 2 + int(np.clip(1.5 + 2 * block.patches[u, side * 4, 0], 0, 3))):
                 at = [0, 0, v]
                 normal, right, _ = SIDES[side]
                 axis = 0 if normal[0] else 1

@@ -12,7 +12,7 @@ namespace Glubina.Project.Editor
         bool IsProjectArt => assetPath.StartsWith(ArtFolder, System.StringComparison.Ordinal);
 
         /// <summary>Raise this after changing the rules below, so existing files are imported again.</summary>
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
         void OnPreprocessTexture()
         {
@@ -34,6 +34,7 @@ namespace Glubina.Project.Editor
             importer.importNormals = ModelImporterNormals.Calculate;
             importer.normalSmoothingAngle = FlatShadingAngle;
             importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
+            importer.materialLocation = ModelImporterMaterialLocation.InPrefab;
             importer.importCameras = false;
             importer.importLights = false;
             // Models without bones get no Animator.

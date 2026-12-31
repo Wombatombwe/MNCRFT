@@ -10,6 +10,7 @@ namespace Glubina
 {
     /// <summary>
     /// The parts that tools/assets/solid.py has put blocks together from: stones, boards, bricks. Here they get into the meshes of the game.
+    /// Blocks in the cube style come from tools/BlenderScripts/cube_blocks_to_game.py. Their pieces are flat and know which way they face.
     /// </summary>
     static class Solids
     {
@@ -27,7 +28,11 @@ namespace Glubina
             public uint[] Stirs;
             /// <summary>The sides of the block each corner is pulled to when another block lies there, one bit for each: so parts that go on in it meet without a slit.</summary>
             public byte[] Pulled;
+            /// <summary>The side all its triangles face, or -1 for a piece that is lit as the side it is seen from.</summary>
+            public int Facing;
         }
+
+        const float CellsPerBlock = 16f;
 
         static SolidModel[] models;
         static Piece[][][] pieces;
@@ -71,10 +76,11 @@ namespace Glubina
                     var all = pieces[i][v] = new Piece[from.ReadUInt16()];
                     for (int p = 0; p < all.Length; p++)
                     {
-                        int count = from.ReadByte();
+                        // In the upper half: one more than the side it faces.
+                        int head = from.ReadByte(), count = head & 15, facing = (head >> 4) - 1;
                         byte[] sides = from.ReadBytes(6);
                         Array.Resize(ref sides, count);
-                        var piece = all[p] = new Piece { Sides = sides, Corners = new Vector3[from.ReadUInt16()], Triangles = new ushort[from.ReadUInt16() * 3] };
+                        var piece = all[p] = new Piece { Sides = sides, Facing = facing, Corners = new Vector3[from.ReadUInt16()], Triangles = new ushort[from.ReadUInt16() * 3] };
                         piece.Pulled = new byte[piece.Corners.Length];
                         for (int k = 0; k < piece.Corners.Length; k++)
                         {
@@ -84,11 +90,13 @@ namespace Glubina
                         // Blender is right-handed, Unity is not.
                         for (int k = 0; k < piece.Triangles.Length; k += 3) (piece.Triangles[k], piece.Triangles[k + 2], piece.Triangles[k + 1]) = (from.ReadUInt16(), from.ReadUInt16(), from.ReadUInt16());
                         if (leaves) piece.Stirs = Array.ConvertAll(piece.Corners, at => Stir(sides[0], at));
+                        // The wall of a hollow has the colour of the cell it belongs to, so its picture is taken half a cell further in.
+                        Vector3 inward = facing < 0 ? Vector3.zero : Outward[facing] * (-0.5f / CellsPerBlock);
                         piece.Places = new Vector2[count][];
                         piece.Pictures = new Halves[count][];
                         for (int k = 0; k < count; k++)
                         {
-                            piece.Places[k] = Array.ConvertAll(piece.Corners, at => PlaceOn(sides[k], at));
+                            piece.Places[k] = Array.ConvertAll(piece.Corners, at => PlaceOn(sides[k], at + inward));
                             piece.Pictures[k] = Array.ConvertAll(piece.Places[k], at => Picture(model.Picture + v * 6 + sides[k], sides[k], at));
                         }
                     }
@@ -175,6 +183,7 @@ namespace Glubina
                         while (seen < piece.Sides.Length && (solid.Sides >> piece.Sides[seen] & 1) == 0) seen++;
                         if (seen == piece.Sides.Length) continue;
                         int side = piece.Sides[seen], many = piece.Corners.Length;
+                        uint normal = Packed[piece.Facing < 0 ? side : piece.Facing];
                         Light(around, side, 1f);
                         Room(many, piece.Triangles.Length);
                         Vector2[] places = piece.Places[seen];
@@ -197,7 +206,7 @@ namespace Glubina
                             corner.At.x = origin.x + at.x;
                             corner.At.y = origin.y + at.y;
                             corner.At.z = origin.z + at.z;
-                            corner.Normal = piece.Stirs == null ? Packed[side] : Packed[side] | piece.Stirs[k];
+                            corner.Normal = piece.Stirs == null ? normal : normal | piece.Stirs[k];
                             corner.Shade = Blend(place);
                         }
                         foreach (ushort k in piece.Triangles) triangles[last++] = count + k;
