@@ -1735,10 +1735,11 @@ def bake():
             if objects[i].name.startswith("grass"): shine = green(c_)
             cells[(i, s)] = (np.concatenate([c_[..., :3], 1 - shine], -1), np.concatenate([n[..., right:right + 1] * 0.5 + 0.5, n[..., up:up + 1] * 0.5 + 0.5, part(rest)[..., :1], 1 - deep[..., :1]], -1))
     if TILES:
-        for size, *pair in ((512, "sculpt_more", "sculpt_more_relief"), (256, "blocks_more", "more_relief")):
+        many = next((i for i, o in enumerate(objects) if o.name == "bamboo0"), -1)      # drawn in parts, a later one has none of these
+        for size, *pair in () if many < 0 else ((512, "sculpt_more", "sculpt_more_relief"), (256, "blocks_more", "more_relief")):
             for k, name in enumerate(pair):
                 sheet = np.array(Image.open(out / f"{name}.png").convert("RGBA"))
-                many = [o.name for o in objects].index("bamboo0"); extra = {many: many + 3}      # the leaves come between
+                extra = {many: many + 3}      # the leaves come between
                 for i in range(many + 1):
                     row, column = divmod(FIRST + extra.get(i, i) - 64, ACROSS); picture = cells[(i, 4)][k].reshape(size, CELL // size, size, CELL // size, 4).mean((1, 3))
                     y = len(sheet) - (row + 1) * size; sheet[y:y + size, column * size:(column + 1) * size] = np.clip(picture * 255 + 0.5, 0, 255)
