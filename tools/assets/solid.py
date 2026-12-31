@@ -1609,6 +1609,7 @@ OLD = dict(planks=(29, 1), birchboards=(94, 1), spruceboards=(95, 1), cherryboar
 CELL, PAD, ACROSS, DEEP = 256, 32, 8, 0.12
 # The tile of the first of these stuffs, see Stuffs.cs.
 FIRST = 109
+WHOLE = GAME
 if TILES: CELL, PAD, GAME = 512, 64, [(n, b, stuff, 1) for n, b, stuff, _ in GAME if stuff >= 29] + [("bamboo", 230, 0, 1)] + [(n, 0, 0, many) for n, (_, many) in OLD.items()]
 # Sides as in Cell.Neighbours of the game, whose y is up: out, right and up of the picture, all in the axes of Blender.
 SIDES = [((1, 0, 0), 1, 2), ((-1, 0, 0), 1, 2), ((0, 0, 1), 0, 1), ((0, 0, -1), 0, 1), ((0, 1, 0), 0, 2), ((0, -1, 0), 0, 2)]
@@ -1762,6 +1763,7 @@ def bake():
                 row, column = divmod(tile & 63, ACROSS); picture = cells[(i, 4)][k].reshape(wide, CELL // wide, wide, CELL // wide, 4).mean((1, 3))
                 y, x = len(sheet) - (row + 1) * 512 + (0 if v > 1 or four == 1 else 256), column * 512 + (v & 1) * 256
                 sheet[y:y + wide, x:x + wide] = np.clip(picture * 255 + 0.5, 0, 255)
+            clay_top(out, sheets[1], ("sculpt_solid", "sculpt_solid_relief")[k])
             for name, sheet in zip(pair, sheets): Image.fromarray(sheet).save(out / f"{name}.png")
         return
     if len(sys.argv) > 2:
@@ -1799,6 +1801,13 @@ def store(sheet, out, name):
         part = sheet[max(len(sheet) - (k + 1) * side, 0):len(sheet) - k * side]; full = np.zeros((side, side, 4), np.uint8)
         if len(part): full[-len(part):] = part
         Image.fromarray(full).save(out / f"{name.replace('solid', n)}.png")
+def clay_top(out, sheet, name):
+    """The top of the shapes of clay is that of the block: its two pictures from above, two by two."""
+    all_ = stored(out, name); first = sum(g[3] for g in WHOLE[:[g[0] for g in WHOLE].index("clay")]) * 6 + 2
+    row, column = divmod(77 - 64, 8); y, x = len(sheet) - (row + 1) * 512, column * 512
+    for i in range(4):
+        tile, quarter = divmod(first + (i & 1 ^ i >> 1) * 6, 4); r, c = divmod(tile, 8); r = len(all_) - (r + 1) * 512 + (1 - (quarter >> 1)) * 256; c = c * 512 + (quarter & 1) * 256
+        sheet[y + (i >> 1) * 256:y + (i >> 1) * 256 + 256, x + (i & 1) * 256:x + (i & 1) * 256 + 256] = all_[r:r + 256, c:c + 256]
 def green(c):
     """How much of a picture is grass. The game tints it as it does all that is green."""
     return np.clip((c[..., 1:2] - np.maximum(c[..., :1], c[..., 2:3])) * 9 - 0.35, 0, 1)
