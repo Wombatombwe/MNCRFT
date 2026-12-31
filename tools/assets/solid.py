@@ -1228,7 +1228,7 @@ def bake():
     for sheet, name in zip(sheets, names): store(sheet, out, name)
     (out / "solid_parts.bytes").write_bytes(data); print("TILES", tiles, "BYTES", len(data))
 # A smooth face turns white when the lantern stands before it, so these are kept from being as smooth as they are.
-SHINY = {**dict.fromkeys("obsidian jade marble rubyore emeraldore obsidianbricks jadebricks marblebricks rubybricks emeraldbricks".split(), 0.45), "silverplates": 0.55}
+SHINY = {**dict.fromkeys("jade marble emeraldore jadebricks marblebricks rubybricks emeraldbricks".split(), 0.45), "obsidian": 0.3, "obsidianbricks": 0.3, "rubyore": 0.3, "silverplates": 0.55}
 cells = {}
 def stored(out, name):
     """Both sheets as one again."""

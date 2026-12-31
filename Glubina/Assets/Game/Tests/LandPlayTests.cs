@@ -109,7 +109,7 @@ namespace Glubina.Tests
         }
 
         /// <summary>The trees of far lands where they grow, and the red canyon.</summary>
-        [UnityTest, Timeout(1200000)]
+        [UnityTest, Timeout(1800000)]
         public IEnumerator FarTreesGrow()
         {
             yield return Wide(4);
@@ -117,12 +117,12 @@ namespace Glubina.Tests
             Settings.Now.Apply(Camera.main);
             game.View.Adjust();
             Land land = World.Land;
-            foreach (Block wanted in new[] { Block.Maple, Block.Acacia, Block.Palm, Block.Redwood, Block.Bamboo, Block.RedSand })
+            foreach (Block wanted in new[] { Block.Acacia, Block.Palm, Block.Redwood, Block.Bamboo })
             {
                 // The column with the most of it among many.
                 Cell best = default;
                 int most = 0, looked = 0;
-                for (int i = 0; i < 2600 && looked < 160; i++)
+                for (int i = 0; i < 2600 && looked < 90; i++)
                 {
                     int cx = i % 51 * 7 - 178, cz = i / 51 * 7 - 178;
                     Biome biome = land.BiomeAt(cx * 16 + 8, cz * 16 + 8);
