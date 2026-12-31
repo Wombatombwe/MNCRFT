@@ -154,6 +154,31 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
+        public void TheHallKeepsItsRunes()
+        {
+            try
+            {
+                Mesher.Use(new[] { new SolidModel { Block = Block.Vault, Variants = 1, Inset = new float[6] } });
+                var world = new World(32, 16, 32) { Heart = new Cell(16, 4, 16) };
+                Cell rune = world.Heart + new Cell(7, -1, 0), plain = world.Heart + new Cell(3, -1, 0);
+                world.Set(rune, Block.Vault);
+                world.Set(plain, Block.Vault);
+                var found = new List<Solid>();
+                int runes = 0;
+                for (int x = 0; x < 2; x++)
+                {
+                    var mesh = new MeshData();
+                    Mesher.Build(world, new LightMap(world), new Cell(x, 0, 1), mesh, true);
+                    found.AddRange(mesh.Solids);
+                    runes += mesh.Tiles.Count(t => t == Mesher.RuneTile);
+                }
+                Assert.That(found.Count, Is.EqualTo(1), "only the plain one is made of parts");
+                Assert.That(runes, Is.GreaterThan(0));
+            }
+            finally { Mesher.Use(Array.Empty<SolidModel>()); }
+        }
+
+        [Test]
         public void BlocksOfPartsKnowTheirNeighbours()
         {
             float[] Deep(float d) => Enumerable.Repeat(d, 6).ToArray();

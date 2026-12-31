@@ -2,8 +2,8 @@
 Blocks put together from solid parts: stones, boards, bricks, plates. The game gets their shapes for what is near, and
 pictures of all six sides, which lie on those shapes and, further off, on plain faces.
 
-Usage: solid.py RESOURCES_DIR             writes Textures/sculpt_solid.png, sculpt_solid_more.png, their _relief.png and solid_parts.bytes (about 25 minutes; needs OpenEXR)
-       solid.py --tiles RESOURCES_DIR     puts the fronts of what is made of the stuffs of the nature set into the atlases, for stairs, fences and the like; after sculpt.py
+Usage: solid.py RESOURCES_DIR             writes the four sheets Textures/sculpt_solid*.png, their _relief.png and solid_parts.bytes (about an hour; needs OpenEXR)
+       solid.py --tiles RESOURCES_DIR     puts the fronts of what the stuffs are into the atlases, for stairs, fences and the like; after sculpt.py
        solid.py --look OUT_DIR [NAME,...]  pictures to look at while working; "pile" is a small building
        SINCE=NAME solid.py RESOURCES_DIR   the same, but keeps the pictures of everything before this one as they are;
                                          with UNTIL=NAME too also of that one and all after it
@@ -152,6 +152,59 @@ M = {
  "gold": material("gold", ["6a430c", "b07a1c", "e8b440", "ffdc7c", "fff6d0"], "metal", 0.28, 0.85, worn=0.4, bump=0.06),
  "redleaf": material("redleaf", ["5c0f0a", "a5231a", "dd4a22", "f58a34", "ffd070"], rough=0.8, worn=0.2, bump=0.1),
  "straw": material("straw", ["6b5a26", "a08a3c", "cdb75c", "eadb8e"], rough=0.9, worn=0.2, bump=0.1),
+ # What the game began with.
+ "pebble": material("pebble", ["4a3f38", "7d6b5e", "aa9280", "cfbba6", "f0e4d4"], worn=0.3, bump=0.2),
+ "coal": material("coal", ["060608", "121317", "24262d", "474b57", "a2a8b8"], rough=0.3, worn=0.6, bump=0.12, fine=0.7),
+ "rawiron": material("rawiron", ["5a3220", "99593a", "cf8e68", "eebd9a", "fff0e0"], "metal", 0.5, 0.35, worn=0.5, bump=0.25),
+ "slate": material("slate", ["19222d", "2c3a4b", "455770", "647a94", "a0b4c8"], "beds", 0.75, worn=0.35, bump=0.35),
+ "basalt": material("basalt", ["0e0e15", "1c1c28", "303042", "4a4a62", "80809c"], worn=0.35, bump=0.3),
+ "deeprock": material("deeprock", ["060608", "0f0f13", "1a1a20", "2a2a32", "4a4a56"], worn=0.4, bump=0.35),
+ "blood": material("blood", ["2a0406", "5e0a0c", "96181a", "cc3a30", "ff8a70"], rough=0.35, worn=0.4, bump=0.15),
+ "heart": material("heart", ["c02810", "f86828", "ffb060", "fff0c8"], rough=0.25, worn=0.4, bump=0.03, glow=1.0 if LOOK else 0.3, fine=0.5),
+ "flesh": material("flesh", ["191024", "33204a", "543872", "7e5c9e", "bc9cd2"], rough=0.55, worn=0.2, bump=0.35),
+ "spore": material("spore", ["1a7a90", "3cc0d0", "8cf0f0", "f0ffff"], rough=0.4, worn=0.1, bump=0.03, glow=0.9 if LOOK else 0.3, fine=0.5),
+ "sand": material("sand", ["a8843f", "cdab66", "e4ca8b", "f3e0b0", "fff5d8"], rough=1.0, worn=0.1, bump=0.5, fine=2.6),
+ "sandrock": material("sandrock", ["8a6430", "bb9252", "dcb878", "eed49c", "fdf0cc"], "beds", 0.95, worn=0.3, bump=0.5),
+ "terra": material("terra", ["561f10", "8a3a21", "b65734", "d57a50", "f2ae88"], "beds", 0.9, worn=0.3, bump=0.35),
+ "pale": material("pale", ["8c6f54", "bb9877", "dbbd99", "efdabd", "fff8ea"], "beds", 0.9, worn=0.3, bump=0.35),
+ "snow": material("snow", ["9ab2d6", "c6d8ee", "e4eef9", "f6fafe", "ffffff"], rough=0.8, worn=0.1, bump=0.25, fine=1.6),
+ "ice": material("ice", ["3f86b8", "74b2da", "a0d2ee", "cdecfb", "ffffff"], rough=0.3, worn=0.6, bump=0.04, fine=0.45),
+ "frost": material("frost", ["1c58c0", "3c90ec", "80c8ff", "d8f4ff"], rough=0.3, worn=0.5, bump=0.03, glow=0.6 if LOOK else 0.3, fine=0.4),
+ "mud": material("mud", ["1a110b", "2f2118", "473428", "614b3b", "8d7663"], rough=0.6, worn=0.15, bump=0.4, fine=0.9),
+ "mycel": material("mycel", ["2a2030", "4a3a52", "705c78", "9a86a2", "d0c2d6"], worn=0.15, bump=0.6, fine=1.4),
+ "ash": material("ash", ["1a1a1d", "35353a", "56565c", "7d7d83", "aeaeb3"], rough=1.0, worn=0.1, bump=0.55, fine=2.4),
+ "amethyst": material("amethyst", ["2c0e68", "5c28b4", "9458ec", "cca0ff", "f8ecff"], rough=0.3, worn=0.6, bump=0.03, glow=0.45, fine=0.4),
+ "birchbark": material("birchbark", ["6b645c", "b4ada2", "dcd7cc", "f2efe6", "ffffff"], "bark", 0.85, worn=0.2, bump=0.25),
+ "birch": material("birch", ["8a6a3c", "bc9a64", "dfc490", "f0dcb0", "fff4d8"], "wood", 0.65, worn=0.25, bump=0.3),
+ "sprucebark": material("sprucebark", ["1a120d", "35261b", "553e2d", "785b43", "a08367"], "bark", 0.95, worn=0.3, bump=0.9),
+ "spruce": material("spruce", ["33200f", "5a3c20", "80592f", "a67c48", "d0a872"], "wood", 0.7, worn=0.28, bump=0.35),
+ "cherrybark": material("cherrybark", ["230d12", "471f28", "6d3541", "93525d", "c08088"], "bark", 0.7, worn=0.3, bump=0.5),
+ "cherry": material("cherry", ["6e2c30", "a0504e", "cc7c74", "e6a698", "fad2c4"], "wood", 0.6, worn=0.25, bump=0.3),
+ "stalkbark": material("stalkbark", ["7d705c", "b3a58c", "d8ccb2", "ece4d0", "fdf9ee"], "bark", 0.85, worn=0.25, bump=0.5),
+ "stalk": material("stalk", ["7a8468", "a5b08e", "c8d2b0", "e0e8cc", "f8fcec"], "wood", 0.75, worn=0.25, bump=0.3),
+ "charbark": material("charbark", ["080706", "151210", "26211e", "3d3633", "6e6560"], "bark", 0.95, worn=0.45, bump=0.9),
+ "char": material("char", ["0e0b0a", "1e1917", "322b28", "4a413d", "786c66"], "wood", 0.8, worn=0.35, bump=0.4),
+ "petal": material("petal", ["c86484", "e898b0", "f8c4d2", "ffe4ea", "ffffff"], rough=0.8, worn=0.1, bump=0.05),
+ "needle": material("needle", ["0c2a20", "1a4a38", "2f6c50", "4f926e", "88c09c"], rough=0.8, worn=0.2, bump=0.1),
+ "cactus": material("cactus", ["16381a", "2a6428", "459038", "6cb850", "acdf84"], rough=0.6, worn=0.25, bump=0.15, fine=0.7),
+ "redcap": material("redcap", ["560a0c", "921616", "c82c22", "e8583e", "ffa080"], rough=0.45, worn=0.2, bump=0.08, fine=0.5),
+ "bluecap": material("bluecap", ["0c2c6c", "1a56ac", "3488e0", "6cb8fa", "c0e8ff"], rough=0.45, worn=0.2, bump=0.08, fine=0.5),
+ "cream": material("cream", ["b8a888", "dccfb2", "f0e8d2", "fdfaf0"], rough=0.8, worn=0.15, bump=0.25),
+ "fruit": material("fruit", ["b85a0c", "ec9820", "ffcc54", "fff2b8"], rough=0.4, worn=0.4, bump=0.03, glow=0.5 if LOOK else 0.3, fine=0.4),
+ "rune": material("rune", ["1c8c98", "44ccd4", "98f2f0", "f0ffff"], rough=0.4, worn=0.1, bump=0.02, glow=0.8 if LOOK else 0.26, fine=0.4),
+ "hall": material("hall", ["17152a", "2b2845", "443f66", "655f8c", "a29cc4"], rough=0.5, worn=0.4, bump=0.2, fine=0.8),
+ "olden": material("olden", ["324248", "536a72", "7a949b", "a2bac0", "d8e8ea"], rough=0.7, worn=0.4, bump=0.25),
+ "thatch": material("thatch", ["6a4c16", "a07a2c", "cda848", "e8cb72", "faeab0"], "wood", 0.9, worn=0.2, bump=0.4),
+ "sandash": material("sandash", ["6e4c22", "a87e44", "d2aa6a", "e9cb92", "fbeac4"], worn=0.3, bump=0.35),
+ "darkash": material("darkash", ["121218", "23232d", "393946", "535364", "84849c"], worn=0.35, bump=0.35),
+ "roof": material("roof", ["4a1a10", "7e3020", "aa4a32", "c86c4c", "e6a07c"], rough=0.75, worn=0.35, bump=0.3),
+ "plaster": material("plaster", ["a8977a", "cfc0a2", "e6dbc2", "f3ecda", "fffdf4"], rough=0.95, worn=0.1, bump=0.3, fine=0.8),
+ "redcloth": material("redcloth", ["3e0a0c", "74161a", "a62a2a", "c94c44", "e88a7a"], "bark", 1.0, worn=0.1, bump=0.4),
+ "bluecloth": material("bluecloth", ["0c1a44", "18327a", "2c54aa", "4e7ccc", "90b4ec"], "bark", 1.0, worn=0.1, bump=0.4),
+ "greencloth": material("greencloth", ["0c2a12", "1a5024", "2f7838", "549c54", "94cc8c"], "bark", 1.0, worn=0.1, bump=0.4),
+ "whitecloth": material("whitecloth", ["9c9080", "c8beae", "e4dccf", "f4efe6", "ffffff"], "bark", 1.0, worn=0.1, bump=0.4),
+ "yarn": material("yarn", ["8a5c14", "c08c28", "e4b84c", "f8dc88"], rough=0.9, worn=0.1, bump=0.3, fine=2),
+ "paper": material("paper", ["a89468", "d8c89c", "f0e6c4"], rough=1.0, worn=0.1, bump=0.3),
  "lichen": material("lichen", ["8a5a12", "c98c20", "eebb48", "ffe69a"], worn=0.2, bump=0.6, fine=2),
 }
 
@@ -221,7 +274,7 @@ def stones(b, sites, mat, gap=0.011, bevel=0.022, uneven=0.03, chips=2, tones=(0
         tidy(bm)
         # Whatever touches no side is never seen.
         if all(0.13 < v.co[k] < 0.87 for v in bm.verts for k in range(3)): bm.free(); continue
-        b.add(bm, mat, rng.uniform(*tones), soft=bevel)
+        b.add(bm, mat if isinstance(mat, str) else str(mat[i]), rng.uniform(*tones), soft=bevel)
 def scatter(n, least):
     p = []
     for _ in range(9000):
@@ -698,13 +751,13 @@ def coils():
         for x in (0.3, 0.7): slab(b, lay, x - 0.04, 0.07, x + 0.04, 0.93, -0.06, -0.01, "steel", soft=0.01); [rivet(b, lay, x, y, -0.01, 0.022) for y in (0.14, 0.86)]
         ring(b, lay, 0.5, 0.5, 0.05, 0.1, -0.05, -0.004, "brass", 0.5, 12); disc(b, lay, 0.5, 0.5, 0.055, -0.05, -0.012, "ember", 0.55, 0.03, 10)
     return b
-def moss_on(b, lay, x, y, size, z, flat=1.0):
+def moss_on(b, lay, x, y, size, z, flat=1.0, thick=1):
     """A cushion of moss on any side, z deep. The flatter, the less it hides."""
     for _ in range(3):
         u, v, r = x + rng.normal(0, size * 0.5), y + rng.normal(0, size * 0.35), rng.uniform(0.45, 0.9) * size
         u, v = min(max(u, r), 1 - r), min(max(v, r), 1 - r); top = min(z + 0.02 * flat, -0.004)
         disc(b, lay, u, v, r, z - 0.03, top, "turf", 0.16, r * 0.62, 7, rng.uniform(0, 1))
-        for _ in range(int(800 * r)):
+        for _ in range(int(800 * r * thick)):
             t, q, w = rng.uniform(0, 6.28), math.sqrt(rng.random()) * r, rng.uniform(0, 6.28); a, c, h = u + math.cos(t) * q, v + math.sin(t) * q, top - (top - z) * (q / r) ** 3
             l, n = rng.uniform(0.016, 0.03), 0.006; bm = bmesh.new()
             bm.faces.new([bm.verts.new(p) for p in ((a - n * math.sin(w), c + n * math.cos(w), h - 0.003), (a + n * math.sin(w), c - n * math.cos(w), h - 0.003), (a + l * math.cos(w), c + l * math.sin(w), h + 0.01))])
@@ -836,9 +889,9 @@ def redsandstone():
                 b.add(bm, "redrock", rng.uniform(0.25, 0.62) if k % 2 else rng.uniform(0.45, 0.7), lambda v: v, soft=0.014)
     for _, lay in walls(): tuft(b, lay, rng.uniform(0.15, 0.85), zs[int(rng.integers(0, 4))], 0.13)
     return b
-def redsand():
+def redsand(mat="redsand", pebble="redrock"):
     """Sand that the wind has laid in ripples."""
-    b = Block(); core(b, "redsand", 0.035); shift = rng.uniform(0, 50, 2)
+    b = Block(); core(b, mat, 0.035); shift = rng.uniform(0, 50, 2)
     for k, lay in sides():
         nx, ny = 5, 12; bm = bmesh.new()
         def high(i, j):
@@ -848,16 +901,16 @@ def redsand():
         grid = [[bm.verts.new((i / nx, j / ny + bend(i, j), high(i, j))) for j in range(ny + 1)] for i in range(nx + 1)]
         for i in range(nx):
             for j in range(ny): bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]))
-        on(b, lay, bm, "redsand", 0.5, place=lambda v: v)
-        for _ in range(3): disc(b, lay, *rng.uniform(0.12, 0.88, 2), rng.uniform(0.025, 0.05), -0.05, -0.001, "redrock", None, 0.02, 7, soft=0.008)
+        on(b, lay, bm, mat, 0.5, place=lambda v: v)
+        for _ in range(3): disc(b, lay, *rng.uniform(0.12, 0.88, 2), rng.uniform(0.025, 0.05), -0.05, -0.001, pebble, None, 0.02, 7, soft=0.008)
         if k < 5: tuft(b, lay, rng.uniform(0.2, 0.8), rng.uniform(0.1, 0.6), 0.15)
     return b
 def obsidian():
     b = Block(); core(b, "violet", 0.085); stones(b, scatter(13, 0.34), "obsidian", 0.01, 0.006, 0.03, 6, (0.12, 0.5)); return b
 def jade():
     b = Block(); core(b, "earth", 0.07); stones(b, scatter(16, 0.32), "jade", 0.013, 0.045, 0.02, 3, (0.38, 0.68)); moss(b, 3, (0.1, 0.9), 1); return b
-def lode(mat, way=0, host="stone"):
-    """Rock with something dear in it: 0 nuggets, 1 short thick crystals, 2 long thin ones."""
+def lode(mat, way=0, host="stone", other=None, size=1.0):
+    """Rock with something dear in it: 0 nuggets, 1 short thick crystals, 2 long thin ones. Every third may be of another kind."""
     b = Block(); core(b, "dark", 0.12); holes = []
     for axis, s, o, n in faces():
         for _ in range(2):
@@ -869,10 +922,10 @@ def lode(mat, way=0, host="stone"):
         for k in range(7 if way != 1 else 5):
             side = rng.normal(0, 0.075, 3) * (1 - abs(n)); big = 1.25 if k == 0 else 0.85
             if way == 0:
-                r = rng.uniform(0.05, 0.078) * big; c = p - n * (r * 0.75 + 0.006) + side * 1.2
+                r = rng.uniform(0.05, 0.078) * big * size; c = p - n * (r * 0.75 + 0.006) + side * 1.2
                 bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r)
                 for v in bm.verts: v.co = v.co * rng.uniform(0.8, 1.15) + Vector(c)
-                b.add(bm, mat, rng.uniform(0.4, 0.65), soft=0.006)
+                b.add(bm, other if other and k % 3 == 2 else mat, rng.uniform(0.4, 0.65), soft=0.006)
             else: crystal(b, p - n * 0.1 + side, n * (1.3 if way == 1 else 0.7) + rng.normal(0, 0.4, 3), rng.uniform(0.16, 0.2) * big if way == 1 else rng.uniform(0.22, 0.3) * big, (rng.uniform(0.06, 0.08) if way == 1 else rng.uniform(0.032, 0.05)) * big, mat)
     moss(b, 1, (0.1, 0.5)); return b
 def silverore(): return lode("silver")
@@ -999,12 +1052,493 @@ def gembricks(mat, metal):
 def rubybricks(): return gembricks("ruby", "gold")
 def emeraldbricks(): return gembricks("emerald", "silver")
 
+# ---- What the game began with: once these were pictures on plain cubes.
+def drift(mat, bumps=0.012, n=6, slope=0.9, tone=0.5, deep=0.014):
+    """Soft ground: every side is one gentle surface."""
+    b = Block(); core(b, mat, 0.035); shift = rng.uniform(0, 50, 2)
+    for k, lay in sides():
+        bm = bmesh.new()
+        high = lambda i, j: (0.0 if i in (0, n) and j in (0, n) else -0.003) if i in (0, n) or j in (0, n) else -deep + bumps * noise(Vector((i * slope + shift[0] + k * 9, j * slope + shift[1], 0)))
+        grid = [[bm.verts.new((i / n, j / n, high(i, j))) for j in range(n + 1)] for i in range(n + 1)]
+        for i in range(n):
+            for j in range(n): bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]))
+        on(b, lay, bm, mat, tone, place=lambda v: v)
+    return b
+def lump(b, lay, x, y, r, z, high, mat, tone=None, n=8, flat=0.6, **more):
+    """A low dome."""
+    bm = bmesh.new(); t0 = rng.uniform(0, 1); rows = [[bm.verts.new((x + math.cos(t0 + k * 2 * math.pi / n) * q, y + math.sin(t0 + k * 2 * math.pi / n) * q, h)) for k in range(n)] for q, h in ((r, z), (r * 0.86, z + high * flat), (r * 0.5, z + high))]
+    bm.faces.new(rows[2])
+    for a, c in zip(rows, rows[1:]):
+        for k in range(n): bm.faces.new((a[k], a[(k + 1) % n], c[(k + 1) % n], c[k]))
+    on(b, lay, bm, mat, tone, **more)
+def thread(b, lay, x, y, way, mat, wide=0.012, steps=5, long=0.12, z=-0.012, fork=0.4):
+    """A root or a crack that wanders over a side and splits."""
+    for k in range(steps):
+        way += rng.normal(0, 0.45); u, v = x + math.cos(way) * long, y + math.sin(way) * long
+        if not (0.02 < u < 0.98 and 0.02 < v < 0.98): return
+        strip(b, lay, x, y, long * 1.08, wide * (1 - 0.6 * k / steps), way, z - 0.012, z, mat, rng.uniform(0.4, 0.7), fine=True)
+        if rng.random() < fork and steps - k > 2: thread(b, lay, u, v, way + rng.choice([-0.8, 0.8]), mat, wide * 0.6, steps - k - 2, long * 0.8, z, 0)
+        x, y = u, v
+
+def mitre(bm):
+    """Slants the ends of a part as those of a picture frame, so that nothing of it stands out on the side round the corner."""
+    for v in bm.verts:
+        for k in (0, 1): v.co[k] = min(max(v.co[k], -v.co.z), 1 + v.co.z)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.0005); bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=0.0005)
+    return bm
+def tablet(b, lay, x0, y0, x1, y1, z0, z1, mat, tone=None, **more): on(b, lay, mitre(box((x0, y0, z0), (x1, y1, z1))), mat, tone, **more)
+def gravel():
+    b = Block(); core(b, "earth", 0.075); sites = scatter(52, 0.2); kinds = rng.choice(["pebble", "stone", "granite"], len(sites), p=[0.5, 0.3, 0.2])
+    stones(b, sites, kinds, 0.012, 0.034, 0.045, 1, (0.3, 0.65)); return b
+def rubble():
+    b = Block(); core(b, "earth", 0.085); stones(b, scatter(26, 0.27), "stone", 0.014, 0.045, 0.05, 4, (0.28, 0.66)); moss(b, 2, (0.1, 0.6))
+    for _, lay in walls(): tuft(b, lay, rng.uniform(0.2, 0.8), rng.uniform(0.0, 0.4), 0.12, "turf", 7, -0.01)
+    return b
+def coal(): return lode("coal", 0, "stone", size=1.4)
+def ironore(): return lode("rawiron", 0, "stone", size=1.25)
+def copperore(): return lode("copper", 0, "stone", "patina", 1.25)
+def goldore(): return lode("gold", 0, "slate", size=1.2)
+def slate(): b = layers("slate"); moss(b, 1, (0.2, 0.7)); return b
+def layers(mat, ground="dark", thin=0.06, thick=0.13):
+    b = Block(); core(b, ground, 0.08); z = 0.0; k = 0
+    while z < 0.999:
+        high = rng.uniform(thin, thick); top = 1.0 if z + high > 1 - thin else z + high; m = rng.uniform(0.25, 0.75, 2)
+        for i in range(2):
+            for j in range(2):
+                d = lambda: rng.uniform(0, 0.045) if k % 2 else rng.uniform(0, 0.014); g = 0.003
+                bm = box([m[0] + g if i else d(), m[1] + g if j else d(), z + (0.003 if z else 0)], [1 - d() if i else m[0] - g, 1 - d() if j else m[1] - g, top - (0.003 if top < 1 else 0)], 0, 0.004)
+                for v in bm.verts: v.co = Vector([min(max(c, 0), 1) for c in v.co])
+                b.add(bm, mat, rng.uniform(0.25, 0.62), lambda v: v, soft=0.008)
+        z = top; k += 1
+    return b
+def basalt():
+    """Six-sided columns, as lava leaves them when it cools slowly."""
+    b = Block(); core(b, "violet", 0.09, 0.05); r = 0.17
+    for i in range(-1, 6):
+        for j in range(-1, 6):
+            x, y = (i + (j % 2) * 0.5) * r * 1.732, j * r * 1.5
+            z = [0, *([rng.uniform(0.25, 0.75)] if rng.random() < 0.6 else []), 1]
+            for k in range(len(z) - 1):
+                out = rng.uniform(0, 0.022, 4); top = rng.uniform(0, 0.028) if k == len(z) - 2 else 0; low = rng.uniform(0, 0.028) if k == 0 else 0
+                bm = box((out[0], out[1], z[k] + low + (0.004 if k else 0)), (1 - out[2], 1 - out[3], z[k + 1] - top - (0.004 if z[k + 1] < 1 else 0)))
+                for t in range(6):
+                    a = t * math.pi / 3 + math.pi / 6; n = Vector((math.cos(a), math.sin(a), 0)); cut(bm, Vector((x, y, 0)) + n * (r * 0.866 - 0.012), n)
+                    if not bm.faces: break
+                if len(bm.faces) < 5: bm.free(); continue
+                tidy(bm)
+                if all(0.13 < v.co[q] < 0.87 for v in bm.verts for q in (0, 1)) and 0.05 < z[k] and z[k + 1] < 0.95: bm.free(); continue
+                b.add(bm, "basalt", rng.uniform(0.28, 0.62), soft=0.012)
+    return b
+def heart():
+    b = Block(); core(b, "heart", 0.1); stones(b, scatter(14, 0.36), "blood", 0.022, 0.03, 0.03, 4, (0.3, 0.6), sunk=lambda c: 0.03 if min(np.abs(c - 0.5)) < 0.12 else 0.0)
+    for k, lay in sides():
+        for t in range(5):
+            a = t * 2 * math.pi / 5 + 0.3 * k; disc(b, lay, 0.5 + math.cos(a) * 0.17, 0.5 + math.sin(a) * 0.17, 0.09, -0.09, -0.02, "heart", rng.uniform(0.3, 0.6), 0.03, 5, a)
+        disc(b, lay, 0.5, 0.5, 0.13, -0.09, 0.0, "heart", 0.7, 0.05, 6)
+    return b
+def bedrock():
+    b = Block(); core(b, "dark", 0.09); stones(b, scatter(12, 0.37), "deeprock", 0.012, 0.018, 0.03, 6, (0.25, 0.6)); return b
+def growth():
+    b = Block(); core(b, "violet", 0.075); stones(b, scatter(18, 0.3), "flesh", 0.007, 0.055, 0.02, 4, (0.3, 0.62))
+    for _, lay in sides():
+        for _ in range(2): thread(b, lay, *rng.uniform(0.2, 0.8, 2), rng.uniform(0, 6.3), "amethyst", 0.02, 6, 0.1, -0.006)
+        for _ in range(3): lump(b, lay, *rng.uniform(0.15, 0.85, 2), rng.uniform(0.022, 0.045), -0.03, 0.027, "spore", None, 6)
+    return b
+def sand(): return redsand("sand", "pebble")
+def sandstone():
+    b = layers("sandrock", "gap", 0.09, 0.26)
+    for _, lay in walls(): tuft(b, lay, rng.uniform(0.15, 0.85), rng.uniform(0, 0.6), 0.13); [disc(b, lay, *rng.uniform(0.1, 0.9, 2), 0.022, -0.05, -0.004, "pebble", None, 0.014, 6, soft=0.005) for _ in range(3)]
+    return b
+def clay(mat="terra", ground="gap"):
+    """Earth that has dried and cracked."""
+    b = Block(); core(b, ground, 0.07); stones(b, scatter(17, 0.31), mat, 0.007, 0.016, 0.022, 2, (0.3, 0.66))
+    for _, lay in walls(): tuft(b, lay, rng.uniform(0.15, 0.85), rng.uniform(0, 0.5), 0.1, "straw", 6, -0.008)
+    return b
+def paleclay(): return clay("pale", "mortar")
+def snow():
+    b = drift("snow", 0.026, 6, 0.55, 0.6, 0.014)
+    for k, lay in sides():
+        for _ in range(2 if k < 4 else 3): lump(b, lay, *rng.uniform(0.21, 0.79, 2), rng.uniform(0.13, 0.2), -0.03, 0.018, "snow", 0.62, 12, 0.7)
+        for _ in range(14): disc(b, lay, *rng.uniform(0.03, 0.97, 2), rng.uniform(0.003, 0.007), -0.02, -0.001, "ice", 0.8, 0.002, 6, fine=True)
+    return b
+def ice():
+    b = Block(); core(b, "ice", 0.05); stones(b, scatter(8, 0.44), "ice", 0.003, 0.012, 0.014, 5, (0.42, 0.68))
+    for k, lay in sides():
+        for _ in range(3): thread(b, lay, *rng.uniform(0.1, 0.9, 2), rng.uniform(0, 6.3), "snow", 0.012, 5, 0.12, -0.003)
+        for _ in range(2 if k != 5 else 0): lump(b, lay, *rng.uniform(0.15, 0.85, 2), rng.uniform(0.05, 0.1), -0.03, 0.027, "snow", 0.6)
+    return b
+def mud():
+    b = Block(); core(b, "mud", 0.05); stones(b, scatter(24, 0.27), "mud", 0.003, 0.05, 0.03, 3, (0.3, 0.6))
+    for k, lay in sides():
+        for _ in range(2): thread(b, lay, rng.uniform(0.2, 0.8), rng.uniform(0.3, 0.9), rng.uniform(-2.2, -0.9), "bark", 0.018, 5, 0.1, -0.008)
+        if k < 5: tuft(b, lay, rng.uniform(0.2, 0.8), rng.uniform(0.0, 0.6), 0.13, "turf", 7, -0.01)
+    for k, lay in walls(): disc(b, lay, rng.uniform(0.2, 0.8), rng.uniform(0.2, 0.8), 0.04, -0.06, -0.004, "stone", 0.45, 0.028, 7, soft=0.01)
+    return b
+def mossblock():
+    b = drift("turf", 0.03, 6, 0.8, 0.2, 0.024)
+    for k, lay in sides():
+        for _ in range(3): lump(b, lay, *rng.uniform(0.18, 0.82, 2), rng.uniform(0.09, 0.16), -0.045, rng.uniform(0.026, 0.036), "turf", 0.28)
+        for _ in range(2600):
+            x, y = rng.uniform(0.004, 0.996, 2); w = rng.uniform(0, 6.28); l, n = rng.uniform(0.018, 0.034), 0.0065; h = -0.006 + 0.008 * noise(Vector((x * 6, y * 6, k * 5.0))); bm = bmesh.new()
+            bm.faces.new([bm.verts.new(p) for p in ((x - n * math.sin(w), y + n * math.cos(w), h - 0.004), (x + n * math.sin(w), y - n * math.cos(w), h - 0.004), (min(max(x + l * math.cos(w), 0), 1), min(max(y + l * math.sin(w), 0), 1), h + 0.012))])
+            on(b, lay, bm, "turf", rng.uniform(0.18, 0.8), fine=True)
+        for _ in range(3): sprig(b, lay, *rng.uniform(0.15, 0.7, 2), rng.uniform(0.2, 2.9), 0.17, "turf", 0.055, 9, z=-0.004, stalk="turf")
+        if k != 5:
+            for _ in range(2):
+                x, y = rng.uniform(0.12, 0.88, 2)
+                for t in range(5): leaf(b, lay, x, y, t * 1.257, 0.032, 0.022, "cream", -0.002, 0.8)
+                disc(b, lay, x, y, 0.009, -0.01, 0.0, "yarn", 0.7, n=6, fine=True)
+    return b
+def mycelium():
+    b = Block(); core(b, "earth", 0.045); stones(b, scatter(40, 0.22), "mycel", 0.002, 0.03, 0.028, 2, (0.24, 0.5))
+    for k, lay in sides():
+        for _ in range(5): thread(b, lay, *rng.uniform(0.1, 0.9, 2), rng.uniform(0, 6.3), "cream", 0.011, 7, 0.09, -0.006, 0.6)
+        for _ in range(3 if k != 5 else 0):
+            x, y = rng.uniform(0.12, 0.88, 2); r = rng.uniform(0.028, 0.05); lump(b, lay, x, y, r, -0.035, 0.034, "flesh", 0.62, 7)
+            for t in range(3): disc(b, lay, x + math.cos(t * 2.1) * r * 0.5, y + math.sin(t * 2.1) * r * 0.5, r * 0.17, -0.02, -0.0005, "spore", 0.7, r * 0.1, 6, fine=True)
+    return b
+def frostblock():
+    b = lode("frost", 2, "ice")
+    for k, lay in sides():
+        if k != 5: lump(b, lay, *rng.uniform(0.15, 0.85, 2), 0.09, -0.04, 0.036, "snow", 0.6)
+    return b
+def magma():
+    b = Block(); core(b, "ember", 0.075); stones(b, scatter(15, 0.33), "basalt", 0.027, 0.03, 0.03, 4, (0.12, 0.42))
+    for k, lay in sides():
+        for _ in range(3): lump(b, lay, *rng.uniform(0.1, 0.9, 2), rng.uniform(0.015, 0.035), -0.07, 0.03, "ember", 0.75, 6, fine=True)
+    return b
+def ashes():
+    b = drift("ash", 0.022, 6, 0.8, 0.42, 0.016)
+    for k, lay in sides():
+        for _ in range(4): strip(b, lay, *rng.uniform(0.15, 0.7, 2), rng.uniform(0.07, 0.14), 0.035, rng.uniform(0, 3), -0.04, -0.003, "charbark", soft=0.006)
+        for _ in range(4): disc(b, lay, *rng.uniform(0.1, 0.9, 2), rng.uniform(0.007, 0.014), -0.03, -0.004, "ember", 0.6, 0.004, 5, fine=True)
+    return b
+def mossstone():
+    b = Block(); core(b, "earth", 0.075); stones(b, scatter(20, 0.3), "stone", 0.011, 0.028, 0.03, 2, (0.26, 0.55)); moss(b, 9, (0.1, 0.92), 4); [moss_on(b, lay, *rng.uniform(0.1, 0.9, 2), rng.uniform(0.09, 0.15), -0.022, thick=3) for k, lay in sides() for _ in range(3)]
+    for _, lay in walls(): sprig(b, lay, rng.uniform(0.2, 0.8), rng.uniform(0.1, 0.5), math.pi / 2 + rng.normal(0, 0.5), 0.2, "turf", 0.06, 8, z=-0.004, stalk="turf")
+    return b
+def amethyst(): return lode("amethyst", 1, "basalt")
+
+def birch():
+    b = trunk("birchbark", "birch", (0.24, 0.38), (0, 2), 0.0, 0.016, 0.055)
+    for _, lay in walls():
+        for _ in range(9):
+            x, y, l = rng.uniform(0.09, 0.85), rng.uniform(0.04, 0.96), rng.uniform(0.05, 0.2); slab(b, lay, x, y, min(x + l, 0.92), y + rng.uniform(0.008, 0.02), -0.03, -0.003, "gap", 0.35, fine=True)
+        x, y = rng.uniform(0.2, 0.7), rng.uniform(0.2, 0.8)     # bark that peels off, and an eye where a branch was
+        slab(b, lay, x, y, x + 0.16, y + 0.05, -0.02, -0.001, "birch", 0.55, soft=0.006); x, y = rng.uniform(0.25, 0.75), rng.uniform(0.2, 0.8)
+        disc(b, lay, x, y, 0.05, -0.04, -0.006, "birchbark", 0.3, 0.036, 8); disc(b, lay, x, y, 0.026, -0.04, -0.003, "gap", 0.4, 0.016, 8, fine=True)
+        tuft(b, lay, rng.uniform(0.2, 0.8), 0.0, 0.14, "turf", 8, -0.004)
+    return b
+def spruce():
+    b = trunk("sprucebark", "spruce", (0.13, 0.2), (2, 5), 0.0, 0.035); moss(b, 3, (0.1, 0.6)); k = rng.integers(4); shelf(b, k, 0.6, 0.62, 0.09, "oak")
+    for _, lay in walls():
+        x, y = rng.uniform(0.25, 0.75), rng.uniform(0.3, 0.85); disc(b, lay, x, y, 0.055, -0.06, -0.004, "sprucebark", 0.35, 0.045, 7); disc(b, lay, x, y, 0.034, -0.02, -0.001, "spruce", 0.6, n=8, fine=True)
+        x, y, w = rng.uniform(0.2, 0.7), rng.uniform(0.2, 0.7), rng.uniform(-0.3, 1.2)
+        for t in range(26): u = 0.2 * t / 26; leaf(b, lay, x + math.cos(w) * u, y + math.sin(w) * u, w + (0.8 if t % 2 else -0.8), 0.055, 0.007, "needle", -0.004)
+    return b
+def cherry():
+    b = trunk("cherrybark", "cherry", (0.26, 0.42), (2, 4), 0.02, 0.022, 0.055)
+    for _, lay in walls():
+        for _ in range(12): x, y = rng.uniform(0.04, 0.88), rng.uniform(0.04, 0.96); slab(b, lay, x, y, x + rng.uniform(0.03, 0.09), y + 0.012, -0.03, -0.001, "cherrybark", 0.85, fine=True)
+        x, y, w = rng.uniform(0.12, 0.35), rng.uniform(0.25, 0.7), rng.uniform(-0.2, 0.8); strip(b, lay, x, y, 0.34, 0.016, w, -0.03, -0.006, "bark", 0.3)
+        for t in (0.1, 0.21, 0.33):
+            u, v = x + math.cos(w) * t, y + math.sin(w) * t + rng.uniform(-0.03, 0.03)
+            for q in range(5): leaf(b, lay, u, v, q * 1.257 + t * 9, 0.047, 0.034, "petal", -0.002)
+            disc(b, lay, u, v, 0.01, -0.01, 0.0, "yarn", 0.6, n=6, fine=True)
+    return b
+def stalk():
+    b = trunk("stalkbark", "stalk", (0.08, 0.14), (0, 2), 0.03, 0.03)
+    for _, lay in walls(): lump(b, lay, rng.uniform(0.2, 0.8), rng.uniform(0.15, 0.8), 0.05, -0.03, 0.028, "bluecap", 0.55); [disc(b, lay, *rng.uniform(0.1, 0.9, 2), 0.012, -0.02, -0.002, "spore", 0.6, 0.006, 6, fine=True) for _ in range(5)]
+    moss(b, 1, (0.05, 0.3)); return b
+def charwood():
+    b = trunk("charbark", "char", (0.13, 0.22), (1, 4), 0.02, 0.04)
+    b.mats[:6] = ["ember"] * 6       # it still smoulders below the bark
+    for _, lay in walls():
+        for _ in range(2): thread(b, lay, rng.uniform(0.15, 0.85), rng.uniform(0.05, 0.5), 1.57, "ember", 0.016, 6, 0.09, -0.004)
+    return b
+def cactus():
+    b = Block(); core(b, "cactus", 0.1, 0.05)
+    for k, lay in sides():
+        if k > 3:
+            lump(b, lay, 0.5, 0.5, 0.47, -0.05, 0.045, "cactus", 0.45, 12, 0.8)
+            for t in range(12): a = t * math.pi / 6; strip(b, lay, 0.5, 0.5, 0.36, 0.022, a, -0.03, -0.002, "cactus", 0.7, 0.08, fine=True)
+            if k == 4:
+                for t in range(8): leaf(b, lay, 0.5, 0.5, t * math.pi / 4, 0.12, 0.05, "petal", -0.002, 0.25 + 0.3 * (t % 2))
+                disc(b, lay, 0.5, 0.5, 0.03, -0.02, 0.0, "yarn", 0.7, 0.02, 8, fine=True)
+            continue
+        for i in range(4):
+            x = (i + 0.5) / 4; tone = rng.uniform(0.38, 0.55); bm = bmesh.new()
+            rows = [[bm.verts.new((x + u, y, z)) for u, z in ((-0.123, -0.1), (-0.07, -0.022), (0.0, -0.0), (0.07, -0.022), (0.123, -0.1))] for y in (0.0, 1.0)]
+            for q in range(4): bm.faces.new((rows[0][q], rows[0][q + 1], rows[1][q + 1], rows[1][q]))
+            bm.faces.new(rows[0][::-1]); bm.faces.new(rows[1]); on(b, lay, bm, "cactus", tone)
+            for j in range(6):
+                y = (j + 0.5) / 6 + rng.uniform(-0.02, 0.02); disc(b, lay, x, y, 0.013, -0.01, 0.0, "cream", 0.5, n=6, fine=True)
+                for t in range(6): a = t * 1.05 + rng.uniform(0, 0.5); strip(b, lay, x, y, rng.uniform(0.035, 0.06), 0.005, a, -0.006, 0.0005, "cream", 0.75, fine=True)
+        x, y = (rng.integers(4) + 0.5) / 4, rng.uniform(0.6, 0.85)
+        for t in range(6): leaf(b, lay, x, y, t * math.pi / 3, 0.06, 0.03, "petal", 0.0, 0.3)
+    return b
+def cap(mat, spots):
+    b = drift(mat, 0.012, 6, 0.6, 0.48, 0.018)
+    for k, lay in sides():
+        if k == 5:
+            slab(b, lay, 0.0, 0.0, 1.0, 1.0, -0.03, -0.012, "cream", 0.2)
+            for i in range(20): slab(b, lay, (i + 0.15) / 20, 0.0, (i + 0.72) / 20, 1.0, -0.012, -0.0005, "cream", rng.uniform(0.4, 0.7), fine=True)
+            continue
+        spot = []
+        for _ in range(400):
+            r = rng.uniform(0.045, 0.13); p = rng.uniform(r + 0.02, 0.98 - r, 2)
+            if len(spot) < 6 and all(np.hypot(*(p - q)) > r + o + 0.05 for q, o in spot): spot.append((p, r))
+        for p, r in spot: lump(b, lay, *p, r, -0.03, 0.03, spots, rng.uniform(0.5, 0.72), 9, 0.75)
+    return b
+def redcap(): return cap("redcap", "cream")
+def bluecap(): return cap("bluecap", "spore")
+def lightfruit():
+    b = Block(); core(b, "turf", 0.06)
+    for k, lay in sides():
+        for i in range(4):
+            c = 0.25 + 0.5 * (i % 2), 0.25 + 0.5 * (i // 2); lump(b, lay, *c, 0.24, -0.06, 0.056, "fruit", rng.uniform(0.2, 0.42), 8, 0.7)
+        for t in (0, 1): thread(b, lay, 0.5 if t else 0.03, 0.03 if t else 0.5, 1.57 * t, "turf", 0.04, 9, 0.105, -0.006, 0.2)
+        sprig(b, lay, *rng.uniform(0.3, 0.7, 2), rng.uniform(0, 6.3), 0.2, "turf", 0.075, 5, z=-0.004, stalk="turf")
+    return b
+
+def braces(b, lay, r=0.13, mat="iron"):
+    """Iron on the corners of a side."""
+    for x in (0, 1):
+        for y in (0, 1):
+            m, n = (lambda u: 1 - u if x else u), (lambda u: 1 - u if y else u)
+            slab(b, lay, min(m(0.012), m(r * 1.7)), min(n(0.012), n(0.075)), max(m(0.012), m(r * 1.7)), max(n(0.012), n(0.075)), -0.03, 0.0, mat, 0.5); slab(b, lay, min(m(0.012), m(0.075)), min(n(0.075), n(r * 1.7)), max(m(0.012), m(0.075)), max(n(0.075), n(r * 1.7)), -0.03, 0.0, mat, 0.5)
+            for u, v in ((0.045, 0.045), (r * 1.4, 0.045), (0.045, r * 1.4)): rivet(b, lay, m(u), n(v), 0.0 - 0.012, 0.018, "brass")
+def ledge(b, wide, mat, tone=(0.36, 0.58), inset=0.012):
+    """A frame of beams, each with the grain along it."""
+    for axis in range(3):
+        for p in (0, 1):
+            for q in (0, 1):
+                lo, hi = [inset] * 3, [1 - inset] * 3; o = [k for k in range(3) if k != axis]
+                for k, s in zip(o, (p, q)): lo[k], hi[k] = (inset, wide) if s == 0 else (1 - wide, 1 - inset)
+                if axis != 2: lo[axis], hi[axis] = wide * 0.98, 1 - wide * 0.98
+                else: lo[2], hi[2] = 0.0, 1.0
+                plank(b, lo, hi, axis, rng.uniform(*tone), 0.012, mat)
+def field(b, lay, k, x0, y0, x1, y1, z0, z1, mat, rows, tone=None, upright=False, gap=0.004):
+    """Boards side by side in a part of a side."""
+    axis = 2 if upright and k < 4 else (1 if upright else 0) if k > 3 else k % 2
+    for i in range(rows):
+        t0, t1 = i / rows, (i + 1) / rows; far = rng.uniform(0, 50); off = Vector(rng.uniform(-0.2, 0.2, 3)); a = (x0 + (x1 - x0) * t0 + gap, y0, x0 + (x1 - x0) * t1 - gap, y1) if upright else (x0, y0 + (y1 - y0) * t0 + gap, x1, y0 + (y1 - y0) * t1 - gap)
+        slab(b, lay, *a, z0, z1 - rng.uniform(0, 0.006), mat, rng.uniform(0.34, 0.6) if tone is None else tone, soft=0.008, place=lambda v: Vector((v[axis] + far, v[(axis + 1) % 3] - 0.5 + off[0], v[(axis + 2) % 3] - 0.5 + off[1])))
+def support():
+    b = Block(); core(b, "gap", 0.09); ledge(b, 0.17, "oak")
+    for k, lay in sides():
+        field(b, lay, k, 0.17, 0.17, 0.83, 0.83, -0.09, -0.055, "oak", 4, upright=k < 4)
+        if k < 4:
+            for way in (1, -1): strip(b, lay, 0.5, 0.5, 0.86, 0.1, way * math.pi / 4, -0.06, -0.03 + 0.012 * way, "oak", rng.uniform(0.5, 0.66), -0.43, soft=0.01)
+            disc(b, lay, 0.5, 0.5, 0.045, -0.03, -0.004, "iron", 0.5, 0.03, 8)
+        braces(b, lay, 0.12)
+    moss(b, 1, (0.05, 0.2)); return b
+def hearth():
+    b = Block(); core(b, "ember", 0.12)
+    for k, lay in sides():
+        for i in range(4):          # hewn stones round the fire
+            for (x0, y0, x1, y1) in ((i / 4, 0, (i + 1) / 4, 0.17), (i / 4, 0.83, (i + 1) / 4, 1)): tablet(b, lay, x0 + (0.005 if i else 0), y0, x1 - (0.005 if i < 3 else 0), y1, -0.12, -rng.uniform(0, 0.012), "ashlar", rng.uniform(0.25, 0.58), soft=0.012)
+        for i in range(3):
+            y0, y1 = 0.17 + i * 0.22, 0.39 + i * 0.22
+            for x0, x1 in ((0, 0.18), (0.82, 1)): tablet(b, lay, x0, y0 + 0.005, x1, y1 - 0.005, -0.12, -rng.uniform(0, 0.012), "ashlar", rng.uniform(0.25, 0.58), soft=0.012)
+        for _ in range(7): disc(b, lay, rng.uniform(0.26, 0.74), rng.uniform(0.24, 0.7 if k < 4 else 0.76), rng.uniform(0.05, 0.085), -0.12, rng.uniform(-0.085, -0.06), "coal" if rng.random() < 0.55 else "ember", 0.5, 0.035, 6)
+        for i in range(4): x = 0.27 + i * 0.153; bar(b, lay, (x, 0.16, -0.04), (x, 0.84, -0.04), 0.017, "iron", n=6)
+        for y in (0.3, 0.7): slab(b, lay, 0.17, y - 0.017, 0.83, y + 0.017, -0.05, -0.022, "iron", 0.45, soft=0.006)
+    return b
+def chest():
+    b = Block(); core(b, "gap", 0.07); ledge(b, 0.1, "oak", (0.25, 0.42))
+    for k, lay in sides():
+        if k > 3: field(b, lay, k, 0.1, 0.1, 0.9, 0.9, -0.07, -0.022, "oak", 5)
+        else:
+            field(b, lay, k, 0.1, 0.1, 0.9, 0.62, -0.07, -0.028, "oak", 3); field(b, lay, k, 0.1, 0.66, 0.9, 0.9, -0.07, -0.018, "oak", 1, 0.6)
+            slab(b, lay, 0.1, 0.622, 0.9, 0.658, -0.07, -0.05, "gap", 0.2); slab(b, lay, 0.012, 0.63, 0.1, 0.65, -0.03, -0.003, "gap", 0.2, fine=True); slab(b, lay, 0.9, 0.63, 0.988, 0.65, -0.03, -0.003, "gap", 0.2, fine=True)
+        for x in (0.25, 0.75):
+            slab(b, lay, x - 0.045, 0.012, x + 0.045, 0.988, -0.05, -0.004, "iron", 0.42, soft=0.008); [rivet(b, lay, x, y, -0.012, 0.02) for y in (0.06, 0.28, 0.5, 0.78, 0.94)]
+        if k < 4:
+            slab(b, lay, 0.4, 0.47, 0.6, 0.75, -0.04, -0.008, "brass", 0.5, soft=0.012); disc(b, lay, 0.5, 0.63, 0.04, -0.02, -0.002, "gold", 0.6, 0.03, 10); disc(b, lay, 0.5, 0.632, 0.014, -0.004, -0.001, "gap", 0.1, n=8, fine=True); slab(b, lay, 0.49, 0.57, 0.51, 0.625, -0.009, -0.0065, "gap", 0.1, fine=True)
+        corners(b, lay, 0.05, -0.012, 0.028)
+    return b
+def groove(b, lay, points, mat="rune", wide=0.026, z=-0.03):
+    for p, q in zip(points, points[1:]): slab(b, lay, min(p[0], q[0]) - wide / 2, min(p[1], q[1]) - wide / 2, max(p[0], q[0]) + wide / 2, max(p[1], q[1]) + wide / 2, z - 0.01, z, mat, 0.6, fine=True)
+def vault():
+    b = Block(); core(b, "hall", 0.045)
+    for k, lay in sides():
+        for x0, y0, x1, y1 in ((0, 0, 0.32, 0.46), (0.36, 0, 1, 0.2), (0.36, 0.24, 0.64, 0.76), (0.68, 0.24, 1, 0.62), (0, 0.5, 0.32, 1), (0.36, 0.8, 0.64, 1), (0.68, 0.66, 1, 1)): tablet(b, lay, x0, y0, x1, y1, -0.05, -rng.uniform(0.001, 0.014), "hall", rng.uniform(0.34, 0.6), soft=0.012)
+        groove(b, lay, [(0.34, 0.02), (0.34, 0.98)], "violet", 0.022, -0.035); groove(b, lay, [(0.34, 0.22), (0.98, 0.22)], "violet", 0.022, -0.035); groove(b, lay, [(0.66, 0.22), (0.66, 0.98)], "violet", 0.022, -0.035)
+        disc(b, lay, 0.5, 0.5, 0.075, -0.03, -0.002, "hall", 0.7, 0.06, 6); disc(b, lay, 0.5, 0.5, 0.035, -0.02, 0.0, "amethyst", 0.6, 0.02, 6)
+    return b
+def runestone():
+    """Only a picture: a stone of the hall with a sign that shines."""
+    b = Block(); core(b, "rune", 0.05)
+    for k, lay in sides():
+        for x0, y0, x1, y1 in ((0, 0, 0.485, 0.485), (0.515, 0, 1, 0.485), (0, 0.515, 0.485, 1), (0.515, 0.515, 1, 1)): tablet(b, lay, x0, y0, x1, y1, -0.05, -0.02, "hall", rng.uniform(0.36, 0.56), soft=0.012)
+        ring(b, lay, 0.5, 0.5, 0.33, 0.37, -0.03, -0.014, "rune", 0.6, 20); ring(b, lay, 0.5, 0.5, 0.26, 0.42, -0.03, -0.017, "hall", 0.62, 20); disc(b, lay, 0.5, 0.5, 0.25, -0.03, -0.012, "hall", 0.5, n=20)
+        for t in range(3): a = t * 2 * math.pi / 3 + 0.52; strip(b, lay, 0.5, 0.5, 0.2, 0.035, a, -0.02, -0.006, "rune", 0.6); strip(b, lay, 0.5 + math.cos(a) * 0.12, 0.5 + math.sin(a) * 0.12, 0.09, 0.028, a + 1.05, -0.02, -0.006, "rune", 0.6)
+        disc(b, lay, 0.5, 0.5, 0.05, -0.02, -0.004, "rune", 0.7, 0.03, 8)
+    return b
+def carved():
+    b = Block(); core(b, "rune", 0.055); frame(b, 0.085, "olden", 0.012, (0.4, 0.58))
+    for k, lay in sides():
+        # Squares of stone within each other, each open on another side, and light in the furrows between them.
+        for n, (low, wide) in enumerate(((0.108, 0.1), (0.236, 0.1), (0.364, 0.09))):
+            high = 1 - low; open_ = (n + k) % 4; q = 0.05
+            for e in range(4):
+                for a, c in (((low, 0.5 - q), (0.5 + q, high - wide - 0.004)) if e == open_ else ((low, high - wide - 0.004),)):
+                    rect = [(a, low, c, low + wide), (high - wide, a, high, c), (1 - c, high - wide, 1 - a, high), (low, 1 - c, low + wide, 1 - a)][e]
+                    slab(b, lay, *rect, -0.06, -0.012 - rng.uniform(0, 0.008), "olden", rng.uniform(0.38, 0.62), soft=0.01)
+        corners(b, lay, 0.0425, -0.008, 0.02, "olden")
+    moss(b, 2, (0.05, 0.4)); return b
+def bookshelf():
+    b = Block(); core(b, "gap", 0.16, 0.05)
+    for z in (0, 1):
+        for j in range(4): plank(b, (0.0, j / 4 + (0.003 if j else 0), z * 0.93), (1.0, (j + 1) / 4 - (0.003 if j < 3 else 0), z * 0.93 + 0.07), 0)
+    for x in (0, 1):
+        for y in (0, 1): plank(b, (x * 0.93, y * 0.93, 0.07), (x * 0.93 + 0.07, y * 0.93 + 0.07, 0.93), 2, 0.36)
+    for _, lay in walls():
+        slab(b, lay, 0.07, 0.475, 0.93, 0.525, -0.16, -0.008, "oak", 0.5, soft=0.008)
+        for low, top in ((0.07, 0.475), (0.525, 0.93)):
+            x = 0.078
+            while x < 0.9:
+                w = rng.uniform(0.045, 0.085)
+                if x + w > 0.925: break
+                h = low + (top - low) * rng.uniform(0.68, 0.93); mat = ["redcloth", "bluecloth", "greencloth", "ochre", "blood", "navy", "bark"][int(rng.integers(7))]; z = -rng.uniform(0.025, 0.05)
+                if rng.random() < 0.09: lump(b, lay, x + w / 2, low + 0.05, 0.045, -0.09, 0.05, ["gem", "gold", "emerald"][int(rng.integers(3))], 0.5, 8); x += w + 0.03; continue
+                slab(b, lay, x, low, x + w - 0.004, h, -0.16, z, mat, rng.uniform(0.35, 0.62), soft=0.005)
+                for y in (0.18, 0.8): slab(b, lay, x - 0.001, low + (h - low) * y, x + w - 0.003, low + (h - low) * y + 0.012, z - 0.01, z + 0.002, "yarn", 0.6, fine=True)
+                x += w
+    return b
+def crate():
+    b = Block(); core(b, "gap", 0.07); ledge(b, 0.13, "spruce", (0.5, 0.7))
+    for k, lay in sides():
+        field(b, lay, k, 0.13, 0.13, 0.87, 0.87, -0.07, -0.045, "birch", 5, upright=k % 2 == 0)
+        strip(b, lay, 0.5, 0.5, 0.92, 0.12, math.pi / 4 * (1 if k % 2 else -1), -0.05, -0.02, "spruce", 0.62, -0.46, soft=0.01); corners(b, lay, 0.07, -0.022, 0.022, "iron")
+        for t in (-0.36, 0.36): u = t * 0.707; rivet(b, lay, 0.5 + u, 0.5 + u * (1 if k % 2 else -1), -0.021, 0.02, "iron")
+    return b
+def thatch():
+    b = Block(); core(b, "thatch", 0.075)
+    for k, lay in sides():
+        n = 4
+        for i in range(n):          # bundles that hang over one another
+            y0, y1 = i / n, (i + 1) / n; m = 7
+            for j in range(m):
+                x0, x1 = j / m, (j + 1) / m; bm = box((x0 + 0.002, max(y0 - (0.03 if i else 0) - rng.uniform(0, 0.02) * (i > 0), 0), -0.09), (x1 - 0.002, y1, 0))
+                deep = rng.uniform(0, 0.014)
+                for v in bm.verts:
+                    if v.co.z > -0.01: v.co.z = -0.012 - deep if v.co.y < y0 + 0.02 else -0.055
+                far = rng.uniform(0, 9); axis = 2 if k < 4 else 1; on(b, lay, mitre(bm), "thatch", rng.uniform(0.32, 0.6), soft=0.008, place=lambda v: Vector((v[axis] + far, v[(axis + 1) % 3] * 1.5, v[(axis + 2) % 3] * 1.5)))
+            for _ in range(75):
+                x, l = rng.uniform(0.01, 0.99), rng.uniform(0.12, 0.24); a = -math.pi / 2 + rng.normal(0, 0.09); y = min(y1 - 0.01, y0 + l); l = min(l, y - 0.004)
+                bm = bmesh.new(); w = 0.0045; q = min(max(x + math.cos(a) * l, 0), 1); bm.faces.new([bm.verts.new(p) for p in ((x - w, y, -0.05), (x + w, y, -0.05), (q + w, y - l, -0.003), (q - w, y - l, -0.003))]); on(b, lay, bm, "thatch", rng.uniform(0.35, 0.85), fine=True)
+        for y in (0.3, 0.8): slab(b, lay, 0.01, y - 0.012, 0.99, y + 0.012, -0.05, -0.006, "rope", 0.4, soft=0.005)
+    return b
+def masonry(mat, ground="mortar", rows=3, green=4, soft=0.016, tones=(0.3, 0.62), chips=2, gap=0.01):
+    """Hewn stones of different width."""
+    b = Block(); core(b, ground, 0.036)
+    for z in range(rows):
+        a = rng.uniform(0.36, 0.64, 2) if z % 2 else rng.uniform(0.25, 0.4, 2)
+        for i in range(2):
+            for j in range(2):
+                g = gap; d = lambda: rng.uniform(0, 0.014)
+                lo = [a[0] + g if i else d(), a[1] + g if j else d(), z / rows + (g if z else d())]; hi = [1 - d() if i else a[0] - g, 1 - d() if j else a[1] - g, (z + 1) / rows - (g if z < rows - 1 else d())]
+                bm = box(lo, hi, 0, 0.004)
+                for _ in range(chips):
+                    c = (Vector(lo) + Vector(hi)) / 2; n = Vector(rng.choice([-1, 1], 3) * rng.uniform(0.5, 1, 3)); n.normalize(); far = max((v.co - c).dot(n) for v in bm.verts); cut(bm, c + n * far * rng.uniform(0.88, 0.96), n)
+                tidy(bm); b.add(bm, mat, rng.uniform(*tones), soft=soft)
+    if green: moss(b, green, (0.08, 0.9), green // 4)
+    return b
+def mossbricks():
+    b = masonry("ashlar", green=7); [moss_on(b, lay, *rng.uniform(0.1, 0.9, 2), rng.uniform(0.08, 0.14), -0.022, thick=3) for k, lay in sides() for _ in range(2)]
+    for _, lay in walls(): sprig(b, lay, rng.uniform(0.1, 0.5), rng.uniform(0.55, 0.95), rng.uniform(-1.4, -0.4), 0.4, "turf", 0.075, 10, z=-0.003, stalk="turf")
+    return b
+def darkbricks():
+    b = masonry("darkash", "violet", 3, 0, 0.012); [moss_on(b, lay, *rng.uniform(0.1, 0.9, 2), 0.06, -0.02) for _, lay in walls()]; return b
+def sandbricks():
+    b = masonry("sandash", "sandrock", 3, 0, 0.02)
+    for _, lay in walls(): tuft(b, lay, rng.uniform(0.15, 0.85), rng.integers(0, 3) / 3 + 0.01, 0.12, "straw", 8, -0.006)
+    return b
+def hewn():
+    b = masonry("ashlar", "mortar", 2, 0, 0.022, (0.36, 0.64), 0, 0.009)
+    for _, lay in walls():
+        for _ in range(16): x, y = rng.uniform(0.06, 0.9), rng.uniform(0.06, 0.94); strip(b, lay, x, y, rng.uniform(0.03, 0.07), 0.006, 0.9 + rng.normal(0, 0.12), -0.03, -0.009, "ashlar", 0.2, fine=True)
+    moss(b, 2, (0.05, 0.5)); return b
+def shingles():
+    b = Block(); core(b, "gap", 0.075)
+    for k, lay in sides():
+        n, m = 4, 4
+        for i in range(n):
+            y0, y1 = i / n, (i + 1) / n; shift = 0.5 if i % 2 else 0
+            for j in range(m + (1 if shift else 0)):
+                x0, x1 = max((j - shift) / m, 0), min((j + 1 - shift) / m, 1); bm = box((x0 + 0.004, y0 + (0.004 if i else 0), -0.085), (x1 - 0.004, y1, 0)); deep = rng.uniform(0, 0.014)
+                for v in bm.verts:
+                    if v.co.z > -0.01: v.co.z = -0.004 - deep if v.co.y < y0 + 0.02 else -0.052
+                on(b, lay, mitre(bm), "roof", rng.uniform(0.24, 0.66), soft=0.01)
+        moss_on(b, lay, rng.uniform(0.1, 0.9), rng.integers(0, 4) / 4 + 0.05, 0.075, -0.026)
+    return b
+def plaster():
+    b = drift("plaster", 0.008, 5, 1.1, 0.58, 0.007)
+    for k, lay in sides():
+        for _ in range(5): lump(b, lay, *rng.uniform(0.2, 0.8, 2), rng.uniform(0.09, 0.18), -0.03, rng.uniform(0.024, 0.0275), "plaster", rng.uniform(0.45, 0.68), 9, 0.9)
+        if k > 3: continue
+        thread(b, lay, rng.uniform(0.2, 0.8), rng.uniform(0.6, 0.9), rng.uniform(-2.2, -0.9), "mortar", 0.006, 4, 0.08, 0.0002, 0.7)
+        sprig(b, lay, rng.uniform(0.1, 0.9), 0.0, 1.57 + rng.normal(0, 0.3), rng.uniform(0.12, 0.3), "turf", 0.05, 8, z=0.0, stalk="turf")
+    return b
+def cloth(mat, yarn):
+    """A woven rug on every side: a border, and diamonds between two rows of teeth."""
+    b = Block(); core(b, mat, 0.03); b.add(box((0.014,) * 3, (0.986,) * 3), mat, 0.45)
+    for k, lay in sides():
+        y = [0.075, 0.925]
+        for e in y: slab(b, lay, 0.02, e - 0.022, 0.98, e + 0.022, -0.02, -0.004, yarn, 0.55, fine=True)
+        for i in range(4):
+            x = (i + 0.5) / 4; strip(b, lay, x, 0.5, 0.125, 0.125, math.pi / 4, -0.02, -0.004, yarn, 0.5, -0.0625, fine=True); strip(b, lay, x, 0.5, 0.07, 0.07, math.pi / 4, -0.01, -0.001, mat, 0.7, -0.035, fine=True)
+            for e, s in ((0.25, 1), (0.75, -1)):
+                for w in (1, -1): strip(b, lay, x, e + s * 0.055, 0.17, 0.026, -s * w * 0.72 if w > 0 else math.pi + s * 0.72, -0.02, -0.005, yarn, 0.6, fine=True)
+        for i in range(48): slab(b, lay, 0.018, (i + 0.1) / 48, 0.982, (i + 0.35) / 48, -0.016, -0.0125, mat, 0.2, fine=True)
+        for i in range(1, 23): slab(b, lay, (i + 0.25) / 24, 0.004, (i + 0.6) / 24, 0.045, -0.016, -0.006, yarn, rng.uniform(0.4, 0.8), fine=True); slab(b, lay, (i + 0.25) / 24, 0.955, (i + 0.6) / 24, 0.996, -0.016, -0.006, yarn, rng.uniform(0.4, 0.8), fine=True)
+    return b
+def redrug(): return cloth("redcloth", "yarn")
+def bluerug(): return cloth("bluecloth", "whitecloth")
+def greenrug(): return cloth("greencloth", "yarn")
+def whiterug(): return cloth("whitecloth", "redcloth")
+def birchboards(): return boards("birch", 4, [(0.5,), (0.3, 0.7)], "iron")
+def spruceboards(): return boards("spruce", 4, [(0.35, 0.7), (0.55,)], "iron")
+def cherryboards(): return boards("cherry", 5, [(0.4,), (0.25, 0.65), (0.6,)], "brass")
+def charboards():
+    b = boards("char", 4, [(0.45, 0.7), (0.3,)], "steel"); [thread(b, lay, rng.uniform(0.1, 0.9), rng.uniform(0.1, 0.9), 0.0, "ember", 0.01, 3, 0.08, -0.012) for _, lay in walls()]; return b
+def stalkboards(): return boards("stalk", 5, [(0.5,), (0.3, 0.75)], None)
+def glassbricks(mat):
+    b = Block(); core(b, "steel", 0.05)
+    for k, lay in sides():
+        for i in range(4):
+            cuts = [0, 0.5, 1] if i % 2 else [0, 0.25, 0.75, 1]
+            for x0, x1 in zip(cuts, cuts[1:]): panel(b, lay, x0 + 0.01, i / 4 + 0.01, x1 - 0.01, (i + 1) / 4 - 0.01, -0.055, -rng.uniform(0.001, 0.008), mat, 0.03, rng.uniform(0.28, 0.6))
+    return b
+def crystalbricks(): return glassbricks("gem")
+def amethystbricks(): return glassbricks("amethyst")
+def plates(mat, trim, wear=None):
+    b = Block(); core(b, "dark", 0.06); frame(b, 0.11, mat, 0.012, (0.45, 0.62))
+    for k, lay in sides():
+        for i in (0, 1):
+            for j in (0, 1): panel(b, lay, 0.116 + i * 0.389, 0.116 + j * 0.389, 0.495 + i * 0.389, 0.495 + j * 0.389, -0.06, -0.018, mat, 0.045, rng.uniform(0.45, 0.68))
+        disc(b, lay, 0.5, 0.5, 0.085, -0.05, -0.002, trim, 0.5, 0.06, 8); disc(b, lay, 0.5, 0.5, 0.04, -0.01, 0.002, mat, 0.7, 0.028, 8, fine=True)
+        for t in (0.055, 0.35, 0.65, 0.945):
+            for e in (0.055, 0.945): rivet(b, lay, t, e, 0, 0.019, trim); rivet(b, lay, e, t, 0, 0.019, trim)
+        if wear: moss_on(b, lay, rng.uniform(0.1, 0.9), 0.06, 0.05, -0.02)
+    return b
+def copperplates(): return plates("copper", "patina", True)
+def goldplates(): return plates("gold", "brass")
+
+FIRSTS = dict(gravel=gravel, rubble=rubble, coal=coal, ironore=ironore, copperore=copperore, goldore=goldore, slate=slate, basalt=basalt, heart=heart, bedrock=bedrock, growth=growth, sand=sand, sandstone=sandstone, clay=clay, paleclay=paleclay,
+              snow=snow, ice=ice, mud=mud, mossblock=mossblock, mycelium=mycelium, frostblock=frostblock, magma=magma, ashes=ashes, mossstone=mossstone, amethyst=amethyst, birch=birch, spruce=spruce, cherry=cherry, stalk=stalk, charwood=charwood,
+              cactus=cactus, redcap=redcap, bluecap=bluecap, lightfruit=lightfruit, support=support, hearth=hearth, chest=chest, vault=vault, runestone=runestone, carved=carved, bookshelf=bookshelf, crate=crate, thatch=thatch, mossbricks=mossbricks, darkbricks=darkbricks,
+              sandbricks=sandbricks, hewn=hewn, shingles=shingles, plaster=plaster, redrug=redrug, bluerug=bluerug, greenrug=greenrug, whiterug=whiterug, birchboards=birchboards, spruceboards=spruceboards, cherryboards=cherryboards,
+              charboards=charboards, stalkboards=stalkboards, crystalbricks=crystalbricks, amethystbricks=amethystbricks, copperplates=copperplates, goldplates=goldplates)
+
 NATURE = dict(maple=maple, acacia=acacia, palm=palm, redwood=redwood, bamboo=bamboo, granite=granite, marble=marble, redsandstone=redsandstone, obsidian=obsidian, jade=jade, redsand=redsand, silverore=silverore, rubyore=rubyore, emeraldore=emeraldore)
 MADE = dict(mapleboards=mapleboards, acaciaboards=acaciaboards, palmboards=palmboards, redwoodboards=redwoodboards, bambooboards=bambooboards, granitebricks=granitebricks, marblebricks=marblebricks,
             redsandbricks=redsandbricks, obsidianbricks=obsidianbricks, jadebricks=jadebricks, silverplates=silverplates, rubybricks=rubybricks, emeraldbricks=emeraldbricks)
 
 WORKS = dict(redbricks=redbricks, gears=gears, pipes=pipes, gauges=gauges, steellamp=steellamp, tiles=tiles, mosaic=mosaic, boiler=boiler, fan=fan, grate=grate, rustplates=rustplates, stripes=stripes, engine=engine, patina=patina, coils=coils)
-BLOCKS = dict(stone=stone, bricks=bricks, planks=planks, timber=timber, iron=iron, lamp=lamp, ore=ore, grass=grass, dirt=dirt, **WORKS, **NATURE, **MADE)
+BLOCKS = dict(stone=stone, bricks=bricks, planks=planks, timber=timber, iron=iron, lamp=lamp, ore=ore, grass=grass, dirt=dirt, **WORKS, **NATURE, **MADE, **FIRSTS)
 
 def samples():
     meshes = {}
@@ -1036,7 +1570,7 @@ def samples():
         for n, block, stuff, _ in GAME:
             # The crystal in the bag is a shard, not the ore.
             # Works have no place on this sheet: the game draws their pictures itself.
-            if stuff or n == "ore" or n in WORKS: continue
+            if stuff or n in WORKS or n in NATURE or n in ("ore", "coal", "ironore", "bedrock", "mycelium", "magma", "ashes", "mud", "cactus", "redcap", "bluecap", "lightfruit", "crate"): continue
             o = put(n, (0, 0, 0)); path = f"{bpy.app.tempdir}icon.png"; shot(path, 160, 160); bpy.data.objects.remove(o)
             sheet.paste(Image.open(path).convert("RGBA"), (block % 12 * 160, block // 12 * 160))
         sheet.save(f"{OUT}/Textures/items.png", optimize=True); return
@@ -1062,11 +1596,20 @@ GAME = [("stone", 3, 0, 4), ("grass", 1, 0, 3), ("dirt", 2, 0, 3), ("ore", 10, 0
         ("maple", 226, 0, 2), ("acacia", 227, 0, 2), ("palm", 228, 0, 2), ("redwood", 229, 0, 2), ("bamboo", 230, 0, 2), ("granite", 231, 0, 2), ("marble", 232, 0, 2), ("redsandstone", 233, 0, 2), ("obsidian", 234, 0, 2), ("jade", 235, 0, 2),
         ("redsand", 236, 0, 1), ("silverore", 237, 0, 1), ("rubyore", 238, 0, 1), ("emeraldore", 239, 0, 1),
         ("mapleboards", 0, 29, 1), ("acaciaboards", 0, 30, 1), ("palmboards", 0, 31, 1), ("redwoodboards", 0, 32, 1), ("bambooboards", 0, 33, 1), ("granitebricks", 0, 34, 1), ("marblebricks", 0, 35, 1), ("redsandbricks", 0, 36, 1),
-        ("obsidianbricks", 0, 37, 1), ("jadebricks", 0, 38, 1), ("silverplates", 0, 39, 1), ("rubybricks", 0, 40, 1), ("emeraldbricks", 0, 41, 1)]
+        ("obsidianbricks", 0, 37, 1), ("jadebricks", 0, 38, 1), ("silverplates", 0, 39, 1), ("rubybricks", 0, 40, 1), ("emeraldbricks", 0, 41, 1),
+        ("gravel", 4, 0, 2), ("rubble", 5, 0, 2), ("coal", 7, 0, 2), ("ironore", 8, 0, 2), ("copperore", 92, 0, 2), ("goldore", 93, 0, 2), ("slate", 9, 0, 2), ("basalt", 11, 0, 2), ("heart", 12, 0, 1), ("bedrock", 13, 0, 1), ("growth", 30, 0, 1),
+        ("sand", 45, 0, 2), ("sandstone", 46, 0, 2), ("clay", 47, 0, 2), ("paleclay", 48, 0, 2), ("snow", 49, 0, 2), ("ice", 50, 0, 1), ("mud", 51, 0, 2), ("mossblock", 52, 0, 2), ("mycelium", 60, 0, 1), ("frostblock", 68, 0, 1), ("magma", 69, 0, 1),
+        ("ashes", 70, 0, 1), ("mossstone", 73, 0, 2), ("amethyst", 67, 0, 1), ("birch", 53, 0, 2), ("spruce", 54, 0, 2), ("cherry", 55, 0, 2), ("stalk", 66, 0, 2), ("charwood", 71, 0, 2), ("cactus", 59, 0, 1), ("redcap", 64, 0, 1), ("bluecap", 65, 0, 1),
+        ("lightfruit", 72, 0, 1), ("support", 14, 0, 1), ("hearth", 16, 0, 1), ("chest", 18, 0, 1), ("vault", 19, 0, 1), ("carved", 84, 0, 1), ("bookshelf", 85, 0, 2), ("crate", 86, 0, 1), ("thatch", 87, 0, 1), ("mossbricks", 81, 0, 2),
+        ("darkbricks", 88, 0, 1), ("sandbricks", 89, 0, 1), ("shingles", 82, 0, 1), ("plaster", 90, 0, 2), ("redrug", 91, 0, 1), ("birchboards", 0, 2, 1), ("spruceboards", 0, 3, 1), ("cherryboards", 0, 4, 1), ("charboards", 0, 5, 1), ("stalkboards", 0, 6, 1),
+        ("hewn", 0, 7, 1), ("crystalbricks", 0, 17, 1), ("amethystbricks", 0, 18, 1), ("copperplates", 0, 22, 1), ("goldplates", 0, 23, 1), ("bluerug", 0, 25, 1), ("greenrug", 0, 26, 1), ("whiterug", 0, 27, 1)]
+# Tiles of the atlas for what shapes are made of, and whether four different blocks lie on it, see Stuffs.cs and WorldView.Crafted.
+OLD = dict(planks=(29, 1), birchboards=(94, 1), spruceboards=(95, 1), cherryboards=(96, 1), charboards=(97, 1), stalkboards=(98, 1), iron=(99, 1), copperplates=(100, 1), goldplates=(101, 1), crystalbricks=(102, 1), amethystbricks=(103, 1),
+           redrug=(91, 1), bluerug=(104, 1), greenrug=(105, 1), whiterug=(106, 1), hewn=(107, 4), bricks=(80, 4), mossbricks=(81, 4), darkbricks=(88, 4), sandbricks=(89, 4), shingles=(82, 4), basalt=(11, 4), clay=(47, 4), plaster=(90, 4), thatch=(87, 4), ice=(50, 4), vault=(19, 1), runestone=(62, 1))
 CELL, PAD, ACROSS, DEEP = 256, 32, 8, 0.12
 # The tile of the first of these stuffs, see Stuffs.cs.
 FIRST = 109
-if TILES: CELL, PAD, GAME = 512, 64, [(n, b, stuff, 1) for n, b, stuff, _ in GAME if stuff >= 29] + [("bamboo", 230, 0, 1)]
+if TILES: CELL, PAD, GAME = 512, 64, [(n, b, stuff, 1) for n, b, stuff, _ in GAME if stuff >= 29] + [("bamboo", 230, 0, 1)] + [(n, 0, 0, many) for n, (_, many) in OLD.items()]
 # Sides as in Cell.Neighbours of the game, whose y is up: out, right and up of the picture, all in the axes of Blender.
 SIDES = [((1, 0, 0), 1, 2), ((-1, 0, 0), 1, 2), ((0, 0, 1), 0, 1), ((0, 0, -1), 0, 1), ((0, 1, 0), 0, 2), ((0, -1, 0), 0, 2)]
 
@@ -1195,8 +1738,8 @@ def bake():
         for size, *pair in ((512, "sculpt_more", "sculpt_more_relief"), (256, "blocks_more", "more_relief")):
             for k, name in enumerate(pair):
                 sheet = np.array(Image.open(out / f"{name}.png").convert("RGBA"))
-                many = len(objects) - 1; extra = {many: many + 3}      # the leaves come between
-                for i in range(len(objects)):
+                many = [o.name for o in objects].index("bamboo0"); extra = {many: many + 3}      # the leaves come between
+                for i in range(many + 1):
                     row, column = divmod(FIRST + extra.get(i, i) - 64, ACROSS); picture = cells[(i, 4)][k].reshape(size, CELL // size, size, CELL // size, 4).mean((1, 3))
                     y = len(sheet) - (row + 1) * size; sheet[y:y + size, column * size:(column + 1) * size] = np.clip(picture * 255 + 0.5, 0, 255)
                 # Leaves are those of other trees in other colours.
@@ -1210,6 +1753,15 @@ def bake():
                         picture = np.concatenate([np.stack([np.interp(light, np.linspace(0, 1, 5), steps[:, j]) for j in range(3)], -1), np.full((size, size, 1), 255.0)], -1)
                     sheet[area(FIRST + many + i - 64, len(sheet))] = picture
                 Image.fromarray(sheet).save(out / f"{name}.png")
+        # What came before keeps its pictures in the former look.
+        for k, pair in enumerate((("sculpt", "sculpt_more"), ("sculpt_relief", "sculpt_more_relief"))):
+            sheets = [np.array(Image.open(out / f"{name}.png").convert("RGBA")) for name in pair]
+            for i, o in enumerate(objects[many + 1:], many + 1):
+                tile, four = OLD[o.name[:-1]]; v = int(o.name[-1]); sheet = sheets[tile >> 6]; wide = 512 if four == 1 else 256
+                row, column = divmod(tile & 63, ACROSS); picture = cells[(i, 4)][k].reshape(wide, CELL // wide, wide, CELL // wide, 4).mean((1, 3))
+                y, x = len(sheet) - (row + 1) * 512 + (0 if v > 1 or four == 1 else 256), column * 512 + (v & 1) * 256
+                sheet[y:y + wide, x:x + wide] = np.clip(picture * 255 + 0.5, 0, 255)
+            for name, sheet in zip(pair, sheets): Image.fromarray(sheet).save(out / f"{name}.png")
         return
     if len(sys.argv) > 2:
         np.save(f"{sys.argv[3]}/{mine[0]}.npy", np.array([cells[(i, mine[0])] for i in range(len(objects))], np.float32)); return
@@ -1228,22 +1780,24 @@ def bake():
     for sheet, name in zip(sheets, names): store(sheet, out, name)
     (out / "solid_parts.bytes").write_bytes(data); print("TILES", tiles, "BYTES", len(data))
 # A smooth face turns white when the lantern stands before it, so these are kept from being as smooth as they are.
-SHINY = {**dict.fromkeys("jade marble emeraldore jadebricks marblebricks rubybricks emeraldbricks".split(), 0.45), "obsidian": 0.3, "obsidianbricks": 0.3, "rubyore": 0.3, "silverplates": 0.55}
+SHINY = {**dict.fromkeys("jade marble emeraldore jadebricks marblebricks rubybricks emeraldbricks".split(), 0.45), "obsidian": 0.3, "obsidianbricks": 0.3, "rubyore": 0.3, **dict.fromkeys("silverplates goldplates copperplates".split(), 0.55),
+         **dict.fromkeys("ice frostblock coal heart redcap bluecap crystalbricks amethystbricks amethyst".split(), 0.4)}
 cells = {}
+SHEETS = ("solid", "solid_more", "solid_old", "solid_old_more")
 def stored(out, name):
-    """Both sheets as one again."""
+    """The sheets there are as one again, the first at the bottom."""
     from PIL import Image
-    return np.concatenate([np.array(Image.open(out / f"{n}.png").convert("RGBA")) for n in (name.replace("solid", "solid_more"), name)])
+    paths = [out / f"{name.replace('solid', n)}.png" for n in SHEETS]
+    return np.concatenate([np.array(Image.open(p).convert("RGBA")) for p in reversed(paths) if p.exists()])
 def store(sheet, out, name):
-    """Unity packs only sheets whose sides are powers of two: the first 64 tiles, counted from below, and the rest."""
+    """Unity packs only sheets whose sides are powers of two, so there are 64 tiles on each, counted from below."""
     from PIL import Image
-    side = sheet.shape[1]; rest = sheet[:-side]; high = side // ACROSS
-    if len(rest) > side: sys.exit("Too many tiles for two sheets.")
-    while high < len(rest): high *= 2
-    more = np.zeros((high, side, 4), np.uint8)
-    if len(rest): more[-len(rest):] = rest
-    Image.fromarray(sheet[-side:]).save(out / f"{name}.png")
-    Image.fromarray(more).save(out / (name.replace("solid", "solid_more") + ".png"))
+    side = sheet.shape[1]
+    if len(sheet) > side * len(SHEETS): sys.exit("Too many tiles for the sheets.")
+    for k, n in enumerate(SHEETS):
+        part = sheet[max(len(sheet) - (k + 1) * side, 0):len(sheet) - k * side]; full = np.zeros((side, side, 4), np.uint8)
+        if len(part): full[-len(part):] = part
+        Image.fromarray(full).save(out / f"{name.replace('solid', n)}.png")
 def green(c):
     """How much of a picture is grass. The game tints it as it does all that is green."""
     return np.clip((c[..., 1:2] - np.maximum(c[..., :1], c[..., 2:3])) * 9 - 0.35, 0, 1)
