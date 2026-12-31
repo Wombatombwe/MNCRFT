@@ -125,11 +125,11 @@ def main(resources, shots, out):
     for shape in shapes:
         title = next(t for n, t in titles.items() if n.startswith(f"shape_{shape}_")).split("|")[0]
         lines += f'<tr><th class="name">{title}</th>' + "".join(f'<td><img src="parts/shape_{shape}_{s}.png"></td>' if has(shape, s) else '<td class="no">·</td>' for s in stuffs) + f'<th class="sum2">{sum(has(shape, s) for s in stuffs)}</th></tr>'
-    page(out, resources, "shapes", f'<section class="panel"><h2>Все формы из всех материалов: {variants}</h2><table>{head}{lines}</table></section>', 2520)
+    page(out, resources, "shapes", f'<section class="panel"><h2>Все формы из всех материалов: {variants}</h2><table>{head}{lines}</table></section>', 260 + 73 * len(stuffs))
     print(plain, placed, len(shapes), len(stuffs), variants, total)
 
 
-def page(out, resources, name, body, width=2400):
+def page(out, resources, name, body, width=2650):
     fonts = (resources / "Fonts").resolve().as_uri()
     (out / f"{name}.html").write_text(f'<!DOCTYPE html><meta charset="utf-8"><style>{STYLE.replace("FONTS", fonts)} body {{ width: {width}px }}</style><body>{body}</body>')
     script = f"""const {{ chromium }} = require('playwright'); (async () => {{ const b = await chromium.launch(); const p = await b.newPage({{ viewport: {{ width: {width}, height: 1200 }} }});

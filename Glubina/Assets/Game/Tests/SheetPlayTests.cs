@@ -38,6 +38,7 @@ namespace Glubina.Tests
             {
                 each.SetTexture("_Colours", (Texture)Field(view, "tileLooks"));
                 each.SetTexture("_Reliefs", (Texture)Field(view, "tileReliefs"));
+                each.SetVector(WorldView.TurfId, Solids.Turf);
             }
             MethodInfo fill = typeof(WorldView).GetMethod("Fill", Hidden), shaped = typeof(WorldView).GetMethod("Shaped", Hidden);
             var names = new StringBuilder();
@@ -47,7 +48,7 @@ namespace Glubina.Tests
             Mesh Meshed(MeshData data, out bool panes)
             {
                 var mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
-                panes = (bool)fill.Invoke(view, new object[] { mesh, data });
+                panes = (bool)fill.Invoke(view, new object[] { mesh, data, false });
                 return mesh;
             }
 
@@ -87,7 +88,7 @@ namespace Glubina.Tests
             }
 
             var land = new Land(7);
-            const int x = 8, y = 2, z = 8;
+            const int x = 8, y = 9, z = 8;
             foreach ((string name, string title, string way, object[] how) in new (string, string, string, object[])[]
             {
                 ("oak", "Дуб", "Oak", new object[] { 5, Block.Leaves }),
@@ -121,8 +122,8 @@ namespace Glubina.Tests
                 var column = (Column)Field(draft, "Column");
                 Block floor = name == "acacia" ? Block.RedSand : way == "Cactus" || name == "dead" || name == "palm" ? Block.Sand : name == "snow_spruce" ? Block.Snow : name.EndsWith("cap") ? Block.Mycelium
                     : name == "burnt" ? Block.Ash : name == "amethyst" ? Block.Basalt : name == "frost" ? Block.Ice : name == "moss_umbrella" || name == "umbrella" ? Block.Moss : Block.Grass;
-                for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++)
-                    if (dx * dx + dz * dz < 7) column.Put(x + dx, y - 1, z + dz, floor);
+                for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++)
+                    if (dx * dx + dz * dz < (name == "bamboo" ? 14 : 7)) column.Put(x + dx, y - 1, z + dz, floor);
                 var all = new List<object> { draft, x, y, z };
                 all.AddRange(how);
                 typeof(Land).GetMethod(way, Hidden).Invoke(land, all.ToArray());
