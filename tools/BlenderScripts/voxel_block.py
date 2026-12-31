@@ -1,14 +1,19 @@
 """Building blocks made only of boxes on the 1/16 m grid, one texel to a box side (16 texels to a metre).
 
 A block is a cube of 16x16x16 cells. Boxes fill or carve cells; sides nobody can see are left out, the rest is joined
-into as few rectangles as possible and unwrapped texel by texel, without overlaps. Runs inside Blender 4.x.
+into as few rectangles as possible and unwrapped texel by texel, without overlaps. Only what builds and exports the
+models needs Blender 4.x; without it the cells and their colours can still be used, see cube_blocks_to_game.py.
 """
 import math
 from collections import deque
 from pathlib import Path
 
-import bpy
 import numpy as np
+
+try:
+    import bpy
+except ImportError:
+    bpy = None
 
 N = 16
 UNIT = 1.0 / N
@@ -77,27 +82,31 @@ class VoxelBlock:
             if wide:
                 self.on(side, int(u - wide), row, int(u + wide), row + 1, d0, d1, stuff, tone)
 
-    def masonry(self, courses, stuff, joint, tones=(-0.8, 0.8)):
-        """Stones or boards in courses that go round into the next block. courses: (last cell in z, cuts in x, cuts in y),
-        a cut being the cell where the joint lies. The joints are one cell deep; behind them lies the joint's own stuff."""
-        ends = [c[0] for c in courses]
-        assert all(0 < c < N - 1 for course in courses for c in (course[0], *course[1], *course[2])), "a joint may not lie on the outside"
-        tone = {}
-        for x, y, z in np.ndindex(N, N, N):
-            row = next((k for k, e in enumerate(ends) if z <= e), 0)
-            _, xs, ys = courses[row]
-            i = next((k for k, c in enumerate(xs) if x <= c), 0)
-            j = next((k for k, c in enumerate(ys) if y <= c), 0)
-            key = row * 100 + i * 10 + j + 1
-            if key not in tone:
-                tone[key] = self.rng.uniform(*tones)
-            at = x, y, z
-            if z in ends or x in xs or y in ys:
+    def rubble(self, centres, stuff, joint, cracked=0.75, tones=(-0.9, 0.9)):
+        """Natural rock: lumps of any shape round the centres, going round into the next block. Only some of the seams between
+        them are cracks, the share being cracked; at the others one lump just runs into the next."""
+        centres = np.asarray(centres, float)
+        tone, split = self.rng.uniform(*tones, len(centres)), self.rng.random((len(centres),) * 2) < cracked
+        grid = np.stack(np.meshgrid(*[np.arange(N)] * 3, indexing="ij"), -1)[..., None, :]
+        off = np.abs(grid - centres)
+        near = (np.minimum(off, N - off) ** 2).sum(-1).argmin(-1)
+        for at in np.ndindex(N, N, N):
+            own, crack = near[at], False
+            # On the outside a crack is a line in the side: a seam that lies flat under it must not peel it off.
+            flat = [k for k in range(3) if at[k] in (0, N - 1)]
+            for axis in range(3):
+                if axis in flat:
+                    continue
+                to = list(at)
+                to[axis] = (to[axis] + 1) % N
+                other = near[tuple(to)]
+                crack |= other != own and split[min(own, other), max(own, other)]
+            if crack:
                 shell = 0 in at or N - 1 in at
                 self.cells[at] = EMPTY if shell else self.names.index(joint)
                 self.part[at] = 0
             else:
-                self.cells[at], self.tone[at], self.part[at] = self.names.index(stuff), tone[key], key
+                self.cells[at], self.tone[at], self.part[at] = self.names.index(stuff), tone[own], own + 1
         self.parts = 1000
 
     def shell(self, empty):
@@ -144,12 +153,13 @@ class VoxelBlock:
         stuff, own = self.stuffs[self.cells[at]], self.part[at]
         axis = [k for k in range(3) if normal[k]][0]
         rng = np.random.default_rng([*at, side, 7])
-        if stuff.grain is not None and axis != stuff.grain:
+        grain = (1 if axis == 0 else 0) if stuff.grain == "round" else stuff.grain
+        if grain is not None and axis != grain:
             # Fibres: long lines along the grain, with a break here and there.
-            across = [k for k in range(3) if k not in (stuff.grain, axis)][0]
-            line = np.random.default_rng([int(at[across]), int(at[axis]), side, int(at[stuff.grain]) // 6 % 3, int(own)])
+            across = [k for k in range(3) if k not in (grain, axis)][0]
+            line = np.random.default_rng([int(at[across]), int(at[axis]), side, (int(at[grain]) + 5 * int(at[across])) % N // 8, int(own)])
             tone = (line.random() - 0.5) * 2 * stuff.rough + (rng.random() - 0.5) * 0.4
-        elif stuff.grain is not None:
+        elif grain is not None:
             # The end of a board shows its rings.
             tone = (0.7 if (at[right] + 2 * at[up]) % 4 < 2 else -0.5) + (rng.random() - 0.5) * 0.4
         else:
@@ -176,8 +186,8 @@ class VoxelBlock:
         return stuff.shades[level], stuff.glows
 
     # ---- Mesh
-    def rectangles(self):
-        """What can be seen, as (side, layer, u, v, wide, high)."""
+    def rectangles(self, key=None):
+        """What can be seen, as (side, layer, u, v, wide, high). Only cells with the same key(cell, side) are joined."""
         found = []
         for side, (normal, right, up) in enumerate(SIDES):
             axis = [k for k in range(3) if normal[k]][0]
@@ -189,18 +199,24 @@ class VoxelBlock:
                 if 0 <= ahead < N:
                     at[axis] = ahead
                     here = here & (self.cells[tuple(at)] == EMPTY)
-                left = here.copy()
+                kinds = {}
+                left = np.zeros((N, N), int)
+                for u, v in np.argwhere(here):
+                    cell = [0] * 3
+                    cell[axis], cell[right], cell[up] = layer, int(u), int(v)
+                    left[u, v] = kinds.setdefault(key(tuple(cell), side) if key else 0, len(kinds) + 1)
                 for v in range(N):
                     for u in range(N):
                         if not left[u, v]:
                             continue
                         wide = 1
-                        while u + wide < N and left[u + wide, v]:
+                        kind = left[u, v]
+                        while u + wide < N and left[u + wide, v] == kind:
                             wide += 1
                         high = 1
-                        while v + high < N and left[u:u + wide, v + high].all():
+                        while v + high < N and (left[u:u + wide, v + high] == kind).all():
                             high += 1
-                        left[u:u + wide, v:v + high] = False
+                        left[u:u + wide, v:v + high] = 0
                         found.append((side, layer, u, v, wide, high))
         return found
 
