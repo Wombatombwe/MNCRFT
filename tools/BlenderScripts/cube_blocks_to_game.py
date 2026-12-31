@@ -89,22 +89,23 @@ def pictures(block, side):
     """Colour and relief of a side, as solid.py lays them down: in the alpha what glows or is green, and how deep it lies."""
     normal, right, up = SIDES[side]
     axis = [k for k in range(3) if normal[k]][0]
-    colour, relief = np.zeros((N, N, 4)), np.zeros((N, N, 4))
-    for u, v in np.ndindex(N, N):
+    fine = block.fine
+    colour, relief = np.zeros((N * fine, N * fine, 4)), np.zeros((N * fine, N * fine, 4))
+    for u, v in np.ndindex(N * fine, N * fine):
         at = [0] * 3
-        at[right], at[up] = u, v
+        at[right], at[up] = u // fine, v // fine
         depth = 0
         while True:
             at[axis] = N - 1 - depth if normal[axis] > 0 else depth
             if block.cells[tuple(at)] != EMPTY:
                 break
             depth += 1
-        shade, glows = block.colour(tuple(at), side)
+        shade, glows = block.colour(tuple(at), side, (u % fine, v % fine))
         green = block.names[block.cells[tuple(at)]] == "turf"
-        row = N - 1 - v
+        row = N * fine - 1 - v
         colour[row, u] = [*shade, 255 * (1 - (GLOW if glows else 1.0 if green else 0.0))]
         relief[row, u] = [127.5, 127.5, 255 * GLOSS, 255 * (1 - min(depth * UNIT / DEEP, 1))]
-    return [np.round(p).astype(np.uint8).repeat(CELL // N, 0).repeat(CELL // N, 1) for p in (colour, relief)]
+    return [np.round(p).astype(np.uint8).repeat(CELL // N // fine, 0).repeat(CELL // N // fine, 1) for p in (colour, relief)]
 
 
 def main(resources):

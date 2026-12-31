@@ -6,8 +6,84 @@ import numpy as np
 
 from voxel_block import EMPTY, LOOKS_BESIDE, N, NEXT, SIDES, Stuff, VoxelBlock, patches
 
+# Texels to a side on fine blocks.
+F = 2 * N
+
+
+def drawn(marks):
+    """A drawing for Stuff.detail. marks(rng, side, put) calls put(u, v, change); what leaves the side is left out, for the next
+    block does not go on with it."""
+    def detail(rng, side):
+        tones = np.zeros((F, F))
+
+        def put(u, v, change):
+            if 0 <= u < F and 0 <= v < F:
+                tones[int(u), int(v)] = change
+        marks(rng, side, put)
+        return tones
+    return detail
+
+
+@drawn
+def rock(rng, side, put):
+    """Hair cracks with a lit lower lip, pits, and chips that catch the light."""
+    for _ in range(26):
+        u, v, long = *rng.integers(0, F, 2), rng.integers(1, 4)
+        for k in range(long):
+            put(u + k, v, 0.7)
+    for _ in range(20):
+        u, v = rng.integers(0, F, 2)
+        put(u, v, -1.1)
+        put(u, v - 1, 0.6)
+    for _ in range(4):
+        (u, v), way = rng.integers(3, F - 3, 2), rng.choice((-1, 1))
+        for _ in range(rng.integers(5, 12)):
+            put(u, v, -1.7)
+            put(u + 1, v - 1, 0.8)
+            if rng.random() < 0.6:
+                u += way
+            else:
+                v -= 1
+
+
+@drawn
+def blades(rng, side, put):
+    """Single blades of grass: from above they lie every way, on the sides they hang."""
+    for _ in range(150 if side > 3 else 110):
+        u, v = rng.integers(-1, F + 1, 2)
+        a, b = ((1, 0), (0, 1), (1, 1), (1, -1))[rng.integers(4)] if side > 3 else (0, -1)
+        long, light = rng.integers(2, 5), rng.uniform(-0.2, 0.7)
+        put(u - a, v - b, -1.0)
+        for k in range(long):
+            put(u + a * k, v + b * k, light + 0.5 * k / long)
+
+
+@drawn
+def crumbs(rng, side, put):
+    """Crumbs of earth, each with a lit top and a shadow below, and dark pores."""
+    for _ in range(30):
+        u, v = rng.integers(0, F, 2)
+        put(u, v, -1.0)
+    for _ in range(26):
+        u, v, wide = *rng.integers(0, F, 2), rng.integers(1, 4)
+        light = rng.uniform(0.5, 1.1)
+        for k in range(wide):
+            put(u + k, v, light)
+            put(u + k, v - 1, -0.8)
+
+
+@drawn
+def pads(rng, side, put):
+    """Small cushions of moss."""
+    for _ in range(190):
+        u, v = rng.integers(0, F, 2)
+        put(u, v, 0.9)
+        put(u + 1, v - 1, -0.9)
+
+
 # Muted, and near to one another: the shapes and their shadows are what one should see, not single cells.
 MOSS = Stuff("3c5629 4b6932 5c7c3d 6f904b", 0.5)
+FINE_MOSS = Stuff("2a4019 425f29 5b7f38 7c9f4c 9dbb62", 0.4, 0.1, detail=pads)
 IRON = Stuff("343b43 434b55 535c67 66707b 7c8691", 0.3, 0.08)
 BRASS = Stuff("6d5429 876a35 a28246 bb9a5b d0b377", 0.3, 0.08)
 
@@ -54,7 +130,7 @@ def lumps(looks, many, least=7.0):
 
 
 def stone(variant=0):
-    block = VoxelBlock("Block_Stone", dict(stone=Stuff("545a64 626974 717884 818894 9198a3", 0.55, 0.14), mortar=Stuff("393d45 454a53 525862", 0.3), moss=MOSS), 11, variant)
+    block = VoxelBlock("Block_Stone", dict(stone=Stuff("3a3f48 555b66 707783 8c94a0 b0b7c1", 0.35, 0.12, detail=rock), mortar=Stuff("24272d 33373f 454a53", 0.3), moss=FINE_MOSS), 11, variant, fine=2)
     block.rubble(lumps(4, 5), variant, "stone", "mortar", sunk=0.7)
     chip(block, 6)
     moss(block, ([((12, 0, 8), 2.3), ((5, 9, 15), 2.3), ((15, 9, 6), 2.0)], [], [((3, 15, 4), 2.0), ((11, 11, 15), 2.3)], [((15, 4, 9), 2.0)])[variant])
@@ -100,7 +176,7 @@ def planks(variant=0):
 
 def turf(variant=0):
     """Sod on earth: a lawn of two heights in soft patches, whose edge hangs over the earth in steps, with its shadow under it."""
-    block = VoxelBlock("Block_Turf", dict(earth=Stuff("4b3829 5a4533 69523d 796149 8a7157", 0.6, 0.15), pebble=Stuff("5f5d59 6e6c68 7f7d78 908e88", 0.2, 0.1), root=Stuff("6f573d 806648 917655", 0.2), turf=Stuff("41632b 4e7431 5d8539 6d9543 7fa550", 0.7, 0.2)), 23, variant)
+    block = VoxelBlock("Block_Turf", dict(earth=Stuff("2f2218 48341f 67503a 826849 a58862", 0.4, 0.12, detail=crumbs), pebble=Stuff("4b4a48 686662 86847f aaa8a1", 0.2, 0.15), root=Stuff("59432b 7f6544 a58860", 0.2, 0.2), turf=Stuff("2b4a1b 41692a 5a8638 7aa64a a3c764", 0.45, 0.1, detail=blades)), 23, variant, fine=2)
     block.box((0, 0, 0), (N, N, N), "earth")
     # All of the earth is one part: its patches run on without edges.
     rng = block.rng

@@ -1,4 +1,5 @@
-"""Building blocks made only of boxes on the 1/16 m grid, one texel to a box side (16 texels to a metre).
+"""Building blocks made only of boxes on the 1/16 m grid, one texel to a cell (16 texels to a metre),
+or two by two (32) for a block that asks for fine=2; the shape stays on the grid of 1/16 m.
 
 A block is a cube of 16x16x16 cells. Boxes fill or carve cells; sides nobody can see are left out, the rest is joined
 into as few rectangles as possible and unwrapped texel by texel, without overlaps. Only what builds and exports the
@@ -34,11 +35,13 @@ class Stuff:
     the next, how the grain runs, whether it glows. Between two of the shades lie FINE - 1 more, so that nothing jumps."""
     FINE = 3
 
-    def __init__(self, shades, patchy=0.5, rough=0.15, grain=None, glows=False):
+    def __init__(self, shades, patchy=0.5, rough=0.15, grain=None, glows=False, detail=None):
+        """detail(rng, side): what is drawn on fine blocks, 32x32 changes of the tone, right and up."""
         given = np.array([rgb(s) for s in shades.split()], float)
         fine = np.linspace(0, len(given) - 1, (len(given) - 1) * self.FINE + 1)
         self.shades = np.stack([np.interp(fine, range(len(given)), given[:, k]) for k in range(3)], 1).round().astype(np.uint8)
         self.patchy, self.rough, self.grain, self.glows = patchy, rough, grain, glows
+        self.detail = detail
 
 
 def patches(own, shared, apart=4):
@@ -58,12 +61,13 @@ def patches(own, shared, apart=4):
 class VoxelBlock:
     """One building block. Its origin is the corner (0, 0, 0) and it never leaves its cubic metre."""
 
-    def __init__(self, name, stuffs, seed, look=0):
+    def __init__(self, name, stuffs, seed, look=0, fine=1):
         self.name = name
         self.names = [None, *stuffs]
         self.stuffs = [None, *stuffs.values()]
         self.rng = np.random.default_rng([seed, look])
         self.patches = patches(seed * 100 + look, seed)
+        self.seed, self.look, self.fine, self.details = seed, look, fine, {}
         self.cells = np.zeros((N, N, N), int)
         self.tone = np.zeros((N, N, N))
         self.part = np.zeros((N, N, N), int)
@@ -187,8 +191,10 @@ class VoxelBlock:
         return filled
 
     # ---- Colour
-    def colour(self, at, side):
-        """The texel on one side of a cell: the light comes from above, joints and corners lie in shadow."""
+    def colour(self, at, side, texel=(0, 0)):
+        """A texel on one side of a cell: the light comes from above, joints and corners lie in shadow. texel: which, right and up."""
+        if self.fine > 1:
+            return self.fine_colour(at, side, texel)
         normal, right, up = SIDES[side]
         stuff, own = self.stuffs[self.cells[at]], self.part[at]
         axis = [k for k in range(3) if normal[k]][0]
@@ -228,6 +234,44 @@ class VoxelBlock:
         level = int(np.clip(round((len(stuff.shades) - 1) / 2 + tone * stuff.FINE), 0, len(stuff.shades) - 1))
         return stuff.shades[level], stuff.glows
 
+    def fine_colour(self, at, side, texel):
+        """As colour, for texels of half a cell: edges are lines of one texel, and the stuff has drawings of its own."""
+        normal, right, up = SIDES[side]
+        axis = [k for k in range(3) if normal[k]][0]
+        kind, own = int(self.cells[at]), self.part[at]
+        stuff = self.stuffs[kind]
+        u, v = at[right] * self.fine + texel[0], at[up] * self.fine + texel[1]
+        tone = self.patches[at] * stuff.patchy + self.tone[at]
+        tone += (np.random.default_rng([u, v, at[axis], side, 7]).random() - 0.5) * 2 * stuff.rough
+        if stuff.detail:
+            if (kind, side) not in self.details:
+                self.details[kind, side] = stuff.detail(np.random.default_rng([self.seed, self.look, kind, side]), side)
+            tone += self.details[kind, side][u, v]
+
+        def beside(da, db, out=0):
+            to = list(at)
+            to[right] += da
+            to[up] += db
+            to[axis] += normal[axis] * out
+            if out and not 0 <= to[axis] < N:
+                return EMPTY, 0
+            to = tuple(c % N for c in to)
+            return self.cells[to], self.part[to]
+
+        for da, db, lift in ((0, 1, 1.1), (-1, 0, 0.55), (0, -1, -1.1), (1, 0, -0.55)):
+            at_edge = texel[0] == (da > 0) * (self.fine - 1) if da else texel[1] == (db > 0) * (self.fine - 1)
+            cell, part = beside(da, db)
+            if at_edge and cell == EMPTY:
+                tone += lift
+            elif at_edge and part != own and own:
+                tone += lift * 0.6
+            if beside(da, db, 1)[0] != EMPTY:
+                tone -= 1.0 if at_edge else 0.4
+        deep = at[axis] if normal[axis] < 0 else N - 1 - at[axis]
+        tone -= 0.6 * min(deep, 2)
+        level = int(np.clip(round((len(stuff.shades) - 1) / 2 + tone * stuff.FINE), 0, len(stuff.shades) - 1))
+        return stuff.shades[level], stuff.glows
+
     # ---- Mesh
     def rectangles(self, key=None):
         """What can be seen, as (side, layer, u, v, wide, high). Only cells with the same key(cell, side) are joined."""
@@ -264,13 +308,13 @@ class VoxelBlock:
         return found
 
     @staticmethod
-    def packed(rects):
+    def packed(rects, fine=1):
         """A place in the picture for each rectangle, with a rim of one texel round it."""
         order = sorted(range(len(rects)), key=lambda k: (-rects[k][5], -rects[k][4]))
-        for wide, high in ((64, 64), (128, 64), (128, 128), (256, 128), (256, 256)):
+        for wide, high in ((64, 64), (128, 64), (128, 128), (256, 128), (256, 256), (512, 256)):
             places, x, y, row = {}, 0, 0, 0
             for k in order:
-                w, h = rects[k][4] + 2, rects[k][5] + 2
+                w, h = rects[k][4] * fine + 2, rects[k][5] * fine + 2
                 if x + w > wide:
                     x, y, row = 0, y + row, 0
                 if y + h > high:
@@ -286,7 +330,7 @@ class VoxelBlock:
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         rects = self.rectangles()
-        wide, high, places = self.packed(rects)
+        wide, high, places = self.packed(rects, self.fine)
         paint = np.zeros((high, wide, 4), np.uint8)
         paint[..., 3] = 255
         glow = paint.copy()
@@ -295,11 +339,13 @@ class VoxelBlock:
             normal, right, up = SIDES[side]
             axis = [a for a in range(3) if normal[a]][0]
             x, y = places[k]
-            for i in range(-1, w + 1):
-                for j in range(-1, h + 1):
+            f = self.fine
+            for i in range(-1, w * f + 1):
+                for j in range(-1, h * f + 1):
+                    a, b = min(max(i, 0), w * f - 1), min(max(j, 0), h * f - 1)
                     at = [0] * 3
-                    at[axis], at[right], at[up] = layer, u + min(max(i, 0), w - 1), v + min(max(j, 0), h - 1)
-                    colour, glows = self.colour(tuple(at), side)
+                    at[axis], at[right], at[up] = layer, u + a // f, v + b // f
+                    colour, glows = self.colour(tuple(at), side, (a % f, b % f))
                     paint[y + j, x + i, :3] = colour
                     if glows:
                         glow[y + j, x + i, :3] = colour
@@ -307,7 +353,7 @@ class VoxelBlock:
             for a, b in ((0, 0), (w, 0), (w, h), (0, h)):
                 p = [0.0] * 3
                 p[axis], p[right], p[up] = (layer + (normal[axis] > 0)) * UNIT, (u + a) * UNIT, (v + b) * UNIT
-                corners.append((tuple(p), ((x + a) / wide, (y + b) / high)))
+                corners.append((tuple(p), ((x + a * f) / wide, (y + b * f) / high)))
             e1, e2 = (np.subtract(corners[n][0], corners[0][0]) for n in (1, 3))
             if np.dot(np.cross(e1, e2), normal) < 0:
                 corners.reverse()
