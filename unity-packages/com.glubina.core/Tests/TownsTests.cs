@@ -189,6 +189,32 @@ namespace Glubina.Core.Tests
             }
         }
 
+        /// <summary>A half block before a door lifts one against the lintel, so nothing at all may stand there.</summary>
+        [Test]
+        public void NothingStandsBeforeADoor()
+        {
+            var land = new Land(7);
+            int doors = 0;
+            foreach (Race race in Races)
+            foreach (HouseKind kind in Enum.GetValues(typeof(HouseKind)))
+            for (int level = 1; level <= Peoples.HighestLevel; level++)
+            for (int way = 0; way < 4; way++)
+            {
+                Plan plan = land.DrawPlan(kind, race, level, 0, way);
+                Block Get(int x, int y, int z) => plan.Blocks[Plan.At(x, y, z)] is byte b && b == Plan.Leave ? Block.Air : (Block)b;
+                bool Free(int x, int y, int z) => !Blocks.IsSolid(Get(x, y, z)) && !Blocks.IsSolid(Get(x, y + 1, z));
+                for (int y = 0; y < Plan.High - 3; y++)
+                for (int z = 1 - Plan.Half; z < Plan.Half; z++)
+                for (int x = 1 - Plan.Half; x < Plan.Half; x++)
+                {
+                    if (Get(x, y, z) != Block.Door) continue;
+                    doors++;
+                    Assert.That(Free(x - 1, y, z) && Free(x + 1, y, z) || Free(x, y, z - 1) && Free(x, y, z + 1), $"{race} {kind} {level}, way {way}: the door at {x}, {y}, {z}");
+                }
+            }
+            Assert.That(doors, Is.GreaterThan(100));
+        }
+
         [Test]
         public void BuildersSetBlockAfterBlock([ValueSource(nameof(Races))] Race race)
         {

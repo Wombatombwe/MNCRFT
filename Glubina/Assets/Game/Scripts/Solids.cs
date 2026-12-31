@@ -25,6 +25,8 @@ namespace Glubina
             public Halves[][] Pictures;
             /// <summary>How freely each corner moves in the wind, packed as the last number of a normal. Only leaves have it.</summary>
             public uint[] Stirs;
+            /// <summary>The sides of the block each corner is pulled to when another block lies there, one bit for each: so parts that go on in it meet without a slit.</summary>
+            public byte[] Pulled;
         }
 
         static SolidModel[] models;
@@ -73,7 +75,12 @@ namespace Glubina
                         byte[] sides = from.ReadBytes(6);
                         Array.Resize(ref sides, count);
                         var piece = all[p] = new Piece { Sides = sides, Corners = new Vector3[from.ReadUInt16()], Triangles = new ushort[from.ReadUInt16() * 3] };
-                        for (int k = 0; k < piece.Corners.Length; k++) piece.Corners[k] = new Vector3(from.ReadSingle(), from.ReadSingle(), from.ReadSingle());
+                        piece.Pulled = new byte[piece.Corners.Length];
+                        for (int k = 0; k < piece.Corners.Length; k++)
+                        {
+                            piece.Corners[k] = new Vector3(from.ReadSingle(), from.ReadSingle(), from.ReadSingle());
+                            piece.Pulled[k] = from.ReadByte();
+                        }
                         // Blender is right-handed, Unity is not.
                         for (int k = 0; k < piece.Triangles.Length; k += 3) (piece.Triangles[k], piece.Triangles[k + 2], piece.Triangles[k + 1]) = (from.ReadUInt16(), from.ReadUInt16(), from.ReadUInt16());
                         if (leaves) piece.Stirs = Array.ConvertAll(piece.Corners, at => Stir(sides[0], at));
@@ -176,12 +183,22 @@ namespace Glubina
                         {
                             ref Corner corner = ref corners[count + k];
                             Vector3 at = piece.Corners[k];
+                            Vector2 place = places[k];
+                            corner.Picture = pictures[k];
+                            int pulled = piece.Pulled[k] & ~solid.Sides;
+                            if (pulled != 0)
+                            {
+                                for (int axis = 0; axis < 3; axis++)
+                                    if ((pulled >> axis * 2 & 1) != 0) at[axis] = 1f;
+                                    else if ((pulled >> axis * 2 + 1 & 1) != 0) at[axis] = 0f;
+                                place = PlaceOn(side, at);
+                                corner.Picture = Picture(first + side, side, place);
+                            }
                             corner.At.x = origin.x + at.x;
                             corner.At.y = origin.y + at.y;
                             corner.At.z = origin.z + at.z;
                             corner.Normal = piece.Stirs == null ? Packed[side] : Packed[side] | piece.Stirs[k];
-                            corner.Picture = pictures[k];
-                            corner.Shade = Blend(places[k]);
+                            corner.Shade = Blend(place);
                         }
                         foreach (ushort k in piece.Triangles) triangles[last++] = count + k;
                         count += many;
@@ -232,8 +249,8 @@ namespace Glubina
                 bool high = (side & 1) == 0;
                 float inset = insets[side], deep = high ? 1f - inset : inset;
                 int sideAlong = axis == 0 ? 4 : 0, sideUp = axis == 1 ? 4 : 2;
-                float left = around[from] == Solid.Open ? insets[sideAlong + 1] : 0f, right = around[from + 1] == Solid.Open ? 1f - insets[sideAlong] : 1f;
-                float low = around[from + 2] == Solid.Open ? insets[sideUp + 1] : 0f, top = around[from + 3] == Solid.Open ? 1f - insets[sideUp] : 1f;
+                float left = Ends(0) ? insets[sideAlong + 1] : 0f, right = Ends(1) ? 1f - insets[sideAlong] : 1f;
+                float low = Ends(2) ? insets[sideUp + 1] : 0f, top = Ends(3) ? 1f - insets[sideUp] : 1f;
                 // Whether along, up and outward make a corner of the right hand, which changes with the axis and with the side.
                 bool straight = axis == 2 == high;
                 Light(around, side, 0.75f);
@@ -242,13 +259,23 @@ namespace Glubina
                 for (int edge = 0; edge < 4; edge++)
                 {
                     float begins = around[from + edge];
-                    if (begins < 0f) continue;
+                    if (begins < 0f && begins != Solid.Touch) continue;
                     float up = high ? 1f - begins : begins, at = edge & 1;
                     bool level = edge < 2;
+                    if (begins == Solid.Touch)
+                    {
+                        // From the ground out to the edge itself, where the other block comes to meet it.
+                        float ground = edge == 0 ? left : edge == 1 ? right : edge == 2 ? low : top, brink = high ? 1f : 0f;
+                        Four(origin, first, side, level ? Point(axis, ground, 0f, deep) : Point(axis, 0f, ground, deep), level ? Point(axis, ground, 1f, deep) : Point(axis, 1f, ground, deep),
+                            level ? Point(axis, at, 1f, brink) : Point(axis, 1f, at, brink), level ? Point(axis, at, 0f, brink) : Point(axis, 0f, at, brink), straight != (level == ((edge & 1) == 0)));
+                        continue;
+                    }
                     // From one end of the edge to the other, or there would be a hole at the foot of each corner.
                     Four(origin, first, side, level ? Point(axis, at, 0f, deep) : Point(axis, 0f, at, deep), level ? Point(axis, at, 1f, deep) : Point(axis, 1f, at, deep),
                         level ? Point(axis, at, 1f, up) : Point(axis, 1f, at, up), level ? Point(axis, at, 0f, up) : Point(axis, 0f, at, up), straight != (level == ((edge & 1) == 0)));
                 }
+
+                bool Ends(int edge) => around[from + edge] == Solid.Open || around[from + edge] == Solid.Touch;
             }
 
             void Four(Vector3 origin, int first, int side, Vector3 a, Vector3 b, Vector3 c, Vector3 d, bool turned)

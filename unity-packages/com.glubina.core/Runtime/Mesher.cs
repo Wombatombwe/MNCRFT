@@ -56,6 +56,8 @@ namespace Glubina.Core
         public const int PerSide = 16;
         /// <summary>Beyond an edge: nothing, so the block ends there, or a block whose parts go on. Else how deep the wall begins that closes the joints.</summary>
         public const float Open = -1f, GoesOn = -2f;
+        /// <summary>Beyond an edge there is nothing, but another block touches this one just there. Both are a little smaller than their cells, so a slit would stay between them.</summary>
+        public const float Touch = -3f;
 
         public readonly Cell At;
         public readonly int Model, Variant;
@@ -128,15 +130,14 @@ namespace Glubina.Core
         /// <summary>The number of the model of a block, or -1. The runes of the hall are pictures, and so is what bears them.</summary>
         static int ModelAt(World world, Cell c, Block block) => block == Block.Vault && (Rune(world, c, 0) || Rune(world, c, 2)) ? -1 : (block == Block.Cube ? ofStuff[(int)Shapes.StuffOf(world.Look(c))] : (int)block < ofBlock.Length ? ofBlock[(int)block] : 0) - 1;
 
-        /// <summary>The same block always looks the same, wherever it is seen from.</summary>
-        static int VariantAt(Cell c, int many)
+        /// <summary>
+        /// Which of its looks a block has. They follow each other in a fixed order along each axis, so each has always the same
+        /// neighbours, and its stones and boards go on in them. See step in tools/assets/solid.py, where the last axis is up.
+        /// </summary>
+        public static int VariantAt(Cell c, int many)
         {
-            unchecked
-            {
-                uint h = (uint)c.X * 374761393u + (uint)c.Y * 668265263u + (uint)c.Z * 2147483647u;
-                h = (h ^ (h >> 13)) * 1274126177u;
-                return (int)((h ^ (h >> 16)) % (uint)many);
-            }
+            int v = many < 2 ? 0 : (many < 4 ? c.X + c.Y + c.Z : c.X + 2 * c.Y + 3 * c.Z) % many;
+            return v < 0 ? v + many : v;
         }
 
         /// <summary>Along the picture and up it, for sides that look along x, y and z.</summary>
@@ -166,7 +167,7 @@ namespace Glubina.Core
                     Block beyond = world.Get(next);
                     if (!Blocks.IsOpaque(beyond))
                     {
-                        mesh.Around.Add(Solid.Open);
+                        mesh.Around.Add(Blocks.IsOpaque(world.Get(next + n)) ? Solid.Touch : Solid.Open);
                         continue;
                     }
                     int other = Blocks.IsOpaque(world.Get(next + n)) ? -1 : ModelAt(world, next, beyond);
@@ -393,6 +394,8 @@ namespace Glubina.Core
         // so two chunks, or two faces that count from different corners, get the same point to the last bit.
         // How far from an edge the rounding begins, and how much of it crafted blocks get.
         const float Round = 1f / 16f, Crisp = 0.6f, Dip = 1f / 8f;
+        /// <summary>Deeper than the ground lies between the parts of any block.</summary>
+        const float Skirt = 0.16f;
         // By the number of filled cells out of eight around a point: how far it moves towards them, in units of Round.
         static readonly float[] Pull = { 0f, 1.05f, 0.68f, 0.34f, 0f, -0.26f, -0.52f, -0.85f, 0f };
 
@@ -547,6 +550,7 @@ namespace Glubina.Core
             Corners(world, light, front, side);
             if (picture >= 0) tile = SolidTiles + (picture >> 2);
             bool mirrored = r.X + r.Z < 0;
+            if (picture >= 0) Skirts();
             bool flat0 = true, flat1 = true, flat2 = true, flat3 = true;
             for (int corner = 0; corner < 4; corner++)
             {
@@ -576,6 +580,35 @@ namespace Glubina.Core
             Rim(c1, c2, i1, i2, flat1 && flat2, 1f, near, 1f, far);
             Rim(c2, c3, i2, i3, flat2 && flat3, far, 1f, near, 1f);
             Rim(c3, c0, i3, i0, flat3 && flat0, 0f, far, 0f, near);
+
+            // Where the next chunk is nearer and its blocks are made of parts, one looks past their joints at the side of this block.
+            void Skirts()
+            {
+                for (int edge = 0; edge < 4; edge++)
+                {
+                    int sign = (edge & 1) * 2 - 1;
+                    Cell way = edge < 2 ? new Cell(sign * r.X, sign * r.Y, sign * r.Z) : new Cell(sign * u.X, sign * u.Y, sign * u.Z);
+                    Cell next = local + way;
+                    const int size = World.ChunkSize;
+                    if (next.X >= 0 && next.Y >= 0 && next.Z >= 0 && next.X < size && next.Y < size && next.Z < size) continue;
+                    if (!Blocks.IsOpaque(world.Get(front + way + new Cell(-n.X, -n.Y, -n.Z))) || Blocks.IsOpaque(world.Get(front + way))) continue;
+                    float at = edge & 1;
+                    int a = edge < 2 ? Hem(at, 0f, 0f) : Hem(0f, at, 0f), b = edge < 2 ? Hem(at, 1f, 0f) : Hem(1f, at, 0f);
+                    int c = edge < 2 ? Hem(at, 1f, Skirt) : Hem(1f, at, Skirt), d = edge < 2 ? Hem(at, 0f, Skirt) : Hem(0f, at, Skirt);
+                    if (edge == 0 || edge == 3) Four(a, b, c, d);
+                    else Four(b, a, d, c);
+                }
+            }
+
+            int Hem(float pr, float pu, float deep)
+            {
+                int k = Add(pr, pu);
+                mesh.Positions[k * 3] -= n.X * deep;
+                mesh.Positions[k * 3 + 1] -= n.Y * deep;
+                mesh.Positions[k * 3 + 2] -= n.Z * deep;
+                mesh.Shade[k * 3 + 2] *= 0.3f;
+                return k;
+            }
 
             void Rim(int from, int to, int inFrom, int inTo, bool straight, float ar, float au, float br, float bu)
             {

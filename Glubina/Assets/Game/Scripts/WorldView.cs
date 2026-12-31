@@ -139,15 +139,18 @@ namespace Glubina
             Destroy(tileLooks);
             Destroy(tileReliefs);
             // The former look only needs the pictures of the blocks that have no others: they are on the first two of these.
-            string[] parts = sculpted ? new[] { "solid", "solid_more", "solid_old", "solid_old_more", "solid_leaves" } : new[] { "solid", "solid_more" };
+            string[] parts = sculpted ? new[] { "solid", "solid_more", "solid_old", "solid_old_more", "solid_leaves", "solid_last" } : new[] { "solid", "solid_more" };
             string[] looks = (sculpted ? new[] { "sculpt", "sculpt_more" } : new[] { "blocks", "blocks_more" }).Concat(parts.Select(part => "sculpt_" + part)).ToArray();
             string[] reliefs = (sculpted ? new[] { "sculpt_relief", "sculpt_more_relief" } : new[] { "relief", "more_relief" }).Concat(parts.Select(part => $"sculpt_{part}_relief")).ToArray();
             Texture2D[] flat = Array.ConvertAll(looks.Concat(reliefs).ToArray(), sheet => Art.Load<Texture2D>("Textures/" + sheet));
             int half = flat.Length / 2;
             tileLooks = Cut(false, flat[..half]);
             tileReliefs = Cut(true, flat[half..]);
+            refining?.Wait();
+            stale = true;
             Mesher.Use(Solids.Models, !sculpted);
             partsOf[data] = new Solids.Parts();
+            partsOf[refined] = new Solids.Parts();
             foreach (MeshData shape in shapes) partsOf[shape] = new Solids.Parts();
             // The land in the distance has these colours too.
             tileColours ??= new Color32[TilesAtMost];
@@ -424,16 +427,36 @@ namespace Glubina
 
         /// <summary>What only has to be drawn with more parts or with fewer, one at a time.</summary>
         readonly List<Cell> later = new List<Cell>();
+        /// <summary>The one that is being put together right now. That takes too long for a single frame, so another thread does it.</summary>
+        readonly MeshData refined = new MeshData();
+        Task refining;
+        Cell refinedChunk;
+        /// <summary>Something else has been drawn there in the meantime.</summary>
+        bool stale;
 
         void Refine(Vector3 from)
         {
+            if (refining != null)
+            {
+                if (!refining.IsCompleted) return;
+                refining.GetAwaiter().GetResult();
+                refining = null;
+                if (!stale) Place(refinedChunk, refined);
+                return;
+            }
             if (later.Count == 0) return;
             int next = 0;
             for (int i = 1; i < later.Count; i++)
                 if (Away(later[i], from) < Away(later[next], from)) next = i;
             Cell chunk = later[next];
             later.RemoveAt(next);
-            if (chunks.TryGetValue(chunk, out Mesh mesh) && mesh && run.World.HasAround(chunk.X, chunk.Z)) Build(chunk);
+            if (!chunks.TryGetValue(chunk, out Mesh mesh) || !mesh || !run.World.HasAround(chunk.X, chunk.Z)) return;
+            // The world may only be read here, the parts by anyone.
+            Mesher.Build(run.World, run.Light, chunk, refined, close.Contains(chunk));
+            refinedChunk = chunk;
+            stale = false;
+            Solids.Parts parts = partsOf[refined];
+            refining = Task.Run(() => parts.Make(refined));
         }
 
         /// <summary>Draws anew what has changed: at once when it is near, and a few at a time when it is further.</summary>
@@ -498,6 +521,7 @@ namespace Glubina
         void Drop(Cell chunk)
         {
             Mesh mesh = chunks[chunk];
+            if (chunk.Equals(refinedChunk)) stale = true;
             chunks.Remove(chunk);
             shown.Remove(chunk);
             if (run.World.Endless && IsAbove(chunk)) Lands.Cover(chunk.X, chunk.Z, false);
@@ -557,6 +581,7 @@ namespace Glubina
         /// <summary>Puts what has been built into the scene. Null: there is nothing but air.</summary>
         void Place(Cell chunk, MeshData shape)
         {
+            if (chunk.Equals(refinedChunk)) stale = true;
             chunks.TryGetValue(chunk, out Mesh mesh);
             if (!mesh && shape != null && shape.VertexCount + shape.Solids.Count > 0) mesh = AddChunk(chunk);
             if (mesh)

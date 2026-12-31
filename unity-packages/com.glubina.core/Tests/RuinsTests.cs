@@ -47,6 +47,7 @@ namespace Glubina.Core.Tests
             foreach (Cell c in Around(ruin))
             {
                 if (world.Get(c) == Block.Door) Assert.That(world.Get(c.Up), Is.EqualTo(Block.DoorTop), $"door at {c}");
+                if (world.Get(c) == Block.Door) foreach (Cell side in Cell.Sideways) Assert.That(world.Get(c + side), Is.Not.EqualTo(Block.Slab), $"a step before the door at {c}");
                 if (world.Get(c) == Block.DoorTop) Assert.That(world.Get(c.Down), Is.EqualTo(Block.Door), $"door at {c}");
                 if (Blocks.NeedsFloor(world.Get(c)) && world.Get(c) != Block.OpenDoorTop) Assert.That(world.IsSolid(c.Down), $"{world.Get(c)} at {c} hangs");
             }

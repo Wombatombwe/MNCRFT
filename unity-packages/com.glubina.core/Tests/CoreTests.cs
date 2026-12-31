@@ -221,6 +221,22 @@ namespace Glubina.Core.Tests
             finally { Mesher.Use(Array.Empty<SolidModel>()); }
         }
 
+        /// <summary>Stones and boards go on in the next block, so each look of a block must always have the same looks beside it.</summary>
+        [Test]
+        public void EveryLookHasAlwaysTheSameNeighbours([Values(1, 2, 3, 4)] int many)
+        {
+            var beside = new Dictionary<(int look, Cell way), int>();
+            for (int x = -9; x < 9; x++) for (int y = 0; y < 9; y++) for (int z = -9; z < 9; z++)
+                foreach (Cell way in Cell.Neighbours)
+                {
+                    var key = (Mesher.VariantAt(new Cell(x, y, z), many), way);
+                    int there = Mesher.VariantAt(new Cell(x, y, z) + way, many);
+                    if (beside.TryGetValue(key, out int known)) Assert.That(there, Is.EqualTo(known));
+                    beside[key] = there;
+                }
+            Assert.That(beside.Count, Is.EqualTo(many * 6));
+        }
+
         [Test]
         public void LeavesHaveAFormerLook()
         {

@@ -101,6 +101,20 @@ namespace Glubina.Tests
                 parts.Make(shape);
                 corners = Mathf.Min(corners, (float)watch.Elapsed.TotalMilliseconds);
             }
+            // What the main thread still has to do when one comes near: the corners are made by another.
+            var mesh = new Mesh();
+            float filling = float.MaxValue, growing = float.MaxValue;
+            for (int i = 0; i < 6; i++)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                parts.Fill(mesh);
+                filling = Mathf.Min(filling, (float)watch.Elapsed.TotalMilliseconds);
+                watch.Restart();
+                Plants.Grow(Run, chunk, true);
+                growing = Mathf.Min(growing, (float)watch.Elapsed.TotalMilliseconds);
+            }
+            Object.Destroy(mesh);
+            Debug.Log($"SOLIDS filling {filling:0.0} ms, plants {growing:0.0} ms");
             Assert.That(parts.Count, Is.GreaterThan(5000), "parts have been drawn");
             Assert.That(corners, Is.LessThan(40f), "milliseconds for one chunk");
             var meshes = Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None).Where(f => f.sharedMesh && f.sharedMesh.name.StartsWith("Chunk")).Select(f => f.sharedMesh).ToArray();

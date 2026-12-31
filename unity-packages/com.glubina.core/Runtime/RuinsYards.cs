@@ -73,7 +73,7 @@ namespace Glubina.Core
                 foreach (int x in new[] { -4, 4 }) s.Row(x, y, 0, x, y + 1, 0, Block.Window, Stuff.Oak);
                 s.Row(0, y, 4, 0, y + 1, 4, Block.Window, Stuff.Oak, 2);
             }
-            s.Set(0, 0, -5, Block.Slab, Stuff.Stone);
+            s.Set(0, -1, -5, Block.Cube, Stuff.Stone);
             s.Set(2, 9, -1, Block.Table, Stuff.Oak);
             s.Set(2, 10, -1, Block.Lantern, Stuff.Iron);
             s.Row(-1, 0, -1, -1, 0, -1, Block.Barrel, Stuff.Oak);

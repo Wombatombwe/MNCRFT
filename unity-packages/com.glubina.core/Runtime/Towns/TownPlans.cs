@@ -333,7 +333,8 @@ namespace Glubina.Core
                     return;
                 }
                 s.Door(0, 0, front, t.Door);
-                if (race != Race.Dwarf) s.Set(0, 0, front - 1, Block.Slab, t.Base);
+                // Its step lies in the ground: one that stood on it would lift the head against the lintel.
+                if (race != Race.Dwarf) s.Set(0, -1, front - 1, Block.Cube, t.Base);
             }
 
             void Chimney(int x, int z, Block block, int high)

@@ -54,6 +54,7 @@
 ## Как делаются блоки
 - **Новые блоки** делаются только в новом виде: собираются из отдельных частей (камни, доски, кирпичи, заклёпки) в `tools/assets/solid.py`, а не рисуются картинкой на кубе.
 - **Каждому нужно что-то живое:** мох, корешки, травинки, скол, потёртость, немного ржавчины. Живое не закрывает сам блок, и у одного блока есть несколько разных вариантов.
+- **Блоки переходят друг в друга**: камни, доски и кирпичи продолжаются в соседнем блоке. Для этого виды блока чередуются по порядку, а не случайно (`Mesher.VariantAt` и `step` в `solid.py` должны совпадать), а края частей притягиваются к границе там, где рядом стоит другой блок (`Solids.cs`). Проверка, что сквозь стыки ничего не видно, — `SeamsPlayTests.cs`.
 - **Старые блоки** и листва тоже собраны из частей. Из `sculpt.py` остались растения и прозрачные блоки. Крупные листья чуть выступают из блока и шевелятся на ветру (`GlubinaWind.hlsl`). Ступени, заборы и другие формы берут картинки с новых блоков того же материала (`solid.py --tiles`).
 - **Прежний вид** блоков остаётся в настройках.
 - Механизмы в духе дизельпанка, без космоса и гладкого пластика.
@@ -87,7 +88,7 @@ python tools/assets/sculpt.py Glubina/Assets/Game/Resources/Textures    # нов
 python tools/assets/sounds.py Glubina/Assets/Game/Resources/Sounds
 python tools/assets/music.py Glubina/Assets/Game/Resources/Music
 python tools/assets/models.py Glubina/Assets/Game/Resources
-python tools/assets/solid.py Glubina/Assets/Game/Resources  # блоки из частей, больше часа; SINCE=имя печёт только с этого блока
+python tools/assets/solid.py Glubina/Assets/Game/Resources  # блоки из частей, около двух часов; PARTS=папка хранит готовые порции, SINCE=имя печёт только с этого блока
 python tools/assets/solid.py --tiles Glubina/Assets/Game/Resources  # картинки материалов для ступеней, заборов и других форм, после textures.py и sculpt.py
 python tools/assets/icons.py Glubina/Assets/Game/Resources  # после текстур и моделей
 python tools/assets/solid.py --icons Glubina/Assets/Game/Resources  # после icons.py: картинки блоков из частей для сумки
