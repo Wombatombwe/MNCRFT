@@ -54,7 +54,8 @@
 ## Как делаются блоки
 - **Новые блоки** делаются только в новом виде: собираются из отдельных частей (камни, доски, кирпичи, заклёпки) в `tools/assets/solid.py`, а не рисуются картинкой на кубе.
 - **Каждому нужно что-то живое:** мох, корешки, травинки, скол, потёртость, немного ржавчины. Живое не закрывает сам блок, и у одного блока есть несколько разных вариантов.
-- **Старые блоки** из `sculpt.py` заменим потом, постепенно, таким же способом. Пока они остаются как есть.
+- **Старые блоки** тоже собраны из частей. Из `sculpt.py` остались листва, растения и прозрачные блоки. Ступени, заборы и другие формы берут картинки с новых блоков того же материала (`solid.py --tiles`).
+- **Прежний вид** блоков остаётся в настройках.
 - Механизмы в духе дизельпанка, без космоса и гладкого пластика.
 - Блоки сходятся без щелей: части доходят до края, а швы закрывает сама игра (`Mesher.AddSolid`, `Solids.cs`).
 
@@ -86,8 +87,8 @@ python tools/assets/sculpt.py Glubina/Assets/Game/Resources/Textures    # нов
 python tools/assets/sounds.py Glubina/Assets/Game/Resources/Sounds
 python tools/assets/music.py Glubina/Assets/Game/Resources/Music
 python tools/assets/models.py Glubina/Assets/Game/Resources
-python tools/assets/solid.py Glubina/Assets/Game/Resources  # блоки из частей, около сорока минут; SINCE=имя печёт только с этого блока
-python tools/assets/solid.py --tiles Glubina/Assets/Game/Resources  # плитки дальних земель, после textures.py и sculpt.py
+python tools/assets/solid.py Glubina/Assets/Game/Resources  # блоки из частей, больше часа; SINCE=имя печёт только с этого блока
+python tools/assets/solid.py --tiles Glubina/Assets/Game/Resources  # картинки материалов для ступеней, заборов и других форм, после textures.py и sculpt.py
 python tools/assets/icons.py Glubina/Assets/Game/Resources  # после текстур и моделей
 python tools/assets/solid.py --icons Glubina/Assets/Game/Resources  # после icons.py: картинки блоков из частей для сумки
 python tools/assets/ui.py Glubina/Assets/Game/Resources/Textures   # рамки, полосы и значки интерфейса

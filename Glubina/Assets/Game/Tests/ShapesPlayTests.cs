@@ -38,7 +38,7 @@ namespace Glubina.Tests
             Settings.Now.Apply(Camera.main);
             game.View.Adjust();
             Cell yard = Yard(24, 24);
-            SolidModel[] models = Solids.Models.Where(m => !Blocks.IsWork(m.Block)).ToArray();
+            SolidModel[] models = Solids.Models.Take(9).ToArray();
             Block[] kinds = models.Select(m => m.Block).ToArray();
             Stuff[] stuffs = models.Select(m => m.Stuff).ToArray();
             void Lay(Cell c, int kind) => World.Set(c, kinds[kind], stuffs[kind] == Stuff.None ? (byte)0 : Shapes.Look(stuffs[kind], 0));
@@ -256,6 +256,51 @@ namespace Glubina.Tests
             Hold(Block.Maple);
             yield return new WaitForSeconds(1f);
             yield return Shot("237_in_hand");
+        }
+
+        /// <summary>What the game began with is made of parts now as well, and the shapes made of the same stuffs look like it.</summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator TheFirstBlocksAreMadeOfParts()
+        {
+            yield return Tap(Key.Enter);
+            Settings.Now.graphic = (int)Beauty.High;
+            Settings.Now.Apply(Camera.main);
+            game.View.Adjust();
+            SolidModel[] all = Solids.Models.SkipWhile(m => m.Block != Block.Gravel).ToArray();
+            for (Block block = Block.Grass; block <= Block.GoldOre; block++)
+                if (Blocks.IsOpaque(block) && System.Enum.IsDefined(typeof(Block), block) && !Blocks.IsLeaves(block)) Assert.That(Solids.Models.Any(m => m.Block == block), $"{block} has parts");
+            Cell yard = Yard(28, 24);
+            void Clear() { for (int x = -4; x < 22; x++) for (int z = -2; z < 14; z++) for (int y = 0; y < 8; y++) World.Set(yard + new Cell(x, y, z), Block.Air); }
+            for (int part = 0; part * 15 < all.Length; part++)
+            {
+                Clear();
+                for (int i = 0; i < 15 && part * 15 + i < all.Length; i++)
+                {
+                    SolidModel model = all[part * 15 + i];
+                    Cell c = yard + new Cell(i % 5 * 2, i / 5 * 2, 3 + i / 5 * 2);
+                    for (int y = 0; y < i / 5 * 2; y++) World.Set(new Cell(c.X, yard.Y + y, c.Z), Block.Stone);
+                    World.Set(c, model.Block, model.Stuff == Stuff.None ? (byte)0 : Shapes.Look(model.Stuff, 0));
+                    // Two of a kind show whether they meet well.
+                    World.Set(c + new Cell(1, 0, 0), model.Block, model.Stuff == Stuff.None ? (byte)0 : Shapes.Look(model.Stuff, 0));
+                }
+                World.Set(yard + new Cell(5, 1, -2), Block.Planks);
+                game.Player.Stand(yard + new Cell(5, 2, -2), 0f, 6f);
+                yield return new WaitForSeconds(1.5f);
+                yield return Shot("250_first_" + part);
+            }
+            Stuff[] stuffs = { Stuff.Birch, Stuff.Cherry, Stuff.Stone, Stuff.Bricks, Stuff.MossBricks, Stuff.SandBricks, Stuff.Slate, Stuff.Clay, Stuff.Plaster, Stuff.Thatch, Stuff.Crystal, Stuff.Ice, Stuff.Copper, Stuff.Gold };
+            Block[] shown = { Block.Stairs, Block.Slab, Block.Fence, Block.Pillar, Block.Window, Block.Table, Block.Lantern };
+            for (int part = 0; part < 2; part++)
+            {
+                Clear();
+                for (int i = 0; i < 7; i++)
+                    for (int k = 0; k < shown.Length; k++)
+                        if (Stuffs.Fits(shown[k], stuffs[part * 7 + i])) Set(yard + new Cell(k * 2 - 1, i / 2, 3 + i * 2), shown[k], stuffs[part * 7 + i], shown[k] == Block.Stairs || shown[k] == Block.Window ? 2 : 0);
+                World.Set(yard + new Cell(5, 3, -2), Block.Planks);
+                game.Player.Stand(yard + new Cell(5, 4, -2), 0f, 24f);
+                yield return new WaitForSeconds(1.5f);
+                yield return Shot("251_first_shapes_" + part);
+            }
         }
 
         [UnityTest, Timeout(300000)]

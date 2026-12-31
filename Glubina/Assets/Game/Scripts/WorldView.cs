@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Glubina.Core;
 using UnityEngine;
@@ -137,8 +138,11 @@ namespace Glubina
             sculpted = Settings.Now.Sculpted;
             Destroy(tileLooks);
             Destroy(tileReliefs);
-            string[] sheets = sculpted ? new[] { "sculpt", "sculpt_more", "sculpt_solid", "sculpt_solid_more", "sculpt_relief", "sculpt_more_relief", "sculpt_solid_relief", "sculpt_solid_more_relief" } : new[] { "blocks", "blocks_more", "sculpt_solid", "sculpt_solid_more", "relief", "more_relief", "sculpt_solid_relief", "sculpt_solid_more_relief" };
-            Texture2D[] flat = Array.ConvertAll(sheets, sheet => Art.Load<Texture2D>("Textures/" + sheet));
+            // The former look only needs the pictures of the blocks that have no others: they are on the first two of these.
+            string[] parts = sculpted ? new[] { "solid", "solid_more", "solid_old", "solid_old_more" } : new[] { "solid", "solid_more" };
+            string[] looks = (sculpted ? new[] { "sculpt", "sculpt_more" } : new[] { "blocks", "blocks_more" }).Concat(parts.Select(part => "sculpt_" + part)).ToArray();
+            string[] reliefs = (sculpted ? new[] { "sculpt_relief", "sculpt_more_relief" } : new[] { "relief", "more_relief" }).Concat(parts.Select(part => $"sculpt_{part}_relief")).ToArray();
+            Texture2D[] flat = Array.ConvertAll(looks.Concat(reliefs).ToArray(), sheet => Art.Load<Texture2D>("Textures/" + sheet));
             int half = flat.Length / 2;
             tileLooks = Cut(false, flat[..half]);
             tileReliefs = Cut(true, flat[half..]);
@@ -1175,8 +1179,7 @@ namespace Glubina
             }
             // Their numbers are used by blocks too, so they are kept apart.
             var solid = new Color32[TilesAtMost];
-            AverageTiles(solid, Mesher.SolidTiles, sheets[2]);
-            AverageTiles(solid, Mesher.SolidTiles + Grid * Grid, sheets[3]);
+            for (int i = 2; i < sheets.Length / 2; i++) AverageTiles(solid, Mesher.SolidTiles + (i - 2) * Grid * Grid, sheets[i]);
             foreach (SolidModel model in Solids.Models)
                 if (Blocks.IsWork(model.Block) || Blocks.IsNature(model.Block) || sculpted && model.Block != Block.Cube && model.Block != Block.Grass) result[(int)model.Block] = solid[Mesher.SolidTiles + (model.Picture >> 2)];
             result[(int)Block.Bush] = result[(int)Block.BerryBush] = result[(int)Block.Leaves];
