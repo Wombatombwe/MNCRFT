@@ -5,7 +5,8 @@ pictures of all six sides, which lie on those shapes and, further off, on plain 
 Usage: solid.py RESOURCES_DIR             writes Textures/sculpt_solid.png, sculpt_solid_more.png, their _relief.png and solid_parts.bytes (about 25 minutes; needs OpenEXR)
        solid.py --tiles RESOURCES_DIR     puts the fronts of what is made of the stuffs of the nature set into the atlases, for stairs, fences and the like; after sculpt.py
        solid.py --look OUT_DIR [NAME,...]  pictures to look at while working; "pile" is a small building
-       SINCE=NAME solid.py RESOURCES_DIR   the same, but keeps the pictures of everything before this one as they are
+       SINCE=NAME solid.py RESOURCES_DIR   the same, but keeps the pictures of everything before this one as they are;
+                                         with UNTIL=NAME too also of that one and all after it
        solid.py --icons RESOURCES_DIR      puts these blocks into Textures/items.png, the pictures for the bag; after icons.py
 """
 import bpy, bmesh, sys, math, os
@@ -1114,10 +1115,11 @@ def bake():
     from scipy import ndimage
     out = Path(OUT) / "Textures"
     data, objects, cell = bytearray(struct.pack("<i", len(GAME))), [], 0
-    since, kept = os.environ.get("SINCE"), 0
+    since, until, kept, last, on = os.environ.get("SINCE"), os.environ.get("UNTIL"), 0, 1 << 30, not os.environ.get("SINCE")
     for name, block, stuff, many in GAME:
         head = None
-        if name == since: kept = cell // 6; objects = []
+        if name == since: kept, on = cell // 6, True
+        if name == until: last, on = cell // 6, False
         for v in range(many):
             b = BLOCKS[name]()
             if head is None: head = True; data += struct.pack("<HBBi6f", block, stuff, many, cell, *b.inset)
@@ -1129,7 +1131,8 @@ def bake():
                 for t in ts: data += struct.pack("<3H", *t)
                 for s in key: per[s] += len(ts)
             print("SHAPE", name, v, per, len(all_), flush=True)
-            o = bpy.data.objects.new(f"{name}{v}", b.build(f"{name}{v}")); scene.collection.objects.link(o); objects.append(o)
+            o = bpy.data.objects.new(f"{name}{v}", b.build(f"{name}{v}"))
+            if on: scene.collection.objects.link(o); objects.append(o)      # the rest would only stand in the way
         cell += many * 6
     scene.cycles.samples = 24; scene.cycles.use_denoising = False; scene.cycles.max_bounces = 0; scene.render.film_transparent = True
     camera = bpy.data.objects.new("bake", bpy.data.cameras.new("bake")); camera.data.type = "ORTHO"; scene.collection.objects.link(camera); scene.camera = camera
@@ -1185,6 +1188,7 @@ def bake():
             deep = np.clip(part(rest)[..., 2:3] - 4.5, 0, DEEP) / DEEP
             c_ = np.clip(part(colour)[..., :3], 0, 1); c_ = np.where(c_ < 0.0031308, c_ * 12.92, 1.055 * c_ ** (1 / 2.4) - 0.055)
             shine = part(rest)[..., 1:2]
+            if objects[i].name[:-1] in SHINY: rest = np.concatenate([np.minimum(rest[..., :1], alpha * SHINY[objects[i].name[:-1]]), rest[..., 1:]], -1)
             if objects[i].name.startswith("grass"): shine = green(c_)
             cells[(i, s)] = (np.concatenate([c_[..., :3], 1 - shine], -1), np.concatenate([n[..., right:right + 1] * 0.5 + 0.5, n[..., up:up + 1] * 0.5 + 0.5, part(rest)[..., :1], 1 - deep[..., :1]], -1))
     if TILES:
@@ -1210,7 +1214,7 @@ def bake():
     if len(sys.argv) > 2:
         np.save(f"{sys.argv[3]}/{mine[0]}.npy", np.array([cells[(i, mine[0])] for i in range(len(objects))], np.float32)); return
     i = 0; at = 0
-    before = [stored(out, name) for name in names] if kept else None
+    before = [stored(out, name) for name in names] if kept or until else None
     for name, _, _, many in GAME:
         for v in range(many):
             for s in range(6):
@@ -1218,11 +1222,13 @@ def bake():
                 y = (height - 1 - row) * size + (1 - (quarter >> 1)) * CELL; x = column * size + (quarter & 1) * CELL
                 for k, sheet in enumerate(sheets):
                     below = height * size - y
-                    sheet[y:y + CELL, x:x + CELL] = before[k][len(before[k]) - below:][:CELL, x:x + CELL] if i < kept else np.clip(cells[(i - kept, s)][k] * 255 + 0.5, 0, 255)
+                    sheet[y:y + CELL, x:x + CELL] = before[k][len(before[k]) - below:][:CELL, x:x + CELL] if i < kept or i >= last else np.clip(cells[(i - kept, s)][k] * 255 + 0.5, 0, 255)
                 at += 1
             i += 1
     for sheet, name in zip(sheets, names): store(sheet, out, name)
     (out / "solid_parts.bytes").write_bytes(data); print("TILES", tiles, "BYTES", len(data))
+# A smooth face turns white when the lantern stands before it, so these are kept from being as smooth as they are.
+SHINY = {**dict.fromkeys("obsidian jade marble rubyore emeraldore obsidianbricks jadebricks marblebricks rubybricks emeraldbricks".split(), 0.45), "silverplates": 0.55}
 cells = {}
 def stored(out, name):
     """Both sheets as one again."""

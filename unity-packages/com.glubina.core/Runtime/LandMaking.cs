@@ -290,7 +290,7 @@ namespace Glubina.Core
                     case Biome.Taiga: often = 0.35f + 0.5f * thick; break;
                     case Biome.Snow: often = 0.04f + 0.2f * thick; break;
                     case Biome.Peaks: often = place.Top < 196 ? 0.25f * thick : 0f; break;
-                    case Biome.Desert: often = shore ? 0.5f : 0.055f; break;
+                    case Biome.Desert: often = shore ? 0.2f : 0.055f; break;
                     case Biome.Canyon: often = 0.11f; break;
                     default: often = 0.3f + 0.25f * thick; break;
                 }

@@ -72,6 +72,18 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
+        public void AThingThatStandsAloneKeepsItsStuff()
+        {
+            foreach (Stuff stuff in Late())
+            {
+                var world = new World(3, 3, 3);
+                var c = new Cell(1, 1, 1);
+                world.Set(c, Block.Cube, Shapes.Look(stuff));
+                Assert.That((world.Get(c), Shapes.StuffOf(world.Look(c))), Is.EqualTo((Block.Cube, stuff)));
+            }
+        }
+
+        [Test]
         public void ACaneGivesBamboo()
         {
             var world = new World(8, 12, 8);

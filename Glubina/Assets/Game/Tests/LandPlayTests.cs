@@ -162,7 +162,9 @@ namespace Glubina.Tests
             {
                 float turn = way * Mathf.PI / 12f;
                 Cell c = Generator.TopCell(world, to.X + (int)(Mathf.Cos(turn) * far), to.Z + (int)(Mathf.Sin(turn) * far));
-                if (c.Y > to.Y + 7 || c.Y < to.Y - 5 || world.IsSolid(c.Up)) continue;
+                // On the ground, not in the crown of a tree, and with dry feet.
+                while (c.Y > Land.Sea && (Blocks.IsLeaves(world.Get(c.Down)) || !world.IsSolid(c.Down))) c = c.Down;
+                if (c.Y <= Land.Sea + 1 || world.IsSolid(c) || Blocks.IsTrunk(world.Get(c.Down)) || c.Y > to.Y + 7 || c.Y < to.Y - 5 || world.IsSolid(c.Up)) continue;
                 Vector3 from = new Vector3(c.X + 0.5f, c.Y + 1.6f, c.Z + 0.5f), along = new Vector3(to.X + 0.5f, to.Y + 2.5f, to.Z + 0.5f) - from;
                 int open = 0;
                 for (float step = 0.5f; step < along.magnitude; step += 0.5f, open++)

@@ -61,9 +61,9 @@ namespace Glubina.Core
         public ushort LookAt(int x, int y, int z)
         {
             byte[] cube = Looks[y >> 4];
-            if (cube == null) return 0;
+            byte[] blocks = Blocks[y >> 4];
             int at = At(x, y, z);
-            return (ushort)(cube[at] | (Core.Blocks.IsRaised(Blocks[y >> 4][at]) ? 256 : 0));
+            return (ushort)((cube == null ? 0 : cube[at]) | (blocks != null && Core.Blocks.IsRaised(blocks[at]) ? 256 : 0));
         }
         public int DampAt(int x, int y, int z) => Damp[y >> 4] == null ? 0 : Damp[y >> 4][At(x, y, z)];
 
