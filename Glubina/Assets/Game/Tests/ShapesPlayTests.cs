@@ -268,7 +268,7 @@ namespace Glubina.Tests
             game.View.Adjust();
             SolidModel[] all = Solids.Models.SkipWhile(m => m.Block != Block.Gravel).ToArray();
             for (Block block = Block.Grass; block <= Block.GoldOre; block++)
-                if (Blocks.IsOpaque(block) && System.Enum.IsDefined(typeof(Block), block) && !Blocks.IsLeaves(block)) Assert.That(Solids.Models.Any(m => m.Block == block), $"{block} has parts");
+                if (Blocks.IsOpaque(block) && System.Enum.IsDefined(typeof(Block), block)) Assert.That(Solids.Models.Any(m => m.Block == block), $"{block} has parts");
             Cell yard = Yard(28, 24);
             void Clear() { for (int x = -4; x < 22; x++) for (int z = -2; z < 14; z++) for (int y = 0; y < 8; y++) World.Set(yard + new Cell(x, y, z), Block.Air); }
             for (int part = 0; part * 15 < all.Length; part++)
@@ -301,6 +301,53 @@ namespace Glubina.Tests
                 yield return new WaitForSeconds(1.5f);
                 yield return Shot("251_first_shapes_" + part);
             }
+        }
+
+        [UnityTest, Timeout(300000)]
+        public IEnumerator LeavesAreMadeOfParts()
+        {
+            yield return Tap(Key.Enter);
+            Settings.Now.graphic = (int)Beauty.High;
+            Settings.Now.Apply(Camera.main);
+            game.View.Adjust();
+            Block[] kinds = { Block.Leaves, Block.GoldLeaves, Block.Needles, Block.Blossom, Block.RedLeaves, Block.AcaciaLeaves, Block.PalmLeaves };
+            foreach (Block kind in kinds) Assert.That(Solids.Models.Any(m => m.Block == kind), $"{kind} has parts");
+            Assert.That(Solids.Models.Any(m => m.Stuff == Stuff.Hedge));
+            Assert.Greater(Solids.Leaves.y, Solids.Leaves.z);
+            Cell yard = Yard(28, 24);
+            // Ragged crowns, so that all sides, inner corners and seams are seen.
+            for (int i = 0; i < 8; i++)
+            {
+                Cell c = yard + new Cell(i % 4 * 5, 1 + i / 4 * 4, 5 + i / 4 * 5);
+                for (int x = 0; x < 3; x++) for (int y = 0; y < 3; y++) for (int z = 0; z < 3; z++)
+                {
+                    if ((x == 0 ? 1 : 0) + (y == 2 ? 1 : 0) + (z == 0 ? 1 : 0) > 1) continue;
+                    if (i < 7) World.Set(c + new Cell(x, y, z), kinds[i]);
+                    else Set(c + new Cell(x, y, z), Block.Cube, Stuff.Hedge);
+                }
+            }
+            foreach (string look in new[] { "parts", "far", "old" })
+            {
+                Settings.Now.blocks = look == "old" ? 1 : 0;
+                Settings.Now.graphic = (int)(look == "far" ? Beauty.Low : Beauty.High);
+                Settings.Now.Apply(Camera.main);
+                game.View.Adjust();
+                World.Set(yard + new Cell(8, 3, -4), Block.Planks);
+                game.Player.Stand(yard + new Cell(8, 4, -4), 0f, 0f);
+                yield return new WaitForSeconds(3f);
+                yield return Shot("260_leaves_" + look);
+                if (look != "parts") continue;
+                Assert.That(game.View.GetComponentsInChildren<MeshFilter>().Count(f => f.sharedMesh && f.sharedMesh.vertexCount > 0), Is.GreaterThan(0));
+                for (int near = 0; near < 4; near++)
+                {
+                    World.Set(yard + new Cell(near * 5 + 1, 1, 1), Block.Planks);
+                    game.Player.Stand(yard + new Cell(near * 5 + 1, 2, 1), 0f, -8f);
+                    yield return new WaitForSeconds(1.5f);
+                    yield return Shot("261_leaves_near_" + near);
+                    World.Set(yard + new Cell(near * 5 + 1, 1, 1), Block.Air);
+                }
+            }
+            Settings.Now.blocks = 0;
         }
 
         [UnityTest, Timeout(300000)]

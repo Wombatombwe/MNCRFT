@@ -23,6 +23,8 @@ namespace Glubina
             /// <summary>Where each corner lies on the side, and in the picture, for each of the sides.</summary>
             public Vector2[][] Places;
             public Halves[][] Pictures;
+            /// <summary>How freely each corner moves in the wind, packed as the last number of a normal. Only leaves have it.</summary>
+            public uint[] Stirs;
         }
 
         static SolidModel[] models;
@@ -30,6 +32,8 @@ namespace Glubina
 
         /// <summary>The first tile with grass on it, and the first after it.</summary>
         public static Vector4 Turf { get; private set; }
+        /// <summary>The first tile with leaves, the first after them, and the first after those that are as green as the land.</summary>
+        public static Vector4 Leaves { get; private set; }
 
         public static SolidModel[] Models
         {
@@ -52,6 +56,13 @@ namespace Glubina
                 for (int k = 0; k < 6; k++) model.Inset[k] = from.ReadSingle();
                 if (model.Stuff != Stuff.None) model.Block = Block.Cube;
                 if (model.Block == Block.Grass) Turf = new Vector4(Mesher.SolidTiles + (model.Picture >> 2), Mesher.SolidTiles + (model.Picture + model.Variants * 6 + 3 >> 2));
+                bool leaves = Blocks.IsLeaves(model.Block) || model.Stuff == Stuff.Hedge;
+                if (leaves)
+                {
+                    int first = Mesher.SolidTiles + (model.Picture >> 2), after = Mesher.SolidTiles + (model.Picture + model.Variants * 6 + 3 >> 2);
+                    bool green = model.Block == Block.Leaves || model.Stuff == Stuff.Hedge;
+                    Leaves = new Vector4(Leaves.x > 0f ? Mathf.Min(Leaves.x, first) : first, Mathf.Max(Leaves.y, after), green ? Mathf.Max(Leaves.z, after) : Leaves.z);
+                }
                 pieces[i] = new Piece[model.Variants][];
                 for (int v = 0; v < model.Variants; v++)
                 {
@@ -65,6 +76,7 @@ namespace Glubina
                         for (int k = 0; k < piece.Corners.Length; k++) piece.Corners[k] = new Vector3(from.ReadSingle(), from.ReadSingle(), from.ReadSingle());
                         // Blender is right-handed, Unity is not.
                         for (int k = 0; k < piece.Triangles.Length; k += 3) (piece.Triangles[k], piece.Triangles[k + 2], piece.Triangles[k + 1]) = (from.ReadUInt16(), from.ReadUInt16(), from.ReadUInt16());
+                        if (leaves) piece.Stirs = Array.ConvertAll(piece.Corners, at => Stir(sides[0], at));
                         piece.Places = new Vector2[count][];
                         piece.Pictures = new Halves[count][];
                         for (int k = 0; k < count; k++)
@@ -104,6 +116,13 @@ namespace Glubina
         static readonly Vector3[] Outward = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
         // The same, a signed byte for each axis.
         static readonly uint[] Packed = { 0x00007F, 0x000081, 0x007F00, 0x008100, 0x7F0000, 0x810000 };
+
+        /// <summary>A leaf is held where it grows, below the side, and moves the more the further it sticks out.</summary>
+        static uint Stir(int side, Vector3 at)
+        {
+            float outward = (side & 1) == 0 ? at[side >> 1] - 1f : -at[side >> 1];
+            return (uint)(byte)(sbyte)(-127f * Mathf.Clamp01((outward + 0.06f) / 0.1f)) << 24;
+        }
 
         /// <summary>Along the picture and up it.</summary>
         static Vector2 PlaceOn(int side, Vector3 at) => new Vector2(Mathf.Clamp(side < 2 ? at.z : at.x, 0.003f, 0.997f), Mathf.Clamp(side >> 1 == 1 ? at.z : at.y, 0.003f, 0.997f));
@@ -160,7 +179,7 @@ namespace Glubina
                             corner.At.x = origin.x + at.x;
                             corner.At.y = origin.y + at.y;
                             corner.At.z = origin.z + at.z;
-                            corner.Normal = Packed[side];
+                            corner.Normal = piece.Stirs == null ? Packed[side] : Packed[side] | piece.Stirs[k];
                             corner.Picture = pictures[k];
                             corner.Shade = Blend(places[k]);
                         }
@@ -193,7 +212,7 @@ namespace Glubina
                 {
                     Corner c = corners[i];
                     positions.Add(c.At);
-                    normals.Add(Outward[Array.IndexOf(Packed, c.Normal)]);
+                    normals.Add(Outward[Array.IndexOf(Packed, c.Normal & 0xFFFFFF)]);
                     uvs.Add(new Vector4(Mathf.HalfToFloat(c.Picture.X), Mathf.HalfToFloat(c.Picture.Y), Mathf.HalfToFloat(c.Picture.Z), Mathf.HalfToFloat(c.Picture.W)));
                     shades.Add((Color)c.Shade);
                 }

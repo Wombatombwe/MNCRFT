@@ -6,6 +6,7 @@ Shader "Glubina/Blocks"
         _Reliefs ("Relief", 2DArray) = "" {}
         _Depth ("Depth of the relief", Float) = 0.05
         _Turf ("First tile with grass on parts, and the first after it", Vector) = (0, 0, 0, 0)
+        _Leaves ("First tile with leaves on parts, the first after them, and after those as green as the land", Vector) = (0, 0, 0, 0)
         _Sculpted ("Blocks with a shape of their own", Float) = 0
         _Held ("One block in the hand", Float) = 0
         _Local ("Sky and lamp of what is in the hand", Vector) = (1, 0, 0, 0)
@@ -26,6 +27,7 @@ Shader "Glubina/Blocks"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ GLUBINA_PLAIN
             #include "GlubinaLight.hlsl"
+            #include "GlubinaWind.hlsl"
 
             #define DIRT 2
             #define SIDE_OF_GRASS 63
@@ -42,6 +44,7 @@ Shader "Glubina/Blocks"
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
             float4 _Turf;
+            float4 _Leaves;
             float _Sculpted;
             float _Held;
             float4 _Local;
@@ -50,7 +53,7 @@ Shader "Glubina/Blocks"
             struct Attributes
             {
                 float4 positionOS : POSITION;
-                float3 normalOS : NORMAL;
+                float4 normalOS : NORMAL;
                 float4 uv : TEXCOORD0;      // along the face, tile, tiles per metre; 2 more: each block takes one of the four in its picture; 4 more: a gem; 8 more: too thin for hollows; 16 more: the picture lies on its side
                 float4 shade : TEXCOORD1;   // sky, lamp, occlusion, height within the block
             };
@@ -68,9 +71,9 @@ Shader "Glubina/Blocks"
             Varyings Vertex(Attributes v)
             {
                 Varyings o;
-                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionWS = GlubinaStir(TransformObjectToWorld(v.positionOS.xyz), v.normalOS.w);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
-                o.normalWS = _Held > 0.5 ? TransformObjectToWorldNormal(v.normalOS) : v.normalOS;
+                o.normalWS = _Held > 0.5 ? TransformObjectToWorldNormal(v.normalOS.xyz) : v.normalOS.xyz;
                 o.uv = v.uv.xy;
                 o.kind = v.uv.zw;
                 o.shade = v.shade;
@@ -201,7 +204,8 @@ Shader "Glubina/Blocks"
                 }
 
                 // Such a tile says where it is grass, not where it glows.
-                bool turf = tile >= _Turf.x && tile < _Turf.y;
+                bool leaves = tile >= _Leaves.x && tile < _Leaves.y;
+                bool turf = tile >= _Turf.x && tile < _Turf.y || leaves && tile < _Leaves.z;
                 if (turf)
                 {
                     hanging = glow;
@@ -239,7 +243,7 @@ Shader "Glubina/Blocks"
                 s.sky = i.shade.x;
                 s.lamp = i.shade.y;
                 s.occlusion = i.shade.z * lerp(0.72, 1.0, relief.a);
-                s.through = 0;
+                s.through = leaves ? 0.35 : 0.0;
                 half3 light = GlubinaLight(s, i.positionCS);
                 light += colour.rgb * (glow * 2.4 * (0.85 + 0.15 * sin(_Time.y * 1.7 + patch * 9.0)));
                 return half4(GlubinaFog(light, i.positionWS), 1);
@@ -260,6 +264,7 @@ Shader "Glubina/Blocks"
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
             float4 _Turf;
+            float4 _Leaves;
             float _Sculpted;
             float _Held;
             float4 _Local;
@@ -280,6 +285,7 @@ Shader "Glubina/Blocks"
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
             float4 _Turf;
+            float4 _Leaves;
             float _Sculpted;
             float _Held;
             float4 _Local;
@@ -299,6 +305,7 @@ Shader "Glubina/Blocks"
             CBUFFER_START(UnityPerMaterial)
             float _Depth;
             float4 _Turf;
+            float4 _Leaves;
             float _Sculpted;
             float _Held;
             float4 _Local;

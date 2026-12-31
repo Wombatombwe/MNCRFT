@@ -123,7 +123,7 @@ namespace Glubina.Core
         }
 
         /// <summary>Whether what a model shows has no other pictures: it came after the change of the look.</summary>
-        public static bool Only(in SolidModel model) => Blocks.IsWork(model.Block) || Blocks.IsNature(model.Block) || model.Stuff >= Stuff.Maple;
+        public static bool Only(in SolidModel model) => Blocks.IsWork(model.Block) || Blocks.IsNature(model.Block) && !Blocks.IsLeaves(model.Block) || model.Stuff >= Stuff.Maple;
 
         /// <summary>The number of the model of a block, or -1. The runes of the hall are pictures, and so is what bears them.</summary>
         static int ModelAt(World world, Cell c, Block block) => block == Block.Vault && (Rune(world, c, 0) || Rune(world, c, 2)) ? -1 : (block == Block.Cube ? ofStuff[(int)Shapes.StuffOf(world.Look(c))] : (int)block < ofBlock.Length ? ofBlock[(int)block] : 0) - 1;

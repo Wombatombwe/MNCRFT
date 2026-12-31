@@ -7,6 +7,7 @@ Shader "Glubina/Icon"
         _Reliefs ("Relief", 2DArray) = "" {}
         _Glass ("Seen through", Float) = 0
         _Turf ("As in Blocks.shader", Vector) = (0, 0, 0, 0)
+        _Leaves ("As in Blocks.shader", Vector) = (0, 0, 0, 0)
     }
     SubShader
     {
@@ -33,6 +34,7 @@ Shader "Glubina/Icon"
             CBUFFER_START(UnityPerMaterial)
             float _Glass;
             float4 _Turf;
+            float4 _Leaves;
             CBUFFER_END
 
             struct Attributes
@@ -76,7 +78,7 @@ Shader "Glubina/Icon"
                     float2 bend = SAMPLE_TEXTURE2D_ARRAY(_Reliefs, sampler_Reliefs, i.uv, tile).xy * 2.0 - 1.0;
                     float3 right = i.axis < 0.5 ? float3(0, 0, 1) : float3(1, 0, 0), up = i.axis > 0.5 && i.axis < 1.5 ? float3(0, 0, 1) : float3(0, 1, 0);
                     face = normalize(right * bend.x + up * bend.y + face * sqrt(saturate(1.0 - dot(bend, bend))));
-                    if (tile >= _Turf.x && tile < _Turf.y) colour.a = 1.0;
+                    if (tile >= _Turf.x && tile < _Turf.y || tile >= _Leaves.x && tile < _Leaves.y) colour.a = 1.0;
                 }
                 half sun = saturate(dot(face, normalize(float3(-0.75, 1.0, -0.25))));
                 half3 light = colour.rgb * (half3(0.42, 0.47, 0.56) + half3(1.05, 0.98, 0.84) * sun) * lerp(0.6, 1.0, i.shade);

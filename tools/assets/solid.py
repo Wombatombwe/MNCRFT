@@ -2,7 +2,7 @@
 Blocks put together from solid parts: stones, boards, bricks, plates. The game gets their shapes for what is near, and
 pictures of all six sides, which lie on those shapes and, further off, on plain faces.
 
-Usage: solid.py RESOURCES_DIR             writes the four sheets Textures/sculpt_solid*.png, their _relief.png and solid_parts.bytes (about an hour; needs OpenEXR)
+Usage: solid.py RESOURCES_DIR             writes the five sheets Textures/sculpt_solid*.png, their _relief.png and solid_parts.bytes (about an hour; needs OpenEXR)
        solid.py --tiles RESOURCES_DIR     puts the fronts of what the stuffs are into the atlases, for stairs, fences and the like; after sculpt.py
        solid.py --look OUT_DIR [NAME,...]  pictures to look at while working; "pile" is a small building
        SINCE=NAME solid.py RESOURCES_DIR   the same, but keeps the pictures of everything before this one as they are;
@@ -205,6 +205,16 @@ M = {
  "whitecloth": material("whitecloth", ["9c9080", "c8beae", "e4dccf", "f4efe6", "ffffff"], "bark", 1.0, worn=0.1, bump=0.4),
  "yarn": material("yarn", ["8a5c14", "c08c28", "e4b84c", "f8dc88"], rough=0.9, worn=0.1, bump=0.3, fine=2),
  "paper": material("paper", ["a89468", "d8c89c", "f0e6c4"], rough=1.0, worn=0.1, bump=0.3),
+ # Leaves, and what one sees between them.
+ "leaf": material("leaf", ["1d4a14", "38771f", "5aa030", "84c348", "c2e67c"], rough=0.8, worn=0.2, bump=0.08, fine=0.8),
+ "goldleaf": material("goldleaf", ["8a4a0c", "c67e18", "eeb02c", "ffd456", "fff0a0"], rough=0.8, worn=0.2, bump=0.08, fine=0.8),
+ "acacialeaf": material("acacialeaf", ["46551a", "718428", "9caa3c", "c3cb5e", "e8e89c"], rough=0.8, worn=0.2, bump=0.08, fine=0.8),
+ "palmleaf": material("palmleaf", ["20501a", "3c7c26", "66a434", "96c74e", "d2e98c"], rough=0.65, worn=0.25, bump=0.08, fine=0.8),
+ "greenshade": material("greenshade", ["0c220a", "18380f", "285018"], worn=0),
+ "goldshade": material("goldshade", ["452206", "6c3c0a", "965a12"], worn=0),
+ "redshade": material("redshade", ["320806", "560f0a", "7c1c10"], worn=0),
+ "needleshade": material("needleshade", ["061610", "0d261b", "163a2a"], worn=0),
+ "petalshade": material("petalshade", ["42202c", "6a3448", "8c4c62"], worn=0),
  "lichen": material("lichen", ["8a5a12", "c98c20", "eebb48", "ffe69a"], worn=0.2, bump=0.6, fine=2),
 }
 
@@ -213,13 +223,15 @@ class Block:
     """
     Fine parts are only in the pictures, the kernel is drawn by the game itself, the others are in the shape as well.
     Soft ones have round edges, how wide the number says, but only in the pictures: the shape would get four times heavier.
+    Unseen ones are only in the shape: the back of a leaf.
     What belongs to only one side is left out where that side is hidden.
     """
     def __init__(self): self.verts, self.faces, self.mats, self.tones, self.places, self.rough, self.only = [], [], [], [], [], [], []
-    def add(self, bm, mat, tone=0.45, place=None, fine=False, kernel=False, soft=0, only=None):
+    def add(self, bm, mat, tone=0.45, place=None, fine=False, kernel=False, soft=0, only=None, unseen=False):
         if not fine and not kernel:
             bm.normal_update()
             for f in bm.faces: self.rough.append([tuple(v.co) for v in f.verts]); self.only.append(only)
+        if unseen: bm.free(); return
         if soft: bmesh.ops.bevel(bm, geom=bm.edges[:], offset=soft, segments=1, affect="EDGES", clamp_overlap=True)
         base = len(self.verts); bm.verts.ensure_lookup_table(); bm.verts.index_update()
         off = Vector(rng.uniform(-9, 9, 3))
@@ -1527,6 +1539,140 @@ def plates(mat, trim, wear=None):
 def copperplates(): return plates("copper", "patina", True)
 def goldplates(): return plates("gold", "brass")
 
+# ---- Leaves. The big ones are in the shape and stick out a little, so a crown has a ragged edge and stirs in the wind; the small ones are drawn on what lies below.
+def kite(b, lay, k, x, y, way, long, wide, z0, z1, mat, tone, broad=0.42, fold=0.018, back=True, rib=None):
+    """A leaf of two halves, folded along its middle, that rises from z0 to z1."""
+    c, s = math.cos(way), math.sin(way); only = SIDE_OF[k]
+    def at(u, v, up=0.0): return (min(max(x + c * u * long - s * v * wide, -0.05), 1.05), min(max(y + s * u * long + c * v * wide, -0.05), 1.05), z0 + (z1 - z0) * u + up)
+    foot, tip, left, right = at(0, 0), at(1, 0), at(broad, 0.5, fold), at(broad, -0.5, fold)
+    halves = [(foot, tip, left), (foot, right, tip)]
+    for i, h in enumerate(halves + [h[::-1] for h in halves] * back):
+        bm = bmesh.new(); bm.faces.new([bm.verts.new(p) for p in h]); for_ = tone + rng.uniform(-0.05, 0.05)
+        for v in bm.verts: v.co = lay(v.co)
+        b.add(bm, mat, for_, only=only, unseen=i > 1)
+    if rib: 
+        n = 0.035; bm = bmesh.new(); bm.faces.new([bm.verts.new(p) for p in (at(0.02, n, 0.004), at(0.02, -n, 0.004), at(0.9, 0, 0.004))]); on(b, lay, bm, rib, min(tone + 0.3, 0.95), fine=True)
+        for t in (0.25, 0.42, 0.58):
+            for w in (1, -1):
+                bm = bmesh.new(); far = 0.36 * (1 - abs(t + 0.14 - broad) * 1.1); h = 0.003 + fold * far * 2; bm.faces.new([bm.verts.new(p) for p in (at(t, 0, 0.004), at(t + 0.035, 0, 0.004), at(t + 0.17, far * w, h + 0.002))]); on(b, lay, bm, rib, min(tone + 0.18, 0.9), fine=True)
+SIDE_OF = [5, 0, 4, 1, 2, 3]
+def spots(n, k, edge=0.0):
+    """Places over the whole side, a little uneven."""
+    p = [((i + 0.5 + rng.uniform(-0.38, 0.38)) / n, (j + 0.5 + rng.uniform(-0.38, 0.38)) / n) for i in range(n) for j in range(n)]
+    return [(min(max(x, edge), 1 - edge), min(max(y, edge), 1 - edge)) for x, y in p]
+def fall(k, spread=0.65):
+    """Leaves hang down on the walls and lie any way on top."""
+    return -math.pi / 2 + rng.normal(0, spread) if k < 4 else rng.uniform(0, 2 * math.pi)
+def litter(b, lay, k, mat, many, size, narrow=0.5, spread=0.7, z=-0.07):
+    for _ in range(many): leaf(b, lay, *rng.uniform(0.0, 1.0, 2), fall(k, spread), size * rng.uniform(0.7, 1.3), size * narrow * rng.uniform(0.8, 1.2), mat, z + rng.uniform(0, 0.03), rng.uniform(0.05, 0.6))
+def broadleaves(mat, shade, long, wide, n=4, twig="bark", extra=None, deep=0.085, small=None):
+    b = Block(); core(b, shade, deep)
+    for k, lay in sides():
+        litter(b, lay, k, mat, 150, small or long * 0.42, 0.55, z=-deep)
+        for _ in range(3): x, y = rng.uniform(0.15, 0.85, 2); strip(b, lay, x, y, rng.uniform(0.2, 0.4), 0.02, rng.uniform(0, 6.3), -deep - 0.01, -deep + 0.022, twig, 0.4, fine=True)
+        for x, y in spots(n, k):
+            way = fall(k); l = long * rng.uniform(0.8, 1.2); x -= math.cos(way) * l * 0.45; y -= math.sin(way) * l * 0.45
+            kite(b, lay, k, x, y, way, l, wide * rng.uniform(0.85, 1.15), -deep + 0.01, rng.uniform(-0.012, 0.05), mat, rng.uniform(0.32, 0.68), rib=mat)
+        if extra: extra(b, lay, k)
+    return b
+def acorns(b, lay, k):
+    if k > 3 or rng.random() < 0.45: return
+    x, y = rng.uniform(0.2, 0.8, 2)
+    for d in (-0.035, 0.035):
+        lump(b, lay, x + d, y - 0.03, 0.03, -0.05, 0.075, "yarn", 0.35, 6, 0.8, only=SIDE_OF[k]); lump(b, lay, x + d, y, 0.034, -0.045, 0.072, "bark", 0.5, 6, 0.8, fine=True)
+def ladybird(b, lay, k):
+    acorns(b, lay, k)
+    if k > 4 or rng.random() < 0.75: return
+    x, y = rng.uniform(0.25, 0.75, 2); lump(b, lay, x, y, 0.026, -0.03, 0.055, "red", 0.6, 7, 0.8, only=SIDE_OF[k]); disc(b, lay, x, y + 0.024, 0.012, 0, 0.022, "black", 0.2, n=6, fine=True)
+    for u, v in ((-0.011, 0.004), (0.011, 0.004), (0, -0.012)): disc(b, lay, x + u, y + v, 0.0055, 0, 0.0275, "black", 0.1, n=6, fine=True)
+def catkins(b, lay, k):
+    if k > 3 or rng.random() < 0.4: return
+    x, y = rng.uniform(0.2, 0.8), rng.uniform(0.4, 0.8)
+    for d in (-0.03, 0.03): slab(b, lay, x + d - 0.012, y - 0.13, x + d + 0.012, y, -0.02, 0.018, "lichen", 0.4, only=SIDE_OF[k], soft=0.006)
+def oakleaves(): return broadleaves("leaf", "greenshade", 0.36, 0.23, extra=ladybird)
+def goldleaves(): return broadleaves("goldleaf", "goldshade", 0.3, 0.22, 4, "birchbark", catkins)
+def hedge():
+    """Clipped, so nothing sticks out far."""
+    b = Block(); core(b, "greenshade", 0.06)
+    for k, lay in sides():
+        litter(b, lay, k, "leaf", 330, 0.085, 0.6, 1.2, -0.06)
+        for x, y in spots(5, k): kite(b, lay, k, x, y, rng.uniform(0, 6.28), 0.17, 0.12, -0.04, rng.uniform(-0.01, 0.012), "leaf", rng.uniform(0.3, 0.7), back=False, fold=0.01, rib="leaf")
+        for _ in range(4 if k < 5 else 0):
+            x, y = rng.uniform(0.12, 0.88, 2); blossom(b, lay, k, x, y, 0.035, 0.008, "cream", False)
+    return b
+def blossom(b, lay, k, x, y, r, z, mat="petal", shape=True):
+    """A flower with five petals."""
+    a, tone = rng.uniform(0, 6.28), rng.uniform(0.45, 0.75)
+    for t in range(5):
+        if shape: kite(b, lay, k, x, y, a + t * 1.2566, r, r * 0.8, z - 0.012, z + 0.008, mat, tone, 0.62, 0.006, False)
+        else: leaf(b, lay, x, y, a + t * 1.2566, r, r * 0.8, mat, z, tone)
+    disc(b, lay, x, y, r * 0.2, z - 0.01, z + 0.012, "yarn", 0.7, r * 0.14, 6, fine=True)
+def blossoms():
+    b = Block(); core(b, "petalshade", 0.085)
+    for k, lay in sides():
+        litter(b, lay, k, "petal", 170, 0.09, 0.8, 2, -0.085); litter(b, lay, k, "leaf", 14, 0.12, 0.45, 2, -0.06)
+        for _ in range(2): x, y = rng.uniform(0.15, 0.85, 2); strip(b, lay, x, y, rng.uniform(0.2, 0.4), 0.02, rng.uniform(0, 6.3), -0.09, -0.05, "cherrybark", 0.4, fine=True)
+        for _ in range(7): blossom(b, lay, k, *rng.uniform(0.08, 0.92, 2), rng.uniform(0.05, 0.065), -0.04, shape=False)
+        for x, y in spots(3, k, 0.1): blossom(b, lay, k, x, y, rng.uniform(0.13, 0.17), rng.uniform(-0.01, 0.035))
+        for x, y in spots(2, k): kite(b, lay, k, x, y, fall(k, 1), 0.22, 0.1, -0.06, 0.02, "leaf", rng.uniform(0.4, 0.7), rib="leaf")
+    return b
+def mapleleaves():
+    b = Block(); core(b, "redshade", 0.085)
+    for k, lay in sides():
+        for _ in range(70): leaf(b, lay, *rng.uniform(0, 1, 2), fall(k), rng.uniform(0.13, 0.2), rng.uniform(0.09, 0.13), "redleaf", rng.uniform(-0.085, -0.05), rng.uniform(0.05, 0.6), True)
+        for x, y in spots(3, k) + spots(2, k):
+            way = fall(k); l = rng.uniform(0.27, 0.35); x -= math.cos(way) * l * 0.4; y -= math.sin(way) * l * 0.4; top, tone = rng.uniform(-0.005, 0.05), rng.uniform(0.28, 0.7)
+            for turn_, size, out in ((-0.95, 0.72, 0), (0.95, 0.72, 0), (0, 1, 0.004)): kite(b, lay, k, x, y, way + turn_, l * size, l * 0.42 * size + 0.02, -0.07 + out, top * (0.8 if turn_ else 1) + out, "redleaf", tone, 0.55, 0.012, turn_ == 0, "redleaf")
+        if k < 4 and rng.random() < 0.5:        # winged seeds
+            x, y = rng.uniform(0.2, 0.8, 2); [kite(b, lay, k, x, y, a, 0.12, 0.05, 0.0, 0.035, "straw", 0.6, 0.65, 0.004, False) for a in (-2.3, -0.84)]
+    return b
+def spray(b, lay, k, x, y, way, long, wide, z0, z1, mat, tone, pairs, lean, thin, stalk):
+    """A twig with needles or leaflets on both sides; what they lie on is a kite."""
+    kite(b, lay, k, x, y, way, long, wide, z0, z1, mat, tone - 0.25, 0.4, 0.01)
+    c, s = math.cos(way), math.sin(way)
+    def at(u, v, up): return (x + c * u - s * v, y + s * u + c * v, z0 + (z1 - z0) * min(u / long, 1) + up)
+    bm = bmesh.new(); bm.faces.new([bm.verts.new(p) for p in (at(0, 0.008, 0.012), at(0, -0.008, 0.012), at(long, 0, 0.012))]); on(b, lay, bm, stalk, 0.5, fine=True)
+    for i in range(pairs):
+        u = long * (i + 0.3) / pairs; reach = wide * 0.62 * (0.5 + 1.2 * (i / pairs) if i < pairs * 0.4 else 1.25 - 0.95 * i / pairs)
+        for w in (1, -1):
+            e = (u + reach * lean, reach * w); n = thin; bm = bmesh.new(); m = ((u + e[0]) / 2, e[1] / 2)
+            bm.faces.new([bm.verts.new(p) for p in (at(u, 0, 0.012), at(m[0] - n, m[1], 0.02), at(*e, 0.018), at(m[0] + n, m[1], 0.022))]); on(b, lay, bm, mat, tone + rng.uniform(-0.12, 0.2), fine=True)
+def needles():
+    b = Block(); core(b, "needleshade", 0.085)
+    for k, lay in sides():
+        for _ in range(900):
+            x, y = rng.uniform(0, 1, 2); a = fall(k, 0.8); l = rng.uniform(0.04, 0.08); bm = bmesh.new(); z = rng.uniform(-0.085, -0.055); n = 0.005
+            bm.faces.new([bm.verts.new(p) for p in ((x - n * math.sin(a), y + n * math.cos(a), z), (x + n * math.sin(a), y - n * math.cos(a), z), (x + l * math.cos(a), y + l * math.sin(a), z + 0.01))]); on(b, lay, bm, "needle", rng.uniform(0.1, 0.6), fine=True)
+        for x, y in spots(3, k) + spots(2, k):
+            way = fall(k, 0.5); l = rng.uniform(0.36, 0.5); spray(b, lay, k, x - math.cos(way) * l * 0.5, y - math.sin(way) * l * 0.5, way, l, 0.2, -0.07, rng.uniform(-0.01, 0.045), "needle", rng.uniform(0.38, 0.62), 22, 0.7, 0.006, "sprucebark")
+        if k < 4 and rng.random() < 0.5:        # a cone
+            x, y = rng.uniform(0.2, 0.8), rng.uniform(0.3, 0.8)
+            for i, r in enumerate((0.03, 0.042, 0.044, 0.036, 0.022)): lump(b, lay, x, y - i * 0.03, r, -0.02, 0.05 + 0.006 * (i in (1, 2)), "oak", 0.3 + 0.08 * (i % 2), 6, 0.7, only=SIDE_OF[k], fine=i % 2 == 1)
+    return b
+def acacialeaves():
+    b = Block(); core(b, "greenshade", 0.085)
+    for k, lay in sides():
+        litter(b, lay, k, "acacialeaf", 420, 0.055, 0.5, 1, -0.085)
+        for x, y in spots(3, k) + spots(2, k):
+            way = fall(k, 0.8); l = rng.uniform(0.34, 0.46); spray(b, lay, k, x - math.cos(way) * l * 0.5, y - math.sin(way) * l * 0.5, way, l, 0.2, -0.07, rng.uniform(-0.01, 0.045), "acacialeaf", rng.uniform(0.4, 0.65), 12, 0.25, 0.012, "acaciabark")
+        for _ in range(rng.integers(0, 3) if k != 5 else 0):       # yellow flowers like balls of down
+            x, y = rng.uniform(0.15, 0.85, 2); lump(b, lay, x, y, 0.045, -0.03, 0.075, "goldleaf", 0.55, 7, 0.75, only=SIDE_OF[k])
+            for _ in range(26): a, q = rng.uniform(0, 6.28), rng.uniform(0, 0.045); disc(b, lay, x + math.cos(a) * q, y + math.sin(a) * q, 0.004, 0, 0.05 - q * 0.5, "yarn", rng.uniform(0.5, 0.9), n=5, fine=True)
+    return b
+def palmleaves():
+    b = Block(); core(b, "greenshade", 0.085)
+    for k, lay in sides():
+        litter(b, lay, k, "palmleaf", 110, 0.3, 0.13, 0.4, -0.085)
+        for i in range(13):
+            way = fall(k, 0.3) if k < 4 else 0.6 + rng.normal(0, 0.35) + math.pi * (i % 2); l = rng.uniform(0.5, 0.75); x, y = (i + rng.uniform(0.2, 0.8)) / 13, rng.uniform(0.25, 0.8)
+            if k > 3: x, y = y, x
+            kite(b, lay, k, x - math.cos(way) * l * 0.5, y - math.sin(way) * l * 0.5, way, l, rng.uniform(0.085, 0.12), -0.07, rng.uniform(-0.01, 0.045), "palmleaf", rng.uniform(0.32, 0.7), 0.3, 0.018, rib="palmleaf")
+        if k < 4 and rng.random() < 0.35:       # dates
+            x, y = rng.uniform(0.2, 0.8), rng.uniform(0.4, 0.8)
+            for u, v in ((-0.035, 0), (0.035, 0.005), (0, -0.045), (-0.03, -0.08), (0.035, -0.085)): lump(b, lay, x + u, y + v, 0.026, -0.02, 0.06, "acacia", rng.uniform(0.25, 0.45), 6, 0.75, only=SIDE_OF[k])
+    return b
+LEAVES = dict(leaves=oakleaves, hedge=hedge, goldleaves=goldleaves, needles=needles, blossom=blossoms, mapleleaves=mapleleaves, acacialeaves=acacialeaves, palmleaves=palmleaves)
+
 FIRSTS = dict(gravel=gravel, rubble=rubble, coal=coal, ironore=ironore, copperore=copperore, goldore=goldore, slate=slate, basalt=basalt, heart=heart, bedrock=bedrock, growth=growth, sand=sand, sandstone=sandstone, clay=clay, paleclay=paleclay,
               snow=snow, ice=ice, mud=mud, mossblock=mossblock, mycelium=mycelium, frostblock=frostblock, magma=magma, ashes=ashes, mossstone=mossstone, amethyst=amethyst, birch=birch, spruce=spruce, cherry=cherry, stalk=stalk, charwood=charwood,
               cactus=cactus, redcap=redcap, bluecap=bluecap, lightfruit=lightfruit, support=support, hearth=hearth, chest=chest, vault=vault, runestone=runestone, carved=carved, bookshelf=bookshelf, crate=crate, thatch=thatch, mossbricks=mossbricks, darkbricks=darkbricks,
@@ -1538,7 +1684,7 @@ MADE = dict(mapleboards=mapleboards, acaciaboards=acaciaboards, palmboards=palmb
             redsandbricks=redsandbricks, obsidianbricks=obsidianbricks, jadebricks=jadebricks, silverplates=silverplates, rubybricks=rubybricks, emeraldbricks=emeraldbricks)
 
 WORKS = dict(redbricks=redbricks, gears=gears, pipes=pipes, gauges=gauges, steellamp=steellamp, tiles=tiles, mosaic=mosaic, boiler=boiler, fan=fan, grate=grate, rustplates=rustplates, stripes=stripes, engine=engine, patina=patina, coils=coils)
-BLOCKS = dict(stone=stone, bricks=bricks, planks=planks, timber=timber, iron=iron, lamp=lamp, ore=ore, grass=grass, dirt=dirt, **WORKS, **NATURE, **MADE, **FIRSTS)
+BLOCKS = dict(stone=stone, bricks=bricks, planks=planks, timber=timber, iron=iron, lamp=lamp, ore=ore, grass=grass, dirt=dirt, **WORKS, **NATURE, **MADE, **FIRSTS, **LEAVES)
 
 def samples():
     meshes = {}
@@ -1570,7 +1716,7 @@ def samples():
         for n, block, stuff, _ in GAME:
             # The crystal in the bag is a shard, not the ore.
             # Works have no place on this sheet: the game draws their pictures itself.
-            if stuff or n in WORKS or n in NATURE or n in ("ore", "coal", "ironore", "bedrock", "mycelium", "magma", "ashes", "mud", "cactus", "redcap", "bluecap", "lightfruit", "crate"): continue
+            if n not in meshes or stuff or block > 181 or n in WORKS or n in NATURE or n in ("ore", "coal", "ironore", "bedrock", "mycelium", "magma", "ashes", "mud", "cactus", "redcap", "bluecap", "lightfruit", "crate"): continue
             o = put(n, (0, 0, 0)); path = f"{bpy.app.tempdir}icon.png"; shot(path, 160, 160); bpy.data.objects.remove(o)
             sheet.paste(Image.open(path).convert("RGBA"), (block % 12 * 160, block // 12 * 160))
         sheet.save(f"{OUT}/Textures/items.png", optimize=True); return
@@ -1602,10 +1748,11 @@ GAME = [("stone", 3, 0, 4), ("grass", 1, 0, 3), ("dirt", 2, 0, 3), ("ore", 10, 0
         ("ashes", 70, 0, 1), ("mossstone", 73, 0, 2), ("amethyst", 67, 0, 1), ("birch", 53, 0, 2), ("spruce", 54, 0, 2), ("cherry", 55, 0, 2), ("stalk", 66, 0, 2), ("charwood", 71, 0, 2), ("cactus", 59, 0, 1), ("redcap", 64, 0, 1), ("bluecap", 65, 0, 1),
         ("lightfruit", 72, 0, 1), ("support", 14, 0, 1), ("hearth", 16, 0, 1), ("chest", 18, 0, 1), ("vault", 19, 0, 1), ("carved", 84, 0, 1), ("bookshelf", 85, 0, 2), ("crate", 86, 0, 1), ("thatch", 87, 0, 1), ("mossbricks", 81, 0, 2),
         ("darkbricks", 88, 0, 1), ("sandbricks", 89, 0, 1), ("shingles", 82, 0, 1), ("plaster", 90, 0, 2), ("redrug", 91, 0, 1), ("birchboards", 0, 2, 1), ("spruceboards", 0, 3, 1), ("cherryboards", 0, 4, 1), ("charboards", 0, 5, 1), ("stalkboards", 0, 6, 1),
-        ("hewn", 0, 7, 1), ("crystalbricks", 0, 17, 1), ("amethystbricks", 0, 18, 1), ("copperplates", 0, 22, 1), ("goldplates", 0, 23, 1), ("bluerug", 0, 25, 1), ("greenrug", 0, 26, 1), ("whiterug", 0, 27, 1)]
+        ("hewn", 0, 7, 1), ("crystalbricks", 0, 17, 1), ("amethystbricks", 0, 18, 1), ("copperplates", 0, 22, 1), ("goldplates", 0, 23, 1), ("bluerug", 0, 25, 1), ("greenrug", 0, 26, 1), ("whiterug", 0, 27, 1),
+        ("leaves", 17, 0, 3), ("hedge", 0, 28, 1), ("goldleaves", 56, 0, 2), ("needles", 57, 0, 2), ("blossom", 58, 0, 2), ("mapleleaves", 246, 0, 2), ("acacialeaves", 247, 0, 2), ("palmleaves", 248, 0, 2)]
 # Tiles of the atlas for what shapes are made of, and whether four different blocks lie on it, see Stuffs.cs and WorldView.Crafted.
 OLD = dict(planks=(29, 1), birchboards=(94, 1), spruceboards=(95, 1), cherryboards=(96, 1), charboards=(97, 1), stalkboards=(98, 1), iron=(99, 1), copperplates=(100, 1), goldplates=(101, 1), crystalbricks=(102, 1), amethystbricks=(103, 1),
-           redrug=(91, 1), bluerug=(104, 1), greenrug=(105, 1), whiterug=(106, 1), hewn=(107, 4), bricks=(80, 4), mossbricks=(81, 4), darkbricks=(88, 4), sandbricks=(89, 4), shingles=(82, 4), basalt=(11, 4), clay=(47, 4), plaster=(90, 4), thatch=(87, 4), ice=(50, 4), vault=(19, 1), runestone=(62, 1))
+           redrug=(91, 1), bluerug=(104, 1), greenrug=(105, 1), whiterug=(106, 1), hewn=(107, 4), bricks=(80, 4), mossbricks=(81, 4), darkbricks=(88, 4), sandbricks=(89, 4), shingles=(82, 4), basalt=(11, 4), clay=(47, 4), plaster=(90, 4), thatch=(87, 4), ice=(50, 4), vault=(19, 1), runestone=(62, 1), hedge=(17, 4))
 CELL, PAD, ACROSS, DEEP = 256, 32, 8, 0.12
 # The tile of the first of these stuffs, see Stuffs.cs.
 FIRST = 109
@@ -1733,7 +1880,7 @@ def bake():
             c_ = np.clip(part(colour)[..., :3], 0, 1); c_ = np.where(c_ < 0.0031308, c_ * 12.92, 1.055 * c_ ** (1 / 2.4) - 0.055)
             shine = part(rest)[..., 1:2]
             if objects[i].name[:-1] in SHINY: rest = np.concatenate([np.minimum(rest[..., :1], alpha * SHINY[objects[i].name[:-1]]), rest[..., 1:]], -1)
-            if objects[i].name.startswith("grass"): shine = green(c_)
+            if objects[i].name.startswith(("grass", "leaves", "hedge")): shine = green(c_)
             cells[(i, s)] = (np.concatenate([c_[..., :3], 1 - shine], -1), np.concatenate([n[..., right:right + 1] * 0.5 + 0.5, n[..., up:up + 1] * 0.5 + 0.5, part(rest)[..., :1], 1 - deep[..., :1]], -1))
     if TILES:
         many = next((i for i, o in enumerate(objects) if o.name == "bamboo0"), -1)      # drawn in parts, a later one has none of these
@@ -1786,7 +1933,7 @@ def bake():
 SHINY = {**dict.fromkeys("jade marble emeraldore jadebricks marblebricks rubybricks emeraldbricks".split(), 0.45), "obsidian": 0.3, "obsidianbricks": 0.3, "rubyore": 0.3, **dict.fromkeys("silverplates goldplates copperplates".split(), 0.55),
          **dict.fromkeys("ice frostblock coal heart redcap bluecap crystalbricks amethystbricks amethyst".split(), 0.4)}
 cells = {}
-SHEETS = ("solid", "solid_more", "solid_old", "solid_old_more")
+SHEETS = ("solid", "solid_more", "solid_old", "solid_old_more", "solid_leaves")
 def stored(out, name):
     """The sheets there are as one again, the first at the bottom."""
     from PIL import Image

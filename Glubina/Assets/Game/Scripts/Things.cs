@@ -85,6 +85,7 @@ namespace Glubina
                 each.SetTexture("_Colours", colours);
                 each.SetTexture("_Reliefs", reliefs);
                 each.SetVector(WorldView.TurfId, Solids.Turf);
+                each.SetVector(WorldView.LeavesId, Solids.Leaves);
             }
             wanted.Clear();
             foreach (Block thing in places.Keys) wanted.Enqueue(thing);

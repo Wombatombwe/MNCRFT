@@ -24,7 +24,7 @@ namespace Glubina
         static readonly int FlickerId = Shader.PropertyToID("_GlubinaFlicker");
         static readonly int PlantsId = Shader.PropertyToID("_GlubinaPlants");
         static readonly int DepthId = Shader.PropertyToID("_Depth");
-        internal static readonly int TurfId = Shader.PropertyToID("_Turf");
+        internal static readonly int TurfId = Shader.PropertyToID("_Turf"), LeavesId = Shader.PropertyToID("_Leaves");
         static readonly int LocalId = Shader.PropertyToID("_Local");
         static readonly int StageId = Shader.PropertyToID("_Stage");
         static readonly int TintId = Shader.PropertyToID("_Tint");
@@ -139,7 +139,7 @@ namespace Glubina
             Destroy(tileLooks);
             Destroy(tileReliefs);
             // The former look only needs the pictures of the blocks that have no others: they are on the first two of these.
-            string[] parts = sculpted ? new[] { "solid", "solid_more", "solid_old", "solid_old_more" } : new[] { "solid", "solid_more" };
+            string[] parts = sculpted ? new[] { "solid", "solid_more", "solid_old", "solid_old_more", "solid_leaves" } : new[] { "solid", "solid_more" };
             string[] looks = (sculpted ? new[] { "sculpt", "sculpt_more" } : new[] { "blocks", "blocks_more" }).Concat(parts.Select(part => "sculpt_" + part)).ToArray();
             string[] reliefs = (sculpted ? new[] { "sculpt_relief", "sculpt_more_relief" } : new[] { "relief", "more_relief" }).Concat(parts.Select(part => $"sculpt_{part}_relief")).ToArray();
             Texture2D[] flat = Array.ConvertAll(looks.Concat(reliefs).ToArray(), sheet => Art.Load<Texture2D>("Textures/" + sheet));
@@ -158,6 +158,7 @@ namespace Glubina
             glass.SetTexture("_Colours", tileLooks);
             glass.SetTexture("_Reliefs", tileReliefs);
             blocks.SetVector(TurfId, Solids.Turf);
+            blocks.SetVector(LeavesId, Solids.Leaves);
             things.Dress(tileLooks, tileReliefs);
             blocks.SetFloat("_Sculpted", sculpted ? 1f : 0f);
             plantLook.SetTexture("_BaseMap", Art.Load<Texture2D>(sculpted ? "Textures/sculpt_plants" : "Textures/plants"));
@@ -575,7 +576,7 @@ namespace Glubina
         void Grow(Cell chunk)
         {
             if (Settings.Now.Beauty == Beauty.Low) return;
-            bool any = Plants.Grow(run, chunk);
+            bool any = Plants.Grow(run, chunk, close.Contains(chunk));
             if (!plants.TryGetValue(chunk, out MeshRenderer green))
             {
                 if (!any) return;
@@ -1181,9 +1182,9 @@ namespace Glubina
             var solid = new Color32[TilesAtMost];
             for (int i = 2; i < sheets.Length / 2; i++) AverageTiles(solid, Mesher.SolidTiles + (i - 2) * Grid * Grid, sheets[i]);
             foreach (SolidModel model in Solids.Models)
-                if (Blocks.IsWork(model.Block) || Blocks.IsNature(model.Block) || sculpted && model.Block != Block.Cube && model.Block != Block.Grass) result[(int)model.Block] = solid[Mesher.SolidTiles + (model.Picture >> 2)];
+                if (Mesher.Only(model) && model.Block != Block.Cube || sculpted && model.Block != Block.Cube && model.Block != Block.Grass) result[(int)model.Block] = solid[Mesher.SolidTiles + (model.Picture >> 2)];
+            if (!sculpted) for (int i = 0; i < 3; i++) result[(int)Block.RedLeaves + i] = result[Mesher.LeafTiles + i];
             result[(int)Block.Bush] = result[(int)Block.BerryBush] = result[(int)Block.Leaves];
-            for (int i = 0; i < 3; i++) result[(int)Block.RedLeaves + i] = result[Mesher.LeafTiles + i];
             result[(int)Block.Pump] = new Color32(150, 108, 66, 255);
             for (Block block = Block.Door; block <= Block.Hatch + 1; block++) result[(int)block] = new Color32(128, 90, 56, 255);
             for (Block block = Block.Lever; block <= Block.FoePlate; block++) result[(int)block] = new Color32(126, 131, 139, 255);

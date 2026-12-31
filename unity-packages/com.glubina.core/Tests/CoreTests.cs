@@ -222,6 +222,14 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
+        public void LeavesHaveAFormerLook()
+        {
+            foreach (Block block in new[] { Block.Leaves, Block.Blossom, Block.RedLeaves, Block.AcaciaLeaves, Block.PalmLeaves })
+                Assert.That(Mesher.Only(new SolidModel { Block = block }), Is.False, $"{block}");
+            Assert.That(Mesher.Only(new SolidModel { Block = Block.Granite }), Is.True);
+        }
+
+        [Test]
         public void NothingFallsWithoutSupports()
         {
             World world = Filled(32, 32, 32, Block.Stone, 28);

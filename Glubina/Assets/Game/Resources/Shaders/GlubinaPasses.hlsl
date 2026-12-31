@@ -5,6 +5,8 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
 
+#include "GlubinaWind.hlsl"
+
 float3 _LightDirection;
 
 float4 ShadowPlace(float3 positionWS, float3 normalWS)
@@ -15,7 +17,7 @@ float4 ShadowPlace(float3 positionWS, float3 normalWS)
 struct SolidIn
 {
     float4 positionOS : POSITION;
-    float3 normalOS : NORMAL;
+    float4 normalOS : NORMAL;
 };
 
 struct SolidOut
@@ -27,16 +29,16 @@ struct SolidOut
 SolidOut SolidVertex(SolidIn v)
 {
     SolidOut o;
-    o.positionCS = TransformObjectToHClip(v.positionOS.xyz);
-    o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+    o.positionCS = TransformWorldToHClip(GlubinaStir(TransformObjectToWorld(v.positionOS.xyz), v.normalOS.w));
+    o.normalWS = TransformObjectToWorldNormal(v.normalOS.xyz);
     return o;
 }
 
 SolidOut ShadowVertex(SolidIn v)
 {
     SolidOut o;
-    o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-    o.positionCS = ShadowPlace(TransformObjectToWorld(v.positionOS.xyz), o.normalWS);
+    o.normalWS = TransformObjectToWorldNormal(v.normalOS.xyz);
+    o.positionCS = ShadowPlace(GlubinaStir(TransformObjectToWorld(v.positionOS.xyz), v.normalOS.w), o.normalWS);
     return o;
 }
 

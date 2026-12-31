@@ -39,6 +39,7 @@ namespace Glubina.Tests
                 each.SetTexture("_Colours", (Texture)Field(view, "tileLooks"));
                 each.SetTexture("_Reliefs", (Texture)Field(view, "tileReliefs"));
                 each.SetVector(WorldView.TurfId, Solids.Turf);
+                each.SetVector(WorldView.LeavesId, Solids.Leaves);
             }
             MethodInfo fill = typeof(WorldView).GetMethod("Fill", Hidden), shaped = typeof(WorldView).GetMethod("Shaped", Hidden);
             var names = new StringBuilder();

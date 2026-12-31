@@ -34,7 +34,8 @@ namespace Glubina
         }
 
         /// <summary>Collects the plants of a chunk. False when nothing grows there.</summary>
-        public static bool Grow(Run run, Cell chunk)
+        /// <param name="near">Its leaves are put together from parts.</param>
+        public static bool Grow(Run run, Cell chunk, bool near)
         {
             Roots.Clear();
             Normals.Clear();
@@ -57,7 +58,7 @@ namespace Glubina
                 Next();
                 Next();
                 if (sculpted) Hang(run, c, block, new Vector3(x + 0.5f, y + 0.5f, z + 0.5f));
-                if (Blocks.IsLeaves(block)) Crown(run, c, block, new Vector3(x + 0.5f, y + 0.5f, z + 0.5f));
+                if (Blocks.IsLeaves(block)) Crown(run, c, block, new Vector3(x + 0.5f, y + 0.5f, z + 0.5f), near && sculpted);
                 else if (run.World.Get(c.Up) == Block.Air) Ground(run, c, block, new Vector3(x + 0.5f, y + 1f, z + 0.5f));
             }
             return Corners.Count > 0;
@@ -251,11 +252,16 @@ namespace Glubina
             return false;
         }
 
-        static void Crown(Run run, Cell c, Block block, Vector3 at)
+        static void Crown(Run run, Cell c, Block block, Vector3 at, bool near)
         {
             Cell? open = null;
+            Vector3 outward = Vector3.zero;
             foreach (Cell side in Cell.Neighbours)
-                if (!run.World.IsSolid(c + side)) open = c + side;
+            {
+                if (run.World.IsSolid(c + side)) continue;
+                open = c + side;
+                outward += new Vector3(side.X, side.Y, side.Z);
+            }
             if (!open.HasValue) return;
             Vector2 shade = Shade(run, open.Value);
             float turn = Next() * 90f, size = 1.6f + Next() * 0.4f, tone = Next();
@@ -275,7 +281,8 @@ namespace Glubina
                     colour = sculpted ? White : Color32.Lerp(new Color32(120, 140, 40, 255), new Color32(180, 190, 80, 255), tone);
                     break;
                 case Block.PalmLeaves:
-                    if (sculpted) picture = Frond;
+                    picture = sculpted ? Frond : Sprig;
+                    green = !sculpted;
                     size *= 1.15f;
                     break;
                 case Block.Leaves:
@@ -283,6 +290,19 @@ namespace Glubina
                     picture = CaneSprig;
                     green = false;
                     break;
+            }
+            if (near)
+            {
+                // The sides have leaves of their own. Twigs only round off the edges, or one would see them cut through the sides.
+                // Flowers need none.
+                if (outward.sqrMagnitude < 1.5f || block == Block.Blossom) return;
+                Quaternion away = Quaternion.LookRotation(outward);
+                for (int i = 0; i < 2; i++)
+                {
+                    Quaternion look = away * Quaternion.Euler(Next() * 24f - 12f, Next() * 24f - 12f, turn + i * 80f);
+                    Quad(at + outward.normalized * (0.5f + 0.06f * i), look * Vector3.right * (size * 0.62f), look * Vector3.up * (size * 0.62f), -0.5f, picture, shade, 0.5f, 0.5f, colour, 0f, green);
+                }
+                return;
             }
             for (int i = 0; i < 3; i++)
             {
