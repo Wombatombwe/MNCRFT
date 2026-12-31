@@ -142,8 +142,11 @@ Shader "Glubina/Blocks"
                 bool cut = side && _Sculpted > 0.5;
                 float base = side && !cut ? DIRT : tile;
                 // Around a rounded edge the picture follows the surface.
-                right = normalize(right - face * dot(right, face));
-                up = normalize(up - face * dot(up, face));
+                // The wall of a hollow may stand along one of them: then that one is nothing, for there is no way to follow.
+                right -= face * dot(right, face);
+                up -= face * dot(up, face);
+                right *= rsqrt(max(dot(right, right), 0.0001));
+                up *= rsqrt(max(dot(up, up), 0.0001));
                 float2 uv = i.uv, dx = ddx(uv), dy = ddy(uv);
                 float3 toEye = _WorldSpaceCameraPos - i.positionWS;
                 float away = length(toEye);

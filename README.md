@@ -96,9 +96,11 @@ python tools/assets/ui.py Glubina/Assets/Game/Resources/Textures   # рамки,
 python tools/assets/block_sheet.py Glubina/Assets/Game/Resources /tmp/out /tmp/sheet   # листы со всеми блоками: docs/blocks.webp, docs/shapes.webp
 ```
 
-Образцы блоков в кубическом стиле (сетка 1/16 м, 16×16 пикселей на метр, `docs/cube-samples.webp`) делает Blender 4.x, в игре их пока нет:
+Образцы блоков в кубическом стиле (сетка 1/16 м, 16×16 пикселей на метр, `docs/cube-samples.webp`) делает Blender 4.x. Два других ставят их в игру вместо прежних камня, досок, дёрна и котла; после `solid.py` их нужно запускать снова:
 ```bash
 blender -b --python-exit-code 1 -P tools/BlenderScripts/block_samples.py -- Glubina/Assets/_Project/Art/Models/Blocks
+python tools/BlenderScripts/cube_blocks_to_game.py Glubina/Assets/Game/Resources
+blender -b --python-exit-code 1 -P tools/BlenderScripts/block_icons.py -- Glubina/Assets/Game/Resources   # значки для сумки, после solid.py --icons
 ```
 
 ## Чужая работа
