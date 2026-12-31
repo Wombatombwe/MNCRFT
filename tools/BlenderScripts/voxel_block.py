@@ -18,6 +18,8 @@ except ImportError:
 N = 16
 UNIT = 1.0 / N
 EMPTY = 0
+# Of a block with four looks: how much the number of the look grows along x, y and up, as in Mesher.VariantAt of the game.
+LOOKS_BESIDE = (1, 3, 2)
 # Outward normal, then the axes that go right and up in the picture of that side.
 SIDES = [((1, 0, 0), 1, 2), ((-1, 0, 0), 1, 2), ((0, 1, 0), 0, 2), ((0, -1, 0), 0, 2), ((0, 0, 1), 0, 1), ((0, 0, -1), 0, 1)]
 NEXT = [((1, 0, 0)), ((-1, 0, 0)), ((0, 1, 0)), ((0, -1, 0)), ((0, 0, 1)), ((0, 0, -1))]
@@ -82,31 +84,38 @@ class VoxelBlock:
             if wide:
                 self.on(side, int(u - wide), row, int(u + wide), row + 1, d0, d1, stuff, tone)
 
-    def rubble(self, centres, stuff, joint, cracked=0.75, tones=(-0.9, 0.9)):
-        """Natural rock: lumps of any shape round the centres, going round into the next block. Only some of the seams between
-        them are cracks, the share being cracked; at the others one lump just runs into the next."""
-        centres = np.asarray(centres, float)
-        tone, split = self.rng.uniform(*tones, len(centres)), self.rng.random((len(centres),) * 2) < cracked
-        grid = np.stack(np.meshgrid(*[np.arange(N)] * 3, indexing="ij"), -1)[..., None, :]
-        off = np.abs(grid - centres)
-        near = (np.minimum(off, N - off) ** 2).sum(-1).argmin(-1)
+    def rubble(self, places, variant, stuff, joint, cracked=0.75, tones=(-0.55, 0.45)):
+        """Natural rock: lumps of any shape that go on in the blocks around. Only some of the seams between them are cracks, the
+        share being cracked; at the others one lump just runs into the next. places: the middles of the lumps, in cells, for
+        each of the looks, which stand beside each other as LOOKS_BESIDE tells."""
+        many = len(places)
+        ends, own = [], []
+        for x, y, z in np.ndindex(3, 3, 3):
+            look = (variant + sum((c - 1) * s for c, s in zip((x, y, z), LOOKS_BESIDE))) % many
+            for k, at in enumerate(places[look]):
+                ends.append(np.add(at, [(c - 1) * N for c in (x, y, z)]))
+                own.append(look * 100 + k)
+        ends, own = np.array(ends, float), np.array(own)
+        grid = np.stack(np.meshgrid(*[np.arange(N + 1)] * 3, indexing="ij"), -1)
+        near = np.stack([own[((plane[..., None, :] - ends) ** 2).sum(-1).argmin(-1)] for plane in grid])
         for at in np.ndindex(N, N, N):
-            own, crack = near[at], False
+            lump, crack = int(near[at]), False
             # On the outside a crack is a line in the side: a seam that lies flat under it must not peel it off.
             flat = [k for k in range(3) if at[k] in (0, N - 1)]
             for axis in range(3):
                 if axis in flat:
                     continue
                 to = list(at)
-                to[axis] = (to[axis] + 1) % N
-                other = near[tuple(to)]
-                crack |= other != own and split[min(own, other), max(own, other)]
+                to[axis] += 1
+                other = int(near[tuple(to)])
+                crack |= other != lump and np.random.default_rng([min(lump, other), max(lump, other), 3]).random() < cracked
             if crack:
                 shell = 0 in at or N - 1 in at
                 self.cells[at] = EMPTY if shell else self.names.index(joint)
                 self.part[at] = 0
             else:
-                self.cells[at], self.tone[at], self.part[at] = self.names.index(stuff), tone[own], own + 1
+                tone = np.random.default_rng([lump, 4]).uniform(*tones)
+                self.cells[at], self.tone[at], self.part[at] = self.names.index(stuff), tone, lump + 1
         self.parts = 1000
 
     def shell(self, empty):

@@ -1,0 +1,70 @@
+using System.Collections;
+using System.Linq;
+using Glubina.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.TestTools;
+
+namespace Glubina.Tests
+{
+    public sealed partial class PlayTests
+    {
+        /// <summary>The blocks in the cube style: each alone, as walls, among the others, close by and from afar, and how long a chunk full of them takes.</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator BlocksInTheCubeStyle()
+        {
+            yield return Tap(Key.Enter);
+            Settings.Now.graphic = (int)Beauty.High;
+            Settings.Now.Apply(Camera.main);
+            game.View.Adjust();
+            Block[] kinds = { Block.Stone, Block.Planks, Block.Grass, Block.Boiler };
+            foreach (Block kind in kinds) Assert.That(Solids.Models.Any(m => m.Block == kind), $"{kind} has parts");
+            Cell yard = Yard(24, 24);
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                World.Set(yard + new Cell(i * 3, 0, 3), kinds[i]);
+                for (int x = 0; x < 3; x++) for (int y = 0; y < 3; y++) if (x + y < 4) World.Set(yard + new Cell(i * 3 + x - 1, y, 7), kinds[i]);
+            }
+            game.Player.Stand(yard + new Cell(4, 0, -2), 0f, 8f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("260_cubes");
+            game.Player.Stand(yard + new Cell(1, 0, 1), 0f, 20f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("261_cubes_near");
+            game.Player.Stand(yard + new Cell(7, 0, 1), 0f, 20f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("262_cubes_near");
+            game.Player.Stand(yard + new Cell(1, 0, 5), 0f, 0f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("263_cubes_wall");
+            // Among blocks in the former style.
+            var random = new System.Random(3);
+            Block[] others = { Block.Dirt, Block.Bricks, Block.Timber, Block.Gears };
+            for (int x = -1; x < 11; x++) for (int y = 0; y < 3; y++) World.Set(yard + new Cell(x, y, 7), random.Next(2) == 0 ? kinds[random.Next(4)] : others[random.Next(4)]);
+            game.Player.Stand(yard + new Cell(4, 0, 3), 0f, 5f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("264_cubes_mixed");
+            // One kind fills a chunk with a hollow surface: the most there can be.
+            foreach (Block kind in kinds)
+            {
+                Cell chunk = new Cell(yard.X >> 4, yard.Y >> 4, yard.Z >> 4);
+                for (int x = 0; x < 12; x++) for (int z = 0; z < 12; z++) for (int y = 0; y < 4; y++) World.Set(yard + new Cell(x, y, z), (x + z & 1) == 0 && y < 1 + (x * 7 + z * 3) % 4 ? kind : Block.Air);
+                var shape = new MeshData();
+                var parts = new Solids.Parts();
+                float cells = float.MaxValue, corners = float.MaxValue;
+                for (int i = 0; i < 8; i++)
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    Mesher.Build(World, Run.Light, chunk, shape, true);
+                    cells = Mathf.Min(cells, (float)watch.Elapsed.TotalMilliseconds);
+                    watch.Restart();
+                    parts.Make(shape);
+                    corners = Mathf.Min(corners, (float)watch.Elapsed.TotalMilliseconds);
+                }
+                Debug.Log($"CUBES {kind}: {shape.Solids.Count} blocks, {parts.Count} corners, cells {cells:0.0} ms, parts {corners:0.0} ms");
+                Assert.That(corners, Is.LessThan(40f), $"milliseconds for one chunk of {kind}");
+            }
+        }
+    }
+}

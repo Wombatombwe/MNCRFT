@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from voxel_block import EMPTY, N, SIDES, Stuff, VoxelBlock
+from voxel_block import EMPTY, LOOKS_BESIDE, N, SIDES, Stuff, VoxelBlock
 
 MOSS = Stuff("24401a 356020 4b7f2a 6b9f38 93c04e", 1.1)
 IRON = Stuff("1b2027 2c343d 434e59 5f6c78 8b98a4", 0.22)
@@ -34,12 +34,26 @@ def chip(block, many):
         block.dot(corners[k], None)
 
 
+def lumps(looks, many, least=7.0):
+    """Middles for so many lumps in each of the looks, none too near to another, the neighbours' included."""
+    rng, places = np.random.default_rng(8), [[] for _ in range(looks)]
+    while min(len(p) for p in places) < many:
+        look = min(range(looks), key=lambda k: len(places[k]))
+        at = rng.uniform(0, N, 3)
+        around = [np.add(p, [(c - 1) * N for c in to]) for to in np.ndindex(3, 3, 3)
+                  for p in places[(look + sum((c - 1) * s for c, s in zip(to, LOOKS_BESIDE))) % looks]]
+        if all(np.linalg.norm(at - p) > least for p in around):
+            places[look].append(at)
+        else:
+            least *= 0.998
+    return places
+
+
 def stone(variant=0):
     block = VoxelBlock("Block_Stone", dict(stone=Stuff("3f434c 565b66 6f7581 8a909c a9aeb8", 0.38), mortar=Stuff("25272d 30333a 3c4048", 0.6), moss=MOSS), 11)
-    # The stones lie alike in all of them, so they go on in each other; what is broken off and grown over differs.
-    block.rubble([(2, 3, 4), (10, 2, 12), (6, 11, 9), (13, 9, 3), (1, 13, 14), (12, 14, 10), (5, 6, 15), (9, 6, 6)], "stone", "mortar", tones=(-0.55, 0.45))
+    block.rubble(lumps(4, 5), variant, "stone", "mortar")
     block.rng = np.random.default_rng([11, variant])
-    chip(block, 12)
+    chip(block, 6)
     moss(block, ([((12, 0, 8), 2.6), ((5, 9, 15), 2.6), ((15, 9, 6), 2.4)], [], [((3, 15, 4), 2.4), ((11, 11, 15), 2.4)], [((15, 4, 9), 2.2)])[variant], 0.3)
     return block, block.seal("mortar")
 
