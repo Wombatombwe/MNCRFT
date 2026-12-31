@@ -36,6 +36,10 @@ Shader "Glubina/Blocks"
             #define TILES 512.0
             // Mesher.SolidTiles
             #define SOLID_TILES 128.0
+            #define TILE_TEXELS 512.0
+
+            // Tiles with blocks in the cube style, the first and the first after them. Their texels have hard edges.
+            float4 _GlubinaCubes[8];
 
             TEXTURE2D_ARRAY(_Colours);
             SAMPLER(sampler_Colours);
@@ -174,6 +178,14 @@ Shader "Glubina/Blocks"
                     wide *= fit;
                     float2 low = floor(uv * 2.0) * 0.5;
                     uv = clamp(uv, low + wide, low + 0.5 - wide);
+                    // Close by, a texel of the picture is blended with the next only where the two meet within one point of the screen.
+                    bool cube = false;
+                    for (int n = 0; n < 8; n++) cube = cube || tile >= _GlubinaCubes[n].x && tile < _GlubinaCubes[n].y;
+                    if (cube)
+                    {
+                        float2 texel = uv * TILE_TEXELS, seam = floor(texel + 0.5);
+                        uv = (seam + clamp((texel - seam) / clamp((abs(dx) + abs(dy)) * TILE_TEXELS, 0.001, 1.0), -0.5, 0.5)) / TILE_TEXELS;
+                    }
                 }
 
                 half4 colour = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Colours, sampler_Colours, uv, base, dx, dy);

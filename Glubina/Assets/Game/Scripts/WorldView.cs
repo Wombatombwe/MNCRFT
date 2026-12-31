@@ -162,6 +162,7 @@ namespace Glubina
             glass.SetTexture("_Reliefs", tileReliefs);
             blocks.SetVector(TurfId, Solids.Turf);
             blocks.SetVector(LeavesId, Solids.Leaves);
+            Shader.SetGlobalVectorArray("_GlubinaCubes", Solids.Cubes());
             things.Dress(tileLooks, tileReliefs);
             blocks.SetFloat("_Sculpted", sculpted ? 1f : 0f);
             plantLook.SetTexture("_BaseMap", Art.Load<Texture2D>(sculpted ? "Textures/sculpt_plants" : "Textures/plants"));

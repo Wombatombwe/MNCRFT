@@ -16,7 +16,7 @@ from mathutils import Vector
 from cube_blocks import boiler, planks, stone, turf
 from voxel_block import N, clear_scene, export
 
-def check(made):
+def check(made, texels):
     """The rules every block has to keep."""
     co = np.array([v.co for v in made.data.vertices])
     assert np.allclose(co * N, np.round(co * N), atol=1e-6), "off the grid"
@@ -29,7 +29,7 @@ def check(made):
         uv = np.array([layer[k].uv for k in p.loop_indices]) * (wide, high)
         lo, hi = np.round(uv.min(0)).astype(int), np.round(uv.max(0)).astype(int)
         assert np.allclose(uv, np.round(uv), atol=1e-3), "off the texels"
-        assert math.isclose(np.prod(hi - lo), p.area * 256, rel_tol=1e-4), "not 16 texels to a metre"
+        assert math.isclose(np.prod(hi - lo), p.area * texels ** 2, rel_tol=1e-4), f"not {texels} texels to a metre"
         taken[lo[1]:hi[1], lo[0]:hi[0]] += 1
     assert taken.max() == 1, "texels used twice"
 
@@ -80,7 +80,7 @@ def main():
         block, filled = make()
         assert block.leak() is None
         made = block.build(where[0])
-        check(made)
+        check(made, N * block.fine)
         export(made, where[0])
         print(f"BLOCK {block.name}: {sum(len(p.vertices) - 2 for p in made.data.polygons)} triangles, {filled} joint cells filled")
         if len(where) > 1:

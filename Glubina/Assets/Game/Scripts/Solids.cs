@@ -42,6 +42,20 @@ namespace Glubina
         /// <summary>The first tile with leaves, the first after them, and the first after those that are as green as the land.</summary>
         public static Vector4 Leaves { get; private set; }
 
+        /// <summary>The tiles with blocks in the cube style: the first of each block, and the first after it. As many as Blocks.shader takes.</summary>
+        public static Vector4[] Cubes()
+        {
+            var found = new Vector4[8];
+            int many = 0;
+            for (int i = 0; i < Models.Length; i++)
+            {
+                if (pieces[i][0].Length == 0 || pieces[i][0][0].Facing < 0) continue;
+                if (many == found.Length) throw new InvalidOperationException("Blocks.shader takes no more blocks in the cube style");
+                found[many++] = new Vector4(Mesher.SolidTiles + (models[i].Picture >> 2), Mesher.SolidTiles + (models[i].Picture + models[i].Variants * 6 + 3 >> 2));
+            }
+            return found;
+        }
+
         public static SolidModel[] Models
         {
             get
@@ -90,8 +104,8 @@ namespace Glubina
                         // Blender is right-handed, Unity is not.
                         for (int k = 0; k < piece.Triangles.Length; k += 3) (piece.Triangles[k], piece.Triangles[k + 2], piece.Triangles[k + 1]) = (from.ReadUInt16(), from.ReadUInt16(), from.ReadUInt16());
                         if (leaves) piece.Stirs = Array.ConvertAll(piece.Corners, at => Stir(sides[0], at));
-                        // The wall of a hollow has the colour of the cell it belongs to, so its picture is taken half a cell further in.
-                        Vector3 inward = facing < 0 ? Vector3.zero : Outward[facing] * (-0.5f / CellsPerBlock);
+                        // The wall of a hollow has the colour of the cell it belongs to, so its picture is taken a little further in: a quarter of a cell is the middle of a texel, whether a cell has one or two of them.
+                        Vector3 inward = facing < 0 ? Vector3.zero : Outward[facing] * (-0.25f / CellsPerBlock);
                         piece.Places = new Vector2[count][];
                         piece.Pictures = new Halves[count][];
                         for (int k = 0; k < count; k++)
