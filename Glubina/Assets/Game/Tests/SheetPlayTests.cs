@@ -137,7 +137,7 @@ namespace Glubina.Tests
                 {
                     var data = new MeshData();
                     Mesher.Build(room, light, new Cell(1, up, 1), data, true);
-                    if (data.Triangles.Count > 0) parts.Add((Meshed(data, out bool panes), Vector3.up * up * 16, panes));
+                    if (data.Triangles.Count + data.Solids.Count > 0) parts.Add((Meshed(data, out bool panes), Vector3.up * up * 16, panes));
                 }
                 Take($"tree_{name}", title, turned, parts);
                 yield return null;
