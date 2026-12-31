@@ -1,0 +1,156 @@
+"""Puts the blocks in the cube style into the game, in the place of those that tools/assets/solid.py has made of the same kind.
+
+Usage: python tools/BlenderScripts/cube_blocks_to_game.py Glubina/Assets/Game/Resources   (needs numpy and pillow, no Blender)
+Changes their shapes in Textures/solid_parts.bytes, their pictures on the sheets sculpt_solid*.png and nothing else.
+Run it again after solid.py, which writes all blocks anew.
+"""
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from cube_blocks import boiler, planks, stone, turf
+from voxel_block import EMPTY, N, SIDES, UNIT
+
+# Number of the block in the game, how many looks it has there, how many cells deep its hollows are.
+BLOCKS = {3: (stone, 4, 1), 1: (turf, 3, 1), 29: (planks, 2, 1), 189: (lambda variant: boiler(), 1, 2)}
+# The sides in the order of the game, whose y is up.
+GAME_SIDE = [0, 1, 4, 5, 2, 3]
+SHEETS = ("solid", "solid_more", "solid_old", "solid_old_more", "solid_leaves", "solid_last")
+CELL, TILE, ACROSS = 256, 512, 8
+# The ground that the game draws lies just behind the deepest hollow, so the two never flicker.
+BEHIND = 0.008
+GLOW, GLOSS, DEEP = 0.35, 0.1, 0.12
+
+
+def seen_from(block, deep):
+    """For a side of a cell: the sides of the block one can see it from, its own first."""
+    def key(at, side):
+        normal = SIDES[side][0]
+        air = [a + n for a, n in zip(at, normal)]
+        outside = not all(0 <= a < N for a in air)
+        found = [side] if outside else []
+        for s in [side, *(k for k in range(6) if k != side)]:
+            way = SIDES[s][0]
+            axis = [k for k in range(3) if way[k]][0]
+            if s in found or (outside and axis == [k for k in range(3) if normal[k]][0]):
+                continue
+            # On the outside: where the next block may have a hollow and show it.
+            start = at if outside else air
+            depth = N - 1 - start[axis] if way[axis] > 0 else start[axis]
+            if depth >= deep:
+                continue
+            if all(block.cells[tuple(a + w * k for a, w in zip(start, way))] == EMPTY for k in range(1, depth + 1)) or outside:
+                found.append(s)
+        return tuple(found)
+    return key
+
+
+def shape(block, deep):
+    """The pieces of one look, as Solids.Read takes them: corners with y up, triangles still in the order of Blender."""
+    pieces = {}
+    key = seen_from(block, deep)
+    for side, layer, u, v, w, h in block.rectangles(key):
+        normal, right, up = SIDES[side]
+        axis = [k for k in range(3) if normal[k]][0]
+        at = [0] * 3
+        at[axis], at[right], at[up] = layer, u, v
+        sides = key(tuple(at), side)
+        if not sides:
+            continue        # nobody can see it: the ground of the game lies before it
+        corners = []
+        for a, b in ((0, 0), (w, 0), (w, h), (0, h)):
+            p = [0.0] * 3
+            p[axis], p[right], p[up] = (layer + (normal[axis] > 0)) * UNIT, (u + a) * UNIT, (v + b) * UNIT
+            corners.append(p)
+        if np.dot(np.cross(np.subtract(corners[1], corners[0]), np.subtract(corners[3], corners[0])), normal) < 0:
+            corners.reverse()
+        points, triangles = pieces.setdefault((side, sides), ([], []))
+        first = len(points)
+        points += corners
+        triangles += [(first, first + 1, first + 2), (first, first + 2, first + 3)]
+    data, count = bytearray(struct.pack("<H", len(pieces))), 0
+    for (side, sides), (points, triangles) in pieces.items():
+        listed = [GAME_SIDE.index(s) for s in sides]
+        # The upper half of the first byte: one more than the side it faces.
+        data += struct.pack("<B6B", len(listed) | GAME_SIDE.index(side) + 1 << 4, *(listed + [0] * (6 - len(listed))))
+        data += struct.pack("<HH", len(points), len(triangles))
+        for x, y, z in points:
+            data += struct.pack("<3fB", x, z, y, 0)
+        for t in triangles:
+            data += struct.pack("<3H", *t)
+        count += len(triangles)
+    return data, count
+
+
+def pictures(block, side):
+    """Colour and relief of a side, as solid.py lays them down: in the alpha what glows or is green, and how deep it lies."""
+    normal, right, up = SIDES[side]
+    axis = [k for k in range(3) if normal[k]][0]
+    colour, relief = np.zeros((N, N, 4)), np.zeros((N, N, 4))
+    for u, v in np.ndindex(N, N):
+        at = [0] * 3
+        at[right], at[up] = u, v
+        depth = 0
+        while True:
+            at[axis] = N - 1 - depth if normal[axis] > 0 else depth
+            if block.cells[tuple(at)] != EMPTY:
+                break
+            depth += 1
+        shade, glows = block.colour(tuple(at), side)
+        green = block.names[block.cells[tuple(at)]] == "turf"
+        row = N - 1 - v
+        colour[row, u] = [*shade, 255 * (1 - (GLOW if glows else 1.0 if green else 0.0))]
+        relief[row, u] = [127.5, 127.5, 255 * GLOSS, 255 * (1 - min(depth * UNIT / DEEP, 1))]
+    return [np.round(p).astype(np.uint8).repeat(CELL // N, 0).repeat(CELL // N, 1) for p in (colour, relief)]
+
+
+def main(resources):
+    folder = Path(resources) / "Textures"
+    old = (folder / "solid_parts.bytes").read_bytes()
+    new, at, places = bytearray(old[:4]), 4, {}
+    for _ in range(struct.unpack_from("<i", old)[0]):
+        begun = at
+        number, stuff, many, picture = struct.unpack_from("<HBBi", old, at)
+        at += 32
+        for _ in range(many):
+            pieces = struct.unpack_from("<H", old, at)[0]
+            at += 2
+            for _ in range(pieces):
+                points, triangles = struct.unpack_from("<HH", old, at + 7)
+                at += 11 + 13 * points + 6 * triangles
+        if stuff or number not in BLOCKS:
+            new += old[begun:at]
+            continue
+        design, looks, deep = BLOCKS[number]
+        assert looks == many, "the game has another number of looks"
+        new += struct.pack("<HBBi6f", number, stuff, many, picture, *[deep * UNIT + BEHIND] * 6)
+        for v in range(many):
+            block, _ = design(v)
+            data, count = shape(block, deep)
+            new += data
+            for k, side in enumerate(GAME_SIDE):
+                places[picture + v * 6 + k] = pictures(block, side)
+            print(block.name, v, count, "triangles")
+    assert at == len(old)
+    for k, ending in enumerate(("", "_relief")):
+        for number, name in enumerate(SHEETS):
+            mine = {p: both[k] for p, both in places.items() if p >> 8 == number}
+            if not mine:
+                continue
+            path = folder / f"sculpt_{name}{ending}.png"
+            sheet = np.array(Image.open(path).convert("RGBA"))
+            for p, pixels in mine.items():
+                row, column = divmod((p & 255) >> 2, ACROSS)
+                y = (ACROSS - 1 - row) * TILE + (1 - (p >> 1 & 1)) * CELL
+                x = column * TILE + (p & 1) * CELL
+                sheet[y:y + CELL, x:x + CELL] = pixels
+            Image.fromarray(sheet).save(path)
+            print("SHEET", path.name, len(mine), "pictures")
+    (folder / "solid_parts.bytes").write_bytes(new)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
