@@ -30,21 +30,40 @@ def rgb(colour):
 
 
 class Stuff:
-    """What cells are made of: shades from dark to light, how uneven they are, how the grain runs, whether it glows."""
+    """What cells are made of: shades from dark to light, how much they change from patch to patch, how much from one cell to
+    the next, how the grain runs, whether it glows. Between two of the shades lie FINE - 1 more, so that nothing jumps."""
+    FINE = 3
 
-    def __init__(self, shades, rough=0.8, grain=None, glows=False):
-        self.shades = np.array([rgb(s) for s in shades.split()], np.uint8)
-        self.rough, self.grain, self.glows = rough, grain, glows
+    def __init__(self, shades, patchy=0.5, rough=0.15, grain=None, glows=False):
+        given = np.array([rgb(s) for s in shades.split()], float)
+        fine = np.linspace(0, len(given) - 1, (len(given) - 1) * self.FINE + 1)
+        self.shades = np.stack([np.interp(fine, range(len(given)), given[:, k]) for k in range(3)], 1).round().astype(np.uint8)
+        self.patchy, self.rough, self.grain, self.glows = patchy, rough, grain, glows
+
+
+def patches(own, shared, apart=4):
+    """Soft patches, -1 to 1, a value to each cell. On the edges of the block they are the same for the same number shared, so
+    they go on from one look of a block into another; own is what makes this look differ inside."""
+    many = N // apart
+    knots, edge = (np.random.default_rng([n, 5]).uniform(-1, 1, (many,) * 3) for n in (own, shared))
+    knots[0], knots[:, 0], knots[:, :, 0] = edge[0], edge[:, 0], edge[:, :, 0]
+    for axis in range(3):
+        at = (np.arange(N) + 0.5) / apart
+        low, part = at.astype(int), at % 1
+        part = (part * part * (3 - 2 * part)).reshape([-1 if k == axis else 1 for k in range(3)])
+        knots = np.take(knots, low, axis) * (1 - part) + np.take(knots, (low + 1) % many, axis) * part
+    return np.clip(knots * 1.5, -1, 1)
 
 
 class VoxelBlock:
     """One building block. Its origin is the corner (0, 0, 0) and it never leaves its cubic metre."""
 
-    def __init__(self, name, stuffs, seed):
+    def __init__(self, name, stuffs, seed, look=0):
         self.name = name
         self.names = [None, *stuffs]
         self.stuffs = [None, *stuffs.values()]
-        self.rng = np.random.default_rng(seed)
+        self.rng = np.random.default_rng([seed, look])
+        self.patches = patches(seed * 100 + look, seed)
         self.cells = np.zeros((N, N, N), int)
         self.tone = np.zeros((N, N, N))
         self.part = np.zeros((N, N, N), int)
@@ -84,10 +103,12 @@ class VoxelBlock:
             if wide:
                 self.on(side, int(u - wide), row, int(u + wide), row + 1, d0, d1, stuff, tone)
 
-    def rubble(self, places, variant, stuff, joint, cracked=0.75, tones=(-0.55, 0.45)):
+    def rubble(self, places, variant, stuff, joint, cracked=0.75, sunk=0.0, tones=(-0.6, 0.6)):
         """Natural rock: lumps of any shape that go on in the blocks around. Only some of the seams between them are cracks, the
         share being cracked; at the others one lump just runs into the next. places: the middles of the lumps, in cells, for
-        each of the looks, which stand beside each other as LOOKS_BESIDE tells."""
+        each of the looks, which stand beside each other as LOOKS_BESIDE tells. Of the
+        lumps that end within a side the share sunk lies a step deeper there; one that goes on in the next block must not, or the
+        joint between the two would open into a straight groove."""
         many = len(places)
         ends, own = [], []
         for x, y, z in np.ndindex(3, 3, 3):
@@ -100,8 +121,8 @@ class VoxelBlock:
         near = np.stack([own[((plane[..., None, :] - ends) ** 2).sum(-1).argmin(-1)] for plane in grid])
         for at in np.ndindex(N, N, N):
             lump, crack = int(near[at]), False
-            # On the outside a crack is a line in the side: a seam that lies flat under it must not peel it off.
-            flat = [k for k in range(3) if at[k] in (0, N - 1)]
+            # On the outside a crack is a line in the side: a seam that lies flat under it must not peel it off, nor darken what a sunken lump lays bare.
+            flat = [k for k in range(3) if at[k] in (0, 1, N - 2, N - 1)]
             for axis in range(3):
                 if axis in flat:
                     continue
@@ -109,13 +130,23 @@ class VoxelBlock:
                 to[axis] += 1
                 other = int(near[tuple(to)])
                 crack |= other != lump and np.random.default_rng([min(lump, other), max(lump, other), 3]).random() < cracked
+            shell = 0 in at or N - 1 in at
             if crack:
-                shell = 0 in at or N - 1 in at
                 self.cells[at] = EMPTY if shell else self.names.index(joint)
                 self.part[at] = 0
             else:
                 tone = np.random.default_rng([lump, 4]).uniform(*tones)
                 self.cells[at], self.tone[at], self.part[at] = self.names.index(stuff), tone, lump + 1
+        for side, (normal, right, up) in enumerate(SIDES):
+            axis = [k for k in range(3) if normal[k]][0]
+            where = [slice(0, N)] * 3
+            where[axis] = N - 1 if normal[axis] > 0 else 0
+            where = tuple(where)
+            face = near[:N, :N, :N][where]
+            on_edge = {*face[0], *face[-1], *face[:, 0], *face[:, -1]}
+            for lump in {*face.ravel()} - on_edge:
+                if np.random.default_rng([int(lump), side, 6]).random() < sunk:
+                    self.cells[where] = np.where(face == lump, EMPTY, self.cells[where])
         self.parts = 1000
 
     def shell(self, empty):
@@ -167,12 +198,12 @@ class VoxelBlock:
             # Fibres: long lines along the grain, with a break here and there.
             across = [k for k in range(3) if k not in (grain, axis)][0]
             line = np.random.default_rng([int(at[across]), int(at[axis]), side, (int(at[grain]) + 5 * int(at[across])) % N // 8, int(own)])
-            tone = (line.random() - 0.5) * 2 * stuff.rough + (rng.random() - 0.5) * 0.4
+            tone = (line.random() - 0.5) * 2 * stuff.patchy + (rng.random() - 0.5) * 2 * stuff.rough
         elif grain is not None:
             # The end of a board shows its rings.
-            tone = (0.7 if (at[right] + 2 * at[up]) % 4 < 2 else -0.5) + (rng.random() - 0.5) * 0.4
+            tone = (0.35 if (at[right] + 2 * at[up]) % 4 < 2 else -0.25) + (rng.random() - 0.5) * 2 * stuff.rough
         else:
-            tone = (rng.random() - 0.5) * 2 * stuff.rough
+            tone = self.patches[at] * stuff.patchy + (rng.random() - 0.5) * 2 * stuff.rough
         tone += self.tone[at]
 
         def around(da, db, out=0):
@@ -185,13 +216,16 @@ class VoxelBlock:
             return EMPTY if beyond else self.cells[to], self.part[to]
 
         if not stuff.glows:
-            for da, db, lift in ((0, 1, 0.8), (-1, 0, 0.35), (0, -1, -0.8), (1, 0, -0.35)):
+            for da, db, lift in ((0, 1, 0.55), (-1, 0, 0.25), (0, -1, -0.55), (1, 0, -0.25)):
                 cell, part = around(da, db)
                 if cell == EMPTY or (part != own and own):
                     tone += lift
                 if around(da, db, 1)[0] != EMPTY:
-                    tone -= 0.7
-        level = int(np.clip(round((len(stuff.shades) - 1) / 2 + tone), 0, len(stuff.shades) - 1))
+                    tone -= 0.45
+            # What lies deeper gets less light.
+            deep = at[axis] if normal[axis] < 0 else N - 1 - at[axis]
+            tone -= 0.5 * min(deep, 2)
+        level = int(np.clip(round((len(stuff.shades) - 1) / 2 + tone * stuff.FINE), 0, len(stuff.shades) - 1))
         return stuff.shades[level], stuff.glows
 
     # ---- Mesh

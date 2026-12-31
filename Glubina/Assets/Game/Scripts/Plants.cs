@@ -160,7 +160,8 @@ namespace Glubina
                 Vector3 right = Vector3.Cross(Vector3.up, outward);
                 Vector2 shade = Shade(run, front);
                 Color32 tone = block == Block.Moss ? new Color32(214, 236, 150, 255) : White;
-                if (turf && open) Drape(at + outward * 0.49f + Vector3.up * 0.505f, right * 1.06f, Vector3.down * (0.36f + Next() * 0.1f) + outward * 0.1f, Fringe, shade, tone, block == Block.Grass);
+                // The sod of a block of turf has an edge of its own, made of cubes.
+                if (block == Block.Moss && open) Drape(at + outward * 0.49f + Vector3.up * 0.505f, right * 1.06f, Vector3.down * (0.36f + Next() * 0.1f) + outward * 0.1f, Fringe, shade, tone, false);
                 bool deep = !run.World.IsSolid(front.Down);
                 float draw = Next();
                 if (turf && open && deep && draw < 0.17f)

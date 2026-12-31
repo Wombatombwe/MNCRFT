@@ -35,6 +35,10 @@ namespace Glubina.Tests
             game.Player.Stand(yard + new Cell(7, 0, 1), 0f, 20f);
             yield return new WaitForSeconds(1f);
             yield return Shot("262_cubes_near");
+            // The edge of the turf from above: nothing hangs over it but its own cubes.
+            game.Player.Stand(yard + new Cell(5, 0, 2), 45f, 35f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("265_turf_edge");
             game.Player.Stand(yard + new Cell(1, 0, 5), 0f, 0f);
             yield return new WaitForSeconds(1f);
             yield return Shot("263_cubes_wall");
