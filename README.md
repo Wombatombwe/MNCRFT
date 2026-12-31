@@ -96,6 +96,11 @@ python tools/assets/ui.py Glubina/Assets/Game/Resources/Textures   # рамки,
 python tools/assets/block_sheet.py Glubina/Assets/Game/Resources /tmp/out /tmp/sheet   # листы со всеми блоками: docs/blocks.webp, docs/shapes.webp
 ```
 
+Образцы блоков в кубическом стиле (сетка 1/16 м, 16×16 пикселей на метр, `docs/cube-samples.webp`) делает Blender 4.x, в игре их пока нет:
+```bash
+blender -b --python-exit-code 1 -P tools/BlenderScripts/block_samples.py -- Glubina/Assets/_Project/Art/Models/Blocks
+```
+
 ## Чужая работа
 - Значки интерфейса: [game-icons.net](https://game-icons.net), авторы Lorc, Delapouite и другие, CC BY 3.0, перекрашены. Рисунки лежат в `tools/assets/glyphs.json`.
 - Шрифты Fira Sans Condensed и Cormorant SC: SIL Open Font License, тексты лицензий рядом со шрифтами в `Assets/Game/Resources/Fonts`.
