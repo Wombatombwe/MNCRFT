@@ -42,10 +42,6 @@ namespace Glubina
         int nextWanted;
         readonly Dictionary<Cell, GameObject> holders = new Dictionary<Cell, GameObject>();
         readonly Dictionary<Cell, GameObject> torches = new Dictionary<Cell, GameObject>();
-        const float BushSeen = 60f, MushroomSeen = 34f;
-        readonly HashSet<Cell> grown = new HashSet<Cell>();
-        readonly Dictionary<Cell, GameObject> greens = new Dictionary<Cell, GameObject>();
-        float nextGreens;
         readonly Dictionary<Cell, MeshRenderer> plants = new Dictionary<Cell, MeshRenderer>();
         readonly List<(float away, Vector3 at)> near = new List<(float, Vector3)>();
         readonly Vector4[] fires = new Vector4[Fires];
@@ -92,6 +88,8 @@ namespace Glubina
         /// <summary>The trees, each of one piece.</summary>
         internal TreesView Woods { get; private set; }
         internal CropsView Sown { get; private set; }
+        /// <summary>Bushes and mushrooms.</summary>
+        internal WildView Wild { get; private set; }
         internal GlazingView Panes { get; private set; }
         /// <summary>Plays a sound at a place; whoever shows the world gives it.</summary>
         internal Action<string, Vector3, float> Sound;
@@ -138,13 +136,16 @@ namespace Glubina
             Lands = new GameObject("Land").AddComponent<LandView>();
             Lands.transform.SetParent(transform, false);
             Lands.Show(run, tileColours);
-            run.World.Follow(block => block == Block.Torch || IsFlame(block) || Blocks.IsPlant(block), Appear, Vanish);
+            run.World.Follow(block => block == Block.Torch || IsFlame(block), Appear, Vanish);
             Woods = new GameObject("Trees").AddComponent<TreesView>();
             Woods.transform.SetParent(transform, false);
             Woods.Show(run, this, (sound, at, loud) => Sound?.Invoke(sound, at, loud));
             Sown = new GameObject("Crops").AddComponent<CropsView>();
             Sown.transform.SetParent(transform, false);
             Sown.Show(run, this);
+            Wild = new GameObject("Wild").AddComponent<WildView>();
+            Wild.transform.SetParent(transform, false);
+            Wild.Show(run, this);
             Panes = new GameObject("Greenhouses").AddComponent<GlazingView>();
             Panes.transform.SetParent(transform, false);
             Panes.Show(run, this);
@@ -309,8 +310,7 @@ namespace Glubina
         {
             if (this == null) return;
             if (block == Block.Torch) AddTorch(c);
-            else if (IsFlame(block)) flames.Add(c);
-            else grown.Add(c);
+            else flames.Add(c);
         }
 
         static bool IsFlame(Block block) => block == Block.Lantern || block == Block.Brazier;
@@ -328,16 +328,7 @@ namespace Glubina
                 Destroy(torches[c]);
                 torches.Remove(c);
             }
-            grown.RemoveWhere(there);
             flames.RemoveWhere(there);
-            gone.Clear();
-            foreach (Cell c in greens.Keys)
-                if (there(c)) gone.Add(c);
-            foreach (Cell c in gone)
-            {
-                Destroy(greens[c]);
-                greens.Remove(c);
-            }
         }
 
         readonly List<Cell> gone = new List<Cell>();
@@ -832,14 +823,6 @@ namespace Glubina
         void OnChanged(Cell c, Block old, Block now)
         {
             DropShells();
-            if (Blocks.IsPlant(old))
-            {
-                grown.Remove(c);
-                if (greens.TryGetValue(c, out GameObject green)) Destroy(green);
-                greens.Remove(c);
-                nextGreens = 0f;
-            }
-            if (Blocks.IsPlant(now)) grown.Add(c);
             if (old == Block.Torch && torches.TryGetValue(c, out GameObject gone))
             {
                 Destroy(gone);
@@ -848,34 +831,6 @@ namespace Glubina
             if (now == Block.Torch) AddTorch(c);
             if (IsFlame(now)) flames.Add(c);
             else if (IsFlame(old)) flames.Remove(c);
-        }
-
-        /// <summary>Shows the bushes and mushrooms around, with the light that falls on them.</summary>
-        void Tend(Vector3 from)
-        {
-            if (Time.unscaledTime < nextGreens) return;
-            nextGreens = Time.unscaledTime + 0.4f;
-            foreach (Cell c in grown)
-            {
-                Block block = run.World.Get(c);
-                float seen = block == Block.Mushroom ? MushroomSeen : BushSeen;
-                bool shown = (Centre(c) - from).sqrMagnitude < seen * seen;
-                if (!greens.TryGetValue(c, out GameObject green))
-                {
-                    if (!shown) continue;
-                    greens[c] = green = Instantiate(Art.Load<GameObject>("Models/" + block), transform);
-                    float turn = (c.GetHashCode() & 3) * 90f, size = 0.85f + ((c.GetHashCode() >> 3) & 7) * 0.03f;
-                    green.transform.SetPositionAndRotation(new Vector3(c.X + 0.5f, c.Y, c.Z + 0.5f), Quaternion.Euler(0f, turn, 0f) * green.transform.rotation);
-                    green.transform.localScale *= size;
-                }
-                else if (!shown)
-                {
-                    Destroy(green);
-                    greens.Remove(c);
-                    continue;
-                }
-                Paint(green, run.Light.Sky(c) / 15f, run.Light.Lamp(c) / 15f, block == Block.Mushroom ? 1.1f : 0f);
-            }
         }
 
         void AddTorch(Cell c)
@@ -999,7 +954,7 @@ namespace Glubina
             properties.SetVector(LocalId, new Vector4(sky, lamp, glow, cold));
             foreach (Renderer part in model.GetComponentsInChildren<Renderer>())
             {
-                if (Woods && Woods.IsLook(part.sharedMaterial) || Sown && Sown.IsLook(part.sharedMaterial) || Panes && Panes.IsLook(part.sharedMaterial)) TreesView.LightUp(properties, sky, lamp);
+                if (Woods && Woods.IsLook(part.sharedMaterial) || Sown && Sown.IsLook(part.sharedMaterial) || Wild && Wild.IsLook(part.sharedMaterial) || Panes && Panes.IsLook(part.sharedMaterial)) TreesView.LightUp(properties, sky, lamp);
                 else if ((part.sharedMaterial != pieceLook || !pieceLook) && !pieces.Painted(part.sharedMaterial)) part.sharedMaterial = colours;
                 part.shadowCastingMode = ShadowCastingMode.Off;
                 part.SetPropertyBlock(properties);
@@ -1193,7 +1148,6 @@ namespace Glubina
             Refresh(lampPosition);
             Stream(lampPosition);
             Refine(lampPosition);
-            Tend(lampPosition);
             Fluids.Draw(lampPosition, burning ?? System.Array.Empty<Cell>(), shown, Time.timeScale == 0f ? 0f : seconds);
 
             // In gas the flame turns blue and beats faster and faster.
@@ -1218,6 +1172,7 @@ namespace Glubina
             if (tree && progress > 0f) Woods.Shake(target.Value, progress, eyes);
             Woods.Draw(eyes, Time.deltaTime);
             Sown.Draw(eyes);
+            Wild.Draw(eyes);
             Panes.Draw(eyes);
             if (target.HasValue && progress > 0f && !tree)
                 DrawCrack(target.Value, Mathf.Min(CrackStages - 1, (int)(progress * CrackStages)), new Color(0f, 0f, 0f, 0.85f));

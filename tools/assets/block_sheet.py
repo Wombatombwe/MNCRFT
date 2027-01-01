@@ -57,7 +57,13 @@ def main(resources, shots, out):
     if not all((work / f"model_{name}.png").exists() for name, _ in MODELS.values()):
         import icons
         icons.SIZE = 320
+        # Bushes and mushrooms have their pictures from tools/BlenderScripts/wild.py.
+        wild = Image.open(resources / "Textures" / "wild_items.png")
         for number, (name, _) in MODELS.items():
+            if name in ("Bush", "BerryBush", "Mushroom"):
+                at = ("Bush", "BerryBush", "Mushroom").index(name) * 160
+                wild.crop((at, 0, at + 160, 160)).resize((320, 320), Image.NEAREST).save(work / f"model_{name}.png")
+                continue
             icons.MODELS[number] = name
             icons.render(resources, number, "", work / f"model_{name}.png")
 
