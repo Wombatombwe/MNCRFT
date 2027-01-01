@@ -1101,7 +1101,7 @@ namespace Glubina
 
             bool tree = target.HasValue && Blocks.IsTree(run.World.Get(target.Value));
             if (tree && progress > 0f) Woods.Shake(target.Value, progress);
-            Woods.Draw(eyes, Time.timeScale == 0f ? 0f : seconds);
+            Woods.Draw(eyes, Time.deltaTime);
             if (target.HasValue && progress > 0f && !tree)
                 DrawCrack(target.Value, Mathf.Min(CrackStages - 1, (int)(progress * CrackStages)), new Color(0f, 0f, 0f, 0.85f));
         }
