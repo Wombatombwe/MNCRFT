@@ -126,9 +126,13 @@ class Tree:
     def __init__(self, kind, seed):
         self.kind, self.seed = kind, seed
         self.luck = random.Random(f"{kind.name} {seed}")
-        self.stump, self.upper = Skin(), Skin(CUT_HIGH)
+        # A sapling has no stump: all of it is the upper part, and that stands on the ground.
+        self.base = 0.125 if kind.stage == "Sapling" else CUT_HIGH
+        self.stump, self.upper = Skin(), Skin(0 if kind.stage == "Sapling" else CUT_HIGH)
         self.balls = []
-        self.grow()
+        # How wide a loose sprig is, in pixels: a twig of a small tree is no smaller picture but less of it.
+        self.spray = {"Sapling": 14, "Young": 20, "Middle": 28}.get(kind.stage, 32)
+        self.sprout() if kind.stage == "Sapling" else self.grow()
 
     # ---- Numbers
     def draw(self, span):
@@ -209,6 +213,13 @@ class Tree:
         x, y = uv
         skin.face((middle - a - b, middle + a - b, middle + a + b, middle - a + b), ((x, y), (x + wide, y), (x + wide, y + long), (x, y + long)), wind, light, 1.0)
 
+    def leaf(self, skin, foot, along, long, wide, wind, light):
+        """One leaf by itself: a kite of some pixels from its foot on."""
+        across = unit(np.cross(along, vec(0, 0, 1)) + vec(0, 0, self.luck.uniform(-0.6, 0.6)))
+        x, y = LEAVES[0] + self.luck.randrange(8, LEAVES[2] - 8), LEAVES[1] + self.luck.randrange(0, LEAVES[3] - 15)
+        half, middle = across * wide / 64, foot + along * long * 0.4 / 32
+        skin.face((foot, middle + half, foot + along * long / 32, middle - half), ((x, y), (x + wide / 2, y + long * 0.4), (x, y + long), (x - wide / 2, y + long * 0.4)), wind, light, 1.0)
+
     # ---- The rule
     def grow(self):
         k = self.kind
@@ -248,7 +259,7 @@ class Tree:
             centres += [centres[-1] + (0, 0, r * 0.55), centres[-1] + (0, 0, r * 0.85)]
             radii += [r * 0.72, r * 0.3]
         elif k.crown == "bare":
-            centres.append(centres[-1] + unit(centres[-1] - centres[-2]) * 0.5 + (self.luck.uniform(-0.15, 0.15), self.luck.uniform(-0.15, 0.15), 0))
+            centres.append(centres[-1] + unit(centres[-1] - centres[-2]) * 0.5 * k.part ** 0.5 + (self.luck.uniform(-0.15, 0.15), self.luck.uniform(-0.15, 0.15), 0))
             radii.append(0.025)
         self.trunk = Limb(centres, radii, True)
         self.bark(self.upper, self.trunk, k.sides, self.uneven, start="cut", end="bark", v=(CUT_HIGH + DEEP) * 32, light=self.trunk_light)
@@ -301,6 +312,85 @@ class Tree:
             made.append((limb, part, long, turn))
         return made
 
+    # ---- A sapling
+    def sprout(self):
+        """A thin stem out of the ground with the crown of its kind in small. It bends under a foot and is no hindrance."""
+        k = self.kind
+        self.high = self.draw(k.tall) * {"skirts": 0.72, "fronds": 0.2, "arms": 0.8, "canes": 1.0, "bare": 0.8}.get(k.crown, 0.7)
+        self.uneven = [1.0] * k.sides
+        if k.crown == "canes":
+            return self.shoots()
+        if k.crown == "arms":
+            r = self.luck.uniform(0.13, 0.17)
+            sides = 10
+            self.trunk = Limb([(0, 0, -DEEP), (0, 0, 0.06), (0, 0, self.high * 0.45), (0, 0, self.high * 0.85), (0, 0, self.high)], [r * 0.8, r * 0.9, r, r * 0.8, r * 0.3], True)
+            self.bark(self.upper, self.trunk, sides, [1.12 if s % 2 else 0.84 for s in range(sides)], end="bark", v=self.luck.randrange(128))
+            self.measure(0, self.high, self.trunk.centres[-1], 0.3)
+            for _ in range(self.luck.randint(0, 2)):
+                turn = self.luck.random() * 6.28
+                self.lump(self.upper, vec(math.cos(turn) * r * 1.25, math.sin(turn) * r * 1.25, self.luck.uniform(0.08, self.high * 0.6)), self.luck.uniform(0.06, 0.09), (0, 40, 64, 64), 0.0, 1.2)
+            if self.luck.random() < 0.6:
+                a = self.luck.random() * 3
+                self.card(self.upper, vec(0, 0, self.high + 0.08), vec(math.cos(a), math.sin(a), 0), vec(0, 0, 1), 10, 10, (SPRIGS[0] + 11, SPRIGS[1] + 11), 0.0, 1.0)
+            return None
+        way, off = self.luck.random() * 6.28, self.luck.uniform(0.02, 0.1) * self.high
+        bow = vec(math.cos(way), math.sin(way), 0) * off
+        # No thinner than the grid lets it be.
+        thick = 0.05
+        self.trunk = Limb([(0, 0, -DEEP), (0, 0, self.base), bow + (0, 0, max(self.base + 0.05, self.high * 0.55)), bow * 0.4 + (0, 0, max(self.base + 0.1, self.high))], [thick, thick, thick * 0.85, thick * 0.5], True)
+        self.bark(self.upper, self.trunk, 4, end="bark", v=self.luck.randrange(64), wind=lambda p: 0.25 * max(0, p[2] / self.high) ** 2)
+        if k.crown == "skirts":
+            return self.crown_of_skirts(None)
+        if k.crown == "fronds":
+            return self.crown_of_fronds(None)
+        twigs, turn = [], self.luck.random() * 6.28
+        for i in range(self.luck.randint(3, 4) if k.crown == "bare" else self.luck.randint(2, 3)):
+            turn += GOLDEN + self.luck.uniform(-0.3, 0.3)
+            on, rise = self.luck.uniform(0.4, 0.9), math.radians(self.luck.uniform(25, 60))
+            foot, _ = self.trunk.at_height(self.base + (self.high - self.base) * on)
+            long = self.high * self.luck.uniform(0.28, 0.42)
+            end = foot + vec(math.cos(turn) * math.cos(rise), math.sin(turn) * math.cos(rise), math.sin(rise)) * long
+            self.bark(self.upper, Limb([foot, (foot + end) / 2 + (0, 0, 0.02), end], [0.035, 0.032, 0.025]), 4, end="bark", wind=lambda p: 0.3, v=self.luck.randrange(128))
+            twigs.append(end)
+        if k.crown == "bare":
+            return self.measure(0, self.high, self.trunk.centres[-1], 0.5)
+        # One clump of leaves at the top, smaller ones at the twigs, and sprigs between them.
+        balls = [(self.trunk.centres[-1] + (0, 0, 0.03), self.luck.uniform(0.17, 0.22))] + [(end, self.luck.uniform(0.11, 0.15)) for end in twigs]
+        flat = max(0.6, k.flat)
+        self.balls = [(c, w, w * flat) for c, w in balls]
+        self.measure(self.high * 0.35, self.high + 0.2, self.trunk.centres[-1] - (0, 0, 0.15), 0.4)
+        points, faces = SPHERES[False]
+        for n, (centre, wide, high) in enumerate(self.balls):
+            placed = [centre + p * (wide, wide, high) * self.luck.uniform(0.85, 1.15) for p in points]
+            for f in faces:
+                corners = [placed[i] for i in f]
+                if not self.hidden(n, corners):
+                    self.patch(self.upper, corners, LEAVES, self.leaf_wind, self.leaf_light(unit(np.cross(corners[1] - corners[0], corners[2] - corners[0]))))
+            for _ in range(4 if n == 0 else 2):
+                turn, up = self.luck.random() * 6.28, self.luck.uniform(-0.3, 0.9)
+                out = unit(vec(math.cos(turn), math.sin(turn), up))
+                self.sprig(centre + out * (wide, wide, high) * 0.95, out)
+            if k.hangs:
+                turn = self.luck.random() * 6.28
+                out = vec(math.cos(turn), math.sin(turn), 0)
+                self.card(self.upper, centre + out * wide * 0.9 - (0, 0, 0.14), vec(-out[1], out[0], 0), vec(0, 0, 1), 10, 12, (SPRIGS[0] + 35 + 16 * self.luck.randrange(2), SPRIGS[1] + 20), self.leaf_wind, self.leaf_light(out * 0.5))
+        return None
+
+    def shoots(self):
+        """Young canes: a few thin shoots with a leaf or two."""
+        self.trunk = None
+        self.measure(0, self.high, vec(0, 0, self.high * 0.6), 0.5)
+        for i in range(self.luck.randint(3, 5)):
+            turn = i * GOLDEN + self.luck.uniform(-0.3, 0.3)
+            out, high = vec(math.cos(turn), math.sin(turn), 0), self.high * self.luck.uniform(0.55, 1.0) if i else self.high
+            foot = out * (0.05 + 0.07 * i ** 0.6)
+            stem = Limb([foot - (0, 0, DEEP), foot + out * 0.03 + (0, 0, high * 0.5), foot + out * 0.12 + (0, 0, high)], [0.045, 0.045, 0.03], True)
+            self.bark(self.upper, stem, 4, end="bark", v=self.luck.randrange(128), wind=lambda p: 0.3 * max(0, p[2] / self.high) ** 2)
+            for n in range(self.luck.randint(4, 6)):
+                spot, _ = stem.spot(1.0 if n == 0 else self.luck.uniform(0.45, 1.0))
+                way = self.luck.random() * 6.28
+                self.leaf(self.upper, spot, unit(vec(math.cos(way), math.sin(way), self.luck.uniform(0.1, 1.1))), self.luck.uniform(9, 13), 4.5, 0.5, self.leaf_light(vec(0, 0, 0.5)))
+
     # ---- Crowns
     def leaf_light(self, normal):
         """Dark below and within, lit on top."""
@@ -336,7 +426,7 @@ class Tree:
             turn = self.luck.random() * 6.28
             ball(peak + vec(math.cos(turn), math.sin(turn), 0) * (0 if i == 0 else size * 0.7) + (0, 0, size * k.flat * (0.3 if i == 0 else 0.75)), size)
         for i in range(k.core):
-            centre, _ = self.trunk.at_height(CUT_HIGH + (self.high - CUT_HIGH) * (k.along[0] + 0.12 + (0.9 - k.along[0]) * (i + 0.5) / k.core))
+            centre, _ = self.trunk.at_height(self.base + (self.high - self.base) * (k.along[0] + 0.12 + (0.9 - k.along[0]) * (i + 0.5) / k.core))
             ball(centre, self.draw(k.ball) * 1.02)
         self.balls = balls
         self.measure(min(c[2] - h for c, _, h in balls), max(c[2] + h for c, _, h in balls), np.mean([c for c, _, _ in balls], 0), max(np.linalg.norm((c - np.mean([b[0] for b in balls], 0))[:2]) + w for c, w, _ in balls))
@@ -384,14 +474,15 @@ class Tree:
                 continue
             pieces = self.luck.randint(1, 3) if k.leaf == "long" else 1
             for piece in range(pieces):
-                middle = spot - (0, 0, 0.5 + piece * 0.84)
-                if middle[2] < CUT_HIGH + 0.3:
+                hangs = 32 if k.part > 0.5 else 18
+                middle = spot - (0, 0, hangs / 64 + piece * 0.84 * hangs / 32)
+                if middle[2] < self.base + 0.3 * min(1, k.part * 2):
                     break
-                self.card(self.upper, middle + out * 0.04 * piece, vec(-out[1], out[0], 0), unit(vec(-out[0] * 0.1, -out[1] * 0.1, 1)), 16, 32, (SPRIGS[0] + 32 + 16 * self.luck.randrange(2), SPRIGS[1]), self.leaf_wind, self.leaf_light(out * 0.5))
+                self.card(self.upper, middle + out * 0.04 * piece, vec(-out[1], out[0], 0), unit(vec(-out[0] * 0.1, -out[1] * 0.1, 1)), 16, hangs, (SPRIGS[0] + 32 + 16 * self.luck.randrange(2), SPRIGS[1]), self.leaf_wind, self.leaf_light(out * 0.5))
 
-    def sprig(self, spot, normal, size=32):
+    def sprig(self, spot, normal):
         """Stands off from the crown, so that its outline is leaves and not a polygon."""
-        loose = unit(normal + vec(*(self.luck.uniform(-0.55, 0.55) for _ in range(3))))
+        size, loose = self.spray, unit(normal + vec(*(self.luck.uniform(-0.55, 0.55) for _ in range(3))))
         across = unit(np.cross(loose, vec(*(self.luck.uniform(-1, 1) for _ in range(3)))))
         uv = (SPRIGS[0] + 32 * self.luck.randrange(1 if self.kind.hangs else 2) + (32 - size) // 2, SPRIGS[1] + (32 - size) // 2)
         self.card(self.upper, spot + loose * 0.1 * size / 32, across, loose, size, size, uv, self.leaf_wind, self.leaf_light(unit(normal + (0, 0, 0.6))))
@@ -399,16 +490,16 @@ class Tree:
     def crown_of_skirts(self, _):
         """Needles: rings of hanging boughs, one over another."""
         k = self.kind
-        n, low = self.count(k.skirts), CUT_HIGH + (self.high - CUT_HIGH) * (k.along[1] + self.luck.uniform(-0.03, 0.05))
-        wide, top = self.draw(k.wide) / 2 * 0.78, self.high + 0.75
+        n, low = self.count(k.skirts), self.base + (self.high - self.base) * (k.along[1] + self.luck.uniform(-0.03, 0.05))
+        wide, top = self.draw(k.wide) / 2 * 0.78, self.high + 0.75 * k.part ** 0.5
         self.measure(low - 0.4, top, self.trunk.at_height((low + top) / 2)[0], wide)
         for i in range(n):
             t = i / n
             # Lower ones are farther apart.
             base = low + (top - low) * (1 - (1 - t) ** 1.12)
-            full = math.sin(min(1, 0.55 + t * 2.2) * math.pi / 2) if k.name == "Redwood" else 1
-            reach = self.near(wide * (1 - t) ** 0.78 * full + 0.22, 0.09)
-            head = min(top if i == n - 1 else 99, base + max(0.75, (top - low) / n * 1.75))
+            full = math.sin(min(1, 0.55 + t * 2.2) * math.pi / 2) if k.name.startswith("Redwood") and k.part > 0.5 else 1
+            reach = self.near(wide * (1 - t) ** 0.78 * full + 0.22 * k.part ** 0.5, 0.09)
+            head = min(top if i == n - 1 else 99, base + max(0.75 * k.part ** 0.5, (top - low) / n * 1.75))
             centre, _ = self.trunk.at_height(min(base, self.high))
             peak, _ = self.trunk.at_height(min(head, self.high))
             peak = vec(peak[0], peak[1], head)
@@ -434,10 +525,12 @@ class Tree:
                     self.patch(self.upper, face, LEAVES, self.leaf_wind, lambda p: 0.36)
                 if self.luck.random() < k.sprays * min(1, reach):
                     way = unit(b - peak)
-                    self.card(self.upper, b + way * 0.1, unit(np.cross(way, vec(0, 0, 1))), -way, 32, 32, (SPRIGS[0] + 32 * self.luck.randrange(2), SPRIGS[1]), self.leaf_wind, self.leaf_light(vec(0, 0, 0.6)))
+                    self.card(self.upper, b + way * 0.1 * self.spray / 32, unit(np.cross(way, vec(0, 0, 1))), -way, self.spray, self.spray, (SPRIGS[0] + 32 * self.luck.randrange(2) + (32 - self.spray) // 2, SPRIGS[1]), self.leaf_wind, self.leaf_light(vec(0, 0, 0.6)))
 
     def crown_of_fronds(self, _):
         k, peak = self.kind, self.trunk.centres[-1]
+        # Leaves of a small palm are the tips of large ones, in pixels of the same size.
+        long = min(1.0, max(0.34, k.part ** 0.7))
         self.measure(peak[2] - 1.2, peak[2] + 1.0, peak, 2.2)
         n, turn = self.count(k.boughs), self.luck.random() * 6.28
         for layer, (many, pitch) in enumerate(((n, 4), (n - 2, 38), (4, 68))):
@@ -449,15 +542,16 @@ class Tree:
                 for s in range(steps):
                     along = vec(math.cos(way) * math.cos(rise), math.sin(way) * math.cos(rise), math.sin(rise))
                     downs.append(np.cross(along, side))
-                    here = here + along * 2 / steps
+                    here = here + along * 2 * long / steps
                     line.append(here)
                     rise -= math.radians(self.luck.uniform(15, 23))
                 downs.append(downs[-1])
+                broad = 1.0 if long == 1 else max(0.5, long)
                 for half, s in ((0, 1), (1, -1)):
-                    edge = [p + unit(side * s + d * 0.55 * (1 if d[2] < 0 else -1)) * 15 / 32 for p, d in zip(line, downs)]
+                    edge = [p + unit(side * s + d * 0.55 * (1 if d[2] < 0 else -1)) * 15 / 32 * broad for p, d in zip(line, downs)]
                     for j in range(steps):
-                        x0, x1, y = SPRIGS[0] + 64 * j / steps, SPRIGS[0] + 64 * (j + 1) / steps, SPRIGS[1] + 16 * half
-                        points, uv = [line[j], line[j + 1], edge[j + 1], edge[j]], [(x0, y), (x1, y), (x1, y + 15), (x0, y + 15)]
+                        x0, x1, y = SPRIGS[0] + 64 * (1 - long) + 64 * long * j / steps, SPRIGS[0] + 64 * (1 - long) + 64 * long * (j + 1) / steps, SPRIGS[1] + 16 * half
+                        points, uv = [line[j], line[j + 1], edge[j + 1], edge[j]], [(x0, y), (x1, y), (x1, y + 15 * broad), (x0, y + 15 * broad)]
                         if s < 0:
                             points, uv = points[::-1], uv[::-1]
                         self.upper.face(points, uv, lambda p: 0.45 + 0.55 * min(1, np.linalg.norm(p - peak) / 2), lambda p, l=layer: 0.66 + 0.14 * l + 0.08 * min(1, np.linalg.norm(p - peak)), 1.0)
@@ -468,7 +562,7 @@ class Tree:
     def no_crown(self, boughs):
         """Bare boughs with twigs."""
         k = self.kind
-        self.measure(CUT_HIGH, self.high, self.trunk.centres[-1], 1.5)
+        self.measure(self.base, self.high, self.trunk.centres[-1], 1.5)
         for limb, part, long, turn in boughs:
             for i in range(self.count(k.twigs)):
                 foot, thick = limb.spot(self.luck.uniform(0.4, 0.95))
@@ -484,7 +578,7 @@ class Tree:
         tips = [(self.trunk.centres[-1], self.trunk.radii[0])]
         n = self.count(k.boughs)
         for i in range(n):
-            z = CUT_HIGH + (self.high - CUT_HIGH) * self.draw(k.along)
+            z = self.base + (self.high - self.base) * self.draw(k.along)
             foot, thick = self.trunk.at_height(z)
             turn += 2 * math.pi / max(2, n) + self.luck.uniform(-0.5, 0.5)
             out, r = vec(math.cos(turn), math.sin(turn), 0), thick * self.luck.uniform(0.56, 0.7)
@@ -502,27 +596,28 @@ class Tree:
     def canes(self):
         """A clump: many thin trunks from one root."""
         k, n = self.kind, self.count(self.kind.boughs)
+        close = k.part ** 0.5
         self.high, self.uneven = self.draw(k.trunk), [1.0] * k.sides
         self.measure(self.high * 0.35, self.high, vec(0, 0, self.high * 0.7), 1.6)
         self.trunk = self.stub = None
         for i in range(n):
-            turn, far = i * GOLDEN + self.luck.uniform(-0.3, 0.3), 0.18 + 0.62 * math.sqrt(i / n)
+            turn, far = i * GOLDEN + self.luck.uniform(-0.3, 0.3), (0.18 + 0.62 * math.sqrt(i / n)) * close
             foot, thick = vec(math.cos(turn) * far, math.sin(turn) * far, 0), self.draw(k.thick)
             high, lean = self.high * (1 - 0.35 * i / n) * self.luck.uniform(0.88, 1.0), self.draw(k.lean) + 0.35 * i / n
             out = vec(math.cos(turn + self.luck.uniform(-0.5, 0.5)), math.sin(turn + self.luck.uniform(-0.5, 0.5)), 0)
-            self.bark(self.stump, Limb([foot + (0, 0, -DEEP), foot + (0, 0, CUT_HIGH)], [thick * k.flare, thick], True), k.sides, end="cut", light=lambda p: 0.7 + 0.3 * min(1, max(0, p[2]) / 0.4), v=11)
+            self.bark(self.stump, Limb([foot + (0, 0, -DEEP), foot + (0, 0, self.base)], [thick * k.flare, thick], True), k.sides, end="cut", light=lambda p: 0.7 + 0.3 * min(1, max(0, p[2]) / 0.4), v=11)
             pieces = 5
-            line = [foot + (0, 0, CUT_HIGH + (high - CUT_HIGH) * s / pieces) + out * lean * (s / pieces) ** 2 * 1.4 for s in range(pieces + 1)]
+            line = [foot + (0, 0, self.base + (high - self.base) * s / pieces) + out * lean * (s / pieces) ** 2 * 1.4 for s in range(pieces + 1)]
             stem = Limb(line, [thick * (1 - (1 - k.tip) * s / pieces) for s in range(pieces + 1)], True)
-            self.bark(self.upper, stem, k.sides, start="cut", end="bark", wind=lambda p: 0.35 * max(0, (p[2] - CUT_HIGH) / self.high) ** 2, light=lambda p: 0.7 + 0.3 * max(0, min(1, p[2] / self.high)), v=31)
-            sway = lambda p: 0.35 * max(0, (p[2] - CUT_HIGH) / self.high) ** 2 + 0.3
-            for n_leaf in range(12):
+            self.bark(self.upper, stem, k.sides, start="cut", end="bark", wind=lambda p: 0.35 * max(0, (p[2] - self.base) / self.high) ** 2, light=lambda p: 0.7 + 0.3 * max(0, min(1, p[2] / self.high)), v=31)
+            sway = lambda p: 0.35 * max(0, (p[2] - self.base) / self.high) ** 2 + 0.3
+            for n_leaf in range(12 if k.part == 1 else 10 if k.part > 0.5 else 7):
                 part = 1.0 if n_leaf == 0 else self.luck.uniform(0.35, 1.0)
                 spot, _r = stem.spot(part)
                 way = self.luck.random() * 6.28
                 along = unit(vec(math.cos(way), math.sin(way), self.luck.uniform(-0.2, 0.7)))
                 across = unit(np.cross(along, vec(self.luck.uniform(-0.7, 0.7), self.luck.uniform(-0.7, 0.7), 0.6)))
-                self.card(self.upper, spot + along * 0.3, across, unit(np.cross(across, along)), 32, 32, (SPRIGS[0], SPRIGS[1]), sway, self.leaf_light(vec(0, 0, 0.5)))
+                self.card(self.upper, spot + along * 0.3 * self.spray / 32, across, unit(np.cross(across, along)), self.spray, self.spray, (SPRIGS[0] + (32 - self.spray) // 2, SPRIGS[1] + (32 - self.spray) // 2), sway, self.leaf_light(vec(0, 0, 0.5)))
 
     # ---- Dieselpunk
     def hoop(self, skin, centre, radius, sides, uneven):
@@ -562,7 +657,7 @@ class Tree:
     # ---- The look at the whole
     def size(self):
         points = np.array(self.upper.corners) * VOXEL
-        return points[:, 2].max() + CUT_HIGH, max(np.ptp(points[:, 0]), np.ptp(points[:, 1]))
+        return points[:, 2].max() + (0 if self.kind.stage == "Sapling" else CUT_HIGH), max(np.ptp(points[:, 0]), np.ptp(points[:, 1]))
 
     @property
     def triangles(self):
@@ -573,7 +668,7 @@ class Tree:
         points = np.array(self.upper.corners) * VOXEL
         cells = np.zeros((16, 12))
         turn = ((np.arctan2(points[:, 1], points[:, 0]) / (2 * math.pi)) % 1 * 16).astype(int) % 16
-        high = np.clip(points[:, 2] / 1.0 * 12 / (self.kind.tall[1]), 0, 11).astype(int)
+        high = np.clip(points[:, 2] * 12 / (self.kind.tall[1]), 0, 11).astype(int)
         np.maximum.at(cells, (turn, high), np.hypot(points[:, 0], points[:, 1]))
         return cells
 

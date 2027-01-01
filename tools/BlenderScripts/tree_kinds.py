@@ -55,6 +55,9 @@ class Kind:
     hoops: float = 0.6            # chance of brass hoops, and of glowing resin
     resin: float = 0.6
     ember: float = 0.0
+    # ---- Age, see `aged`
+    stage: str = ""
+    part: float = 1.0             # how far it has grown
 
     @property
     def hangs(self):
@@ -64,6 +67,40 @@ class Kind:
 
 def kind(name, title, **more):
     KINDS[name] = Kind(name, title, **more)
+
+
+# How old a tree is, from the seed on. The last one is the kind itself as it is described below.
+STAGES = ("Sapling", "Young", "Middle", "")
+# Trees that are small for ever: they are the young ones of another kind, and have no ages of their own.
+SMALL = {"YoungOak": "Oak", "YoungCherry": "Cherry"}
+
+
+def aged(kind, stage):
+    """The same kind at an earlier age: its proportions, bark and leaves, but shorter, slimmer, with fewer boughs, and without brass at first."""
+    if not stage:
+        return kind
+    middle = sum(kind.tall) / 2
+    part = {"Sapling": min(0.15, 0.95 / middle), "Young": max(min(0.42, 4.6 / middle), 1.75 / middle), "Middle": max(0.66, 2.3 / middle)}[stage]
+
+    def size(pair, by=part, least=0.0):
+        return tuple(max(least, v * by) for v in pair)
+
+    def count(pair, by, least=0):
+        return tuple(max(least, round(v * by)) if v else 0 for v in pair)
+    young = stage != "Middle"
+    few = 0.6 if young else 0.85
+    # What is small looks lumpier and a little wider for its height, as young trees do.
+    full = part ** 0.8
+    return replace(
+        kind, name=f"{kind.name}_{stage}", stage=stage, part=part,
+        tall=(0.35, 1.45) if stage == "Sapling" else (kind.tall[0] * part * 0.85, kind.tall[1] * part * 1.2),
+        wide=(0.2, 1.35) if stage == "Sapling" else (kind.wide[0] * part * 0.8, kind.wide[1] * full * 1.2),
+        trunk=size(kind.trunk, part, 1.05), thick=size(kind.thick, part ** 0.85, 0.07), bend=kind.bend * part, lean=size(kind.lean), sides=min(kind.sides, 6 if young and kind.crown != "arms" else kind.sides),
+        roots=count(kind.roots, few, 3) if kind.roots[1] else (0, 0), root=size(kind.root, full),
+        boughs=((0, 0) if young else (0, 2)) if kind.crown == "arms" else count(kind.boughs, few, 3 if kind.crown != "skirts" else 1), reach=size(kind.reach, full),
+        twigs=(0, 1) if young and kind.twigs[1] else kind.twigs, ball=size(kind.ball, part ** 0.62, 0.3), top=(1, 1) if young else (1, max(1, kind.top[1] - 1)), core=min(kind.core, 1 if young else 2),
+        middle=0.0 if young else kind.middle * 0.6, skirts=count(kind.skirts, few), strands=count(kind.strands, few, 1), fruit=(0, 0),
+        hoops=0.0 if young else kind.hoops * 0.6, resin=0.0 if young else kind.resin * 0.5)
 
 
 def like(old, name, title, **more):

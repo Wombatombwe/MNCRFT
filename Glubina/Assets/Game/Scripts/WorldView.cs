@@ -990,7 +990,8 @@ namespace Glubina
             properties.SetVector(LocalId, new Vector4(sky, lamp, glow, cold));
             foreach (Renderer part in model.GetComponentsInChildren<Renderer>())
             {
-                if ((part.sharedMaterial != pieceLook || !pieceLook) && !pieces.Painted(part.sharedMaterial)) part.sharedMaterial = colours;
+                if (Woods && Woods.IsLook(part.sharedMaterial)) TreesView.LightUp(properties, sky, lamp);
+                else if ((part.sharedMaterial != pieceLook || !pieceLook) && !pieces.Painted(part.sharedMaterial)) part.sharedMaterial = colours;
                 part.shadowCastingMode = ShadowCastingMode.Off;
                 part.SetPropertyBlock(properties);
             }
@@ -998,6 +999,8 @@ namespace Glubina
 
         public void Burst(Cell at, Block block, int count)
         {
+            if (Blocks.IsSapling(block)) block = TreesView.LeavesOf(Trees.KindOf(block));
+            if (block == Block.Sapling || block == Block.Air) block = Block.Leaves;
             // Dust of a wall is lit from where the wall is open.
             int sky = run.Light.Sky(at), lamp = run.Light.Lamp(at);
             if (Blocks.IsOpaque(run.World.Get(at)))

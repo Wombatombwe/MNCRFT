@@ -400,6 +400,7 @@ namespace Glubina.Core
         {
             Block block = Get(c), item = Blocks.Item(block);
             if (IsCane(c)) return Block.Bamboo;
+            if (block == Block.Sapling) return Trees.Seed(Trees.KindOf(Look(c)));
             if (Blocks.IsTree(block)) return Blocks.Item(Trees.Info(Trees.KindAt(this, c)).Wood);
             return Blocks.HasStuff(block) ? Blocks.Of(item, Shapes.StuffOf(Look(c))) : item;
         }
@@ -437,7 +438,7 @@ namespace Glubina.Core
             Block block = Get(c);
             if (Blocks.IsTree(block))
             {
-                float tough = Trees.Info(Trees.KindAt(this, c)).Tough;
+                float tough = Trees.InfoAt(this, c).Tough;
                 return Get(Trees.Foot(this, c)) == Block.Stump ? tough * 0.5f : tough;
             }
             float hardness = Blocks.Info(block).Hardness;
@@ -563,7 +564,7 @@ namespace Glubina.Core
         public const float Surface = 0.9f;
 
         /// <summary>Puts down a thing as it is carried, in some pose.</summary>
-        internal bool SetThing(Cell c, Block item, int pose = 0) => Set(c, Blocks.Base(item), Blocks.IsThing(item) ? Shapes.Look(Blocks.StuffOf(item), pose) : (ushort)0);
+        internal bool SetThing(Cell c, Block item, int pose = 0) => Set(c, Blocks.Base(item), Blocks.IsSapling(item) ? Trees.Look(Trees.KindOf(item), TreeAge.Sapling) : Blocks.IsThing(item) ? Shapes.Look(Blocks.StuffOf(item), pose) : (ushort)0);
 
         public bool Set(Cell c, Block block, ushort look = 0)
         {
@@ -581,10 +582,10 @@ namespace Glubina.Core
                 Flowed?.Invoke(c);
             }
             Changed?.Invoke(c, old, block);
-            // A tree does not stand without its foot.
-            if (old == Block.Tree || old == Block.Stump) Trees.Clear(this, c, (TreeKind)before, block == Block.Stump);
+            // A tree does not stand without its foot. One that grows keeps its trunk and puts more on it.
+            if (block != Block.Tree && old == Block.Tree || old == Block.Stump) Trees.Clear(this, c, before, block == Block.Stump);
             // Whoever gnaws or digs through it brings it down, with the stump when that was the foot.
-            if (old == Block.Tree && block == Block.Air) Felled(Trees.Falls(c, (TreeKind)before, 0f, 0f, true));
+            if (old == Block.Tree && block == Block.Air) Felled(Trees.Falls(c, before, 0f, 0f, true));
             else if (block == Block.Air && Blocks.IsBole(old)) Trees.Fell(this, Trees.FootOf(c, before), 0f, 0f);
             return true;
         }

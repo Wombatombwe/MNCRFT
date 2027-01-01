@@ -339,7 +339,7 @@ namespace Glubina.Core
                     if (old == Block.Air || Wild(old) && away > 2 && !(Blocks.IsTree(old) && (away <= 4 || wish != top)) || y >= c.Y + Plan.High && !Wild(old)) continue;
                     // The trunk comes down with its foot.
                     if (Blocks.IsBole(old) && !Trees.Foot(world, at).Equals(at)) continue;
-                    if (old == Block.Tree || old == Block.Stump) cut += Trees.Info((TreeKind)world.Look(at)).Logs / (old == Block.Tree ? 1 : 3);
+                    if (old == Block.Tree || old == Block.Stump) cut += Trees.Info(world.Look(at)).Logs / (old == Block.Tree ? 1 : 3);
                     else if (Blocks.IsTrunk(old) && !Blocks.IsTree(old)) cut++;
                     world.Set(at, Block.Air);
                 }

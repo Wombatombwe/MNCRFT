@@ -9,7 +9,7 @@ namespace Glubina
 {
     /// <summary>
     /// Draws the trees: all of one shape in one go, each with its own place, turn and light. Felled ones fall, lie for a while
-    /// and go. The shapes were grown by tools/BlenderScripts/trees.py, eight of every kind.
+    /// and go. The shapes were grown by tools/BlenderScripts/trees.py, eight of every kind at every age.
     /// </summary>
     public sealed class TreesView : MonoBehaviour
     {
@@ -22,9 +22,11 @@ namespace Glubina
 
         static readonly int CellsId = Shader.PropertyToID("_Cells"), StandId = Shader.PropertyToID("_Stand");
 
-        /// <summary>One shape of a kind. The upper part turns about the cut, the stump stands on the ground.</summary>
+        /// <summary>One shape of a kind at one age. The upper part turns about the cut, the stump stands on the ground. A sapling has no stump.</summary>
         sealed class Shape
         {
+            /// <summary>How high above the foot the upper part begins.</summary>
+            public Matrix4x4 Lift;
             public Mesh Upper, Sparse, Stump;
             public float Tall, Reach;
             public Material Look;
@@ -35,6 +37,7 @@ namespace Glubina
         {
             public Cell Foot;
             public TreeKind Kind;
+            public TreeAge Age;
             public Shape Shape;
             public bool Felled;
             public Vector3 At;
@@ -52,7 +55,11 @@ namespace Glubina
             public bool Cracked, Hit;
         }
 
-        readonly Dictionary<TreeKind, Shape[]> shapes = new Dictionary<TreeKind, Shape[]>();
+        readonly Dictionary<(TreeKind, TreeAge), Shape[]> shapes = new Dictionary<(TreeKind, TreeAge), Shape[]>();
+        /// <summary>All ages of a kind are painted with one picture.</summary>
+        readonly Dictionary<TreeKind, Material> looks = new Dictionary<TreeKind, Material>();
+        /// <summary>Saplings and the branch as they are held: hidden, and copied when they are wanted.</summary>
+        readonly Dictionary<Block, GameObject> held = new Dictionary<Block, GameObject>();
         readonly Dictionary<Cell, Tree> trees = new Dictionary<Cell, Tree>();
         readonly List<Tree> all = new List<Tree>();
         readonly List<Falling> falling = new List<Falling>();
@@ -98,26 +105,31 @@ namespace Glubina
                 run.World.Changed -= OnChanged;
                 run.World.TreeFell -= OnFell;
             }
-            foreach (Shape[] kind in shapes.Values)
+            foreach (Material look in looks.Values) Destroy(look);
+            foreach (GameObject thing in held.Values)
             {
-                if (kind.Length > 0) Destroy(kind[0].Look);
+                if (!thing) continue;
+                Destroy(thing.GetComponentInChildren<MeshFilter>(true).sharedMesh);
+                Destroy(thing);
+            }
+            foreach (Shape[] kind in shapes.Values)
                 foreach (Shape shape in kind)
                 {
                     if (shape.Sparse != shape.Upper) Destroy(shape.Sparse);
                     Destroy(shape.Upper);
-                    Destroy(shape.Stump);
+                    if (shape.Stump) Destroy(shape.Stump);
                 }
-            }
         }
 
-        static bool IsFoot(Block block) => block == Block.Tree || block == Block.Stump;
+        static bool IsFoot(Block block) => block == Block.Tree || block == Block.Stump || block == Block.Sapling;
 
         // ---- Which there are
 
         void Appear(Cell c, Block block)
         {
             if (this == null || trees.ContainsKey(c)) return;
-            Tree tree = Make(c, (TreeKind)run.World.Look(c));
+            ushort look = run.World.Look(c);
+            Tree tree = Make(c, Trees.KindOf(look), block == Block.Sapling ? TreeAge.Sapling : Trees.AgeOf(look));
             if (tree == null) return;
             tree.Felled = block == Block.Stump;
             (tree.Felled ? tree.Shape.Stumps : tree.Shape.Standing).Add(tree);
@@ -126,14 +138,14 @@ namespace Glubina
             Light(tree);
         }
 
-        Tree Make(Cell c, TreeKind kind)
+        Tree Make(Cell c, TreeKind kind, TreeAge age)
         {
-            Shape[] family = Family(kind);
+            Shape[] family = Family(kind, age);
             if (family.Length == 0) return null;
             Shape shape = family[Trees.ShapeAt(c) % family.Length];
             return new Tree
             {
-                Foot = c, Kind = kind, Shape = shape, At = new Vector3(c.X + 0.5f, c.Y, c.Z + 0.5f), Turn = Quaternion.Euler(0f, Trees.TurnAt(c), 0f),
+                Foot = c, Kind = kind, Age = age, Shape = shape, At = new Vector3(c.X + 0.5f, c.Y, c.Z + 0.5f), Turn = Quaternion.Euler(0f, Trees.TurnAt(c), 0f),
                 Stand = new Vector4(c.Y, shape.Tall, Trees.TurnAt(c) * Mathf.Deg2Rad + c.X * 0.17f + c.Z * 0.11f, 1f)
             };
         }
@@ -164,7 +176,7 @@ namespace Glubina
         void OnFell(Fall fall)
         {
             if (Camera.main && Vector3.Distance(Camera.main.transform.position, WorldView.Centre(fall.Foot)) > Settings.Now.Sight) return;
-            Tree tree = Make(fall.Foot, fall.Kind);
+            Tree tree = Make(fall.Foot, fall.Kind, fall.Age);
             if (tree == null) return;
             Light(tree);
             tree.Shown = true;
@@ -187,16 +199,28 @@ namespace Glubina
 
         // ---- Shapes
 
-        Shape[] Family(TreeKind kind)
+        Material Look(TreeKind kind)
         {
-            if (shapes.TryGetValue(kind, out Shape[] family)) return family;
+            if (looks.TryGetValue(kind, out Material look)) return look;
             string name = "Tree_" + kind;
-            GameObject model = Art.Load<GameObject>(Folder + name);
-            if (!model) return shapes[kind] = Array.Empty<Shape>();
             // A copy of the material in the project: without that one the build would leave out the way to draw many at once.
-            var look = new Material(Art.Load<Material>("M_Tree")) { name = name, enableInstancing = true };
+            look = new Material(Art.Load<Material>("M_Tree")) { name = name, enableInstancing = true };
             look.SetTexture("_BaseMap", Art.Load<Texture2D>(Folder + "T_" + name));
             look.SetTexture("_EmissionMap", Art.Load<Texture2D>(Folder + "T_" + name + "_Emission"));
+            return looks[kind] = look;
+        }
+
+        Shape[] Family(TreeKind kind, TreeAge age)
+        {
+            // Small ones for ever have only one age.
+            if (Trees.IsSmall(kind)) age = TreeAge.Grown;
+            if (shapes.TryGetValue((kind, age), out Shape[] family)) return family;
+            string name = "Tree_" + kind + (age == TreeAge.Grown ? "" : "_" + age);
+            GameObject model = Art.Load<GameObject>(Folder + name);
+            if (!model) return shapes[(kind, age)] = Array.Empty<Shape>();
+            Material look = Look(kind);
+            bool whole = age == TreeAge.Sapling;
+            float cut = whole ? 0f : Trees.Cut;
             // Whatever axes the file gave its parts: they are laid straight here, once.
             GameObject copy = Instantiate(model);
             copy.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
@@ -204,18 +228,18 @@ namespace Glubina
             MeshFilter[] parts = copy.GetComponentsInChildren<MeshFilter>(true);
             for (int i = 1; ; i++)
             {
-                MeshFilter upper = Array.Find(parts, part => part.name == "Upper_" + i), stump = Array.Find(parts, part => part.name == "Stump_" + i);
-                if (!upper || !stump) break;
-                var shape = new Shape { Look = look, Upper = Straight(upper, Trees.Cut), Stump = Straight(stump, 0f) };
+                MeshFilter upper = Array.Find(parts, part => part.name == (whole ? "Sapling_" : "Upper_") + i), stump = Array.Find(parts, part => part.name == "Stump_" + i);
+                if (!upper || !stump && !whole) break;
+                var shape = new Shape { Look = look, Upper = Straight(upper, cut), Stump = whole ? null : Straight(stump, 0f), Lift = Matrix4x4.Translate(Vector3.up * cut) };
                 shape.Sparse = WithoutSprigs(shape.Upper);
                 Bounds bounds = shape.Upper.bounds;
-                shape.Tall = bounds.max.y + Trees.Cut;
+                shape.Tall = bounds.max.y + cut;
                 shape.Reach = Mathf.Max(shape.Tall, bounds.extents.x + Mathf.Abs(bounds.center.x), bounds.extents.z + Mathf.Abs(bounds.center.z)) * 0.5f + 1f;
                 made.Add(shape);
             }
             Destroy(copy);
             if (made.Count != Trees.Shapes) Debug.LogError($"{name} has {made.Count} shapes, not {Trees.Shapes}");
-            return shapes[kind] = made.ToArray();
+            return shapes[(kind, age)] = made.ToArray();
         }
 
         static Mesh Straight(MeshFilter part, float down)
@@ -260,6 +284,50 @@ namespace Glubina
             mesh.SetTriangles(kept, 0);
             mesh.Optimize();
             return mesh;
+        }
+
+        // ---- In the hand
+
+        /// <summary>Whether something is drawn with the look of a tree and must keep it.</summary>
+        internal bool IsLook(Material look) => look && looks.ContainsValue(look);
+
+        /// <summary>A sapling or a branch to hold, or null for other things. One is made for each and copied.</summary>
+        internal GameObject Model(Block item)
+        {
+            if (item != Block.Branch && !Blocks.IsSapling(item)) return null;
+            if (held.TryGetValue(item, out GameObject known)) return known;
+            Mesh mesh;
+            TreeKind kind = TreeKind.Oak;
+            if (item == Block.Branch)
+            {
+                // It wears the bark and the leaves of the oak, whatever it comes from.
+                GameObject copy = Instantiate(Art.Load<GameObject>(Folder + "Item_Branch"));
+                copy.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                mesh = Straight(copy.GetComponentInChildren<MeshFilter>(true), 0f);
+                Destroy(copy);
+            }
+            else
+            {
+                Shape[] family = Family(kind = Trees.KindOf(item), TreeAge.Sapling);
+                if (family.Length == 0) return null;
+                mesh = Instantiate(family[0].Upper);
+            }
+            // Leaves before the eyes would thin out, and there is no wind in the hand.
+            Color32[] colours = mesh.colors32;
+            for (int i = 0; i < colours.Length; i++) colours[i].r = colours[i].b = 0;
+            mesh.colors32 = colours;
+            var made = new GameObject("Held " + item);
+            made.transform.SetParent(transform, false);
+            made.AddComponent<MeshFilter>().sharedMesh = mesh;
+            made.AddComponent<MeshRenderer>().sharedMaterial = Look(kind);
+            made.SetActive(false);
+            return held[item] = made;
+        }
+
+        internal static void LightUp(MaterialPropertyBlock properties, float sky, float lamp)
+        {
+            properties.SetVector(CellsId, new Vector4(sky, lamp, sky, lamp));
+            properties.SetVector(StandId, new Vector4(0f, 1f, 0f, 0f));
         }
 
         // ---- Light
@@ -349,16 +417,14 @@ namespace Glubina
                 matProps = properties, worldBounds = wide, receiveShadows = true,
                 shadowCastingMode = batch == behind ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On
             };
-            Graphics.RenderMeshInstanced(parameters, shape.Stump, 0, batch.Places, batch.Count);
+            if (shape.Stump) Graphics.RenderMeshInstanced(parameters, shape.Stump, 0, batch.Places, batch.Count);
             if (standing)
             {
-                for (int i = 0; i < batch.Count; i++) batch.Places[i] *= Cut;
+                for (int i = 0; i < batch.Count; i++) batch.Places[i] *= shape.Lift;
                 Graphics.RenderMeshInstanced(parameters, batch == near ? shape.Upper : shape.Sparse, 0, batch.Places, batch.Count);
             }
             batch.Count = 0;
         }
-
-        static readonly Matrix4x4 Cut = Matrix4x4.Translate(Vector3.up * Trees.Cut);
 
         // ---- The fall
 
@@ -414,7 +480,7 @@ namespace Glubina
             }
         }
 
-        static Block LeavesOf(TreeKind kind)
+        internal static Block LeavesOf(TreeKind kind)
         {
             switch (kind)
             {
