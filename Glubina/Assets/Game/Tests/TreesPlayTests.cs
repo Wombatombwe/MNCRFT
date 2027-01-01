@@ -122,9 +122,12 @@ namespace Glubina.Tests
             foreach (TreeKind kind in kinds)
             {
                 foreach (string age in new[] { "", "_Sapling", "_Young", "_Middle" }) Assert.That(Resources.Load<GameObject>("Trees/Tree_" + kind + age), Is.Not.Null, kind + age);
-                // It stands upright: the stem goes as deep into the ground as it was made, and nothing else is below.
+                // It stands upright: the stem goes as deep into the ground as it was made, only the tips of hanging leaves may be lower,
+                // and there is far more of it above than below. One that lies reaches as far to both sides.
                 Bounds size = game.View.Woods.Model(Trees.Seed(kind)).GetComponent<MeshFilter>().sharedMesh.bounds;
-                Assert.That(size.min.y, Is.EqualTo(-5f / 32).Within(0.01f), kind + " lies on its side");
+                Debug.Log($"SAPLING {kind}: from {size.min} to {size.max}");
+                Assert.That(size.min.y, Is.InRange(-8.1f / 32, -4.9f / 32), kind + " lies on its side");
+                Assert.That(size.max.y, Is.GreaterThan(size.min.y * -2f), kind + " lies on its side");
                 Assert.That(Hud.Describe(Trees.Seed(kind), run).title, Does.StartWith("Саженец "));
             }
             Assert.That(game.View.Woods.Model(Block.Branch), Is.Not.Null);
