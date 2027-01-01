@@ -14,8 +14,8 @@ using UnityEngine.TestTools;
 namespace Glubina.Tests
 {
     /// <summary>
-    /// No test but a tool: takes a picture of every block, shape and tree just as the game draws them.
-    /// tools/assets/block_sheet.py puts them together on sheets. Runs only when it is asked for by name.
+    /// No test but a tool: takes a picture of every block and shape, of boulders, caps and spears, just as the game draws them.
+    /// tools/assets/block_sheet.py puts them together on sheets. Trees have sheets of their own, see tools/BlenderScripts/trees.py. Runs only when it is asked for by name.
     /// </summary>
     public sealed partial class PlayTests
     {
@@ -92,28 +92,9 @@ namespace Glubina.Tests
             const int x = 8, y = 9, z = 8;
             foreach ((string name, string title, string way, object[] how) in new (string, string, string, object[])[]
             {
-                ("oak", "Дуб", "Oak", new object[] { 5, Block.Leaves }),
-                ("giant", "Старый дуб", "Giant", new object[] { 9 }),
-                ("birch_green", "Берёза", "Birch", new object[] { 7, Block.Leaves }),
-                ("birch", "Золотая берёза", "Birch", new object[] { 8, Block.GoldLeaves }),
-                ("gold_oak", "Золотой дуб", "Oak", new object[] { 6, Block.GoldLeaves }),
-                ("cherry", "Вишня", "Cherry", new object[] { 5 }),
-                ("spruce", "Ель", "Spruce", new object[] { 12, false }),
-                ("snow_spruce", "Ель в снегу", "Spruce", new object[] { 12, true }),
-                ("willow", "Болотная ива", "Willow", new object[] { 7 }),
-                ("maple", "Клён", "Maple", new object[] { 6 }),
-                ("acacia", "Акация", "Acacia", new object[] { 5 }),
-                ("palm", "Пальма", "Palm", new object[] { 8 }),
-                ("redwood", "Секвойя", "Redwood", new object[] { 22 }),
-                ("bamboo", "Бамбук", "Canes", new object[] { 9 }),
-                ("cactus", "Кактус", "Cactus", new object[] { 4, 1 }),
-                ("dead", "Сухое дерево", "Dead", new object[] { 5, 1 }),
                 ("boulder", "Валун", "Boulder", new object[] { 2.3f }),
-                ("umbrella", "Дерево корневого сада", "Umbrella", new object[] { 6, 2.6f, Block.Timber, Block.Leaves }),
-                ("moss_umbrella", "Дерево моховых чертогов", "Umbrella", new object[] { 8, 4.6f, Block.Spruce, Block.Needles }),
                 ("red_cap", "Красный гриб-великан", "Cap", new object[] { 8, 4.5f, Block.RedCap, false }),
                 ("blue_cap", "Синий гриб-великан", "Cap", new object[] { 7, 4.1f, Block.BlueCap, true }),
-                ("burnt", "Огнедрево", "Burnt", new object[] { 9, 41 }),
                 ("amethyst", "Аметистовая друза", "Spear", new object[] { 1, 9f, 30, Block.Amethyst }),
                 ("frost", "Ледяной шип", "Spear", new object[] { 1, 7f, 80, Block.Frost })
             })
@@ -121,10 +102,9 @@ namespace Glubina.Tests
                 Type kind = typeof(Land).GetNestedType("Draft", Hidden);
                 object draft = Activator.CreateInstance(kind, 0, 0);
                 var column = (Column)Field(draft, "Column");
-                Block floor = name == "acacia" ? Block.RedSand : way == "Cactus" || name == "dead" || name == "palm" ? Block.Sand : name == "snow_spruce" ? Block.Snow : name.EndsWith("cap") ? Block.Mycelium
-                    : name == "burnt" ? Block.Ash : name == "amethyst" ? Block.Basalt : name == "frost" ? Block.Ice : name == "moss_umbrella" || name == "umbrella" ? Block.Moss : Block.Grass;
+                Block floor = name.EndsWith("cap") ? Block.Mycelium : name == "amethyst" ? Block.Basalt : name == "frost" ? Block.Ice : Block.Grass;
                 for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++)
-                    if (dx * dx + dz * dz < (name == "bamboo" ? 14 : 7)) column.Put(x + dx, y - 1, z + dz, floor);
+                    if (dx * dx + dz * dz < 7) column.Put(x + dx, y - 1, z + dz, floor);
                 var all = new List<object> { draft, x, y, z };
                 all.AddRange(how);
                 typeof(Land).GetMethod(way, Hidden).Invoke(land, all.ToArray());

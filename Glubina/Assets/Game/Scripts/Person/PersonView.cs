@@ -116,8 +116,11 @@ namespace Glubina
             this.ownBody = ownBody;
             bool shadows = Settings.Now.Beauty != Beauty.Low;
             for (int i = 0; i < Suit.Parts; i++)
-                body.Hide((Part)i, from == Sight3.Eyes && (!ownBody || Array.IndexOf(AboveNeck, (Part)i) >= 0), shadows);
+                body.Hide((Part)i, from == Sight3.Eyes && (!ownBody || curled > 0f || Array.IndexOf(AboveNeck, (Part)i) >= 0), shadows);
         }
+
+        const float Uncurl = 0.15f;
+        float curled;
 
         void Drop()
         {
@@ -194,9 +197,22 @@ namespace Glubina
         internal void Place(Vector3 feet, float yaw, in Moves moves, float sky, float lamplight, bool lit, bool burning, Camera eye, float seconds, ArmPlay play = null, int shots = 0, bool thrown = false)
         {
             Dress();
+            // In a roll the eyes come down into the chest, so the body is only a shadow until it stands upright again.
+            bool was = curled > 0f;
+            curled = moves.Roll > 0f ? Uncurl : Mathf.Max(0f, curled - seconds);
+            if (was != curled > 0f) See(from, ownBody);
             var way = Quaternion.Euler(0f, yaw, 0f);
             // From the eyes one looks down along the chest, not from inside of it.
-            body.Root.SetPositionAndRotation(feet - way * Vector3.forward * (from == Sight3.Eyes ? 0.24f : 0f), way);
+            Vector3 stands = feet - way * Vector3.forward * (from == Sight3.Eyes ? 0.24f : 0f);
+            if (moves.Roll > 0f && from != Sight3.Eyes)
+            {
+                // Heels over head about the middle of the body, which comes down nearer to the ground.
+                float into = Mathf.Clamp01(moves.Roll / 0.15f) * Mathf.Clamp01((1f - moves.Roll) / 0.15f), middle = Mathf.Lerp(0.85f, 0.5f, into) * body.Size;
+                way = Quaternion.Euler(0f, Mathf.LerpAngle(yaw, moves.RollWay, into), 0f);
+                Quaternion over = way * Quaternion.Euler(360f * Mathf.SmoothStep(0f, 1f, moves.Roll), 0f, 0f);
+                body.Root.SetPositionAndRotation(feet + Vector3.up * middle - over * Vector3.up * (0.85f * body.Size), over);
+            }
+            else body.Root.SetPositionAndRotation(stands, way);
             body.Pose(moves, seconds);
             grip.Wield(play, moves, shots, thrown, seconds);
             float both = grip.Both;

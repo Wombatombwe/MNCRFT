@@ -47,6 +47,13 @@ namespace Glubina.Core
                 draft.Put(c.X, c.Y, c.Z, block);
             }
 
+            /// <summary>A tree as it grows everywhere, see <see cref="Trees"/>.</summary>
+            public void Stand(int x, int y, int z, TreeKind kind)
+            {
+                Cell c = At(x, y, z);
+                Land.Stand(draft, c.X, c.Y, c.Z, kind);
+            }
+
             public void Box(int x0, int y0, int z0, int x1, int y1, int z1, Block block)
             {
                 for (int y = y0; y <= y1; y++)

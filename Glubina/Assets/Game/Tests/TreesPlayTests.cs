@@ -1,0 +1,138 @@
+using System;
+using System.Collections;
+using System.Linq;
+using Glubina.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Glubina.Tests
+{
+    /// <summary>Trees as the player sees them: every kind in a row, a forest, and one that is felled.</summary>
+    public sealed partial class PlayTests
+    {
+        /// <summary>A flat meadow high over the land, with nothing else on it.</summary>
+        Cell Meadow(int wide, int deep)
+        {
+            Cell c = World.Land.Camp;
+            int top = 0;
+            for (int x = -wide; x <= wide; x += 4) for (int z = -8; z <= deep; z += 4) top = Math.Max(top, World.Top(c.X + x, c.Z + z));
+            c = new Cell(c.X, Math.Min(top + 1, World.EndlessHeight - 40), c.Z);
+            for (int x = -wide; x <= wide; x++)
+            for (int z = -8; z <= deep; z++)
+            {
+                World.Set(c + new Cell(x, -1, z), Block.Grass);
+                World.Set(c + new Cell(x, -2, z), Block.Dirt);
+                for (int y = 0; y < 30; y++) if (World.Get(c + new Cell(x, y, z)) != Block.Air) World.Set(c + new Cell(x, y, z), Block.Air);
+            }
+            return c;
+        }
+
+        /// <summary>Without a video card the game takes the plainest look by itself; the shots want the best one.</summary>
+        void Finest()
+        {
+            Settings.Now.graphic = (int)Beauty.High;
+            // Smoothed edges too: they showed glowing dots around crowns once.
+            Settings.Now.smoothing = 2;
+            Settings.Now.Apply(Camera.main);
+            game.View.Adjust();
+        }
+
+        [UnityTest, Timeout(600000)]
+        public IEnumerator EveryKindOfTreeStandsAndFalls()
+        {
+            yield return Wide(7);
+            Finest();
+            World.Streaming.Need(World.Land.Camp, 4);
+            Cell stage = Meadow(40, 40);
+            TreeKind[] kinds = Enum.GetValues(typeof(TreeKind)).Cast<TreeKind>().Where(k => k != TreeKind.None && k != TreeKind.Redwood).ToArray();
+            foreach (TreeKind kind in Enum.GetValues(typeof(TreeKind)))
+                if (kind != TreeKind.None) Assert.That(Resources.Load<Texture2D>("Trees/T_Tree_" + kind).wrapModeV, Is.EqualTo(TextureWrapMode.Repeat), kind + ": bark runs on up the trunk");
+            for (int i = 0; i < kinds.Length; i++) Assert.That(Trees.Plant(World, stage + new Cell(i % 7 * 8 - 24, 0, 6 + i / 7 * 11), kinds[i]), kinds[i].ToString());
+            Assert.That(Trees.Plant(World, stage + new Cell(32, 0, 34), TreeKind.Redwood));
+            game.Run.Rest(99f, 99f);
+            Leap(stage + new Cell(0, 0, -7), 0f, -6f);
+            yield return Arrive();
+            for (int i = 0; i < 20; i++) yield return null;
+            Assert.That(game.View.Woods.Count, Is.GreaterThanOrEqualTo(kinds.Length + 1));
+            yield return Shot("trees_kinds");
+
+            Cell oak = stage + new Cell(-24, 0, 6);
+            Leap(oak + new Cell(1, 0, -4), -12f, -18f);
+            yield return Arrive();
+            for (int i = 0; i < 10; i++) yield return null;
+            yield return Shot("trees_oak");
+
+            // One is felled, away from where the player stands.
+            var run = game.Run;
+            int wood = run.Count(Block.Timber);
+            run.Facing = (0.5f, 1f);
+            for (int i = 0; i < 400 && World.Get(oak) == Block.Tree; i++) run.Mine(oak, 0.05f);
+            Assert.That(World.Get(oak), Is.EqualTo(Block.Stump));
+            Assert.That(run.Count(Block.Timber), Is.GreaterThan(wood));
+            yield return null;
+            Assert.That(game.View.Woods.FallingNow, Is.EqualTo(1));
+            // Slowly, or a slow machine has it on the ground within one frame.
+            Time.timeScale = 0.1f;
+            yield return new WaitForSeconds(0.75f);
+            yield return Shot("trees_falling");
+            Time.timeScale = 1f;
+            yield return new WaitForSeconds(1f);
+            yield return Shot("trees_fallen");
+            yield return new WaitForSeconds(6f);
+            Assert.That(game.View.Woods.FallingNow, Is.Zero, "it has gone");
+
+            // The light of torches gets to bark and leaves, also where no sky does.
+            World.Set(oak + new Cell(8, 0, -2), Block.Torch);
+            for (int x = 3; x <= 13; x++) for (int z = -7; z <= 5; z++) World.Set(oak + new Cell(x, 9, z), Block.Stone);
+            for (int y = 0; y < 9; y++) for (int k = -7; k <= 5; k++)
+            {
+                World.Set(oak + new Cell(3, y, k), Block.Stone);
+                World.Set(oak + new Cell(13, y, k), Block.Stone);
+                if (k + 10 <= 13 && k + 10 >= 3)
+                {
+                    World.Set(oak + new Cell(k + 10, y, -7), Block.Stone);
+                    World.Set(oak + new Cell(k + 10, y, 5), Block.Stone);
+                }
+            }
+            for (int y = 0; y < 9; y++) for (int x = 3; x <= 13; x++) foreach (int z in new[] { -7, 5 }) World.Set(oak + new Cell(x, y, z), Block.Stone);
+            Leap(oak + new Cell(6, 0, -5), 20f, -14f);
+            yield return Arrive();
+            for (int i = 0; i < 90; i++) yield return null;
+            yield return Shot("trees_torch");
+        }
+
+        [UnityTest, Timeout(600000)]
+        public IEnumerator AForestIsNoRowOfCopies()
+        {
+            yield return Wide(7);
+            Finest();
+            foreach (Biome biome in new[] { Biome.Forest, Biome.Gold, Biome.Taiga, Biome.Blossom, Biome.Swamp })
+            {
+                var land = World.Land;
+                Cell best = default;
+                int most = 0, looked = 0;
+                for (int i = 0; i < 2600 && looked < 24; i++)
+                {
+                    int cx = i % 51 * 7 - 178, cz = i / 51 * 7 - 178;
+                    if (land.BiomeAt(cx * 16 + 8, cz * 16 + 8) != biome) continue;
+                    looked++;
+                    Column column = land.Make(cx, cz);
+                    int count = 0;
+                    Cell at = default;
+                    for (int y = Land.Sea; y < World.EndlessHeight; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                        if (column.Get(x, y, z) == Block.Tree && count++ == 0) at = new Cell(cx * 16 + x, y, cz * 16 + z);
+                    if (count > most) (most, best) = (count, at);
+                }
+                Assert.That(most, Is.GreaterThan(0), biome.ToString());
+                World.Streaming.Need(best, 3);
+                yield return Arrive();
+                var (cell, yaw) = Best(World, best, 14);
+                Leap(cell, yaw, -6f);
+                yield return Arrive();
+                yield return new WaitForSeconds(1.5f);
+                yield return Shot("trees_wood_" + biome);
+            }
+        }
+    }
+}

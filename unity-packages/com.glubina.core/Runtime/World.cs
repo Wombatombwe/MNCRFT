@@ -163,6 +163,9 @@ namespace Glubina.Core
 
         /// <summary>Raised after a block changes: cell, old block, new block.</summary>
         public event Action<Cell, Block, Block> Changed;
+        /// <summary>Raised when a tree has lost its hold and falls; the cells have changed by then.</summary>
+        public event Action<Fall> TreeFell;
+        internal void Felled(Fall fall) => TreeFell?.Invoke(fall);
         /// <summary>Raised after the water or the gas in a cell changes.</summary>
         public event Action<Cell> Flowed;
         /// <summary>Raised when a part of the land has come or is about to go, in chunks.</summary>
@@ -397,6 +400,7 @@ namespace Glubina.Core
         {
             Block block = Get(c), item = Blocks.Item(block);
             if (IsCane(c)) return Block.Bamboo;
+            if (Blocks.IsTree(block)) return Blocks.Item(Trees.Info(Trees.KindAt(this, c)).Wood);
             return Blocks.HasStuff(block) ? Blocks.Of(item, Shapes.StuffOf(Look(c))) : item;
         }
 
@@ -431,6 +435,11 @@ namespace Glubina.Core
         internal float Hardness(Cell c)
         {
             Block block = Get(c);
+            if (Blocks.IsTree(block))
+            {
+                float tough = Trees.Info(Trees.KindAt(this, c)).Tough;
+                return Get(Trees.Foot(this, c)) == Block.Stump ? tough * 0.5f : tough;
+            }
             float hardness = Blocks.Info(block).Hardness;
             Stuff stuff = Blocks.HasStuff(block) ? Shapes.StuffOf(Look(c)) : Stuff.None;
             return stuff == Stuff.None ? hardness : hardness * Stuffs.Info(stuff).Hard;
@@ -561,7 +570,8 @@ namespace Glubina.Core
             Column column = Holding(c);
             if (column == null) return false;
             Block old = column.Get(c.X, c.Y, c.Z);
-            if (old == block && column.LookAt(c.X, c.Y, c.Z) == look) return false;
+            ushort before = column.LookAt(c.X, c.Y, c.Z);
+            if (old == block && before == look) return false;
             column.Put(c.X, c.Y, c.Z, block, look);
             column.Changed = true;
             column.Packed = null;
@@ -571,6 +581,11 @@ namespace Glubina.Core
                 Flowed?.Invoke(c);
             }
             Changed?.Invoke(c, old, block);
+            // A tree does not stand without its foot.
+            if (old == Block.Tree || old == Block.Stump) Trees.Clear(this, c, (TreeKind)before, block == Block.Stump);
+            // Whoever gnaws or digs through it brings it down, with the stump when that was the foot.
+            if (old == Block.Tree && block == Block.Air) Felled(Trees.Falls(c, (TreeKind)before, 0f, 0f, true));
+            else if (block == Block.Air && Blocks.IsBole(old)) Trees.Fell(this, Trees.FootOf(c, before), 0f, 0f);
             return true;
         }
     }

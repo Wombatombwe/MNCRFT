@@ -261,7 +261,7 @@ namespace Glubina.Core
 
         // ---- Trees
 
-        const int TreeStep = 5, TreeReach = 7;
+        const int TreeStep = 5, TreeReach = 4;
 
         void Trees(Draft draft)
         {
@@ -274,7 +274,7 @@ namespace Glubina.Core
                 int x = gx * TreeStep + (int)(Luck(111, gx, 0, gz) * TreeStep), z = gz * TreeStep + (int)(Luck(112, gx, 0, gz) * TreeStep);
                 if (!draft.Near(x, z, TreeReach)) continue;
                 int fromX = x - Camp.X, fromZ = z - Camp.Z;
-                if (fromX * fromX + fromZ * fromZ < 15 * 15 || Built(draft, x, z, SkyStorey, 2) || InTown(draft, x, z)) continue;
+                if (fromX * fromX + fromZ * fromZ < 15 * 15 || Built(draft, x, z, SkyStorey, 4) || InTown(draft, x, z)) continue;
                 Place place = Top(x, z);
                 float thick = Rise(Grain(Seed + 210, x / 38f, z / 38f), -0.3f, 0.35f);
                 // Kinds that keep together.
@@ -302,289 +302,58 @@ namespace Glubina.Core
                 int kind = (int)(Luck(114, x, 0, z) * 100);
                 if (shore && place.Biome != Biome.Swamp && place.Biome != Biome.Taiga && place.Biome != Biome.Snow && kind < 80)
                 {
-                    Palm(draft, x, top, z, 5 + (int)(tall * 5));
+                    Stand(draft, x, top, z, TreeKind.Palm);
                     continue;
                 }
                 switch (place.Biome)
                 {
                     case Biome.Gold:
-                        if (grove > 0.08f ? kind < 88 : kind >= 78 && kind < 90) Maple(draft, x, top, z, 5 + (int)(tall * 4));
-                        else if (kind < 78) Birch(draft, x, top, z, 6 + (int)(tall * 4));
-                        else if (kind < 94) Oak(draft, x, top, z, 5 + (int)(tall * 3), Block.GoldLeaves);
+                        if (grove > 0.08f ? kind < 88 : kind >= 78 && kind < 90) Stand(draft, x, top, z, TreeKind.Maple);
+                        else if (kind < 78) Stand(draft, x, top, z, TreeKind.GoldBirch);
+                        else if (kind < 94) Stand(draft, x, top, z, TreeKind.GoldOak);
                         else Boulder(draft, x, top, z, 1.4f + tall);
                         break;
                     case Biome.Blossom:
-                        if (grove > 0.12f && kind < 90) Canes(draft, x, top, z, 7 + (int)(tall * 6));
-                        else if (kind < 88) Cherry(draft, x, top, z, 4 + (int)(tall * 3));
+                        if (grove > 0.12f && kind < 90) Stand(draft, x, top, z, TreeKind.Bamboo);
+                        else if (kind < 88) Stand(draft, x, top, z, TreeKind.Cherry);
                         else Boulder(draft, x, top, z, 1.3f + tall);
                         break;
                     case Biome.Taiga:
                     case Biome.Snow:
                     case Biome.Peaks:
-                        if (place.Biome == Biome.Taiga && grove > 0.05f && kind < 55) Redwood(draft, x, top, z, 16 + (int)(tall * 12));
-                        else if (kind < 90 || place.Biome == Biome.Peaks) Spruce(draft, x, top, z, 7 + (int)(tall * tall * 9), place.Cold || top > 188);
+                        if (place.Biome == Biome.Taiga && grove > 0.05f && kind < 55) Stand(draft, x, top, z, TreeKind.Redwood);
+                        else if (kind < 90 || place.Biome == Biome.Peaks) Stand(draft, x, top, z, place.Cold || top > 188 ? TreeKind.SnowSpruce : TreeKind.Spruce);
                         else Boulder(draft, x, top, z, 1.5f + tall * 1.4f);
                         break;
                     case Biome.Desert:
-                        if (kind < 85) Cactus(draft, x, top, z, 2 + (int)(tall * 3), kind);
-                        else Dead(draft, x, top, z, 3 + (int)(tall * 2), kind);
+                        if (kind < 85) Stand(draft, x, top, z, TreeKind.Cactus);
+                        else Stand(draft, x, top, z, TreeKind.DeadTree);
                         break;
                     case Biome.Canyon:
-                        if (kind < 40) Acacia(draft, x, top, z, 3 + (int)(tall * 3));
-                        else if (kind < 62) Dead(draft, x, top, z, 3 + (int)(tall * 3), kind);
-                        else Cactus(draft, x, top, z, 2 + (int)(tall * 2), kind);
+                        if (kind < 40) Stand(draft, x, top, z, TreeKind.Acacia);
+                        else if (kind < 62) Stand(draft, x, top, z, TreeKind.DeadTree);
+                        else Stand(draft, x, top, z, TreeKind.Cactus);
                         break;
                     case Biome.Swamp:
-                        if (grove > 0.3f && kind < 60) Canes(draft, x, top, z, 6 + (int)(tall * 5));
-                        else Willow(draft, x, top, z, 6 + (int)(tall * 3));
+                        if (grove > 0.3f && kind < 60) Stand(draft, x, top, z, TreeKind.Bamboo);
+                        else Stand(draft, x, top, z, TreeKind.Willow);
                         break;
                     default:
                         if (kind < 10 && place.Biome == Biome.Forest) Boulder(draft, x, top, z, 1.3f + tall * 1.2f);
-                        else if (place.Biome == Biome.Forest && grove > 0.2f && kind < 80) Maple(draft, x, top, z, 5 + (int)(tall * 4));
-                        else if (place.Biome == Biome.Meadow && grove > 0.1f) Acacia(draft, x, top, z, 3 + (int)(tall * 3));
-                        else if (kind < 26 && place.Biome == Biome.Forest) Birch(draft, x, top, z, 6 + (int)(tall * 3), Block.Leaves);
-                        else if (kind > 72) Giant(draft, x, top, z, 8 + (int)(tall * 4));
-                        else Oak(draft, x, top, z, 4 + (int)(tall * 3), Block.Leaves);
+                        else if (place.Biome == Biome.Forest && grove > 0.2f && kind < 80) Stand(draft, x, top, z, TreeKind.Maple);
+                        else if (place.Biome == Biome.Meadow && grove > 0.1f) Stand(draft, x, top, z, TreeKind.Acacia);
+                        else if (kind < 26 && place.Biome == Biome.Forest) Stand(draft, x, top, z, TreeKind.Birch);
+                        else if (kind > 72) Stand(draft, x, top, z, TreeKind.GreatOak);
+                        else Stand(draft, x, top, z, tall < 0.2f ? TreeKind.YoungOak : TreeKind.Oak);
                         break;
                 }
             }
         }
 
-        static void Trunk(Draft draft, int x, int y, int z, int tall, Block wood)
+        /// <summary>Puts a tree down with all of its trunk. What it looks like there see <see cref="Core.Trees"/>.</summary>
+        static void Stand(Draft draft, int x, int y, int z, TreeKind kind)
         {
-            // Down a little, so that no trunk hangs over a dent in the land.
-            for (int i = -1; i < tall; i++) draft.Put(x, y + i, z, wood);
-        }
-
-        /// <summary>A ragged ball of leaves.</summary>
-        void Crown(Draft draft, int x, int y, int z, float across, float up, Block leaves)
-        {
-            int far = (int)Math.Ceiling(across), high = (int)Math.Ceiling(up);
-            if (!draft.Near(x, z, far)) return;
-            for (int dy = -high; dy <= high; dy++)
-            for (int dz = -far; dz <= far; dz++)
-            for (int dx = -far; dx <= far; dx++)
-            {
-                float away = (dx * dx + dz * dz) / (across * across) + dy * dy / (up * up);
-                if (away > 1f || (away > 0.72f && Luck(115, x + dx, y + dy, z + dz) < 0.35f)) continue;
-                draft.Fill(x + dx, y + dy, z + dz, leaves);
-            }
-        }
-
-        void Oak(Draft draft, int x, int y, int z, int tall, Block leaves)
-        {
-            Trunk(draft, x, y, z, tall, Block.Timber);
-            Crown(draft, x, y + tall - 1, z, 2.6f, 2.3f, leaves);
-        }
-
-        void Giant(Draft draft, int x, int y, int z, int tall)
-        {
-            Trunk(draft, x, y, z, tall, Block.Timber);
-            foreach (Cell side in Cell.Sideways)
-                if (Luck(116, x + side.X, 0, z + side.Z) < 0.7f) Trunk(draft, x + side.X, y, z + side.Z, 1, Block.Timber);
-            Crown(draft, x, y + tall - 1, z, 3.6f, 2.8f, Block.Leaves);
-            for (int i = 0; i < 3; i++)
-            {
-                double turn = (Luck(117, x, i, z) + i) * Math.PI * 2 / 3;
-                int bx = x + (int)Math.Round(Math.Cos(turn) * 2.6), bz = z + (int)Math.Round(Math.Sin(turn) * 2.6), by = y + tall - 3 - i;
-                draft.Put((x + bx) / 2, by - 1, (z + bz) / 2, Block.Timber);
-                draft.Put(bx, by, bz, Block.Timber);
-                Crown(draft, bx, by + 1, bz, 2.4f, 1.7f, Block.Leaves);
-            }
-        }
-
-        void Birch(Draft draft, int x, int y, int z, int tall, Block leaves = Block.GoldLeaves)
-        {
-            Trunk(draft, x, y, z, tall, Block.Birch);
-            Crown(draft, x, y + tall - 1, z, 2.2f, 3.2f, leaves);
-        }
-
-        void Cherry(Draft draft, int x, int y, int z, int tall)
-        {
-            Trunk(draft, x, y, z, tall, Block.Cherry);
-            int leanX = Luck(118, x, 0, z) < 0.5f ? 1 : -1, leanZ = Luck(119, x, 0, z) < 0.5f ? 1 : -1;
-            // Two boughs, and flat clouds of blossom on them.
-            for (int i = 0; i < 2; i++)
-            {
-                int sx = i == 0 ? leanX : -leanX, sz = i == 0 ? 0 : leanZ, up = y + tall - 1 + i;
-                draft.Put(x + sx, up, z + sz, Block.Cherry);
-                draft.Put(x + 2 * sx, up + 1, z + 2 * sz, Block.Cherry);
-                Crown(draft, x + 2 * sx, up + 2, z + 2 * sz, 3.4f, 1.8f, Block.Blossom);
-            }
-            Crown(draft, x, y + tall + 2, z, 3f, 2f, Block.Blossom);
-        }
-
-        void Spruce(Draft draft, int x, int y, int z, int tall, bool white)
-        {
-            Trunk(draft, x, y, z, tall, Block.Spruce);
-            float wide = Math.Min(4.2f, 1.6f + tall * 0.2f);
-            for (int up = 2; up <= tall + 1; up++)
-            {
-                // Skirts, each wider at its lower end.
-                float part = 1f - (up - 2) / (float)(tall);
-                float reach = Math.Max(0.2f, wide * part * ((tall + 1 - up) % 3 == 2 ? 1.05f : (tall + 1 - up) % 3 == 1 ? 0.72f : 0.4f));
-                int far = (int)Math.Ceiling(reach);
-                for (int dz = -far; dz <= far; dz++)
-                for (int dx = -far; dx <= far; dx++)
-                {
-                    if (dx * dx + dz * dz > reach * reach + 0.3f) continue;
-                    draft.Fill(x + dx, y + up, z + dz, Block.Needles);
-                }
-            }
-            draft.Fill(x, y + tall + 1, z, Block.Needles);
-            if (!white) return;
-            int around = (int)Math.Ceiling(wide);
-            for (int dz = -around; dz <= around; dz++)
-            for (int dx = -around; dx <= around; dx++)
-            {
-                if (!draft.Holds(x + dx, 0, z + dz) || Luck(120, x + dx, 0, z + dz) < 0.3f) continue;
-                for (int up = tall + 2; up > 2; up--)
-                {
-                    if (draft.Get(x + dx, y + up, z + dz) != Block.Needles) continue;
-                    draft.Put(x + dx, y + up, z + dz, Block.Snow);
-                    break;
-                }
-            }
-        }
-
-        void Willow(Draft draft, int x, int y, int z, int tall)
-        {
-            Trunk(draft, x, y, z, tall, Block.Spruce);
-            foreach (Cell side in Cell.Sideways) Trunk(draft, x + side.X, y, z + side.Z, 1 + (int)(Luck(121, x + side.X, 0, z + side.Z) * 2.5f), Block.Spruce);
-            Crown(draft, x, y + tall, z, 4f, 1.7f, Block.Leaves);
-            for (int dz = -4; dz <= 4; dz++)
-            for (int dx = -4; dx <= 4; dx++)
-            {
-                int away = dx * dx + dz * dz;
-                if (away < 8 || away > 15 || Luck(122, x + dx, 0, z + dz) < 0.5f) continue;
-                int down = 1 + (int)(Luck(123, x + dx, 0, z + dz) * 4f);
-                for (int i = 1; i <= down; i++) draft.Fill(x + dx, y + tall - i, z + dz, Block.Leaves);
-            }
-        }
-
-        void Maple(Draft draft, int x, int y, int z, int tall)
-        {
-            Trunk(draft, x, y, z, tall, Block.Maple);
-            Crown(draft, x, y + tall, z, 3.1f, 2.6f, Block.RedLeaves);
-            for (int i = 0; i < 2; i++)
-            {
-                double turn = (Luck(420, x, i, z) + i) * Math.PI;
-                int bx = x + (int)Math.Round(Math.Cos(turn) * 2.2), bz = z + (int)Math.Round(Math.Sin(turn) * 2.2), by = y + tall - 2 - i;
-                draft.Put((x + bx) / 2, by - 1, (z + bz) / 2, Block.Maple);
-                draft.Put(bx, by, bz, Block.Maple);
-                Crown(draft, bx, by + 1, bz, 2.2f, 1.6f, Block.RedLeaves);
-            }
-        }
-
-        /// <summary>A leaning trunk that forks, with a flat roof on each arm.</summary>
-        void Acacia(Draft draft, int x, int y, int z, int tall)
-        {
-            Trunk(draft, x, y, z, tall, Block.Acacia);
-            int way = (int)(Luck(421, x, 0, z) * 4);
-            Cell lean = Cell.Sideways[way], other = Cell.Sideways[(way + 2) % 4];
-            for (int i = 1; i <= 3; i++) draft.Put(x + lean.X * i, y + tall - 2 + i, z + lean.Z * i, Block.Acacia);
-            Crown(draft, x + lean.X * 3, y + tall + 2, z + lean.Z * 3, 3.5f, 1.2f, Block.AcaciaLeaves);
-            for (int i = 1; i <= 2; i++) draft.Put(x + other.X * i, y + tall - 2 + i, z + other.Z * i, Block.Acacia);
-            Crown(draft, x + other.X * 2, y + tall + 1, z + other.Z * 2, 2.6f, 1.1f, Block.AcaciaLeaves);
-        }
-
-        /// <summary>A bent trunk and long leaves that hang down at their ends.</summary>
-        void Palm(Draft draft, int x, int y, int z, int tall)
-        {
-            int way = (int)(Luck(422, x, 0, z) * 4), bend = tall / 2 + (int)(Luck(423, x, 0, z) * 2);
-            Cell lean = Cell.Sideways[way];
-            for (int i = -1; i < tall; i++)
-            {
-                if (i == bend || i == tall - 1 && tall > 7)
-                {
-                    draft.Put(x, y + i, z, Block.Palm);
-                    x += lean.X;
-                    z += lean.Z;
-                }
-                draft.Put(x, y + i, z, Block.Palm);
-            }
-            y += tall;
-            draft.Fill(x, y, z, Block.PalmLeaves);
-            for (int dz = -1; dz <= 1; dz++)
-            for (int dx = -1; dx <= 1; dx++)
-            {
-                if (dx == 0 && dz == 0) continue;
-                bool slant = dx != 0 && dz != 0;
-                int far = slant ? 2 : 3 + (Luck(424, x + dx, y, z + dz) < 0.5f ? 1 : 0);
-                for (int k = 1; k <= far; k++) draft.Fill(x + dx * k, y + (slant ? k > 1 ? -1 : 0 : k == far ? -1 : k == 2 ? 1 : 0), z + dz * k, Block.PalmLeaves);
-                if (!slant) draft.Fill(x + dx * far, y - 2, z + dz * far, Block.PalmLeaves);
-            }
-        }
-
-        /// <summary>The giants of the taiga: bare for a long way, two blocks thick.</summary>
-        void Redwood(Draft draft, int x, int y, int z, int tall)
-        {
-            tall = Math.Min(tall, Height - 6 - y);
-            for (int k = 0; k < 4; k++) Trunk(draft, x + (k & 1), y, z + (k >> 1), k == 0 ? tall : tall - 2 - k, Block.Redwood);
-            for (int k = 0; k < 8; k++)
-            {
-                // Feet of the trunk.
-                int fx = k < 4 ? k / 2 * 3 - 1 : k % 2, fz = k < 4 ? k % 2 : (k - 4) / 2 * 3 - 1;
-                if (Luck(425, x + fx, 0, z + fz) < 0.55f) Trunk(draft, x + fx, y, z + fz, 1 + (int)(Luck(426, x + fx, 0, z + fz) * 2.4f), Block.Redwood);
-            }
-            int low = tall * 2 / 5;
-            for (int up = low; up <= tall + 2; up++)
-            {
-                float part = 1f - (up - low) / (float)(tall + 3 - low), reach = 0.8f + 3.6f * (float)Math.Sqrt(part) * ((up & 1) == 0 ? 1f : 0.62f);
-                if (up == low) reach *= 0.6f;
-                int far = (int)Math.Ceiling(reach) + 1;
-                for (int dz = -far; dz <= far; dz++)
-                for (int dx = -far; dx <= far; dx++)
-                {
-                    float ax = dx - 0.5f, az = dz - 0.5f, away = ax * ax + az * az;
-                    if (away > reach * reach + 0.3f || away > reach * reach * 0.6f && Luck(427, x + dx, y + up, z + dz) < 0.3f) continue;
-                    draft.Fill(x + dx, y + up, z + dz, Block.Needles);
-                }
-            }
-        }
-
-        /// <summary>A clump of bamboo. Each cane stands on the ground it finds.</summary>
-        void Canes(Draft draft, int x, int y, int z, int tall)
-        {
-            for (int dz = -3; dz <= 3; dz++)
-            for (int dx = -3; dx <= 3; dx++)
-            {
-                int cx = x + dx, cz = z + dz;
-                if (dx * dx + dz * dz > 11 || !draft.Holds(cx, y, cz) || Luck(428, cx, 0, cz) > 0.3f || Luck(428, cx - 1, 0, cz) < 0.3f || Luck(428, cx, 0, cz - 1) < 0.3f) continue;
-                int foot = y + 3;
-                while (foot > y - 4 && !draft.Solid(cx, foot - 1, cz)) foot--;
-                if (!Generator.IsSoil(draft.Get(cx, foot - 1, cz)) || draft.Get(cx, foot, cz) != Block.Air || draft.Column.DampAt(cx, foot, cz) != 0) continue;
-                int high = tall - 2 + (int)(Luck(429, cx, 0, cz) * 5);
-                for (int i = 0; i < high; i++) draft.Put(cx, foot + i, cz, Block.Beam, Shapes.Cane);
-                draft.Fill(cx, foot + high, cz, Block.Leaves);
-                for (int i = 0; i < 3; i++)
-                {
-                    Cell side = Cell.Sideways[(int)(Luck(430 + i, cx, 0, cz) * 4)];
-                    draft.Fill(cx + side.X, foot + high - 1 - i * 2, cz + side.Z, Block.Leaves);
-                }
-            }
-        }
-
-        static void Cactus(Draft draft, int x, int y, int z, int tall, int kind)
-        {
-            Trunk(draft, x, y, z, tall, Block.Cactus);
-            if (tall < 3 || kind % 3 == 0) return;
-            int side = kind % 2 * 2 - 1;
-            draft.Fill(x + side, y + 1, z, Block.Cactus);
-            draft.Fill(x + side, y + 2, z, Block.Cactus);
-            if (tall > 3) draft.Fill(x, y + 2, z - side, Block.Cactus);
-        }
-
-        static void Dead(Draft draft, int x, int y, int z, int tall, int kind)
-        {
-            Trunk(draft, x, y, z, tall, Block.Charwood);
-            for (int i = 0; i < 3; i++)
-            {
-                Cell side = Cell.Sideways[(kind + i) % 4];
-                int up = y + tall - 1 - i, far = 1 + (kind + i) % 2;
-                for (int k = 1; k <= far; k++) draft.Fill(x + side.X * k, up, z + side.Z * k, Block.Charwood);
-                draft.Fill(x + side.X * (far + 1), up + 1, z + side.Z * (far + 1), Block.Charwood);
-            }
+            foreach (var (step, block, look) in Core.Trees.Cells(kind)) draft.Put(x + step.X, y + step.Y, z + step.Z, block, look);
         }
 
         void Boulder(Draft draft, int x, int y, int z, float reach)
@@ -625,7 +394,7 @@ namespace Glubina.Core
                     case Biome.RootGarden:
                         if (luck < 0.3f && room > 5) Root(draft, x, floor, cave.Roof, z, size);
                         else if (luck < 0.62f) Hanging(draft, x, cave.Ceiling, z, Math.Min(room - 3, 1 + (int)(size * 6)), kind);
-                        else if (luck < 0.78f && dry && room > 7) Umbrella(draft, x, floor, z, 3 + (int)(size * 3), 2.6f, Block.Timber, Block.Leaves);
+                        else if (luck < 0.78f && dry && room > Core.Trees.Info(TreeKind.LanternTree).Tall) Stand(draft, x, floor, z, TreeKind.LanternTree);
                         break;
                     case Biome.Grotto:
                         if (luck < 0.3f) Hanging(draft, x, cave.Ceiling, z, Math.Min(room - 4, 1 + (int)(size * 4)), kind);
@@ -638,7 +407,7 @@ namespace Glubina.Core
                         Cap(draft, x, floor, z, tall, Math.Min(6.6f, 1.6f + tall * 0.36f), kind < 52 ? Block.RedCap : Block.BlueCap, kind % 3 == 0);
                         break;
                     case Biome.MossHalls:
-                        if (luck < 0.3f && dry && room > 8) Umbrella(draft, x, floor, z, Math.Min(room - 5, 5 + (int)(size * 7)), 4f + size * 1.5f, Block.Spruce, Block.Needles);
+                        if (luck < 0.3f && dry && room > Core.Trees.Info(TreeKind.LanternTree).Tall) Stand(draft, x, floor, z, TreeKind.LanternTree);
                         else if (luck < 0.62f) Hanging(draft, x, cave.Ceiling, z, Math.Min(room - 4, 2 + (int)(size * 9)), kind);
                         else if (luck < 0.72f && dry) Boulder(draft, x, floor, z, 1.4f + size * 2f);
                         break;
@@ -654,7 +423,7 @@ namespace Glubina.Core
                         if (luck < 0.14f) Drip(draft, x, cave.Ceiling, z, 1 + (int)(size * 5));
                         break;
                     case Biome.AshWood:
-                        if (luck < 0.5f && dry && room > 6) Burnt(draft, x, floor, z, Math.Min(room - 3, 4 + (int)(size * 8)), kind);
+                        if (luck < 0.5f && dry && room > 5) Stand(draft, x, floor, z, room > Core.Trees.Info(TreeKind.BurntTree).Tall ? TreeKind.BurntTree : TreeKind.DeadTree);
                         else if (luck < 0.58f) Drip(draft, x, cave.Ceiling, z, 1 + (int)(size * 3));
                         break;
                 }
@@ -692,20 +461,6 @@ namespace Glubina.Core
             if (kind < 55) draft.Fill(x, ceiling - 1 - down, z, Block.Lightfruit);
             if (kind % 2 == 0)
                 foreach (Cell side in Cell.Sideways) draft.Fill(x + side.X, ceiling - 1, z + side.Z, Block.Leaves);
-        }
-
-        /// <summary>A tree of the deep: a flat roof of leaves with fruit below it.</summary>
-        void Umbrella(Draft draft, int x, int y, int z, int tall, float across, Block wood, Block leaves)
-        {
-            if (tall < 3) return;
-            Trunk(draft, x, y, z, tall, wood);
-            Crown(draft, x, y + tall, z, across, 1.5f, leaves);
-            for (int i = 0; i < 3; i++)
-            {
-                double turn = (Luck(145, x, i, z) + i) * Math.PI * 2 / 3;
-                draft.Fill(x + (int)Math.Round(Math.Cos(turn) * across * 0.6), y + tall - 2, z + (int)Math.Round(Math.Sin(turn) * across * 0.6), Block.Lightfruit);
-                draft.Fill(x + (int)Math.Round(Math.Cos(turn) * across * 0.6), y + tall - 1, z + (int)Math.Round(Math.Sin(turn) * across * 0.6), leaves);
-            }
         }
 
         /// <summary>A giant mushroom, domed or flat.</summary>
@@ -748,20 +503,6 @@ namespace Glubina.Core
         static void Drip(Draft draft, int x, int ceiling, int z, int down)
         {
             for (int i = 0; i < down; i++) draft.Fill(x, ceiling - 1 - i, z, i == down - 1 ? Block.Magma : Block.Basalt);
-        }
-
-        static void Burnt(Draft draft, int x, int y, int z, int tall, int kind)
-        {
-            Trunk(draft, x, y, z, tall, Block.Charwood);
-            foreach (Cell side in Cell.Sideways) draft.Fill(x + side.X, y, z + side.Z, Block.Charwood);
-            for (int i = 0; i < 4; i++)
-            {
-                Cell side = Cell.Sideways[(kind + i) % 4];
-                int up = y + tall - 1 - i - (kind + i) % 2, far = 2 + (kind / 3 + i) % 3;
-                if (up < y + 2) break;
-                for (int k = 1; k <= far; k++) draft.Fill(x + side.X * k, up + k / 2, z + side.Z * k, Block.Charwood);
-            }
-            if (kind < 35) draft.Put(x, y + tall / 2, z, Block.Magma);
         }
 
         // ---- What people have left, and what is hidden in the rock

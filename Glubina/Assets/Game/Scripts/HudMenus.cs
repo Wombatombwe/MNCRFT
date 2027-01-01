@@ -36,7 +36,7 @@ namespace Glubina
     /// <summary>The screens that stop the game: title, pause, cards and lists.</summary>
     public sealed partial class Hud
     {
-        const int MaxCards = 4, MaxRows = 17, MaxPresses = 5;
+        const int MaxCards = 4, MaxRows = 17, MaxPresses = 6;
         const float CardWidth = 400f, CardStep = 424f, ValueWidth = 370f, RowStep = 46f;
 
         sealed class CardView
@@ -147,14 +147,15 @@ namespace Glubina
             }
 
             // How to play, below everything else.
-            help = Ui.Picture(stage, "Help", "shade", Ui.Half, new Vector2(0f, -440f), new Vector2(1760f, 156f), new Color(0f, 0f, 0f, 0.55f)).rectTransform;
+            help = Ui.Picture(stage, "Help", "shade", Ui.Half, new Vector2(0f, -426f), new Vector2(1760f, 200f), new Color(0f, 0f, 0f, 0.55f)).rectTransform;
             string[] lines =
             {
                 "WASD — идти    Shift — бег    Пробел — прыжок    1–9 — выбрать вещь    Колесо — перебирать вещи",
                 "ЛКМ — копать или бить    ПКМ — поставить или съесть    E — говорить и открывать    T — своё поселение    V — вид    B — жест",
+                "Ctrl — перекат    ПКМ (держать) — блок оружием    R — парировать    СКМ — следить за врагом",
                 "Q — особый удар    H (держать) — рог: домой и обратно    F — лампа    G — поесть    Tab — сумка и ремесло    Esc — пауза"
             };
-            for (int i = 0; i < lines.Length; i++) new KeyLine(help, "Keys", Ui.Half, new Vector2(0f, 46f - 46f * i), Ui.Small, TextAnchor.MiddleCenter).Set(lines[i]);
+            for (int i = 0; i < lines.Length; i++) new KeyLine(help, "Keys", Ui.Half, new Vector2(0f, 69f - 46f * i), Ui.Small, TextAnchor.MiddleCenter).Set(lines[i]);
             screen.SetActive(false);
         }
 

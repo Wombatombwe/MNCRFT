@@ -11,7 +11,7 @@ namespace Glubina
         Arm? arm;
         Frame[] track;
         Pose from, now;
-        float time, wind, length, blend = 1f, since = 99f, steady, shake;
+        float time, wind, length, blend = 1f, since = 99f, steady, shake, guard, push;
         bool landed, other;
         int frame = -1;
 
@@ -58,6 +58,7 @@ namespace Glubina
                 if (Motion != null) now = from = Motion.Still(Motion.Ready);
             }
             arm = next;
+            guard = push = 0f;
             Rise = 1f;
             since = 0f;
         }
@@ -98,6 +99,27 @@ namespace Glubina
             if (Motion == null || !Motion.Steady) return;
             steady = Mathf.MoveTowards(steady, on ? 1f : 0f, seconds * 7f);
             if (on) since = 0f;
+        }
+
+        /// <summary>Holds the weapon across the body, or takes it down again.</summary>
+        public bool Guards { private get; set; }
+
+        /// <summary>Pushes a blow aside.</summary>
+        public void Parry()
+        {
+            Stop();
+            push = 1f;
+        }
+
+        /// <summary>Breaks off what was begun.</summary>
+        public void Stop()
+        {
+            if (track == null) return;
+            track = null;
+            other = false;
+            Beat = -1f;
+            from = now;
+            blend = 0f;
         }
 
         /// <summary>True once, when the blow lands.</summary>
@@ -141,6 +163,17 @@ namespace Glubina
                 float jolt = 0.006f * steady;
                 aim.At += new Vector3(Mathf.Sin(shake * 71f), Mathf.Sin(shake * 93f + 1f), Mathf.Sin(shake * 57f + 2f) * 1.6f) * jolt;
                 aim.Turn = Quaternion.Euler(Mathf.Sin(shake * 83f) * 0.9f * steady, Mathf.Sin(shake * 67f) * 0.7f * steady, 0f) * aim.Turn;
+            }
+            guard = Mathf.MoveTowards(guard, Guards ? 1f : 0f, seconds * 9f);
+            push = Mathf.MoveTowards(push, 0f, seconds * 2.8f);
+            float across = Mathf.Max(guard, Mathf.Clamp01(push * 2.5f));
+            if (across > 0f && track == null)
+            {
+                since = 0f;
+                aim = Pose.Mix(aim, Motion.Guard, Mathf.SmoothStep(0f, 1f, across));
+                float thrust = Mathf.Sin(push * push * Mathf.PI);
+                aim.At += new Vector3(-0.1f, 0.06f, 0.16f) * thrust;
+                aim.Twist -= 22f * thrust;
             }
             blend = Mathf.MoveTowards(blend, 1f, seconds / Blend);
             now = blend < 1f ? Pose.Mix(from, aim, Mathf.SmoothStep(0f, 1f, blend)) : aim;

@@ -335,8 +335,12 @@ namespace Glubina.Core
                     var at = new Cell(x, y, z);
                     Block old = world.Get(at);
                     // Trees go all the way up, but only near the house.
-                    if (old == Block.Air || away > 2 && Wild(old) || y >= c.Y + Plan.High && !Wild(old)) continue;
-                    if (Blocks.IsTrunk(old)) cut++;
+                    // A whole tree needs more room, and none stays where the ground goes up or down.
+                    if (old == Block.Air || Wild(old) && away > 2 && !(Blocks.IsTree(old) && (away <= 4 || wish != top)) || y >= c.Y + Plan.High && !Wild(old)) continue;
+                    // The trunk comes down with its foot.
+                    if (Blocks.IsBole(old) && !Trees.Foot(world, at).Equals(at)) continue;
+                    if (old == Block.Tree || old == Block.Stump) cut += Trees.Info((TreeKind)world.Look(at)).Logs / (old == Block.Tree ? 1 : 3);
+                    else if (Blocks.IsTrunk(old) && !Blocks.IsTree(old)) cut++;
                     world.Set(at, Block.Air);
                 }
                 for (int y = top; y < wish; y++) world.Set(new Cell(x, y, z), y == wish - 1 ? skin : Block.Dirt);
@@ -465,7 +469,7 @@ namespace Glubina.Core
             {
                 int at = Plan.At(x, y, z);
                 var wanted = (Block)plan.Blocks[at];
-                if (wanted == Block.Air || plan.Blocks[at] == Plan.Leave || Blocks.IsPlant(wanted)) continue;
+                if (wanted == Block.Air || plan.Blocks[at] == Plan.Leave || Blocks.IsPlant(wanted) || Blocks.IsTree(wanted)) continue;
                 Block there = world.Get(c + new Cell(x, y, z));
                 if (there == Block.Air || there == Block.Growth) yield return new PlanStep(x, y, z, wanted, plan.Looks[at]);
             }
