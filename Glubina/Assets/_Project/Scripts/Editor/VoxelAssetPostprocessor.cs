@@ -23,7 +23,7 @@ namespace Glubina.Project.Editor
         bool IsOurs => assetPath.StartsWith(ArtFolder, StringComparison.Ordinal) && !assetPath.Contains(BlocksFolder);
 
         /// <summary>Raise this after changing the rules below, so existing files are imported again.</summary>
-        public override uint GetVersion() => 5;
+        public override uint GetVersion() => 6;
         /// <summary>After the general rules of the folder: what is set here counts.</summary>
         public override int GetPostprocessOrder() => 10;
 
@@ -41,6 +41,10 @@ namespace Glubina.Project.Editor
             importer.mipmapEnabled = false;
             importer.npotScale = TextureImporterNPOTScale.None;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
+            if (!assetPath.Contains(TreesFolder)) return;
+            // Bark goes on and on up the trunk; without this its last row is drawn out into stripes.
+            importer.wrapModeU = TextureWrapMode.Clamp;
+            importer.wrapModeV = TextureWrapMode.Repeat;
         }
 
         void OnPreprocessModel()

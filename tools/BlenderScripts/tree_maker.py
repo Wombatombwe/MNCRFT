@@ -46,6 +46,21 @@ def sphere(fine):
 SPHERES = {fine: sphere(fine) for fine in (False, True)}
 
 
+# Sprigs are two, side by side, a frond of a palm takes the room of both. Bark runs on without an end upwards: the picture repeats that way.
+PLACES = [(x, x + w, y, y + h) for x, y, w, h in (LEAVES, CUT, BRASS, RESIN, FRUIT, (SPRIGS[0], SPRIGS[1], 32, 32), (SPRIGS[0] + 32, SPRIGS[1], 32, 32), SPRIGS)]
+INSET = 0.04
+
+
+def within(uvs):
+    """A hair away from the sides of its place on the picture. On the very side a neighbour shows: glowing lines around sprigs."""
+    u, v = sum(p[0] for p in uvs) / 3, sum(p[1] for p in uvs) / 3
+    for x0, x1, y0, y1 in [(0, 64, -1e9, 1e9)] if u < 64 else PLACES:
+        moved = [(min(max(a, x0 + INSET), x1 - INSET), min(max(b, y0 + INSET), y1 - INSET)) for a, b in uvs]
+        if max(max(abs(a - c), abs(b - d)) for (a, b), (c, d) in zip(uvs, moved)) < 0.05:
+            return moved
+    raise AssertionError(f"out of its place on the picture at {u:.0f}, {v:.0f}")
+
+
 class Skin:
     """Triangles with a place on the picture, the strength of the wind (red), light (green) and leafiness (blue)."""
     def __init__(self, sink=0.0):
@@ -69,10 +84,11 @@ class Skin:
             area = np.linalg.norm(np.cross(pb - pa, pc - pa))
             if area < 0.5:
                 continue
-            (ua, va), (ub, vb), (uc, vc) = (uvs[k] for k in (a, b, c))
+            inner = within([uvs[k] for k in (a, b, c)])
+            (ua, va), (ub, vb), (uc, vc) = inner
             self.density.append((area, abs((ub - ua) * (vc - va) - (uc - ua) * (vb - va))))
             self.faces.append((found[a], found[b], found[c]))
-            self.uvs += [(uvs[k][0] / 128, uvs[k][1] / 128) for k in (a, b, c)]
+            self.uvs += [(u / 128, v / 128) for u, v in inner]
             self.colours += [(wind(points[k]) if callable(wind) else wind, light(points[k]) if callable(light) else light, leaf) for k in (a, b, c)]
 
 

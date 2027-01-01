@@ -37,7 +37,8 @@ struct TreeOut
     float4 positionCS : SV_POSITION;
     float3 positionWS : TEXCOORD0;
     float3 normalWS : TEXCOORD1;
-    float2 uv : TEXCOORD2;
+    // At edges smoothed by MSAA a place outside of the triangle would be taken, and there the picture has its neighbour: glowing dots in the air.
+    centroid float2 uv : TEXCOORD2;
     half4 cell : TEXCOORD3;     // sky, lamp, light, leaves
 };
 

@@ -32,6 +32,8 @@ namespace Glubina.Tests
         void Finest()
         {
             Settings.Now.graphic = (int)Beauty.High;
+            // Smoothed edges too: they showed glowing dots around crowns once.
+            Settings.Now.smoothing = 2;
             Settings.Now.Apply(Camera.main);
             game.View.Adjust();
         }
@@ -44,6 +46,8 @@ namespace Glubina.Tests
             World.Streaming.Need(World.Land.Camp, 4);
             Cell stage = Meadow(40, 40);
             TreeKind[] kinds = Enum.GetValues(typeof(TreeKind)).Cast<TreeKind>().Where(k => k != TreeKind.None && k != TreeKind.Redwood).ToArray();
+            foreach (TreeKind kind in Enum.GetValues(typeof(TreeKind)))
+                if (kind != TreeKind.None) Assert.That(Resources.Load<Texture2D>("Trees/T_Tree_" + kind).wrapModeV, Is.EqualTo(TextureWrapMode.Repeat), kind + ": bark runs on up the trunk");
             for (int i = 0; i < kinds.Length; i++) Assert.That(Trees.Plant(World, stage + new Cell(i % 7 * 8 - 24, 0, 6 + i / 7 * 11), kinds[i]), kinds[i].ToString());
             Assert.That(Trees.Plant(World, stage + new Cell(32, 0, 34), TreeKind.Redwood));
             game.Run.Rest(99f, 99f);
