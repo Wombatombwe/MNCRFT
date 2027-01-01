@@ -82,7 +82,10 @@ namespace Glubina
         Text day, memory, place, depth, goal, nearby, message, held, healthWords, ailment, keeperName, lessonTitle, lessonText;
         RawImage weatherGlyph;
         string shownWeather;
-        Bar health, food, oil, breath, noise, keeper;
+        Bar health, food, oil, breath, noise, keeper, stamina, foe;
+        /// <summary>Over the enemy that is kept in view.</summary>
+        RectTransform foeMark;
+        Enemy foeShown;
         RawImage foodGlyph, oilGlyph;
         GameObject noiseBar, keeperBar, breathBar;
         Image hurt, wet, messageBack, promptBack, heldBack;
@@ -225,7 +228,7 @@ namespace Glubina
         {
             for (int i = 0; i < tiles.Length; i++) tiles[i] = new Tile(root, "Slot", Ui.Bottom, new Vector2((i - (Bag.Quick - 1) / 2f) * TileStep, 26f), TileSize, (i + 1).ToString());
             float wide = TileStep * Bag.Quick - 4f;
-            Ui.Picture(root, "FootBack", "shade", Ui.Bottom, new Vector2(0f, 14f), new Vector2(wide + 700f, 160f), new Color(0.02f, 0.02f, 0.025f, 0.5f)).transform.SetAsFirstSibling();
+            Ui.Picture(root, "FootBack", "shade", Ui.Bottom, new Vector2(0f, 14f), new Vector2(wide + 700f, 172f), new Color(0.02f, 0.02f, 0.025f, 0.5f)).transform.SetAsFirstSibling();
             food = new Bar(root, "Food", Ui.Bottom, new Vector2(-wide / 4f - 2f, 116f), new Vector2(wide / 2f - 8f, 14f), Ui.Leaf);
             oil = new Bar(root, "Oil", Ui.Bottom, new Vector2(wide / 4f + 2f, 116f), new Vector2(wide / 2f - 8f, 14f), Ui.Flame);
             foodGlyph = Ui.Glyph(food.Area, "food", Ui.Left, new Vector2(-32f, 0f), 28f, Ui.Leaf);
@@ -236,16 +239,42 @@ namespace Glubina
             Rim(foodGlyph);
             Rim(oilGlyph);
             Ui.Glyph(health.Area, "health", Ui.Left, new Vector2(-36f, 0f), 30f, new Color(0.95f, 0.36f, 0.3f));
-            breath = new Bar(root, "Breath", Ui.Bottom, new Vector2(0f, 176f), new Vector2(360f, 16f), Ui.Water);
+            stamina = new Bar(root, "Stamina", Ui.Bottom, new Vector2(0f, 167f), new Vector2(wide, 12f), Strength);
+            foeMark = Ui.Node(root, "Foe", Vector2.zero, Vector2.zero, new Vector2(110f, 34f));
+            foeMark.pivot = Ui.Half;
+            MakeFoe();
+            breath = new Bar(root, "Breath", Ui.Bottom, new Vector2(0f, 183f), new Vector2(360f, 16f), Ui.Water);
             breathBar = breath.Area.gameObject;
             Ui.Glyph(breath.Area, "breath", Ui.Left, new Vector2(-34f, 0f), 28f, Ui.Water);
-            heldBack = Ui.Picture(root, "HeldBack", "shade", Ui.Bottom, new Vector2(0f, 200f), new Vector2(300f, 36f), new Color(0.02f, 0.02f, 0.025f, 0.6f));
+            heldBack = Ui.Picture(root, "HeldBack", "shade", Ui.Bottom, new Vector2(0f, 204f), new Vector2(300f, 36f), new Color(0.02f, 0.02f, 0.025f, 0.6f));
             held = Ui.Words(heldBack.transform, "Held", Ui.Half, Vector2.zero, new Vector2(900f, 32f), Ui.Usual, TextAnchor.MiddleCenter, Ui.Bright, "Strong");
             heldGroup = Ui.Group(heldBack);
             special = new Power(root, "Q", "slam", new Vector2(-wide / 2f - 72f, 28f));
             horn = new Power(root, "H", "horn", new Vector2(-wide / 2f - 166f, 28f));
             lamp = new Power(root, "F", "lamp", new Vector2(wide / 2f + 72f, 28f));
             meal = new Power(root, "G", "food", new Vector2(wide / 2f + 166f, 28f));
+        }
+
+        static readonly Color Strength = new Color(0.84f, 0.72f, 0.42f);
+
+        void MakeFoe()
+        {
+            foe = new Bar(foeMark, "FoeHealth", Ui.Half, new Vector2(0f, 10f), new Vector2(110f, 12f), Ui.Blood);
+            Rim(Ui.Glyph(foeMark, "enemy", Ui.Half, new Vector2(0f, -10f), 22f, Ui.Bright));
+            foeMark.gameObject.SetActive(false);
+        }
+
+        /// <summary>Marks the enemy that is kept in view. The place is a share of the screen; null when it is not to be seen.</summary>
+        public void Watch(Enemy enemy, Vector2? at, float seconds)
+        {
+            bool seen = enemy != null && at.HasValue;
+            if (foeMark.gameObject.activeSelf != seen) foeMark.gameObject.SetActive(seen);
+            if (!seen) return;
+            foeMark.anchorMin = foeMark.anchorMax = at.Value;
+            foeMark.anchoredPosition = new Vector2(0f, 20f);
+            // Nothing trails behind when the eyes go to another.
+            foe.Set(enemy.Health / enemy.Info.Health, enemy == foeShown ? seconds : 99f);
+            foeShown = enemy;
         }
 
         /// <summary>Shows this run from now on.</summary>
@@ -448,6 +477,7 @@ namespace Glubina
             int left = Mathf.CeilToInt(siege.UntilSiege);
             day.text = siege.Attacked ? $"Орда {siege.Beaten + 1}{Sky(siege.Weather)}: осталось врагов {siege.Left}"
                 : $"День {siege.Day}{(siege.Night ? ", ночь" : "")}{Sky(siege.Weather)}. Орда через {left / 60}:{left % 60:00}" + (siege.SiegeWeather == Weather.Rain ? " в дождь" : siege.SiegeWeather == Weather.Fog ? " в туман" : siege.SiegeWeather == Weather.Snow ? " в снег" : "") + (siege.Keeper != null ? " (время замерло)" : "");
+            if (siege.Training) day.text = "Арена";
             memory.text = Memory(siege);
             day.color = siege.Attacked || left < 60 ? Ui.Bad : Ui.Bright;
             string sky = siege.Attacked ? "horde" : siege.Weather == Weather.Rain ? "rain" : siege.Weather == Weather.Fog ? "fog" : siege.Weather == Weather.Snow ? "snow" : siege.Night ? "moon" : "sun";
@@ -495,6 +525,8 @@ namespace Glubina
 
             health.Set(run.Health / run.HealthLimit, seconds);
             healthWords.text = $"{Mathf.CeilToInt(run.Health)} / {run.HealthLimit:0}";
+            stamina.Set(siege.Stamina / Duels.MaxStamina, seconds);
+            stamina.Colour = siege.Stamina <= 0f || siege.Reeling > 0f ? Color.Lerp(Strength, Ui.Bad, 0.5f + 0.5f * Mathf.Sin(Time.time * 14f)) : Strength;
             food.Set(run.Food / Run.MaxFood, seconds);
             oil.Set(run.Oil / run.OilLimit, seconds);
             float beat = 0.55f + 0.45f * Mathf.Sin(Time.time * 6f);

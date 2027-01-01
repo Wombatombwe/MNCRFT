@@ -576,17 +576,8 @@ namespace Glubina.Core
                 }
                 foreach (int x in new[] { -5, -4, 4, 5 })
                     if ((x + way & 1) == 0 || level > 1) s.Set(x, 0, -5, Block.Planter, race == Race.Elf ? Stuff.Birch : race == Race.Human ? Stuff.Clay : t.Base);
-                if (race == Race.Elf || race == Race.Human && level > 2) LittleTree(way < 2 ? -5 : 5, 5);
+                if (race == Race.Elf || race == Race.Human && level > 2) s.Stand(way < 2 ? -5 : 5, 0, 5, race == Race.Elf ? TreeKind.YoungCherry : TreeKind.YoungOak);
                 if (race == Race.Orc) s.Set(-4, 0, -4, Block.Brazier, Stuff.Stone);
-            }
-
-            void LittleTree(int x, int z)
-            {
-                Block leaves = race == Race.Elf ? Block.Blossom : Block.Leaves;
-                s.Box(x, 0, z, x, 3, z, race == Race.Elf ? Block.Cherry : Block.Timber);
-                s.Box(x - 1, 3, z - 1, x + 1, 4, z + 1, leaves);
-                s.Put(x, 3, z, race == Race.Elf ? Block.Cherry : Block.Timber);
-                s.Put(x, 5, z, leaves);
             }
 
             void Field()

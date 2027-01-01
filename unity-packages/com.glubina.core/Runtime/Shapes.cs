@@ -88,13 +88,18 @@ namespace Glubina.Core
                 case Block.Stairs:
                 case Block.Panel:
                 case Block.Wall: return false;
-                default: return Blocks.IsShape(block);
+                default: return Blocks.IsShape(block) || Blocks.IsTree(block);
             }
         }
 
         /// <summary>The boxes nobody can pass, in the world and not in sixteenths. Returns false when there are none.</summary>
         internal static void Walls(World world, Cell c, Block block, List<Box> all)
         {
+            if (Blocks.IsTree(block))
+            {
+                all.Add(Trees.Wall(world, c));
+                return;
+            }
             ushort look = world.Look(c);
             int from = all.Count, pose = Pose(look);
             switch (block)

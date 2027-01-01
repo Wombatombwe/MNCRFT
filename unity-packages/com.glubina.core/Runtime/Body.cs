@@ -279,7 +279,7 @@ namespace Glubina.Core
             {
                 var c = new Cell(cx, cy, cz);
                 Block block = world.Get(c);
-                if (Blocks.IsShape(block))
+                if (Boxed(block))
                 {
                     if (!Blocks.IsSolid(block)) continue;
                     walls.Clear();
@@ -297,6 +297,9 @@ namespace Glubina.Core
             }
             return met.Count > 0;
         }
+
+        /// <summary>Does not fill its cell, so that its boxes have to be asked for.</summary>
+        internal static bool Boxed(Block block) => Blocks.IsShape(block) || Blocks.IsTree(block);
 
         static int Floor(float v) => (int)Math.Floor(v);
     }
@@ -350,7 +353,7 @@ namespace Glubina.Core
                     (aim.X, aim.Y, aim.Z) = (x + dx * to, y + dy * to, z + dz * to);
                     return true;
                 }
-                if (Blocks.IsShape(block) && (!solid || world.IsSolid(hit)))
+                if (Body.Boxed(block) && (!solid || world.IsSolid(hit)))
                 {
                     Closest(hit, block, out float nearest, out int at);
                     if (nearest <= reach)
@@ -362,7 +365,7 @@ namespace Glubina.Core
                         return true;
                     }
                 }
-                else if (world.Contains(hit) && (solid ? Blocks.IsSolid(block) && !Blocks.IsShape(block) : block != Block.Air))
+                else if (world.Contains(hit) && (solid ? Blocks.IsSolid(block) && !Body.Boxed(block) : block != Block.Air))
                 {
                     aim.Hit = hit;
                     (aim.X, aim.Y, aim.Z) = (x + dx * t, y + dy * t, z + dz * t);

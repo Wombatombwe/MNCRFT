@@ -230,6 +230,8 @@ namespace Glubina.Core
         /// <param name="side">The side that is hit, see <see cref="Aim.Side"/>.</param>
         public bool Mine(Cell c, float seconds, int side = 2)
         {
+            // A tree is one thing, wherever it is hit.
+            c = Trees.Foot(World, c);
             Block block = World.Get(c);
             if (State != RunState.Playing || !CanBreak(block) || (block == Block.Heart && !HeartFree))
             {
@@ -249,22 +251,34 @@ namespace Glubina.Core
             StopMining();
             Block thing = World.Thing(c);
             float hardness = World.Hardness(c);
+            push = Facing;
+            if (push.x == 0f && push.z == 0f && side != 2 && side != 3) push = (side == 0 ? -1f : side == 1 ? 1f : 0f, side == 4 ? -1f : side == 5 ? 1f : 0f);
             Break(c, block);
+            push = default;
             Broken?.Invoke(c, block, false);
             Widely(c, thing, hardness, side);
             return true;
         }
 
+        /// <summary>Where the player looks along the ground: a tree falls away from him.</summary>
+        public (float x, float z) Facing;
+        // The same for what is being broken right now.
+        (float x, float z) push;
+
         /// <summary>Raised when the player has broken a block, by hand or with a blast.</summary>
         internal event Action<Cell, Block, bool> Broken;
 
         /// <summary>Breaks a block with an explosion. Only rock and earth the pickaxe could take, never what holds or lights a mine.</summary>
-        internal bool Blast(Cell c)
+        /// <param name="from">The middle of the blast: trees fall away from it.</param>
+        internal bool Blast(Cell c, Cell? from = null)
         {
+            c = Trees.Foot(World, c);
             Block block = World.Get(c);
             if (State != RunState.Playing || !World.Contains(c) || !CanMine(block)) return false;
             if (block == Block.Heart || block == Block.Hearth || block == Block.Vault || block == Block.Support || block == Block.Torch || block == Block.Chest || block == Block.Pump || Blocks.IsTrap(block) || Blocks.IsMachine(block)) return false;
+            if (from is Cell middle) push = (c.X - middle.X, c.Z - middle.Z);
             Break(c, block);
+            push = default;
             Broken?.Invoke(c, block, true);
             return true;
         }
@@ -277,6 +291,11 @@ namespace Glubina.Core
             // The first pull takes only the berries.
             if (Pick(c)) return;
             Taking?.Invoke(c);
+            if (Blocks.IsTree(block))
+            {
+                Chop(c, false);
+                return;
+            }
             Block thing = World.Thing(c);
             if (block == Block.Bed || block == Block.BedHead)
             {
@@ -292,6 +311,7 @@ namespace Glubina.Core
             }
             // Nothing that needs a floor can hang in the air.
             Block above = World.Get(c.Up);
+            if (above == Block.Tree || above == Block.Stump) Chop(c.Up, true);
             if (Blocks.NeedsFloor(above))
             {
                 if (Pick(c.Up)) above = Block.Bush;
@@ -311,6 +331,35 @@ namespace Glubina.Core
             // Gold calls to ore: now and then there is twice as much of it.
             else if (!Blocks.IsLeaves(block)) items[(int)thing] += IsRich(block) && (c.GetHashCode() & 3) == 0 && Suited(Mail.Gold) ? 2 : 1;
             if (block == Block.Heart) State = RunState.Won;
+        }
+
+        /// <summary>Fells a tree or digs out a stump. Dug out from below, a tree takes its stump along.</summary>
+        void Chop(Cell c, bool below)
+        {
+            Block block = World.Get(c);
+            TreeInfo info = Trees.InfoAt(World, c);
+            TreeKind kind = Trees.KindAt(World, c);
+            Block wood = World.Thing(c), seed = Trees.Seed(kind);
+            if (info.Branches > 0)
+            {
+                // There is no wood in a young one yet, only branches.
+                int left = Math.Max(1, info.Branches / 3);
+                items[(int)Block.Branch] += block == Block.Stump ? left : block != Block.Tree ? 1 : below ? info.Branches : info.Branches - left;
+                if (block == Block.Tree) Trees.Fell(World, c, push.x, push.z, below);
+                else World.Set(c, Block.Air);
+                return;
+            }
+            int stump = Math.Max(1, info.Logs / 3);
+            if (block == Block.Tree)
+            {
+                items[(int)wood] += below ? info.Logs : Math.Max(1, info.Logs - stump);
+                items[(int)Block.Berries] += info.Fruit;
+                if (seed != Block.Air) items[(int)seed]++;
+                Trees.Fell(World, c, push.x, push.z, below);
+                return;
+            }
+            items[(int)wood] += block == Block.Stump ? stump : 1;
+            World.Set(c, Block.Air);
         }
 
         // The place decides the find, so reloading a save cannot reroll it.
@@ -407,8 +456,21 @@ namespace Glubina.Core
             }
         }
 
+        /// <summary>Why the last sapling could not be planted, and whose place it was.</summary>
+        public Planting Refused { get; private set; }
+        public TreeKind Neighbour { get; private set; }
+        /// <summary>Raised when the player has planted a sapling.</summary>
+        internal event Action<Cell> Planted;
+
+        bool Refuse(Planting why)
+        {
+            Refused = why;
+            return false;
+        }
+
         bool Put(Cell c, Block item, int pose, Cell feet)
         {
+            Refused = Planting.Fine;
             Block block = Blocks.Base(item);
             if (State != RunState.Playing || block == Block.Air || block == Block.Heart || block == Block.Vault || Blocks.IsItem(block)) return false;
             if (!World.Contains(c) || World.Get(c) != Block.Air || Count(item) == 0) return false;
@@ -416,15 +478,27 @@ namespace Glubina.Core
             // Aimed at the wall, a door still stands on the ground.
             if (block == Block.Door && !World.IsSolid(c.Down)) c = c.Down;
             if (block == Block.Door && (!World.Contains(c.Up) || World.Get(c) != Block.Air || World.Get(c.Up) != Block.Air || c.Up.Equals(feet) || c.Equals(feet) || c.Equals(feet.Up))) return false;
+            // First of all, so that whoever plants is always told what ground it needs.
+            if (Blocks.IsSapling(item) && !Grove.Suits(Trees.KindOf(item), World.Get(c.Down))) return Refuse(Planting.NoSoil);
             if (Blocks.NeedsFloor(block) && Blocks.IsMachine(World.Get(c.Down))) return false;
             if (Blocks.NeedsFloor(block) && (!World.IsSolid(c.Down) || World.Water(c) > 1)) return false;
             if (Blocks.IsPlant(block) && !Generator.IsSoil(World.Get(c.Down))) return false;
+            if (Blocks.IsSapling(item))
+            {
+                TreeKind kind = Trees.KindOf(item);
+                if (Grove.Crowding(World, c, kind) is Cell other)
+                {
+                    Neighbour = Trees.KindAt(World, other);
+                    return Refuse(Planting.TooClose);
+                }
+            }
             if (!TouchesSolid(c)) return false;
             Cell head = c + Cell.Sideways[pose & 3];
             if (block == Block.Bed && (!World.Contains(head) || World.Get(head) != Block.Air || head.Equals(feet) || head.Equals(feet.Up))) return false;
             items[(int)item]--;
             if (block == Block.Hearth) World.Hearth = c;
             World.SetThing(c, item, pose);
+            if (block == Block.Sapling) Planted?.Invoke(c);
             if (block == Block.Door) World.Set(c.Up, Block.DoorTop, World.Look(c));
             if (block == Block.Bed) World.Set(head, Block.BedHead, World.Look(c));
             return true;

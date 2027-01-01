@@ -8,7 +8,7 @@ namespace Glubina
     /// <summary>Turns input into movement and digging, and animates the camera and the hands.</summary>
     public sealed class Player : MonoBehaviour
     {
-        const float WalkSpeed = 4.3f, RunSpeed = 6.2f, Reach = 4.6f, MouseSpeed = 0.09f;
+        const float WalkSpeed = 4.3f, RunSpeed = 6.2f, GuardPace = 0.55f, ReelPace = 0.35f, Buffer = 0.25f, Reach = 4.6f, MouseSpeed = 0.09f;
 
         Run run;
         Siege siege;
@@ -46,6 +46,9 @@ namespace Glubina
         float lampAside, breath;
         float yaw, pitch, walked, stepAt, digSoundIn, smoothY, sitting;
         Vector2 velocity;
+        /// <summary>A key pressed a moment too early still counts.</summary>
+        float rollWish, blowWish;
+        bool rolled;
 
         /// <summary>The movements of the tool or weapon in the hand.</summary>
         internal ArmPlay Wielding => play;
@@ -166,7 +169,8 @@ namespace Glubina
         {
             Block held = run.Bag.Held;
             Arm? arm = run.Arm;
-            string model = Pieces.Has(held) ? "Piece" + (int)held : Pictures.Model(held), wanted = held == Block.Air ? "" : arm is Arm it ? $"Arm {it.Kind} {it.Ore} {it.Own}" : model ?? view.Style + held;
+            GameObject wood = view.Woods.Model(held);
+            string model = wood || Pieces.Has(held) ? "Piece" + (int)held : Pictures.Model(held), wanted = held == Block.Air ? "" : arm is Arm it ? $"Arm {it.Kind} {it.Ore} {it.Own}" : model ?? view.Style + held;
             if (shownTool == wanted) return;
             shownTool = wanted;
             if (tool) Destroy(tool);
@@ -196,7 +200,7 @@ namespace Glubina
                 person.Give(tool, true, Vector3.zero, 0.36f);
                 return;
             }
-            GameObject made = Instantiate(Pieces.Has(held) ? Pieces.Now.Model(held) : Art.Load<GameObject>("Models/" + model), tool.transform);
+            GameObject made = Instantiate(wood ? wood : Pieces.Has(held) ? Pieces.Now.Model(held) : Art.Load<GameObject>("Models/" + model), tool.transform);
             made.SetActive(true);
             HoldThing(held, made);
             if (Grip(held) is Vector3 at)
@@ -226,7 +230,7 @@ namespace Glubina
                 if (all.size == Vector3.zero) all = part.bounds;
                 else all.Encapsulate(part.bounds);
             made.transform.position -= all.center;
-            bool tall = held == Block.Torch || held == Block.Door;
+            bool tall = held == Block.Torch || held == Block.Door || held == Block.Branch || Blocks.IsSapling(held);
             float size = (tall ? 0.42f : 0.27f) / Mathf.Max(all.size.x, all.size.y, all.size.z);
             Hold(new Vector3(0.48f, tall ? -0.36f : -0.4f, 0.8f), new Vector3(tall ? 6f : 4f, 32f, tall ? -8f : 0f), size);
         }
@@ -247,11 +251,17 @@ namespace Glubina
             if (keys == null || mouse == null) return;
 
             Vector2 look = busy ? Vector2.zero : mouse.delta.ReadValue() * (MouseSpeed * Settings.Now.mouse / 100f);
-            yaw += look.x;
-            pitch = Mathf.Clamp(pitch + (Settings.Now.invert ? look.y : -look.y), -89f, 89f);
+            if (!busy && !HandsBusy && mouse.middleButton.wasPressedThisFrame) Watch();
+            if (siege.Locked is Enemy foe && !busy) Follow(foe, seconds);
+            else
+            {
+                yaw += look.x;
+                pitch = Mathf.Clamp(pitch + (Settings.Now.invert ? look.y : -look.y), -89f, 89f);
+            }
 
             Vector2 wish = busy ? Vector2.zero : new Vector2(Axis(keys.dKey, keys.aKey), Axis(keys.wKey, keys.sKey));
-            float speed = (keys.leftShiftKey.isPressed ? RunSpeed : WalkSpeed) * (run.Hero == Hero.Archer ? 1.1f : 1f) * siege.Pace;
+            bool hurries = keys.leftShiftKey.isPressed && wish != Vector2.zero && !siege.Guarding && siege.Reeling <= 0f && !siege.Rolling && siege.Riding == null && siege.Sprint(body, seconds);
+            float speed = (hurries ? RunSpeed : WalkSpeed) * (siege.Reeling > 0f ? ReelPace : siege.Guarding ? GuardPace : 1f) * (run.Hero == Hero.Archer ? 1.1f : 1f) * siege.Pace;
             float angle = yaw * Mathf.Deg2Rad;
             wish = Vector2.ClampMagnitude(wish, 1f) * speed;
             wish = new Vector2(wish.x * Mathf.Cos(angle) + wish.y * Mathf.Sin(angle), wish.y * Mathf.Cos(angle) - wish.x * Mathf.Sin(angle));
@@ -261,10 +271,14 @@ namespace Glubina
                 siege.Drive(way.x, way.y);
                 wish = velocity = Vector2.zero;
             }
-            velocity = Vector2.Lerp(velocity, wish, 1f - Mathf.Exp(-seconds * (body.Grounded ? 14f : 4f)));
+            Duel(keys, mouse, busy, wish, angle, seconds);
+            // A roll ends where the rules say, without sliding on.
+            if (rolled && !siege.Rolling) velocity = wish;
+            rolled = siege.Rolling;
+            velocity = rolled ? new Vector2(siege.RollX, siege.RollZ) : Vector2.Lerp(velocity, wish, 1f - Mathf.Exp(-seconds * (body.Grounded ? 14f : 4f)));
 
             float x = body.X, z = body.Z;
-            if (siege.Riding == null) body.Step(velocity.x, velocity.y, !busy && keys.spaceKey.isPressed, seconds);
+            if (siege.Riding == null) body.Step(velocity.x, velocity.y, !busy && !siege.Rolling && keys.spaceKey.isPressed, seconds);
             if (body.LandingDamage > 0f) run.Land(body.LandingDamage);
             if (body.Grounded && siege.Riding == null) walked += new Vector2(body.X - x, body.Z - z).magnitude;
             if (walked >= stepAt)
@@ -283,7 +297,7 @@ namespace Glubina
             if (!busy)
             {
                 Aim();
-                if (HandsBusy)
+                if (HandsBusy || siege.Rolling || siege.Reeling > 0f)
                 {
                     run.StopMining();
                     coming = false;
@@ -314,6 +328,65 @@ namespace Glubina
             }
         }
 
+        /// <summary>Rolls, guards and pushes blows aside.</summary>
+        void Duel(Keyboard keys, Mouse mouse, bool busy, Vector2 wish, float angle, float seconds)
+        {
+            bool free = !busy && !HandsBusy;
+            rollWish = !free ? 0f : keys.leftCtrlKey.wasPressedThisFrame ? Buffer : rollWish - seconds;
+            blowWish = !free ? 0f : mouse.leftButton.wasPressedThisFrame ? Buffer : blowWish - seconds;
+            var ahead = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
+            if (rollWish > 0f)
+            {
+                // Without a way to go it goes back, away from the blow.
+                Vector2 way = wish.sqrMagnitude > 0.01f ? wish : -ahead;
+                if (siege.Roll(body, way.x, way.y))
+                {
+                    rollWish = 0f;
+                    moves.RollWay = Mathf.Atan2(way.x, way.y) * Mathf.Rad2Deg;
+                    BreakOff();
+                }
+            }
+            bool armedForIt = run.Arm is Arm arm && arm.Group != ArmGroup.Shot;
+            if (free && keys.rKey.wasPressedThisFrame && armedForIt && siege.Parry(ahead.x, ahead.y))
+            {
+                BreakOff();
+                play.Parry();
+                sounds.Play("swing", null, 0.6f);
+            }
+            siege.Guard(free && armedForIt && !coming && mouse.rightButton.isPressed, ahead.x, ahead.y);
+            play.Guards = siege.Guarding;
+            if (siege.Guarding || siege.Rolling) gesturing = 0f;
+        }
+
+        /// <summary>A blow that has begun does not land.</summary>
+        void BreakOff()
+        {
+            coming = false;
+            run.StopMining();
+            play.Stop();
+        }
+
+        /// <summary>Keeps an enemy in view, or lets go of it.</summary>
+        void Watch()
+        {
+            bool had = siege.Locked != null;
+            if (siege.Lock(eyes.x, eyes.y, eyes.z, along.x, along.y, along.z)) sounds.Play("lever", null, 0.3f);
+            else if (!had) hud.Say("Рядом нет врага, за которым можно следить", 2f);
+        }
+
+        static Vector3 Middle(Enemy foe) => new Vector3(foe.Body.X, foe.MiddleY, foe.Body.Z);
+
+        /// <summary>The eyes go after an enemy, quickly but not at once.</summary>
+        void Follow(Enemy foe, float seconds)
+        {
+            Vector3 to = Middle(foe) - eyes;
+            var flat = new Vector2(to.x, to.z);
+            float soon = 1f - Mathf.Exp(-seconds * 12f);
+            // Someone right overhead or underfoot would only spin the picture.
+            if (flat.magnitude > 0.3f) yaw += Mathf.DeltaAngle(yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg) * soon;
+            pitch = Mathf.Clamp(Mathf.Lerp(pitch, -Mathf.Atan2(to.y, flat.magnitude) * Mathf.Rad2Deg * 0.8f + (sight == Sight3.Eyes ? 0f : 6f), soon), -70f, 70f);
+        }
+
         static float Axis(UnityEngine.InputSystem.Controls.KeyControl plus, UnityEngine.InputSystem.Controls.KeyControl minus) =>
             (plus.isPressed ? 1f : 0f) - (minus.isPressed ? 1f : 0f);
 
@@ -337,6 +410,7 @@ namespace Glubina
         {
             bool pressed = mouse.leftButton.isPressed;
             Vector3 from = eyes;
+            if (siege.Guarding && !mouse.leftButton.wasPressedThisFrame) pressed = false;
             if (!Arms.IsWeapon(run.Bag.Held))
             {
                 if (!pressed || !siege.Punch(from.x, from.y, from.z, along.x, along.y, along.z, out bool hitting)) return false;
@@ -369,7 +443,10 @@ namespace Glubina
                     if (run.Arm is Arm gun && Arms.IsGun(gun.Kind)) view.Flash(Muzzle, along, gun.Kind == ArmKind.Revolver || gun.Kind == ArmKind.Pistol ? 0.7f : gun.Kind == ArmKind.Musket ? 1f : 1.6f);
                 }
             }
+            pressed |= blowWish > 0f;
             if (!pressed) return coming;
+            // Breathless or still pushing a blow aside: the arm does not even rise.
+            if (!siege.Fit) return true;
             ArmInfo info = siege.Armed.Info;
             float every = siege.WeaponEvery, wind = info.Wind * every / info.Every;
             if (coming || thrown || siege.WeaponRest > wind || play.Reloading || play.Rise > 0.5f) return true;
@@ -379,7 +456,9 @@ namespace Glubina
                 hud.Say("Оружием породу не взять: возьми в руку кирку", 4f);
             }
             coming = true;
+            blowWish = 0f;
             gesturing = 0f;
+            play.Guards = false;
             play.Strike(siege.Blow, wind, every);
             return true;
         }
@@ -469,7 +548,7 @@ namespace Glubina
 
         void Dig(Mouse mouse, float seconds)
         {
-            if (!mouse.leftButton.isPressed || !found)
+            if (!mouse.leftButton.isPressed || !found || siege.Guarding)
             {
                 run.StopMining();
                 digSoundIn = 0f;
@@ -492,7 +571,11 @@ namespace Glubina
                 if (can) view.Burst(before, thing, 4);
                 else hud.Say(!free ? "Сердце не отдать, пока жив Хранитель" : block == Block.Site ? "Нажми E" : block == Block.Bedrock ? "Это не пробить" : run.CanMine(block) ? "Возьми в руку кирку" : "Нужна кирка получше");
             }
+            run.Facing = (along.x, along.z);
+            bool felled = block == Block.Tree || Blocks.IsTree(block) && run.World.Get(Trees.Foot(run.World, hit)) == Block.Tree;
             if (!run.Mine(hit, seconds, aim.Side)) return;
+            // A falling tree has sounds of its own.
+            if (felled) return;
             sounds.Play("break", WorldView.Centre(hit));
             view.Burst(hit, thing, 18);
             if (block == Block.Chest) hud.Say("В сундуке припасы: руда, факелы и опоры");
@@ -516,6 +599,7 @@ namespace Glubina
             {
                 thrust = 1f;
                 sounds.Play("place", WorldView.Centre(before));
+                if (Blocks.IsSapling(held)) hud.Say($"Посажено. Через {Hud.Days(Grove.DaysForAnAge)} подрастёт, через {Hud.Days(Grove.DaysForAnAge * 3f)} станет взрослым", 4f);
                 if (held == Block.Hearth) hud.Say("Теперь твой дом здесь: сюда вернёт рог, здесь очнёшься после смерти", 6f);
             }
             else if (food) Eat(held);
@@ -523,7 +607,9 @@ namespace Glubina
             else if (found)
             {
                 sounds.Play("deny", null, 0.5f);
-                if (held == Block.Torch && run.World.Water(before) > 1) hud.Say("Под водой факел не горит");
+                if (run.Refused == Planting.NoSoil) hud.Say(Hud.Soil(Trees.KindOf(held)), 4f);
+                else if (run.Refused == Planting.TooClose) hud.Say($"Слишком близко к другому дереву ({Hud.Name(run.Neighbour).ToLowerInvariant()}): когда вырастут, им не хватит места. Отойди подальше", 5f);
+                else if (held == Block.Torch && run.World.Water(before) > 1) hud.Say("Под водой факел не горит");
                 else if (Blocks.IsItem(held)) hud.Say(Hud.Describe(held, run).title + ": " + Hud.Describe(held, run).text.ToLowerInvariant(), 3f);
             }
         }
@@ -557,10 +643,19 @@ namespace Glubina
             // The camera itself never sways or shakes, only the hands do.
             float bob = Mathf.Sin(walked * 3.3f) * 0.035f * Mathf.Clamp01(velocity.magnitude / WalkSpeed);
             eyes = new Vector3(body.X, smoothY + Body.EyeHeight - sitting, body.Z);
+            moves.Roll = siege.RollPart;
+            moves.Reel = Mathf.MoveTowards(moves.Reel, siege.Reeling > 0f ? 1f : 0f, Time.deltaTime * 6f);
+            // From the eyes a roll is only a dive: nobody likes to see the world turn over.
+            if (sight == Sight3.Eyes) eyes.y -= 0.65f * Mathf.Sin(moves.Roll * Mathf.PI);
             Quaternion gaze = Quaternion.Euler(pitch, yaw, 0f);
             along = gaze * Vector3.forward;
             if (sight == Sight3.Eyes) eye.transform.SetPositionAndRotation(eyes, gaze);
             else StepAway(gaze);
+            Enemy foe = siege.Locked;
+            // What is struck by hand goes at the one who is watched, wherever the camera stands.
+            if (foe != null && run.Arm?.Group == ArmGroup.Melee) along = (Middle(foe) - eyes).normalized;
+            Vector3 there = foe == null ? default : eye.WorldToViewportPoint(Middle(foe) + Vector3.up * (foe.Body.Height * 0.55f + 0.15f));
+            hud.Watch(shown ? foe : null, there.z > 0f ? new Vector2(there.x, there.y) : (Vector2?)null, Time.deltaTime);
             recoil = Mathf.MoveTowards(recoil, 0f, Time.deltaTime * 5f);
             thrust = Mathf.MoveTowards(thrust, 0f, Time.deltaTime * 4.5f);
             rise = Mathf.MoveTowards(rise, 0f, Time.deltaTime * 6f);
@@ -570,7 +665,7 @@ namespace Glubina
             // The lamp makes room when both hands are needed.
             lampAside = Mathf.MoveTowards(lampAside, armed != null && (play.Motion.Left != null || armed.Twin) ? 1f : 0f, Time.deltaTime * 8f);
             lamp.localPosition = new Vector3(-0.47f, -0.42f - 0.5f * lampAside * lampAside, 0.78f);
-            hand.localPosition = new Vector3(Mathf.Sin(walked * 1.65f) * 0.012f, -Mathf.Abs(bob) * 0.6f, 0f);
+            hand.localPosition = new Vector3(Mathf.Sin(walked * 1.65f) * 0.012f, -Mathf.Abs(bob) * 0.6f - 0.28f * Mathf.Sin(moves.Roll * Mathf.PI), 0f);
 
             Cell head = body.Feet.Up;
             float sky = run.Light.Sky(head) / 15f, light = run.Light.Lamp(head) / 15f;
@@ -629,19 +724,41 @@ namespace Glubina
         void StepAway(Quaternion gaze)
         {
             bool front = sight == Sight3.Front;
-            Quaternion turn = front ? Quaternion.Euler(-pitch, yaw + 180f, 0f) : gaze;
-            Vector3 beside = eyes + (front ? Vector3.down * 0.15f : gaze * new Vector3(0.45f, 0.12f, 0f)), back = turn * Vector3.back;
-            if (!Free(beside)) beside = eyes;
-            float free = 0f, most = front ? 2.8f : 3.3f;
+            // In a fight hand to hand it stands farther aside and looks across, so that the player does not hide the enemy.
+            fencing = Mathf.MoveTowards(fencing, !front && Fences() ? 1f : 0f, Time.deltaTime * 2.5f);
+            float aside = Mathf.SmoothStep(0f, 1f, fencing);
+            Quaternion turn = front ? Quaternion.Euler(-pitch, yaw + 180f, 0f) : Quaternion.Euler(pitch + 4f * aside, yaw - Across * aside, 0f);
+            Vector3 back = turn * Vector3.back, off = front ? Vector3.down * 0.15f : gaze * Vector3.Lerp(new Vector3(0.45f, 0.12f, 0f), new Vector3(1.4f, 0.6f, 0f), aside);
+            // By a wall there is less room.
+            float room = 1f;
+            while (room > 0f && !Free(eyes + off * room)) room -= 0.125f;
+            roomy = room < roomy ? room : Mathf.MoveTowards(roomy, room, Time.unscaledDeltaTime * 3f);
+            Vector3 beside = eyes + off * Mathf.Max(0f, roomy);
+            float free = 0f, most = front ? 2.8f : Mathf.Lerp(3.3f, 2.4f, aside);
             while (free < most && Free(beside + back * (free + 0.25f))) free += 0.1f;
             far = free < far ? free : Mathf.MoveTowards(far, free, Time.unscaledDeltaTime * 9f);
             eye.transform.SetPositionAndRotation(beside + back * far, turn);
-            if (front) return;
+            // A blow goes where the player looks, not where the camera does.
+            if (front || aside > 0.5f) return;
             // The hand goes where the middle of the picture shows, not beside it.
             Vector3 seen = eye.transform.position;
             Vector3 aimed = Glubina.Core.Sight.Find(run.World, seen.x, seen.y, seen.z, along.x, along.y, along.z, far + Reach, out Aim there)
                 ? seen + along * Mathf.Max(far + 0.6f, Vector3.Dot(WorldView.Centre(there.Hit) - seen, along)) : seen + along * (far + Reach);
             along = (aimed - eyes).normalized;
+        }
+
+        const float Across = 14f, FenceReach = 7f;
+        /// <summary>0..1: how far the camera has gone aside for a fight, and how much of that the walls allow.</summary>
+        float fencing, roomy = 1f;
+
+        /// <summary>A weapon for close quarters is in the hand, and there is somebody to use it on.</summary>
+        bool Fences()
+        {
+            if (run.Arm?.Group != ArmGroup.Melee) return false;
+            if (siege.Locked != null || siege.Training) return true;
+            foreach (Enemy enemy in siege.Enemies)
+                if (enemy.Health > 0f && !enemy.Asleep && (Middle(enemy) - eyes).sqrMagnitude < FenceReach * FenceReach) return true;
+            return false;
         }
 
         bool Free(Vector3 at)

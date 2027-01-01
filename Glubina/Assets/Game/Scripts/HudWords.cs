@@ -307,8 +307,10 @@ namespace Glubina
             if (Blocks.IsArm(item)) return Describe(run.ArmOf(item).Value, run, Fights);
             if (Blocks.IsArmour(item)) return (PieceNames[(int)Armours.MailOf(item)][(int)Armours.SlotOf(item)], $"Защита +{Armours.Guard(item)}%\nВесь набор: {Lower(Boon(Armours.MailOf(item)))}");
             if (Blocks.IsThing(item)) return (Shape(Blocks.Base(item)).title + " " + From(Blocks.StuffOf(item)), Shape(Blocks.Base(item)).text);
+            if (Blocks.IsSapling(item)) return Sapling(Trees.KindOf(item));
             switch (item)
             {
+                case Block.Branch: return ("Ветка", "Остаётся от молодых деревьев, одна и та же от любого. Пока просто лежит в сумке");
                 case Block.Sand: return ("Песок", "Из песка с углём выходит стекло");
                 case Block.Sandstone: return ("Песчаник", "Тёплый камень пустыни. Из него делают песчаный кирпич");
                 case Block.Clay: return ("Обожжённая глина", "Рыжая и крепкая");
@@ -481,12 +483,12 @@ namespace Glubina
         /// <summary>What the mouse does with a thing in the hand.</summary>
         public static string Use(Block item) =>
             Arms.IsTool(item) ? "Левая кнопка — копать" : Arms.IsWeapon(item) ? "Левая кнопка — бить" : item == Block.Mushroom ? "Правая кнопка — посадить или съесть"
-            : Blocks.IsArmour(item) ? "Правая кнопка — надеть"
+            : Blocks.IsSapling(item) ? "Правая кнопка — посадить" : Blocks.IsArmour(item) ? "Правая кнопка — надеть"
             : Run.Meal(item).food > 0f ? "Правая кнопка — съесть" : Blocks.IsItem(item) && item != Block.Cart || item == Block.Heart || item == Block.Vault ? "" : "Правая кнопка — поставить";
 
         public static string Kind(Block item) =>
             Arms.IsTool(item) ? "Инструмент" : Arms.IsWeapon(item) ? "Оружие" : Blocks.IsArmour(item) ? "Броня" : Run.Meal(item).food > 0f ? "Еда" : Blocks.IsTrap(item) ? "Ловушка"
-            : Blocks.IsMachine(item) || item == Block.Pump || item == Block.Cart ? "Механизм" : item == Block.Hearth || item == Block.Heart ? "Особое" : Bag.IsStuff(item) ? "Припас" : "Постройка";
+            : Blocks.IsMachine(item) || item == Block.Pump || item == Block.Cart ? "Механизм" : item == Block.Hearth || item == Block.Heart ? "Особое" : Blocks.IsSapling(item) ? "Саженец" : Bag.IsStuff(item) ? "Припас" : "Постройка";
 
         static readonly string[][] PieceNames =
         {
@@ -497,6 +499,29 @@ namespace Glubina
             new[] { "Кристальный шлем", "Кристальный панцирь", "Кристальные поножи", "Кристальные сапоги" },
             new[] { "Базальтовый шлем", "Базальтовый панцирь", "Базальтовые поножи", "Базальтовые сапоги" }
         };
+
+        /// <summary>A tree by name, and its sapling after the word for it.</summary>
+        static readonly (string name, string of)[] TreeNames =
+        {
+            ("Дерево", ""), ("Дуб", "дуба"), ("Золотой дуб", "золотого дуба"), ("Дуб-великан", "дуба-великана"), ("Берёза", "берёзы"), ("Золотая берёза", "золотой берёзы"), ("Клён", "клёна"), ("Вишня", "вишни"),
+            ("Акация", "акации"), ("Ива", "ивы"), ("Ель", "ели"), ("Заснеженная ель", "заснеженной ели"), ("Секвойя", "секвойи"), ("Пальма", "пальмы"), ("Кактус", "кактуса"), ("Сухое дерево", "сухого дерева"),
+            ("Обгоревшее дерево", "обгоревшего дерева"), ("Бамбук", "бамбука"), ("Фонарное дерево", "фонарного дерева"), ("Молодой дуб", ""), ("Молодая вишня", "")
+        };
+
+        public static string Name(TreeKind kind) => TreeNames[(int)kind].name;
+
+        /// <summary>Where a sapling may be planted.</summary>
+        public static string Soil(TreeKind kind) => kind == TreeKind.Cactus ? "Кактус сажают только на песок" : kind == TreeKind.Palm ? "Пальму сажают только на землю или на песок" : "Сажают только на землю: трава, земля, грязь, грибница";
+
+        static (string title, string text) Sapling(TreeKind kind)
+        {
+            if ((int)kind >= TreeNames.Length) return ("", "");
+            int room = Mathf.CeilToInt(Trees.Info(kind).Wide);
+            return ("Саженец " + TreeNames[(int)kind].of, $"{Soil(kind)}. За {Days(Grove.DaysForAnAge * 3f)} вырастет. Взрослому нужно {room} {Plural(room, "блок", "блока", "блоков")} вокруг: другое дерево рядом не даст посадить, а под крышей он не растёт");
+        }
+
+        /// <summary>Days of the game in words.</summary>
+        public static string Days(float days) => days == Mathf.Round(days) ? $"{days:0} {Plural((int)days, "день", "дня", "дней")}" : $"{days:0.#} дня";
 
         public static string Name(Mail mail) => mail switch
         {
@@ -569,6 +594,7 @@ namespace Glubina
             EnemyKind.Sporeling => "Споровик",
             EnemyKind.Shardling => "Осколочник",
             EnemyKind.Frostling => "Стужень",
+            EnemyKind.Skeleton => "Скелет-воин",
             _ => "Тлеющий"
         };
 
@@ -590,6 +616,7 @@ namespace Glubina
             EnemyKind.Sporeling => "Споровик! Вокруг него и после его гибели висят ядовитые споры. Не стой в них",
             EnemyKind.Shardling => "Осколочник! Возьми кирку. Погибая, разлетается осколками: отскочи",
             EnemyKind.Frostling => "Стужень! От его льда ноги не идут. Подбирайся из-за укрытий",
+            EnemyKind.Skeleton => "Скелет-воин! Клинок блеснёт перед ударом — тогда и парируй (R)",
             EnemyKind.Emberling => "Тлеющий! Поджигает ударом. Вода потушит тебя и погубит его",
             _ => ""
         };

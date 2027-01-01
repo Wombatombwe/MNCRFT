@@ -120,6 +120,7 @@ namespace Glubina.Core
                 case Block.SilverOre:
                 case Block.RubyOre:
                 case Block.EmeraldOre:
+                case Block.Branch:
                 case Block.Bush: return true;
                 default: return Blocks.IsArmour(item);
             }
