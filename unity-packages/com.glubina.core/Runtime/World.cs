@@ -402,6 +402,7 @@ namespace Glubina.Core
             if (IsCane(c)) return Block.Bamboo;
             if (block == Block.Sapling) return Trees.Seed(Trees.KindOf(Look(c)));
             if (block == Block.Crop) return Crops.Seed(Crops.KindOf(Look(c)));
+            if (block == Block.Glazing) return Glazing.Item(Glazing.PartOf(Look(c)));
             if (Blocks.IsTree(block)) return Blocks.Item(Trees.Info(Trees.KindAt(this, c)).Wood);
             return Blocks.HasStuff(block) ? Blocks.Of(item, Shapes.StuffOf(Look(c))) : item;
         }
@@ -410,7 +411,7 @@ namespace Glubina.Core
         public bool IsSolid(Cell c)
         {
             Block block = Get(c);
-            return Blocks.IsSolid(block) && !(Blocks.IsShape(block) && Shapes.IsLow(block, Look(c)));
+            return Blocks.IsSolid(block) && !(Blocks.IsShape(block) && Shapes.IsLow(block, Look(c))) && !(block == Block.Glazing && Glazing.IsOpenDoor(Look(c)));
         }
 
         /// <summary>Whether there is something low in a cell to stand on: half a block, a stair, a bench.</summary>
@@ -424,13 +425,13 @@ namespace Glubina.Core
         public bool Bears(Cell feet) => IsSolid(feet.Down) || IsLow(feet) || Get(feet.Down) == Block.Stairs;
 
         /// <summary>Whether a cell keeps the rain off what is below it.</summary>
-        public bool Covers(Cell c) => Blocks.IsSolid(Get(c));
+        public bool Covers(Cell c) => Blocks.IsSolid(Get(c)) && !(Get(c) == Block.Glazing && Glazing.IsOpenVent(Look(c)));
 
         /// <summary>Whether water and gas cannot get into a cell.</summary>
         internal bool Dams(Cell c)
         {
             Block block = Get(c);
-            return Blocks.IsSolid(block) && !Shapes.IsLoose(block);
+            return Blocks.IsSolid(block) && !Shapes.IsLoose(block) && !(block == Block.Glazing && Glazing.IsOpenDoor(Look(c)));
         }
 
         /// <summary>How long what stands in a cell holds.</summary>
@@ -565,7 +566,7 @@ namespace Glubina.Core
         public const float Surface = 0.9f;
 
         /// <summary>Puts down a thing as it is carried, in some pose.</summary>
-        internal bool SetThing(Cell c, Block item, int pose = 0) => Set(c, Blocks.Base(item), Blocks.IsSapling(item) ? Trees.Look(Trees.KindOf(item), TreeAge.Sapling) : Crops.Sown(item) != CropKind.None ? Crops.Look(Crops.Sown(item), CropStage.Planted) : Blocks.IsThing(item) ? Shapes.Look(Blocks.StuffOf(item), pose) : (ushort)0);
+        internal bool SetThing(Cell c, Block item, int pose = 0) => Glazing.IsItem(item) ? Set(c, Block.Glazing, pose == 0 ? Glazing.Look(Glazing.PartOf(item), 0) : (ushort)pose) : Set(c, Blocks.Base(item), Blocks.IsSapling(item) ? Trees.Look(Trees.KindOf(item), TreeAge.Sapling) : Crops.Sown(item) != CropKind.None ? Crops.Look(Crops.Sown(item), CropStage.Planted) : Blocks.IsThing(item) ? Shapes.Look(Blocks.StuffOf(item), pose) : (ushort)0);
 
         public bool Set(Cell c, Block block, ushort look = 0)
         {

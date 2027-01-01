@@ -160,6 +160,13 @@ namespace Glubina
         /// <summary>Shapes made of a stuff have a sheet of their own, see <see cref="Things"/>.</summary>
         public static void Put(RawImage image, int picture)
         {
+            if (Glazing.IsItem((Block)picture))
+            {
+                // By the numbers of Pane: tools/BlenderScripts/greenhouse.py drew them.
+                image.texture = Art.Load<Texture2D>("Textures/greenhouse_items");
+                image.uvRect = new Rect((int)Glazing.PartOf((Block)picture) / 8f, 0f, 1f / 8f, 1f);
+                return;
+            }
             if (picture >= Blocks.FirstCrop)
             {
                 // All of the fields: tools/BlenderScripts/crops.py drew them. Harvests by their numbers, then seeds, then tools and food for plants.
@@ -234,6 +241,7 @@ namespace Glubina
             if (Blocks.IsArmour(item)) return Mails[(int)Armours.MailOf(item)];
             if (Run.Meal(item).food > 0f) return new Color(0.5f, 0.85f, 0.3f, 0.3f);
             if (Blocks.IsSapling(item) || Crops.Sown(item) != CropKind.None || item == Block.Compost) return new Color(0.45f, 0.85f, 0.35f, 0.26f);
+            if (Glazing.IsItem(item)) return new Color(0.9f, 0.6f, 0.3f, 0.16f);
             if (item == Block.EtherFeed) return new Color(1f, 0.6f, 0.15f, 0.4f);
             if (Blocks.IsWork(item)) return new Color(0.9f, 0.6f, 0.3f, 0.16f);
             if (Blocks.IsTrap(item)) return new Color(1f, 0.34f, 0.2f, 0.32f);

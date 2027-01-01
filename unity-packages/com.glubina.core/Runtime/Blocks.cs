@@ -119,7 +119,10 @@ namespace Glubina.Core
 
         CopperOre = 92,
         GoldOre = 93,
-        // 94 to 127 are tiles of the atlas that are no blocks.
+        /// <summary>A part of a greenhouse; which one and how it stands is in the second byte of the cell, see <see cref="Core.Glazing"/>.</summary>
+        Glazing = 127,
+
+        // 94 to 126 are tiles of the atlas that are no blocks.
 
         // Shapes. What they are made of and how they stand is in the second byte of the cell.
         /// <summary>A whole block of a stuff that has no block of its own.</summary>
@@ -437,13 +440,14 @@ namespace Glubina.Core
             new BlockInfo(true, 1f, 0)
         };
 
-        static readonly BlockInfo SaplingInfo = new BlockInfo(false, 0.1f, 0), TilledInfo = new BlockInfo(true, 0.45f, 0), CropInfo = new BlockInfo(false, 0.1f, 0);
+        static readonly BlockInfo SaplingInfo = new BlockInfo(false, 0.1f, 0), TilledInfo = new BlockInfo(true, 0.45f, 0), CropInfo = new BlockInfo(false, 0.1f, 0), GlazingInfo = new BlockInfo(true, 0.35f, 0);
 
         public static BlockInfo Info(Block block)
         {
             if (block == Block.Sapling) return SaplingInfo;
             if (block == Block.Tilled) return TilledInfo;
             if (block == Block.Crop) return CropInfo;
+            if (block == Block.Glazing) return GlazingInfo;
             if (IsTree(block)) return TreeInfos[block - Block.Tree];
             if (IsNature(block)) return NatureInfos[block <= Block.EmeraldOre ? block - Block.Maple : block - Block.RedLeaves + (Block.EmeraldOre - Block.Maple + 1)];
             if (IsWork(block)) return WorkInfos[block <= Block.Grate ? block - Block.RedBricks : block - Block.RustPlates + (Block.Grate - Block.RedBricks + 1)];
@@ -498,6 +502,7 @@ namespace Glubina.Core
             int i = (int)item;
             if (IsSapling(item)) return Block.Sapling;
             if (i > FirstCrop && Crops.Sown(item) != CropKind.None) return Block.Crop;
+            if (Glazing.IsItem(item)) return Block.Glazing;
             if (!IsThing(item)) return item;
             int shape = (i - (i >= FirstMore ? FirstMore : FirstThing)) / Stuffs.Row;
             return shape == DoorThing ? Block.Door : shape == HatchThing ? Block.Hatch : (Block)((int)Block.Cube + shape);
@@ -560,7 +565,7 @@ namespace Glubina.Core
         /// <summary>The lower half of the door a cell belongs to, or the cell itself.</summary>
         public static Cell LowerDoor(Cell c, Block block) => block == Block.DoorTop || block == Block.OpenDoorTop ? c.Down : c;
         /// <summary>Fills its cell, so that it hides what is behind it and stops light. Things drawn as models do not.</summary>
-        public static bool IsOpaque(Block block) => IsSolid(block) && block != Block.Site && block != Block.Pump && !IsTrap(block) && !IsMachine(block) && !IsTree(block) && (!IsShape(block) || block == Block.Cube);
+        public static bool IsOpaque(Block block) => IsSolid(block) && block != Block.Glazing && block != Block.Site && block != Block.Pump && !IsTrap(block) && !IsMachine(block) && !IsTree(block) && (!IsShape(block) || block == Block.Cube);
         /// <summary>Light falls on it but goes no further. Of the shapes only those a roof is made of do that.</summary>
         internal static bool Shades(Block block) => block == Block.Slab || block == Block.Stairs;
     }

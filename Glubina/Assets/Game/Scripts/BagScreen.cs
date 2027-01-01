@@ -24,6 +24,7 @@ namespace Glubina
             ("build", "Постройки", new[] { Recipe.Supports, Recipe.Planks, Recipe.Door, Recipe.Hatches, Recipe.Bricks, Recipe.Shingles, Recipe.Lamps }),
             ("traps", "Ловушки", new[] { Recipe.Spikes, Recipe.Kegs, Recipe.Turret }),
             ("machines", "Механизмы", new[] { Recipe.Lever, Recipe.Plates, Recipe.Cord, Recipe.Rails, Recipe.Cart, Recipe.Pump }),
+            ("petal", "Теплица", new[] { Recipe.GlassWall, Recipe.GlassSill, Recipe.GlassDoor, Recipe.GlassRoof, Recipe.GlassRidge, Recipe.GlassFlat, Recipe.GlassVent }),
             ("hammer", "Мастерская", Array.Empty<Recipe>()),
             ("ironpick", "Инструменты", Array.Empty<Recipe>()),
             ("warrior", "Ближний бой", Array.Empty<Recipe>()),
@@ -243,7 +244,7 @@ namespace Glubina
             tradeName = Headline(right, "");
             for (int i = 0; i < tabs.Length; i++)
             {
-                tabs[i] = Ui.Picture(right, "Tab", "tile", Ui.Top, new Vector2((i - (tabs.Length - 1) / 2f) * 45f, -98f), Vector2.one * 44f, Color.white).rectTransform;
+                tabs[i] = Ui.Picture(right, "Tab", "tile", Ui.Top, new Vector2((i - (tabs.Length - 1) / 2f) * 41.5f, -98f), Vector2.one * 41f, Color.white).rectTransform;
                 tabLights[i] = Ui.Picture(tabs[i], "On", "chosen", Ui.Half, Vector2.zero, Vector2.zero, Color.clear);
                 Ui.Spread(tabLights[i].rectTransform, 9f);
                 tabGlyphs[i] = Ui.Glyph(tabs[i], Trades[i].glyph, Ui.Half, Vector2.zero, 32f, Ui.Soft);

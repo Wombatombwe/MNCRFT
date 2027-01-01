@@ -509,6 +509,13 @@ namespace Glubina.Core
         {
             mesh.Clear();
             Block block = world.Get(c);
+            if (block == Block.Glazing)
+            {
+                var panes = new List<Box>();
+                Shapes.Panes(world, c, panes);
+                AddBoxes(world, light, mesh, new Cell(0, 0, 0), c, panes, true);
+                return;
+            }
             if (Blocks.IsShape(block) && block != Block.Cube)
             {
                 AddShape(world, light, mesh, new Cell(0, 0, 0), c, block, true);
@@ -702,7 +709,7 @@ namespace Glubina.Core
         static bool Closed(World world, Cell c)
         {
             Block block = world.Get(c);
-            return Blocks.IsSolid(block) && (!Blocks.IsShape(block) || block == Block.Cube);
+            return Blocks.IsSolid(block) && block != Block.Glazing && (!Blocks.IsShape(block) || block == Block.Cube);
         }
 
         static float Exact(float value) => (float)Math.Floor(value * 2048f + 0.5f) / 2048f;

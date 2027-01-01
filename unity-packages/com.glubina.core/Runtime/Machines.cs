@@ -289,7 +289,7 @@ namespace Glubina.Core
         }
 
         /// <summary>The player's hand on a lever, a door, a hatch or a plate. False when there is nothing to turn.</summary>
-        public bool Turn(Cell c)
+        public bool Turn(Cell c, Body player = null)
         {
             if (run.State != RunState.Playing) return false;
             Block block = world.Get(c);
@@ -307,6 +307,7 @@ namespace Glubina.Core
                     Note(SiegeEvent.LeverTurns, c);
                     return true;
             }
+            if (block == Block.Glazing) return TurnPane(c, player);
             if (!Blocks.Opens(block)) return false;
             Cell gate = Blocks.LowerDoor(c, block);
             bool open = block == Block.OpenDoor || block == Block.OpenDoorTop || block == Block.OpenHatch || block == Block.OpenGate;
