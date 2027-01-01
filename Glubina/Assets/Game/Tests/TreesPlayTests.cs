@@ -79,6 +79,9 @@ namespace Glubina.Tests
             Time.timeScale = 1f;
             yield return new WaitForSeconds(1f);
             yield return Shot("trees_fallen");
+            // Nobody looks meanwhile: without a video card each of these pictures takes seconds.
+            int mask = Camera.main.cullingMask;
+            Camera.main.cullingMask = 0;
             yield return new WaitForSeconds(6f);
             Assert.That(game.View.Woods.FallingNow, Is.Zero, "it has gone");
 
@@ -99,6 +102,8 @@ namespace Glubina.Tests
             Leap(oak + new Cell(6, 0, -5), 20f, -14f);
             yield return Arrive();
             for (int i = 0; i < 90; i++) yield return null;
+            Camera.main.cullingMask = mask;
+            yield return null;
             yield return Shot("trees_torch");
         }
 
