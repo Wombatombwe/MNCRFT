@@ -511,6 +511,9 @@ namespace Glubina
             return box.center + ahead * (Mathf.Abs(ahead.x) * box.extents.x + Mathf.Abs(ahead.z) * box.extents.z + 0.1f);
         }
 
+        /// <summary>How near to the player the fangs come in the picture, in metres.</summary>
+        const float Elbow = 0.55f;
+
         void PoseWarrior(Enemy enemy, Figure figure, float seconds, Body player)
         {
             Vector3 at = Place(enemy), moved = at - figure.Last;
@@ -522,14 +525,23 @@ namespace Glubina
             bool busy = enemy.Reel > 0f || enemy.Asleep || enemy.Daze > 0f || enemy.Paw > 0f || enemy.Charge > 0f;
             figure.Warrior.Look(new Vector3(player.X, player.Y + Body.EyeHeight, player.Z), busy ? 0f : enemy.Windup > 0f ? 0.5f : 1f, seconds);
             figure.Warrior.Pose(enemy, Quaternion.Inverse(turn) * moved, seconds, enemy.Chill > 0f ? 0.45f : 1f);
+            if (!figure.Warrior.Armed)
+            {
+                // Whoever bites draws up before the eyes of the player and does not go through them.
+                Vector3 ahead = turn * Vector3.forward, to = new Vector3(player.X - at.x, 0f, player.Z - at.z);
+                float past = Vector3.Dot(figure.Warrior.BladeTip - at, ahead) + Elbow - Vector3.Dot(to, ahead);
+                if (past > 0f && Mathf.Abs(Vector3.Cross(ahead, to).y) < 0.8f && Vector3.Dot(to, ahead) > 0f) figure.Root.transform.position = at - ahead * Mathf.Min(past, 0.8f);
+            }
             Flash(enemy, figure, figure.Warrior.BladeTip);
             var middle = new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(enemy.MiddleY), Mathf.FloorToInt(at.z));
-            float hurt = enemy.Hurt > 0f ? 0.7f : 0f;
+            float hurt = enemy.Hurt > 0f ? 0.7f : enemy.Fuse.HasValue ? 0.4f + 0.4f * Mathf.Sin(Time.time * 40f) : 0f;
             if (!figure.Warrior.Armed)
             {
                 // What is not made of bones gives a little when it is hit.
                 float soft = Mathf.Clamp01(enemy.Hurt / 0.18f);
-                figure.Root.transform.localScale = new Vector3(1f + soft * 0.07f, 1f - soft * 0.09f, 1f + soft * 0.07f);
+                // Whoever is about to blow up swells.
+                float swell = enemy.Fuse.HasValue ? 1f + 0.16f * (1f - enemy.Fuse.Value / Siege.BlasterFuse) : 1f;
+                figure.Root.transform.localScale = swell * new Vector3(1f + soft * 0.07f, 1f - soft * 0.09f, 1f + soft * 0.07f);
             }
             if (figure.Shield)
             {

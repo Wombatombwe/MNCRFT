@@ -100,6 +100,14 @@ def mirrored(m, bone, x0, y0, z0, x1, y1, z1, paint, other=None):
 
 
 # ------------------------------------------------------------------------------------------------- movements
+def drawn(m, bone, rows, x0, top, z, paints, deep=1):
+    """A picture on a flat side that looks ahead (or back): rows from the top down, a letter for each voxel, dots stay as they are."""
+    for j, row in enumerate(rows):
+        for i, letter in enumerate(row):
+            if letter != ".":
+                m.box(bone, x0 + i, top - j - 1, z, x0 + i + 1, top - j, z + deep, paints[letter])
+
+
 def steps(t, stance, stroke, high, pitch=(8, 22)):
     """One foot in its round, t from 0 when it comes down: how far ahead it is, how high, and how it is tipped."""
     t %= 1.0
@@ -120,12 +128,12 @@ def track(keys, frame):
 class Beast:
     """Bones, a model and a way to turn a pose into turns of bones. A kind of body says how in solve(pose)."""
 
-    def __init__(self, name, bones, model, solve, clips, loops, rolls=(), flies=()):
-        """Clips in rolls are laid on the ground whatever the pose; those in flies need not touch it."""
+    def __init__(self, name, bones, model, solve, clips, loops, rolls=(), flies=(), digs=()):
+        """Clips in rolls are laid on the ground whatever the pose; those in flies need not touch it, those in digs lie in it."""
         self.name, self.bones, self.model, self.solve, self.clips, self.loops, self.rolls = name, bones, model, solve, clips, loops, rolls
         self.at = {bone: Vector(p) for bone, p, _ in bones}
         self.parent = {bone: parent for bone, _, parent in bones}
-        self.lows, self.flies = {}, flies
+        self.lows, self.flies, self.digs = {}, flies, digs
 
     def joints(self, turns, places):
         """Where every joint comes."""
@@ -220,6 +228,8 @@ class Beast:
                 lows = {bone: c[:, 1].min() for bone, c in self.corners(turns, places).items()}
                 bone = min(lows, key=lows.get)
                 off = min(0.0, lows[bone] + 3) if clip in self.flies else lows[bone] - p["air"][0]
+                if clip in self.digs:
+                    off = 0.0
                 if abs(off) > abs(worst[0]):
                     worst = (off, frame, bone)
             for curve in action.fcurves:
@@ -235,7 +245,7 @@ class Beast:
 
     def check_bones(self):
         """What Blender shows is what was reckoned here."""
-        clip = "Attack_1"
+        clip = "Attack_1" if "Attack_1" in self.clips else "Walk"
         frames = list(self.frames(clip))
         length, frame, p = frames[len(frames) // 2]
         self.rig.thing.animation_data.action = bpy.data.actions[clip]
