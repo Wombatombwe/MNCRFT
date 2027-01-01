@@ -356,9 +356,9 @@ namespace Glubina.Core.Tests
                     world.Set(Foot, Block.Air);
                 }
             }
-            Try(kind != TreeKind.Cactus, Block.Grass, Block.Dirt, Block.Moss, Block.Mud, Block.Clay, Block.Gravel);
+            Try(kind != TreeKind.Cactus, Block.Grass, Block.Dirt, Block.Mud, Block.Clay);
             Try(kind == TreeKind.Cactus || kind == TreeKind.Palm, Block.Sand, Block.RedSand);
-            Try(false, Block.Snow, Block.Ice, Block.Stone, Block.Planks);
+            Try(false, Block.Snow, Block.Moss, Block.Gravel, Block.Ice, Block.Stone, Block.Planks);
         }
 
         [Test]
