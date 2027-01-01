@@ -16,7 +16,7 @@ namespace Glubina.Project.Editor
         static readonly string[] NormalMaps = { "_Normal", "_Bump" };
         /// <summary>The words of a name: "HeroWalk", "hero_walk01" and "Hero|Walk" all have a walk, "Prune" has no run.</summary>
         static readonly Regex Words = new Regex("[A-Z]+(?![a-z])|[A-Z]?[a-z]+", RegexOptions.CultureInvariant);
-        static readonly HashSet<string> Loops = new HashSet<string> { "idle", "walk", "walking", "run", "running", "strafe", "strafing" };
+        static readonly HashSet<string> Loops = new HashSet<string> { "idle", "idles", "idling", "walk", "walks", "walking", "run", "runs", "running", "strafe", "strafes", "strafing" };
         /// <summary>A clip that leads from one to another, or is over at some time, does not go round.</summary>
         static readonly HashSet<string> Once = new HashSet<string> { "start", "stop", "begin", "end", "to", "attack", "jump", "hit", "die", "death", "stagger" };
 
