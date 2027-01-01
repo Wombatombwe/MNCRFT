@@ -747,7 +747,7 @@ namespace Glubina
         bool Fences()
         {
             if (run.Arm?.Group != ArmGroup.Melee) return false;
-            if (siege.Locked != null) return true;
+            if (siege.Locked != null || siege.Training) return true;
             foreach (Enemy enemy in siege.Enemies)
                 if (enemy.Health > 0f && !enemy.Asleep && (Middle(enemy) - eyes).sqrMagnitude < FenceReach * FenceReach) return true;
             return false;
