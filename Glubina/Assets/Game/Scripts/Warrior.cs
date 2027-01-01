@@ -14,8 +14,8 @@ namespace Glubina
     {
         const string Folder = "Characters/";
         const float FramesASecond = 24f;
-        static readonly string[] Names = { "Idle", "Walk", "Walk_Back", "Strafe_L", "Strafe_R", "Attack_1", "Attack_2", "Attack_3", "Hit", "Stagger", "Die", "Run", "Feed", "Paw", "Dive", "Tongue", "Sleep" };
-        const int Idle = 0, Walk = 1, Back = 2, Left = 3, Right = 4, Blows = 4, Hit = 8, Stagger = 9, Die = 10, Run = 11, Feed = 12, Paw = 13, Dive = 14, Tongue = 15, Sleep = 16;
+        static readonly string[] Names = { "Idle", "Walk", "Walk_Back", "Strafe_L", "Strafe_R", "Attack_1", "Attack_2", "Attack_3", "Hit", "Stagger", "Die", "Run", "Feed", "Paw", "Dive", "Tongue", "Sleep", "Rise", "Roar" };
+        const int Idle = 0, Walk = 1, Back = 2, Left = 3, Right = 4, Blows = 4, Hit = 8, Stagger = 9, Die = 10, Run = 11, Feed = 12, Paw = 13, Dive = 14, Tongue = 15, Sleep = 16, Rise = 17, Roar = 18;
 
         /// <summary>What belongs to one kind: its files and the numbers that go with its movements.</summary>
         sealed class Build
@@ -42,6 +42,8 @@ namespace Glubina
             public bool Hides;
             /// <summary>It never strikes.</summary>
             public bool Tame;
+            /// <summary>The Keeper: what he does is told by his act, see <see cref="Acts"/>.</summary>
+            public bool Rules;
         }
 
         // The speeds are those that the scripts in tools/BlenderScripts print.
@@ -67,7 +69,8 @@ namespace Glubina
             [EnemyKind.Sporeling] = new Build { Model = "Sporeling", Walk = 0.73f, Run = 1.95f, Lands = 15f, Sinks = 1.1f, Neck = 18f },
             [EnemyKind.Shardling] = new Build { Model = "Shardling", Walk = 1f, Run = 2.56f, Lands = 14f, Sinks = 0.9f, Neck = 24f },
             [EnemyKind.Frostling] = new Build { Model = "Frostling", Flies = 1.6f, Hovers = true, Lands = 15f, Sinks = 0.8f, Neck = 30f, Shoots = 14f / FramesASecond },
-            [EnemyKind.Emberling] = new Build { Model = "Emberling", Walk = 0.96f, Run = 2.78f, Lands = 12f, Sinks = 0.9f, Neck = 14f }
+            [EnemyKind.Emberling] = new Build { Model = "Emberling", Walk = 0.96f, Run = 2.78f, Lands = 12f, Sinks = 0.9f, Neck = 14f },
+            [EnemyKind.Keeper] = new Build { Model = "Keeper", Walk = 1.45f, Run = 5.61f, Lands = 42f, Sinks = 2f, Neck = 22f, Rules = true }
         };
 
         public static bool Has(EnemyKind kind) => Builds.ContainsKey(kind);
@@ -176,7 +179,7 @@ namespace Glubina
         }
 
         /// <summary>Whether a figure is not whole without a movement.</summary>
-        bool Needs(int clip) => clip == Walk ? build.Walk > 0f : clip == Run ? build.Run > 0f || build.Flies > 0f : clip == Feed || clip == Paw ? build.Charges : clip == Dive ? build.Flies > 0f && !build.Hovers : clip == Sleep ? build.Hides : clip == Blows + 1 && build.Tame ? false : clip == Tongue ? build.Licks : clip == Back ? build.Back > 0f : clip == Left || clip == Right ? build.Aside > 0f : clip <= Blows + 1 || clip >= Hit && clip <= Die || Armed;
+        bool Needs(int clip) => clip == Walk ? build.Walk > 0f : clip == Run ? build.Run > 0f || build.Flies > 0f : clip == Rise || clip == Roar ? build.Rules : clip == Paw ? build.Charges || build.Rules : clip == Feed ? build.Charges : clip == Dive ? build.Flies > 0f && !build.Hovers : clip == Sleep ? build.Hides : clip == Blows + 1 && build.Tame ? false : clip == Tongue ? build.Licks : clip == Back ? build.Back > 0f : clip == Left || clip == Right ? build.Aside > 0f : clip <= Blows + 1 || clip >= Hit && clip <= Die || Armed;
 
         void OnDestroy()
         {
@@ -213,6 +216,48 @@ namespace Glubina
             for (int i = 0; i < weights.Length; i++) weights[i] = Mathf.MoveTowards(weights[i], i == clip ? 1f : 0f, part);
         }
 
+        /// <summary>
+        /// What the Keeper does now and how far he has come with it, from 0 to 1. A slam and a throw end for the rules when
+        /// they land; the movement then runs out by itself. Set before every picture.
+        /// </summary>
+        public (KeeperAct Act, float Part) Acts;
+
+        /// <summary>Whether the Keeper is in a movement of his own. Walking and charging are like those of anybody else.</summary>
+        bool Reigns(float seconds)
+        {
+            int clip;
+            switch (Acts.Act)
+            {
+                case KeeperAct.Rise: clip = Rise; break;
+                case KeeperAct.RaiseArms: clip = Blows + 1; break;
+                case KeeperAct.LiftRock: clip = Blows + 2; break;
+                case KeeperAct.Crouch: clip = Paw; break;
+                case KeeperAct.Stunned: clip = Stagger; break;
+                case KeeperAct.Roar: clip = Roar; break;
+                default: clip = -1; break;
+            }
+            if (clip == Blows + 1 || clip == Blows + 2)
+            {
+                lastStroke = clip - Blows;
+                bite = Acts.Part * (lastStroke == 1 ? SlamAt : ThrowAt) / FramesASecond;
+            }
+            else if (clip < 0 && Acts.Act == KeeperAct.Walk && bite >= 0f)
+            {
+                clip = Blows + lastStroke;
+                bite += seconds;
+                if (bite > lengths[clip] - 0.1f) bite = -1f;
+            }
+            else bite = -1f;
+            if (clip < 0) return false;
+            At(clip, clip > Blows && clip <= Blows + 2 ? bite : Acts.Part * lengths[clip]);
+            // He is under the floor at first: nothing may show through.
+            Over(clip, seconds, clip == Rise ? 0f : 0.1f);
+            return true;
+        }
+
+        /// <summary>The frames in which the fists of the Keeper hit the floor and in which the rock leaves his hand.</summary>
+        const float SlamAt = 23f, ThrowAt = 19f;
+
         /// <param name="moved">How far it has come since the last picture, along its own X and Z.</param>
         public void Pose(Enemy enemy, Vector3 moved, float seconds, float quick)
         {
@@ -220,8 +265,9 @@ namespace Glubina
             float follow = 1f - Mathf.Exp(-seconds * 10f);
             forward = Mathf.Lerp(forward, moved.z / seconds, follow);
             aside = Mathf.Lerp(aside, moved.x / seconds, follow);
-            Bites(enemy, seconds * quick);
-            if (enemy.Reel > 0f)
+            if (!build.Rules) Bites(enemy, seconds * quick);
+            if (build.Rules && Reigns(seconds * quick)) lit = false;
+            else if (enemy.Reel > 0f)
             {
                 int clip = enemy.Open ? Stagger : Hit;
                 float whole = enemy.Open ? Duels.OpenTime : Duels.ReelTime;
