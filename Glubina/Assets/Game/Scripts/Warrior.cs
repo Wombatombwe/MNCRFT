@@ -14,8 +14,8 @@ namespace Glubina
     {
         const string Folder = "Characters/";
         const float FramesASecond = 24f;
-        static readonly string[] Names = { "Idle", "Walk", "Walk_Back", "Strafe_L", "Strafe_R", "Attack_1", "Attack_2", "Attack_3", "Hit", "Stagger", "Die", "Run", "Feed", "Paw", "Dive", "Tongue" };
-        const int Idle = 0, Walk = 1, Back = 2, Left = 3, Right = 4, Blows = 4, Hit = 8, Stagger = 9, Die = 10, Run = 11, Feed = 12, Paw = 13, Dive = 14, Tongue = 15;
+        static readonly string[] Names = { "Idle", "Walk", "Walk_Back", "Strafe_L", "Strafe_R", "Attack_1", "Attack_2", "Attack_3", "Hit", "Stagger", "Die", "Run", "Feed", "Paw", "Dive", "Tongue", "Sleep" };
+        const int Idle = 0, Walk = 1, Back = 2, Left = 3, Right = 4, Blows = 4, Hit = 8, Stagger = 9, Die = 10, Run = 11, Feed = 12, Paw = 13, Dive = 14, Tongue = 15, Sleep = 16;
 
         /// <summary>What belongs to one kind: its files and the numbers that go with its movements.</summary>
         sealed class Build
@@ -36,6 +36,12 @@ namespace Glubina
             public bool Licks;
             /// <summary>It spits from afar. The rules do not draw back before a shot, so the movement begins this many seconds early.</summary>
             public float Shoots;
+            /// <summary>It floats: leans into its way, but never dives.</summary>
+            public bool Hovers;
+            /// <summary>It has a pose of its own in which it waits for somebody to come near.</summary>
+            public bool Hides;
+            /// <summary>It never strikes.</summary>
+            public bool Tame;
         }
 
         // The speeds are those that the scripts in tools/BlenderScripts print.
@@ -48,7 +54,20 @@ namespace Glubina
             [EnemyKind.Flyer] = new Build { Model = "Flyer", Flies = 2.5f, Lands = 10f, Sinks = 0.7f, Neck = 30f },
             [EnemyKind.Hornet] = new Build { Model = "Hornet", Flies = 2.5f, Lands = 10f, Sinks = 0.8f, Neck = 24f },
             [EnemyKind.Bogling] = new Build { Model = "Bogling", Walk = 0.91f, Run = 2.38f, Lands = 15f, Sinks = 1f, Neck = 24f, Licks = true },
-            [EnemyKind.Spitter] = new Build { Model = "Spitter", Walk = 1.09f, Run = 2.68f, Lands = 18f, Sinks = 0.9f, Neck = 30f, Shoots = 14f / FramesASecond }
+            [EnemyKind.Spitter] = new Build { Model = "Spitter", Walk = 1.09f, Run = 2.68f, Lands = 18f, Sinks = 0.9f, Neck = 30f, Shoots = 14f / FramesASecond },
+            [EnemyKind.Brute] = new Build { Model = "Brute", Walk = 0.78f, Run = 2.24f, Lands = 24f, Sinks = 1.2f, Neck = 20f },
+            [EnemyKind.Golem] = new Build { Model = "Golem", Walk = 0.66f, Run = 1.44f, Lands = 20f, Sinks = 1.4f, Neck = 14f, Shoots = 24f / FramesASecond },
+            [EnemyKind.Stump] = new Build { Model = "Stump", Walk = 0.68f, Run = 1.86f, Lands = 17f, Sinks = 1.1f, Neck = 10f, Hides = true },
+            [EnemyKind.Scout] = new Build { Model = "Scout", Walk = 1.34f, Run = 4.41f, Lands = 14f, Sinks = 0.9f, Neck = 26f, Tame = true },
+            [EnemyKind.Blaster] = new Build { Model = "Blaster", Walk = 1f, Run = 3.05f, Lands = 14f, Sinks = 1f, Neck = 26f },
+            [EnemyKind.Shade] = new Build { Model = "Shade", Flies = 2f, Hovers = true, Lands = 16f, Sinks = 0.7f, Neck = 34f },
+            [EnemyKind.Scorpion] = new Build { Model = "Scorpion", Walk = 1.23f, Run = 2.73f, Lands = 13f, Sinks = 0.9f, Neck = 14f, Hides = true },
+            [EnemyKind.Shellback] = new Build { Model = "Shellback", Walk = 0.81f, Run = 1.57f, Lands = 13f, Sinks = 1.1f, Neck = 12f },
+            [EnemyKind.Snapper] = new Build { Model = "Snapper", Walk = 1f, Lands = 17f, Sinks = 1f, Neck = 30f, Hides = true },
+            [EnemyKind.Sporeling] = new Build { Model = "Sporeling", Walk = 0.73f, Run = 1.95f, Lands = 15f, Sinks = 1.1f, Neck = 18f },
+            [EnemyKind.Shardling] = new Build { Model = "Shardling", Walk = 1f, Run = 2.56f, Lands = 14f, Sinks = 0.9f, Neck = 24f },
+            [EnemyKind.Frostling] = new Build { Model = "Frostling", Flies = 1.6f, Hovers = true, Lands = 15f, Sinks = 0.8f, Neck = 30f, Shoots = 14f / FramesASecond },
+            [EnemyKind.Emberling] = new Build { Model = "Emberling", Walk = 0.96f, Run = 2.78f, Lands = 12f, Sinks = 0.9f, Neck = 14f }
         };
 
         public static bool Has(EnemyKind kind) => Builds.ContainsKey(kind);
@@ -63,12 +82,13 @@ namespace Glubina
         int lastStroke;
         Build build;
         /// <summary>The weapon, or else the fangs: what flashes before a blow.</summary>
-        Transform blade, fangs, mouth;
+        Transform blade, fangs, mouth, flame;
         Transform head;
         Quaternion headRest;
         float lookX, lookY;
         /// <summary>How far a bite has come, or less than 0 when there is none, and how the one who bites was at the last picture.</summary>
         float bite = -1f, lastWindup, lastSwing, held;
+        bool lit;
 
         /// <summary>The place that a blow comes from.</summary>
         public Vector3 BladeTip => blade ? blade.position + blade.forward * 1.1f : fangs ? fangs.position : transform.position + Vector3.up * 1.8f;
@@ -90,6 +110,7 @@ namespace Glubina
             if (made.Armed) made.Arm(skin, made.build.Weapon);
             else made.fangs = System.Array.Find(skin.bones, bone => bone.name == "Hit_Socket");
             made.mouth = System.Array.Find(skin.bones, bone => bone.name == "Mouth_Socket");
+            made.flame = System.Array.Find(skin.bones, bone => bone.name == "Flame");
             if (made.build.Neck > 0f) made.head = System.Array.Find(skin.bones, bone => bone.name == "Head");
             if (made.head) made.headRest = made.head.localRotation;
             made.Learn(body, model);
@@ -155,7 +176,7 @@ namespace Glubina
         }
 
         /// <summary>Whether a figure is not whole without a movement.</summary>
-        bool Needs(int clip) => clip == Walk ? build.Walk > 0f : clip == Run ? build.Run > 0f || build.Flies > 0f : clip == Feed || clip == Paw ? build.Charges : clip == Dive ? build.Flies > 0f : clip == Tongue ? build.Licks : clip == Back ? build.Back > 0f : clip == Left || clip == Right ? build.Aside > 0f : clip <= Blows + 1 || clip >= Hit || Armed;
+        bool Needs(int clip) => clip == Walk ? build.Walk > 0f : clip == Run ? build.Run > 0f || build.Flies > 0f : clip == Feed || clip == Paw ? build.Charges : clip == Dive ? build.Flies > 0f && !build.Hovers : clip == Sleep ? build.Hides : clip == Blows + 1 && build.Tame ? false : clip == Tongue ? build.Licks : clip == Back ? build.Back > 0f : clip == Left || clip == Right ? build.Aside > 0f : clip <= Blows + 1 || clip >= Hit && clip <= Die || Armed;
 
         void OnDestroy()
         {
@@ -178,6 +199,8 @@ namespace Glubina
             // The turn of the head comes on top of the movement and must not add up.
             if (head) head.localRotation = headRest;
             graph.Evaluate(0f);
+            // A fuse burns only once it is lit.
+            if (flame) flame.localScale = lit ? Vector3.one * (1f + 0.25f * Mathf.Sin(Time.time * 50f)) : Vector3.zero;
             if (!head) return;
             headRest = head.localRotation;
             head.rotation = Quaternion.AngleAxis(lookX, transform.up) * Quaternion.AngleAxis(lookY, transform.right) * head.rotation;
@@ -227,6 +250,17 @@ namespace Glubina
                 At(Tongue, (1f - Mathf.Clamp01(enemy.Tongue / Siege.TongueTime)) * lengths[Tongue]);
                 Over(Tongue, seconds, 0.06f);
             }
+            else if (enemy.Fuse.HasValue && !build.Tame)
+            {
+                At(Blows + 1, Siege.BlasterFuse - enemy.Fuse.Value);
+                Over(Blows + 1, seconds, 0.12f);
+            }
+            else if (enemy.Asleep && build.Hides)
+            {
+                idle += seconds * quick;
+                At(Sleep, Mathf.Repeat(idle, lengths[Sleep]));
+                Over(Sleep, seconds, 0.5f);
+            }
             else if (bite >= 0f)
             {
                 At(Blows + 1, bite);
@@ -246,9 +280,9 @@ namespace Glubina
             {
                 idle += seconds * quick;
                 // It walks and runs in one and the same step, so that the legs agree while one goes over into the other.
-                float goes = Mathf.Sqrt(forward * forward + aside * aside), runs = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(build.Walk * 1.2f, build.Run * 0.8f, goes)), moves = Mathf.Clamp01(goes * 1.6f);
+                float goes = Mathf.Sqrt(forward * forward + aside * aside), runs = build.Run > 0f ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(build.Walk * 1.2f, build.Run * 0.8f, goes)) : 0f, moves = Mathf.Clamp01(goes * 1.6f);
                 float once = Mathf.Lerp(build.Walk * lengths[Walk], build.Run * lengths[Run], runs);
-                steps = Mathf.Repeat(steps + (forward < -0.1f ? -1f : 1f) * seconds * Mathf.Min(goes, build.Run * 2.2f) / Mathf.Max(0.1f, once), 1f);
+                steps = Mathf.Repeat(steps + (forward < -0.1f ? -1f : 1f) * seconds * Mathf.Min(goes, Mathf.Max(build.Walk, build.Run) * 2.2f) / Mathf.Max(0.1f, once), 1f);
                 // Who feels safe digs for food.
                 bool feeds = build.Charges && enemy.Asleep;
                 At(Idle, Mathf.Repeat(idle, lengths[Idle]));
@@ -275,6 +309,7 @@ namespace Glubina
                     weights[i] = Mathf.MoveTowards(weights[i], wish, change);
                 }
             }
+            lit = enemy.Fuse.HasValue;
             Show();
         }
 
@@ -349,6 +384,7 @@ namespace Glubina
         {
             lookX = Mathf.MoveTowards(lookX, 0f, seconds * 200f);
             lookY = Mathf.MoveTowards(lookY, 0f, seconds * 200f);
+            lit = false;
             At(Die, age);
             Over(Die, seconds, 0.08f);
             Show();
