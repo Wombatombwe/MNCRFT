@@ -153,6 +153,27 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
+        public void ARunAndADiveFlashInTimeToAnswer([Values(EnemyKind.Boar, EnemyKind.Hornet, EnemyKind.Flyer)] EnemyKind kind, [Values(4, 9)] int from)
+        {
+            var (run, siege, body, flat) = Lawn();
+            Enemy enemy = siege.Settle(kind, flat + new Cell(from, 0, 0));
+            siege.Harm(enemy, 1f, Way.Missiles);
+            int flashes = 0;
+            float since = 0f, health = run.Health;
+            for (float t = 0f; t < 15f && run.Health >= health; t += Step)
+            {
+                body.Step(0f, 0f, false, Step);
+                siege.Tick(Step, body);
+                if (flashes > 0) since += Step;
+                flashes += siege.Events.Count(e => e.what == SiegeEvent.BladeFlashes);
+                if (run.Health >= health) Assert.That(enemy.Flashes, Is.EqualTo(flashes > 0));
+            }
+            Assert.That(run.Health, Is.LessThan(health));
+            Assert.That(flashes, Is.EqualTo(1));
+            Assert.That(since, Is.InRange(Stroke.Flash - 0.06f, Stroke.Flash + 0.06f));
+        }
+
+        [Test]
         public void ABoarThrowsWhomItHits()
         {
             var (run, siege, body, flat) = Lawn();
