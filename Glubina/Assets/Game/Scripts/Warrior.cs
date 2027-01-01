@@ -12,7 +12,7 @@ namespace Glubina
     /// </summary>
     sealed class Warrior : MonoBehaviour
     {
-        const string Folder = "Characters/";
+        internal const string Folder = "Characters/";
         const float FramesASecond = 24f;
         static readonly string[] Names = { "Idle", "Walk", "Walk_Back", "Strafe_L", "Strafe_R", "Attack_1", "Attack_2", "Attack_3", "Hit", "Stagger", "Die", "Run", "Feed", "Paw", "Dive", "Tongue", "Sleep", "Rise", "Roar" };
         const int Idle = 0, Walk = 1, Back = 2, Left = 3, Right = 4, Blows = 4, Hit = 8, Stagger = 9, Die = 10, Run = 11, Feed = 12, Paw = 13, Dive = 14, Tongue = 15, Sleep = 16, Rise = 17, Roar = 18;
@@ -120,7 +120,7 @@ namespace Glubina
             return made;
         }
 
-        static void Dress(GameObject model, string name)
+        internal static void Dress(GameObject model, string name)
         {
             if (!skins.TryGetValue(name, out Material look) || !look)
             {
