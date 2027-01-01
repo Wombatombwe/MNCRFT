@@ -1,5 +1,5 @@
-"""Blocks of the standard 32x32 v2.2: cells of 1/32 m, one texel to a cell. Mossy masonry, which goes on without a seam in
-the block next to it, and a crate with iron corners, which stands for itself and may have a frame.
+"""Blocks of the standard 32x32 v2.2: cells of 1/32 m, one texel to a cell. Mossy masonry and slate, which go on without a seam
+in the block next to them, and a crate with iron corners, which stands for itself and may have a frame.
 
 The shape of a block is six maps, one to a side: how many cells deep it is carved there. Triangles go to what is large, such as
 deep joints, stones that stand out and plates of iron. What is small is painted by relief_paint.py, with a normal map to it."""
@@ -16,7 +16,7 @@ class ReliefBlock(VoxelBlock):
 
     def __init__(self, name, seed, look):
         super().__init__(name, dict(solid=Stuff("808080 808080")), seed, look, cells=C)
-        self.carved, self.paint = np.zeros((6, C, C), int), {}
+        self.carved, self.paint, self.glow = np.zeros((6, C, C), int), {}, np.zeros((6, C, C), bool)
 
     def carve(self):
         """Makes the cells: one stays if it lies deep enough under every side."""
@@ -40,6 +40,8 @@ class ReliefBlock(VoxelBlock):
         colour = self.paint[side][0][at[right], at[up]]
         axis = ({0, 1, 2} - {right, up}).pop()
         deep = C - 1 - at[axis] if SIDES[side][0][axis] > 0 else at[axis]
+        if self.glow[side][at[right], at[up]] and deep == self.carved[side][at[right], at[up]]:
+            return colour, True
         return colour * (0.72 if deep > self.carved[side][at[right], at[up]] + 1 else 1.0), False
 
 
@@ -143,6 +145,99 @@ def paint_masonry(side, variant, lay, depth, seeds):
     p.tint(~moss & ~rim & p.beside(moss, 2), "5b6b2c", 0.3)
     p.cover(moss, "182810 284116 3f5f20 587b29 759734 98b64d", down=not flat)
     return p.done(gloss=0.06)
+
+
+# ---- Slate
+# Where the joints between the slabs lie, as boxes (u, v, wide, high). Those that reach the rim are the same in all three ways to lay
+# them, so each goes with any other around it.
+SLABS_RIM = ((27, 0, 1, C), (13, 0, 1, C), (4, 24, 1, 8), (4, 0, 1, 5), (28, 5, 4, 1), (0, 5, 13, 1), (28, 23, 4, 1), (0, 23, 13, 1))
+SLABS = (((14, 10, 13, 1), (14, 20, 13, 1), (20, 11, 1, 9)),
+         ((14, 7, 13, 1), (14, 24, 13, 1)),
+         ((14, 9, 13, 1), (14, 27, 13, 1), (4, 6, 1, 17)))
+# A column and a row where no joint is open, or one could look through a wall along it.
+CLOSED = 9, 16
+
+
+def slabs(way):
+    """Which slab each cell belongs to, 0 for a joint. A slab on the rim goes on at the other end."""
+    lay = np.full((C, C), -1)
+    for u, v, wide, high in SLABS_RIM + SLABS[way]:
+        lay[u:u + wide, v:v + high] = 0
+    count = 0
+    for start in np.argwhere(lay < 0):
+        if lay[tuple(start)] >= 0:
+            continue
+        count += 1
+        left = [tuple(start)]
+        while left:
+            u, v = left.pop()
+            if lay[u, v] < 0:
+                lay[u, v] = count
+                left += [((u + 1) % C, v), (u - 1, v), (u, (v + 1) % C), (u, v - 1)]
+    return lay
+
+
+def slate(variant=0):
+    """Dark slabs, large ones and small ones, split by thin deep joints; corners have broken off."""
+    block, lays = ReliefBlock("Block_Slate", 47, variant), []
+    for side in range(6):
+        rng, lay = np.random.default_rng([73, variant, side]), slabs((variant + side // 2 + side) % 3)
+        carved = np.where(lay == 0, JOINT, 0)
+        carved[CLOSED[0]] = carved[:, CLOSED[1]] = 0
+        broken = 0
+        for k in rng.permutation(np.arange(1, lay.max() + 1)):
+            us, vs = np.nonzero(lay == k)
+            inner = us.min() > 1 and us.max() < C - 2 and vs.min() > 1 and vs.max() < C - 2
+            if not inner:
+                continue
+            if not (lay[CLOSED[0]] == k).any() and not (lay[:, CLOSED[1]] == k).any():
+                carved[lay == k] = 1
+            a, b = rng.integers(0, 2, 2)
+            u, v, du, dv = (us.max(), us.min())[a], (vs.max(), vs.min())[b], (-1, 1)[a], (-1, 1)[b]
+            if not broken and min(abs(u + k * du - CLOSED[0]) for k in range(3)) and min(abs(v + k * dv - CLOSED[1]) for k in range(2)):
+                broken = 1
+                for x, y in ((0, 0), (1, 0), (2, 0), (0, 1), (1, 1)):
+                    carved[u + x * du, v + y * dv] = JOINT
+        block.carved[side] = carved
+        lays.append(lay)
+    block.carve()
+    for side in range(6):
+        block.paint[side] = paint_slate(side, variant, lays[side], block.depth(side))
+    return block
+
+
+def paint_slate(side, variant, lay, depth):
+    """Split stone: thin flakes across each slab, long cracks, a little lichen. The rim is the same in every look."""
+    p = Painter(depth, [74, variant, side], wraps=True)
+    own, same = p.rng, np.random.default_rng([75, side])
+    near = np.minimum(np.arange(C), C - 1 - np.arange(C))
+    rim = np.minimum(near[:, None], near[None, :]) < 2
+    joint = lay == 0
+    tone = np.where(rim, blotches(same, 70, 0.5), blotches(own, 90, 0.6)) + np.where(rim, lump(same, 8), lump(own, 8)) * 0.5
+    for k in range(1, lay.max() + 1):
+        slab = lay == k
+        # One tone for a slab that other blocks go on with.
+        tone[slab] += (-0.25, 0.3)[k % 2] * 0.5 if (slab & rim).any() else own.uniform(-0.5, 0.5)
+    p.fill(~joint, "1d2222 2c3333 3d4646 515b5b 697473 8d9795", 2.5 + tone)
+    p.tint(~joint & ~rim & (lump(own, 8) > 0.45), "4a4a42", 0.3)
+    p.fill(joint, "0c0e0d 151817 1f2422", 1.0 + own.uniform(-0.7, 0.7, (C, C)) * ~rim)
+    p.height += np.where(joint, -0.3, tone * 0.12)
+    brow = ~joint & p.beside(joint)
+    p.height[brow] -= 0.25
+    inside = ~joint & ~rim
+    for _ in range(4):
+        p.crack(inside, own.integers(8, 20))
+    for _ in range(8):
+        p.pit(inside & ~brow)
+    p.light(sky=1 if side < 4 else 0)
+    # Edges of flakes: short light lines.
+    for _ in range(9):
+        u, v, long = *own.integers(2, C - 8, 2), int(own.integers(2, 6))
+        if inside[u:u + long, v].all():
+            p.scale((slice(u, u + long), v), 1.22)
+    p.tint(joint & ~rim & (lump(own, 4) > 0.5), "4c5638", 0.5)
+    p.tint(brow & ~rim & (lump(own, 4) > 0.75), "59643f", 0.35)
+    return p.done(gloss=0.14)
 
 
 # ---- Crate
