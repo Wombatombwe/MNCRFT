@@ -44,14 +44,14 @@ class Stuff:
         self.detail = detail
 
 
-def patches(own, shared, apart=4):
+def patches(own, shared, apart=4, cells=N):
     """Soft patches, -1 to 1, a value to each cell. On the edges of the block they are the same for the same number shared, so
     they go on from one look of a block into another; own is what makes this look differ inside."""
-    many = N // apart
+    many = cells // apart
     knots, edge = (np.random.default_rng([n, 5]).uniform(-1, 1, (many,) * 3) for n in (own, shared))
     knots[0], knots[:, 0], knots[:, :, 0] = edge[0], edge[:, 0], edge[:, :, 0]
     for axis in range(3):
-        at = (np.arange(N) + 0.5) / apart
+        at = (np.arange(cells) + 0.5) / apart
         low, part = at.astype(int), at % 1
         part = (part * part * (3 - 2 * part)).reshape([-1 if k == axis else 1 for k in range(3)])
         knots = np.take(knots, low, axis) * (1 - part) + np.take(knots, (low + 1) % many, axis) * part
@@ -61,22 +61,25 @@ def patches(own, shared, apart=4):
 class VoxelBlock:
     """One building block. Its origin is the corner (0, 0, 0) and it never leaves its cubic metre."""
 
-    def __init__(self, name, stuffs, seed, look=0, fine=1):
-        self.name = name
+    def __init__(self, name, stuffs, seed, look=0, fine=1, cells=N, crisp=False):
+        """cells: to a metre, 16 or 32. crisp: painted as fine blocks are, though a texel is a whole cell."""
+        self.name, self.n, self.unit, self.crisp = name, cells, 1.0 / cells, crisp or fine > 1
         self.names = [None, *stuffs]
         self.stuffs = [None, *stuffs.values()]
         self.rng = np.random.default_rng([seed, look])
-        self.patches = patches(seed * 100 + look, seed)
+        self.patches = patches(seed * 100 + look, seed, cells=cells)
         self.seed, self.look, self.fine, self.details = seed, look, fine, {}
-        self.cells = np.zeros((N, N, N), int)
-        self.tone = np.zeros((N, N, N))
-        self.part = np.zeros((N, N, N), int)
+        # Tones of a side that do not belong to its cells, for a cell on an edge is seen from two sides.
+        self.side_tones = {}
+        self.cells = np.zeros((self.n, self.n, self.n), int)
+        self.tone = np.zeros((self.n, self.n, self.n))
+        self.part = np.zeros((self.n, self.n, self.n), int)
         self.parts = 0
 
     # ---- Building
     def box(self, lo, hi, stuff, tone=0.0):
         """Fills the cells from lo up to, not including, hi. stuff None carves them out."""
-        lo, hi = np.maximum(lo, 0), np.minimum(hi, N)
+        lo, hi = np.maximum(lo, 0), np.minimum(hi, self.n)
         where = tuple(slice(int(a), int(b)) for a, b in zip(lo, hi))
         self.parts += 1
         self.cells[where] = self.names.index(stuff)
@@ -85,7 +88,7 @@ class VoxelBlock:
 
     def dot(self, cell, stuff, tone=0.0):
         """One cell; places beyond the edge come in again on the other side, as the next block does."""
-        cell = tuple(int(c) % N for c in cell)
+        cell = tuple(int(c) % self.n for c in cell)
         self.box(cell, tuple(c + 1 for c in cell), stuff, tone)
 
     def on(self, side, u0, v0, u1, v1, d0, d1, stuff, tone=0.0):
@@ -94,9 +97,9 @@ class VoxelBlock:
         axis = [k for k in range(3) if normal[k]][0]
         lo, hi = [0] * 3, [0] * 3
         mirrored = side in (1, 2)
-        lo[right], hi[right] = (N - u1, N - u0) if mirrored else (u0, u1)
+        lo[right], hi[right] = (self.n - u1, self.n - u0) if mirrored else (u0, u1)
         lo[up], hi[up] = v0, v1
-        lo[axis], hi[axis] = (N - d1, N - d0) if normal[axis] > 0 else (d0, d1)
+        lo[axis], hi[axis] = (self.n - d1, self.n - d0) if normal[axis] > 0 else (d0, d1)
         self.box(lo, hi, stuff, tone)
 
     def disc(self, side, u, v, r, d0, d1, stuff, tone=0.0):
@@ -118,15 +121,15 @@ class VoxelBlock:
         for x, y, z in np.ndindex(3, 3, 3):
             look = (variant + sum((c - 1) * s for c, s in zip((x, y, z), LOOKS_BESIDE))) % many
             for k, at in enumerate(places[look]):
-                ends.append(np.add(at, [(c - 1) * N for c in (x, y, z)]))
+                ends.append(np.add(at, [(c - 1) * self.n for c in (x, y, z)]))
                 own.append(look * 100 + k)
         ends, own = np.array(ends, float), np.array(own)
-        grid = np.stack(np.meshgrid(*[np.arange(N + 1)] * 3, indexing="ij"), -1)
+        grid = np.stack(np.meshgrid(*[np.arange(self.n + 1)] * 3, indexing="ij"), -1)
         near = np.stack([own[((plane[..., None, :] - ends) ** 2).sum(-1).argmin(-1)] for plane in grid])
-        for at in np.ndindex(N, N, N):
+        for at in np.ndindex(self.n, self.n, self.n):
             lump, crack = int(near[at]), False
             # On the outside a crack is a line in the side: a seam that lies flat under it must not peel it off, nor darken what a sunken lump lays bare.
-            flat = [k for k in range(3) if at[k] in (0, 1, N - 2, N - 1)]
+            flat = [k for k in range(3) if at[k] in (0, 1, self.n - 2, self.n - 1)]
             for axis in range(3):
                 if axis in flat:
                     continue
@@ -134,7 +137,7 @@ class VoxelBlock:
                 to[axis] += 1
                 other = int(near[tuple(to)])
                 crack |= other != lump and np.random.default_rng([min(lump, other), max(lump, other), 3]).random() < cracked
-            shell = 0 in at or N - 1 in at
+            shell = 0 in at or self.n - 1 in at
             if crack:
                 self.cells[at] = EMPTY if shell else self.names.index(joint)
                 self.part[at] = 0
@@ -143,10 +146,10 @@ class VoxelBlock:
                 self.cells[at], self.tone[at], self.part[at] = self.names.index(stuff), tone, lump + 1
         for side, (normal, right, up) in enumerate(SIDES):
             axis = [k for k in range(3) if normal[k]][0]
-            where = [slice(0, N)] * 3
-            where[axis] = N - 1 if normal[axis] > 0 else 0
+            where = [slice(0, self.n)] * 3
+            where[axis] = self.n - 1 if normal[axis] > 0 else 0
             where = tuple(where)
-            face = near[:N, :N, :N][where]
+            face = near[:self.n, :self.n, :self.n][where]
             on_edge = {*face[0], *face[-1], *face[:, 0], *face[:, -1]}
             for lump in {*face.ravel()} - on_edge:
                 if np.random.default_rng([int(lump), side, 6]).random() < sunk:
@@ -155,7 +158,7 @@ class VoxelBlock:
 
     def shell(self, empty):
         """The outermost cells, either the empty or the filled ones."""
-        return [at for at in np.ndindex(N, N, N) if (0 in at or N - 1 in at) and (self.cells[at] == EMPTY) == empty]
+        return [at for at in np.ndindex(self.n, self.n, self.n) if (0 in at or self.n - 1 in at) and (self.cells[at] == EMPTY) == empty]
 
     # ---- Joints between blocks
     def leak(self):
@@ -168,10 +171,10 @@ class VoxelBlock:
             back, queue = dict.fromkeys(start), deque(start)
             while queue:
                 at = queue.popleft()
-                if at[axis] == N - 1:
+                if at[axis] == self.n - 1:
                     way = []
                     while at is not None:
-                        way.append(tuple(c % N for c in at))
+                        way.append(tuple(c % self.n for c in at))
                         at = back[at]
                     return axis, way
                 for step in NEXT:
@@ -186,14 +189,14 @@ class VoxelBlock:
         filled = 0
         while (found := self.leak()) is not None:
             axis, way = found
-            self.dot(min(way, key=lambda at: abs(at[axis] - 7.5)), stuff, -0.5)
+            self.dot(min(way, key=lambda at: abs(at[axis] - self.n / 2 + 0.5)), stuff, -0.5)
             filled += 1
         return filled
 
     # ---- Colour
     def colour(self, at, side, texel=(0, 0)):
         """A texel on one side of a cell: the light comes from above, joints and corners lie in shadow. texel: which, right and up."""
-        if self.fine > 1:
+        if self.crisp:
             return self.fine_colour(at, side, texel)
         normal, right, up = SIDES[side]
         stuff, own = self.stuffs[self.cells[at]], self.part[at]
@@ -203,7 +206,7 @@ class VoxelBlock:
         if grain is not None and axis != grain:
             # Fibres: long lines along the grain, with a break here and there.
             across = [k for k in range(3) if k not in (grain, axis)][0]
-            line = np.random.default_rng([int(at[across]), int(at[axis]), side, (int(at[grain]) + 5 * int(at[across])) % N // 8, int(own)])
+            line = np.random.default_rng([int(at[across]), int(at[axis]), side, (int(at[grain]) + 5 * int(at[across])) % self.n // 8, int(own)])
             tone = (line.random() - 0.5) * 2 * stuff.patchy + (rng.random() - 0.5) * 2 * stuff.rough
         elif grain is not None:
             # The end of a board shows its rings.
@@ -217,8 +220,8 @@ class VoxelBlock:
             to[right] += da
             to[up] += db
             to[axis] += normal[axis] * out
-            beyond = out and not 0 <= to[axis] < N
-            to = tuple(c % N for c in to)
+            beyond = out and not 0 <= to[axis] < self.n
+            to = tuple(c % self.n for c in to)
             return EMPTY if beyond else self.cells[to], self.part[to]
 
         if not stuff.glows:
@@ -229,7 +232,7 @@ class VoxelBlock:
                 if around(da, db, 1)[0] != EMPTY:
                     tone -= 0.45
             # What lies deeper gets less light.
-            deep = at[axis] if normal[axis] < 0 else N - 1 - at[axis]
+            deep = at[axis] if normal[axis] < 0 else self.n - 1 - at[axis]
             tone -= 0.5 * min(deep, 2)
         level = int(np.clip(round((len(stuff.shades) - 1) / 2 + tone * stuff.FINE), 0, len(stuff.shades) - 1))
         return stuff.shades[level], stuff.glows
@@ -242,6 +245,8 @@ class VoxelBlock:
         stuff = self.stuffs[kind]
         u, v = at[right] * self.fine + texel[0], at[up] * self.fine + texel[1]
         tone = self.patches[at] * stuff.patchy + self.tone[at]
+        if side in self.side_tones:
+            tone += self.side_tones[side][u, v]
         tone += (np.random.default_rng([u, v, at[axis], side, 7]).random() - 0.5) * 2 * stuff.rough
         if stuff.detail:
             if (kind, side) not in self.details:
@@ -253,9 +258,9 @@ class VoxelBlock:
             to[right] += da
             to[up] += db
             to[axis] += normal[axis] * out
-            if out and not 0 <= to[axis] < N:
+            if out and not 0 <= to[axis] < self.n:
                 return EMPTY, 0
-            to = tuple(c % N for c in to)
+            to = tuple(c % self.n for c in to)
             return self.cells[to], self.part[to]
 
         for da, db, lift in ((0, 1, 1.1), (-1, 0, 0.55), (0, -1, -1.1), (1, 0, -0.55)):
@@ -267,7 +272,7 @@ class VoxelBlock:
                 tone += lift * 0.6
             if beside(da, db, 1)[0] != EMPTY:
                 tone -= 1.0 if at_edge else 0.4
-        deep = at[axis] if normal[axis] < 0 else N - 1 - at[axis]
+        deep = at[axis] if normal[axis] < 0 else self.n - 1 - at[axis]
         tone -= 0.6 * min(deep, 2)
         level = int(np.clip(round((len(stuff.shades) - 1) / 2 + tone * stuff.FINE), 0, len(stuff.shades) - 1))
         return stuff.shades[level], stuff.glows
@@ -278,33 +283,63 @@ class VoxelBlock:
         found = []
         for side, (normal, right, up) in enumerate(SIDES):
             axis = [k for k in range(3) if normal[k]][0]
-            for layer in range(N):
+            for layer in range(self.n):
                 at = [slice(None)] * 3
                 at[axis] = layer
                 here = self.cells[tuple(at)] != EMPTY
                 ahead = layer + normal[axis]
-                if 0 <= ahead < N:
+                if 0 <= ahead < self.n:
                     at[axis] = ahead
                     here = here & (self.cells[tuple(at)] == EMPTY)
                 kinds = {}
-                left = np.zeros((N, N), int)
+                left = np.zeros((self.n, self.n), int)
                 for u, v in np.argwhere(here):
                     cell = [0] * 3
                     cell[axis], cell[right], cell[up] = layer, int(u), int(v)
                     left[u, v] = kinds.setdefault(key(tuple(cell), side) if key else 0, len(kinds) + 1)
-                for v in range(N):
-                    for u in range(N):
-                        if not left[u, v]:
-                            continue
-                        wide = 1
-                        kind = left[u, v]
-                        while u + wide < N and left[u + wide, v] == kind:
-                            wide += 1
-                        high = 1
-                        while v + high < N and (left[u:u + wide, v + high] == kind).all():
-                            high += 1
-                        left[u:u + wide, v:v + high] = 0
-                        found.append((side, layer, u, v, wide, high))
+                ways = [self.covered(left)]
+                if self.n > N:
+                    # Finer cells make more triangles: the side is also cut upright and largest first, and the fewest pieces win.
+                    ways += [[(u, v, w, h) for v, u, h, w in self.covered(left.T)], self.covered_largest_first(left)]
+                found += [(side, layer, *r) for r in min(ways, key=len)]
+        return found
+
+    @staticmethod
+    def covered(left):
+        """Cuts cells of the same number into rectangles (u, v, wide, high), row by row. 0 is no cell."""
+        left, found = left.copy(), []
+        for v in range(left.shape[1]):
+            for u in range(left.shape[0]):
+                if not left[u, v]:
+                    continue
+                wide = 1
+                kind = left[u, v]
+                while u + wide < left.shape[0] and left[u + wide, v] == kind:
+                    wide += 1
+                high = 1
+                while v + high < left.shape[1] and (left[u:u + wide, v + high] == kind).all():
+                    high += 1
+                left[u:u + wide, v:v + high] = 0
+                found.append((u, v, wide, high))
+        return found
+
+    @staticmethod
+    def covered_largest_first(left):
+        """As covered, but always takes the largest rectangle that is left."""
+        left, found = left.copy(), []
+        while left.any():
+            best = (0,)
+            for u, v in np.argwhere(left):
+                most, high = left.shape[1], 0
+                for wide in range(1, left.shape[0] - u + 1):
+                    if left[u + wide - 1, v] != left[u, v]:
+                        break
+                    column = left[u + wide - 1, v:v + most] == left[u, v]
+                    most = high = len(column) if column.all() else int(column.argmin())
+                    best = max(best, (wide * high, u, v, wide, high))
+            _, u, v, wide, high = best
+            left[u:u + wide, v:v + high] = 0
+            found.append((u, v, wide, high))
         return found
 
     @staticmethod
@@ -325,11 +360,11 @@ class VoxelBlock:
                 return wide, high, places
         raise ValueError("the picture is too small")
 
-    def build(self, folder):
-        """Writes the pictures and returns the Blender object."""
+    def build(self, folder, below=True):
+        """Writes the pictures and returns the Blender object. below: with the sides that look down from the very bottom."""
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
-        rects = self.rectangles()
+        rects = [r for r in self.rectangles() if below or r[:2] != (5, 0)]
         wide, high, places = self.packed(rects, self.fine)
         paint = np.zeros((high, wide, 4), np.uint8)
         paint[..., 3] = 255
@@ -352,7 +387,7 @@ class VoxelBlock:
             corners = []
             for a, b in ((0, 0), (w, 0), (w, h), (0, h)):
                 p = [0.0] * 3
-                p[axis], p[right], p[up] = (layer + (normal[axis] > 0)) * UNIT, (u + a) * UNIT, (v + b) * UNIT
+                p[axis], p[right], p[up] = (layer + (normal[axis] > 0)) * self.unit, (u + a) * self.unit, (v + b) * self.unit
                 corners.append((tuple(p), ((x + a * f) / wide, (y + b * f) / high)))
             e1, e2 = (np.subtract(corners[n][0], corners[0][0]) for n in (1, 3))
             if np.dot(np.cross(e1, e2), normal) < 0:

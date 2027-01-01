@@ -18,7 +18,7 @@ namespace Glubina.Tests
             Settings.Now.graphic = (int)Beauty.High;
             Settings.Now.Apply(Camera.main);
             game.View.Adjust();
-            Block[] kinds = { Block.Stone, Block.Planks, Block.Grass, Block.Boiler };
+            Block[] kinds = { Block.Stone, Block.Planks, Block.Grass, Block.Boiler, Block.MossBricks, Block.Crate };
             foreach (Block kind in kinds) Assert.That(Solids.Models.Any(m => m.Block == kind), $"{kind} has parts");
             Cell yard = Yard(24, 24);
             for (int i = 0; i < kinds.Length; i++)
@@ -42,10 +42,22 @@ namespace Glubina.Tests
             game.Player.Stand(yard + new Cell(1, 0, 5), 0f, 0f);
             yield return new WaitForSeconds(1f);
             yield return Shot("263_cubes_wall");
+            // The blocks of the standard 32x32: from a corner, as on the picture they are made after, and as walls.
+            foreach ((Cell stand, float yaw, string name) in new[] { (new Cell(14, 1, 1), -45f, "266_mossy_bricks"), (new Cell(13, 1, 1), 45f, "267_crate") })
+            {
+                World.Set(yard + stand + new Cell(0, -1, 0), Block.Stone);
+                game.Player.Stand(yard + stand, yaw, 32f);
+                yield return new WaitForSeconds(1.5f);
+                yield return Shot(name);
+                World.Set(yard + stand + new Cell(0, -1, 0), Block.Air);
+            }
+            game.Player.Stand(yard + new Cell(13, 0, 4), 0f, 0f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("268_relief_walls");
             // Among blocks in the former style.
             var random = new System.Random(3);
             Block[] others = { Block.Dirt, Block.Bricks, Block.Timber, Block.Gears };
-            for (int x = -1; x < 11; x++) for (int y = 0; y < 3; y++) World.Set(yard + new Cell(x, y, 7), random.Next(2) == 0 ? kinds[random.Next(4)] : others[random.Next(4)]);
+            for (int x = -1; x < 11; x++) for (int y = 0; y < 3; y++) World.Set(yard + new Cell(x, y, 7), random.Next(2) == 0 ? kinds[random.Next(kinds.Length)] : others[random.Next(4)]);
             game.Player.Stand(yard + new Cell(4, 0, 3), 0f, 5f);
             yield return new WaitForSeconds(1.5f);
             yield return Shot("264_cubes_mixed");
