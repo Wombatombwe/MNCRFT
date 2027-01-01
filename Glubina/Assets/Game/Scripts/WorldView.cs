@@ -338,7 +338,7 @@ namespace Glubina
         void OnCame(int x, int z) => more = true;
 
         /// <summary>For tests: everything in sight is there and drawn.</summary>
-        internal bool Ready => !more && sortedFrom.HasValue && nextWanted >= wanted.Count && Lands.Settled && (!run.World.Endless || run.World.Streaming.Whole);
+        internal bool Ready => !more && sortedFrom.HasValue && nextWanted >= wanted.Count && distant.Count == 0 && bare.Count == 0 && Lands.Settled && (!run.World.Endless || run.World.Streaming.Whole);
 
         /// <summary>Without its neighbour the edge of a chunk cannot be drawn any more.</summary>
         void OnGoes(int cx, int cz)
@@ -499,7 +499,8 @@ namespace Glubina
         readonly List<Cell> later = new List<Cell>();
         /// <summary>The one that is being put together right now. That takes too long for a single frame: its cells are read a few layers in each, then another thread makes the parts.</summary>
         readonly MeshData refined = new MeshData();
-        const float RefineMilliseconds = 1f;
+        /// <summary>A slow picture leaves more time in each frame, or blocks would stay flat for long.</summary>
+        float RefineMilliseconds => Lands.Snap ? BuildMilliseconds : Mathf.Clamp(Time.unscaledDeltaTime * 60f, 1f, 4f);
         Task refining;
         Cell refinedChunk;
         /// <summary>The next layer to read, or none when it waits for the other thread or for work.</summary>

@@ -30,7 +30,12 @@ namespace Glubina.Tests
         IEnumerator Arrive(int frames = 900)
         {
             for (int i = 0; i < 3; i++) yield return null;
+            // Nobody looks meanwhile, and without a video card each picture takes long.
+            Camera eye = Camera.main;
+            int mask = eye.cullingMask;
+            eye.cullingMask = 0;
             while (frames-- > 0 && !game.View.Ready) yield return null;
+            eye.cullingMask = mask;
             Assert.That(game.View.Ready, "the land has come and is drawn");
         }
 
