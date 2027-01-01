@@ -152,6 +152,67 @@ def earth(variant=0):
     return block
 
 
+# ---- Ploughed earth
+TILLED = "1d130c 33231a 4a3322 634731 7f5f43 9c7b59"
+# How deep each row of cells lies, from furrow to furrow. Four go into a metre, so each runs on in the next block on every side.
+FURROW = (2, 1, 0, 0, 0, 1, 2, 3)
+
+
+def tilled(variant=0):
+    """A field: four ridges and furrows that run through every block the same way, with clods, stones and straw between them."""
+    block, stones = ReliefBlock("Block_TilledEarth", 31, variant), {}
+    rows = np.array(FURROW * (C // len(FURROW)))
+    block.carved[4] = rows
+    clods, straw = np.zeros((C, C), bool), []
+    rng = np.random.default_rng([151, variant])
+    for ridge in range(C // len(FURROW)):
+        low = ridge * len(FURROW)
+        # A clod has rolled into the furrow, and the crest has crumbled at another place. The rims are the same in every look.
+        u, wide = int(rng.integers(3, 12)), int(rng.integers(3, 6))
+        block.carved[4][u:u + wide, low + 6:low + 8] = 1
+        clods[u:u + wide, low + 6:low + 8] = True
+        u, wide = int(rng.integers(16, 24)), int(rng.integers(3, 6))
+        block.carved[4][u:u + wide, low + 2 + int(rng.integers(0, 2)):low + 5] = 1
+        straw.append((int(rng.integers(3, 25)), low + int(rng.integers(1, 5)), int(rng.integers(3, 6))))
+    for side in range(4):
+        stones[side] = lay_earth(block, side, variant, top=C - 4)
+    stones[5] = []
+    block.carve()
+    for side in range(6):
+        p = Painter(block.depth(side), [152, variant, side])
+        if side != 4:
+            tilt = paint_earth(p, side, variant, 3, stones[side])
+            # Turned earth is damp, so the upper rim is as dark as the field.
+            p.rgb[:, C - 6:] *= 0.84
+        else:
+            tilt = np.zeros((C, C, 2))
+            everywhere = np.ones((C, C), bool)
+            # Dry and light on the crest, damp and dark in the furrow.
+            tone = 3.5 - rows[None, :] * 0.8 + clods * 1.1
+            p.fill(everywhere, TILLED, tone + blotches(p.rng, 130, 0.55) + lump(p.rng, 8) * 0.25)
+            p.height += blotches(p.rng, 70, 0.3)
+            for _ in range(46):
+                u, v, wide = *p.rng.integers(1, C - 3, 2), int(p.rng.integers(1, 4))
+                p.scale((slice(u, u + wide), v), 1.25)
+                p.scale((slice(u, u + wide), v - 1), 0.74)
+                p.height[u:u + wide, v] += 0.6
+            for _ in range(8):
+                p.pit(everywhere)
+            for k, (u, v, long) in enumerate(straw):
+                # Old roots and straw that the hoe has turned up.
+                p.rgb[u:u + long, v] = shades(("97794a", "6a6a3a", "8a6a42", "a38a58")[(k + variant) % 4]) * p.rng.uniform(0.85, 1.1, (long, 1))
+                p.height[u:u + long, v] = 0.7
+            u, v = int(p.rng.integers(6, 24)), 8 * int(p.rng.integers(0, 4)) + 3
+            if variant == 1:
+                # Somebody's machine has lost a nut here.
+                p.nail(u, v, 2, "3a2416 5a3a22 8a5a30 b07a42 d09a58", 0.4)
+            else:
+                p.fill((np.indices((C, C))[0] // 3 == u // 3) & (np.indices((C, C))[1] // 2 == v // 2), "48433d 625c54 7d766c 999184", 1.6 + p.rng.uniform(-0.6, 0.9, (C, C)))
+        p.light(sky=side < 4)
+        block.paint[side] = leaning(p.done(gloss=0.05), tilt)
+    return block
+
+
 # ---- Turf
 GRASS = "2b4a1b 41692a 5a8638 7aa64a a3c764"
 SOD = 25

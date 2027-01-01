@@ -498,11 +498,22 @@ namespace Glubina.Core
             items[(int)item]--;
             if (block == Block.Hearth) World.Hearth = c;
             World.SetThing(c, item, pose);
+            // Under a wall there is no field.
+            if (Blocks.IsOpaque(block) && World.Get(c.Down) == Block.Tilled) World.Set(c.Down, Block.Dirt);
             if (block == Block.Sapling) Planted?.Invoke(c);
             if (block == Block.Door) World.Set(c.Up, Block.DoorTop, World.Look(c));
             if (block == Block.Bed) World.Set(head, Block.BedHead, World.Look(c));
             return true;
         }
+
+        /// <summary>Whether a hoe turns a block into a field: plain earth, bare or with grass.</summary>
+        public static bool Ploughs(Block ground) => ground == Block.Dirt || ground == Block.Grass;
+
+        /// <summary>Whether the hoe in the hand would plough a place now. Nothing may stand on it, and no water.</summary>
+        public bool CanTill(Cell c) => State == RunState.Playing && Arm?.Kind == ArmKind.Hoe && World.Contains(c) && Ploughs(World.Get(c)) && World.Contains(c.Up) && World.Get(c.Up) == Block.Air && World.Water(c.Up) == 0;
+
+        /// <summary>Ploughs a place with the hoe in the hand.</summary>
+        public bool Till(Cell c) => CanTill(c) && World.Set(c, Block.Tilled);
 
         bool TouchesSolid(Cell c)
         {

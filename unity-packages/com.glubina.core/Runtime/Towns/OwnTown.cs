@@ -329,7 +329,7 @@ namespace Glubina.Core
                 for (int y = Math.Min(top, wish) - 1; y < c.Y + Plan.High && away > 0 && !precious; y++) precious = IsPrecious(new Cell(x, y, z));
                 if (precious || away > 1 && world.Water(new Cell(x, top, z)) > 0) continue;
                 Block skin = world.Get(new Cell(x, top - 1, z));
-                if (Blocks.IsShape(skin) || Blocks.IsTrunk(skin) || !Blocks.IsSolid(skin)) skin = Block.Dirt;
+                if (Blocks.IsShape(skin) || Blocks.IsTrunk(skin) || !Blocks.IsSolid(skin) || skin == Block.Tilled) skin = Block.Dirt;
                 for (int y = Math.Max(world.Top(x, z), c.Y + Plan.High); y >= wish; y--)
                 {
                     var at = new Cell(x, y, z);

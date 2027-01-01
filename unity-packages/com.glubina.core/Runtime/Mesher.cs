@@ -125,7 +125,7 @@ namespace Glubina.Core
         }
 
         /// <summary>Whether what a model shows has no other pictures: it came after the change of the look.</summary>
-        public static bool Only(in SolidModel model) => Blocks.IsWork(model.Block) || Blocks.IsNature(model.Block) && !Blocks.IsLeaves(model.Block) || model.Stuff >= Stuff.Maple;
+        public static bool Only(in SolidModel model) => Blocks.IsWork(model.Block) || model.Block == Block.Tilled || Blocks.IsNature(model.Block) && !Blocks.IsLeaves(model.Block) || model.Stuff >= Stuff.Maple;
 
         /// <summary>The number of the model of a block, or -1. The runes of the hall are pictures, and so is what bears them.</summary>
         static int ModelAt(World world, Cell c, Block block) => block == Block.Vault && (Rune(world, c, 0) || Rune(world, c, 2)) ? -1 : (block == Block.Cube ? ofStuff[(int)Shapes.StuffOf(world.Look(c))] : (int)block < ofBlock.Length ? ofBlock[(int)block] : 0) - 1;
@@ -400,7 +400,7 @@ namespace Glubina.Core
         // By the number of filled cells out of eight around a point: how far it moves towards them, in units of Round.
         static readonly float[] Pull = { 0f, 1.05f, 0.68f, 0.34f, 0f, -0.26f, -0.52f, -0.85f, 0f };
 
-        static bool Natural(Block block) => Blocks.IsNature(block) || block == Block.CopperOre || block == Block.GoldOre || block <= Block.Bedrock && block != Block.Heart || block == Block.Leaves || block == Block.Growth || (block >= Block.Sand && block < Block.Bricks && block != Block.Cactus && block != Block.Lightfruit);
+        static bool Natural(Block block) => Blocks.IsNature(block) || block == Block.Tilled || block == Block.CopperOre || block == Block.GoldOre || block <= Block.Bedrock && block != Block.Heart || block == Block.Leaves || block == Block.Growth || (block >= Block.Sand && block < Block.Bricks && block != Block.Cactus && block != Block.Lightfruit);
 
         /// <summary>
         /// The cells around the one that is being drawn. Where a point of the surface goes depends only on the place and on

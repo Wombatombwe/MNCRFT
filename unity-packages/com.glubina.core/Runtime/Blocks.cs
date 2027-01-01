@@ -211,6 +211,8 @@ namespace Glubina.Core
         Stump = 252,
         /// <summary>A tree that has just been planted. In the bag every kind is a thing of its own, see <see cref="Trees.Seed"/>.</summary>
         Sapling = 253,
+        /// <summary>Earth under the plough, see <see cref="Run.Till"/>. Dug out, it is plain earth again.</summary>
+        Tilled = 254,
 
         /// <summary>Only in the bag: what young trees give, the same from every kind. After it come the saplings, in the order of <see cref="TreeKind"/>.</summary>
         Branch = Blocks.FirstBranch
@@ -426,11 +428,12 @@ namespace Glubina.Core
             new BlockInfo(true, 1f, 0)
         };
 
-        static readonly BlockInfo SaplingInfo = new BlockInfo(false, 0.1f, 0);
+        static readonly BlockInfo SaplingInfo = new BlockInfo(false, 0.1f, 0), TilledInfo = new BlockInfo(true, 0.45f, 0);
 
         public static BlockInfo Info(Block block)
         {
             if (block == Block.Sapling) return SaplingInfo;
+            if (block == Block.Tilled) return TilledInfo;
             if (IsTree(block)) return TreeInfos[block - Block.Tree];
             if (IsNature(block)) return NatureInfos[block <= Block.EmeraldOre ? block - Block.Maple : block - Block.RedLeaves + (Block.EmeraldOre - Block.Maple + 1)];
             if (IsWork(block)) return WorkInfos[block <= Block.Grate ? block - Block.RedBricks : block - Block.RustPlates + (Block.Grate - Block.RedBricks + 1)];
@@ -444,7 +447,7 @@ namespace Glubina.Core
         /// <summary>Made in a workshop, see <see cref="Works"/>.</summary>
         public static bool IsWork(Block block) => block >= Block.RedBricks && block <= Block.Grate || block >= Block.RustPlates && block <= Block.Coils;
         /// <summary>Whether a cell of the world may hold this number.</summary>
-        public static bool IsKnown(byte value) => value < Count || IsWork((Block)value) || IsNature((Block)value) || IsTree((Block)value) || value == (int)Block.Sapling || IsRaised(value);
+        public static bool IsKnown(byte value) => value < Count || IsWork((Block)value) || IsNature((Block)value) || IsTree((Block)value) || value == (int)Block.Sapling || value == (int)Block.Tilled || IsRaised(value);
         /// <summary>Of the trees, rocks and ores that came later than the first.</summary>
         public static bool IsNature(Block block) => block >= Block.Maple && block <= Block.EmeraldOre || block >= Block.RedLeaves && block <= Block.PalmLeaves;
 
@@ -531,6 +534,7 @@ namespace Glubina.Core
                 case Block.OpenGate: return Block.Gate;
                 case Block.BedHead: return Block.Bed;
                 case Block.Grass:
+                case Block.Tilled:
                 case Block.Mud:
                 case Block.Mycelium:
                 case Block.Ash:

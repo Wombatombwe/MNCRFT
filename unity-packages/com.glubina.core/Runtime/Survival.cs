@@ -7,7 +7,7 @@ namespace Glubina.Core
     {
         /// <summary>Whether a plant can live on a block.</summary>
         internal static bool IsSoil(Block block) => block == Block.Grass || block == Block.Dirt || block == Block.Timber || block == Block.Gravel || block == Block.Rubble
-            || block == Block.Moss || block == Block.Mycelium || block == Block.Mud;
+            || block == Block.Moss || block == Block.Mycelium || block == Block.Mud || block == Block.Tilled;
 
         /// <summary>Berry bushes in the meadows and glowing mushrooms in the caves.</summary>
         internal static void Grow(World world, int seed)
