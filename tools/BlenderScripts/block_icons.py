@@ -13,13 +13,12 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-from cube_blocks import planks, stone, turf
 from relief_blocks import crate, mossy_masonry, slate
+from relief_ground import earth, planks, stone, turf
 from voxel_block import clear_scene
 
 SIZE, ACROSS = 160, 12
-ICONS = {1: turf, 3: stone, 29: planks, 9: slate, 81: mossy_masonry, 86: crate}
-RELIEF = (9, 81, 86)
+ICONS = {1: turf, 2: earth, 3: stone, 29: planks, 9: slate, 81: mossy_masonry, 86: crate}
 
 
 def main(resources):
@@ -53,7 +52,7 @@ def main(resources):
     with tempfile.TemporaryDirectory() as folder:
         for number, design in ICONS.items():
             made = design()
-            made = (made if number in RELIEF else made[0]).build(folder)
+            made = made.build(folder)
             scene.render.filepath = f"{folder}/icon{number}.png"
             bpy.ops.render.render(write_still=True)
             icon = bpy.data.images.load(scene.render.filepath)

@@ -17,6 +17,8 @@ class ReliefBlock(VoxelBlock):
     def __init__(self, name, seed, look):
         super().__init__(name, dict(solid=Stuff("808080 808080")), seed, look, cells=C)
         self.carved, self.paint, self.glow = np.zeros((6, C, C), int), {}, np.zeros((6, C, C), bool)
+        # What takes the green of the land in the game.
+        self.green = np.zeros((6, C, C), bool)
 
     def carve(self):
         """Makes the cells: one stays if it lies deep enough under every side."""
@@ -35,14 +37,16 @@ class ReliefBlock(VoxelBlock):
         return np.where(there.any(0), there.argmax(0), self.carved[side])
 
     def colour(self, at, side, texel=(0, 0)):
-        """The walls of a hollow take the picture of the side they face, as they do in the game, and lie in shadow."""
-        _, right, up = SIDES[side]
-        colour = self.paint[side][0][at[right], at[up]]
-        axis = ({0, 1, 2} - {right, up}).pop()
-        deep = C - 1 - at[axis] if SIDES[side][0][axis] > 0 else at[axis]
-        if self.glow[side][at[right], at[up]] and deep == self.carved[side][at[right], at[up]]:
-            return colour, True
-        return colour * (0.72 if deep > self.carved[side][at[right], at[up]] + 1 else 1.0), False
+        """The walls of a hollow take the picture of the side they lie in, as they do in the game, and lie in shadow."""
+        def below(k):
+            axis = [a for a in range(3) if SIDES[k][0][a]][0]
+            return C - 1 - at[axis] if SIDES[k][0][axis] > 0 else at[axis]
+        def place(k):
+            return k, at[SIDES[k][1]], at[SIDES[k][2]]
+        if below(side) <= self.carved[place(side)]:
+            return self.paint[side][0][place(side)[1:]], bool(self.glow[place(side)])
+        near = min(range(6), key=below)
+        return self.paint[near][0][place(near)[1:]] * 0.72, False
 
 
 # ---- Masonry
@@ -143,7 +147,7 @@ def paint_masonry(side, variant, lay, depth, seeds):
             if not rim[low]:
                 moss[low] = True
     p.tint(~moss & ~rim & p.beside(moss, 2), "5b6b2c", 0.3)
-    p.cover(moss, "182810 284116 3f5f20 587b29 759734 98b64d", down=not flat)
+    p.cover(moss, "182810 284116 3f5f20 587b29 759734 98b64d")
     return p.done(gloss=0.06)
 
 
@@ -182,16 +186,16 @@ def slate(variant=0):
     block, lays = ReliefBlock("Block_Slate", 47, variant), []
     for side in range(6):
         rng, lay = np.random.default_rng([73, variant, side]), slabs((variant + side // 2 + side) % 3)
-        carved = np.where(lay == 0, JOINT, 0)
+        # Slate fills the deep, so only one upright joint and the two level ones are carved. All others are painted, to save triangles.
+        carved = np.zeros((C, C), int)
+        for u, v, wide, high in SLABS_RIM[:1] + SLABS_RIM[4:]:
+            carved[u:u + wide, v:v + high] = JOINT
         carved[CLOSED[0]] = carved[:, CLOSED[1]] = 0
         broken = 0
         for k in rng.permutation(np.arange(1, lay.max() + 1)):
             us, vs = np.nonzero(lay == k)
-            inner = us.min() > 1 and us.max() < C - 2 and vs.min() > 1 and vs.max() < C - 2
-            if not inner:
+            if us.min() < 2 or us.max() > C - 3 or vs.min() < 2 or vs.max() > C - 3:
                 continue
-            if not (lay[CLOSED[0]] == k).any() and not (lay[:, CLOSED[1]] == k).any():
-                carved[lay == k] = 1
             a, b = rng.integers(0, 2, 2)
             u, v, du, dv = (us.max(), us.min())[a], (vs.max(), vs.min())[b], (-1, 1)[a], (-1, 1)[b]
             if not broken and min(abs(u + k * du - CLOSED[0]) for k in range(3)) and min(abs(v + k * dv - CLOSED[1]) for k in range(2)):
@@ -216,8 +220,8 @@ def paint_slate(side, variant, lay, depth):
     tone = np.where(rim, blotches(same, 70, 0.5), blotches(own, 90, 0.6)) + np.where(rim, lump(same, 8), lump(own, 8)) * 0.5
     for k in range(1, lay.max() + 1):
         slab = lay == k
-        # One tone for a slab that other blocks go on with.
-        tone[slab] += (-0.25, 0.3)[k % 2] * 0.5 if (slab & rim).any() else own.uniform(-0.5, 0.5)
+        # One tone for a slab that other blocks go on with, told by its first cell on the rim: its number differs from look to look.
+        tone[slab] += (-0.25, 0.3)[np.argwhere(slab & rim)[0].sum() % 2] * 0.5 if (slab & rim).any() else own.uniform(-0.5, 0.5)
     p.fill(~joint, "1d2222 2c3333 3d4646 515b5b 697473 8d9795", 2.5 + tone)
     p.tint(~joint & ~rim & (lump(own, 8) > 0.45), "4a4a42", 0.3)
     p.fill(joint, "0c0e0d 151817 1f2422", 1.0 + own.uniform(-0.7, 0.7, (C, C)) * ~rim)

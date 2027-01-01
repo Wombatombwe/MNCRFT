@@ -11,17 +11,19 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from cube_blocks import boiler, planks, stone, turf
+from cube_blocks import boiler
 from relief_blocks import ReliefBlock, crate, mossy_masonry, slate
+from relief_ground import earth, planks, stone, turf
 from relief_machines import core, steel, vent
 from voxel_block import EMPTY, SIDES
 
 # Number of the block in the game, how many looks it has there, how many cells deep its hollows are.
-BLOCKS = {3: (stone, 4, 1), 1: (turf, 3, 1), 29: (planks, 2, 1), 189: (lambda variant: boiler(), 1, 2),
+BLOCKS = {189: (lambda variant: boiler(), 1, 2),
           **{number: (lambda variant, design=design: (design(variant), 0), looks, deep) for number, design, looks, deep in (
+              (3, stone, 4, 2), (1, turf, 3, 1), (2, earth, 3, 1), (29, planks, 2, 1),
               (81, mossy_masonry, 3, 2), (86, crate, 1, 3), (9, slate, 3, 2), (184, steel, 1, 3), (186, core, 1, 4), (190, vent, 1, 4))}}
 # Blocks whose pictures have moved to the free end of the last sheet, where there is room for another look.
-MOVED = {81: 1368, 9: 1386, 184: 1404, 186: 1410, 190: 1416}
+MOVED = {81: 1368, 9: 1386, 184: 1404, 186: 1410, 190: 1416, 2: 1422}
 # The sides in the order of the game, whose y is up.
 GAME_SIDE = [0, 1, 4, 5, 2, 3]
 SHEETS = ("solid", "solid_more", "solid_old", "solid_old_more", "solid_leaves", "solid_last")
@@ -100,7 +102,7 @@ def pictures(block, side, deep):
     if isinstance(block, ReliefBlock):
         shade, lean, gloss = block.paint[side]
         depth = block.depth(side) * block.unit
-        drawn = np.dstack([shade, 255 * (1 - GLOW * block.glow[side])]), np.dstack([127.5 + 127.5 * lean, 255 * gloss, 255 * (1 - np.minimum(depth / DEEP, 1))])
+        drawn = np.dstack([shade, 255 * (1 - np.where(block.green[side], 1, GLOW * block.glow[side]))]), np.dstack([127.5 + 127.5 * lean, 255 * gloss, 255 * (1 - np.minimum(depth / DEEP, 1))])
         return [np.round(p.transpose(1, 0, 2)[::-1]).astype(np.uint8).repeat(CELL // block.n, 0).repeat(CELL // block.n, 1) for p in drawn]
     fine = block.fine
     colour, relief = np.zeros((block.n * fine, block.n * fine, 4)), np.zeros((block.n * fine, block.n * fine, 4))

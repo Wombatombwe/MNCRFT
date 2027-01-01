@@ -12,13 +12,15 @@ namespace Glubina.Project.Editor
         bool IsProjectArt => assetPath.StartsWith(ArtFolder, System.StringComparison.Ordinal);
 
         /// <summary>Raise this after changing the rules below, so existing files are imported again.</summary>
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
 
         void OnPreprocessTexture()
         {
             if (!IsProjectArt) return;
             var importer = (TextureImporter)assetImporter;
             importer.textureType = TextureImporterType.Default;
+            // A picture without a whole .meta comes in as a cube map.
+            importer.textureShape = TextureImporterShape.Texture2D;
             importer.filterMode = FilterMode.Point;
             importer.wrapMode = TextureWrapMode.Clamp;
             importer.textureCompression = TextureImporterCompression.Uncompressed;

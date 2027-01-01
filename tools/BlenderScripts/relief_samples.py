@@ -14,6 +14,7 @@ import numpy as np
 from mathutils import Vector
 
 from relief_blocks import C, crate, mossy_masonry, slate
+from relief_ground import earth, planks, stone, turf
 from relief_machines import core, steel, vent
 from voxel_block import clear_scene, export
 
@@ -45,7 +46,7 @@ def draw(looks, name, folder):
     for kind, cells, middle, wide in (("", [(0, 0, 0)], (0.5, 0.5, 0.48), 1.8), ("_wall", wall, (1.5, 0.2, 1.4), 4.5)):
         made = []
         for c in cells:
-            o = bpy.data.objects.new("Copy", looks[sum(c) % len(looks)].data)
+            o = bpy.data.objects.new("Copy", looks[(sum(c) if len(looks) < 4 else c[0] + 3 * c[1] + 2 * c[2]) % len(looks)].data)
             o.location = c
             scene.collection.objects.link(o)
             made.append(o)
@@ -75,15 +76,16 @@ def studio():
     scene.collection.objects.link(scene.camera)
 
 
-def main(models, previews):
+def main(models, previews, *only):
+    """only: names of the blocks to make, all if there are none."""
     clear_scene()
     Path(previews).mkdir(parents=True, exist_ok=True)
     studio()
-    for make, many in ((mossy_masonry, 3), (crate, 1), (slate, 3), (steel, 1), (core, 1), (vent, 1)):
+    for make, many in (one for one in ((mossy_masonry, 3), (crate, 1), (slate, 3), (steel, 1), (core, 1), (vent, 1), (stone, 4), (earth, 3), (turf, 3), (planks, 2)) if not only or one[0].__name__ in only):
         looks = []
         for look in range(many):
             block = make(look)
-            block.name += "_Var" + "ABC"[look] if many > 1 else ""
+            block.name += "_Var" + "ABCD"[look] if many > 1 else ""
             made = block.build(models, below=False)
             print(f"BLOCK {block.name}: {check(made)} triangles")
             export(made, models)

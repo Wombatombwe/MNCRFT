@@ -107,7 +107,7 @@ class Painter:
         self.height[where] = -0.6
         self.rgb[where] *= 0.62
 
-    def fibres(self, mask, along):
+    def fibres(self, mask, along, strong=1.0):
         """Dashes of several shades that run along a board, and the finer dark lines between them."""
         factor = np.ones((C, C))
         for row in range(C):
@@ -119,12 +119,13 @@ class Painter:
                 where = (slice(max(at, 0), max(at + long, 0)), row)
                 factor[where if along == 0 else where[::-1]] = tone
                 at += long
+        factor = 1 + (factor - 1) * strong
         self.rgb[mask] *= factor[mask][:, None]
         self.height[mask] += (factor[mask] - 1) * 1.5
 
     def knot(self, mask):
         """Where a branch was: a dark eye, and the grain goes round it."""
-        places = [(u, v) for u, v in np.argwhere(mask) if 1 < u < C - 3 and mask[u - 2:u + 4, v - 1:v + 2].all()]
+        places = [(u, v) for u, v in np.argwhere(mask) if 1 < u < C - 3 and 0 < v < C - 1 and mask[u - 2:u + 4, v - 1:v + 2].all()]
         if not places:
             return
         u, v = places[self.rng.integers(len(places))]
@@ -177,7 +178,7 @@ class Painter:
         self.height[mask] = np.clip(tone - 2.1, -1, 1)[mask] * 0.25
         self.gloss[mask] = np.where(rust, 0.12, 0.42)[mask]
 
-    def cover(self, mask, text, down):
+    def cover(self, mask, text):
         """Moss of small leaves: lit tips over dark gaps, darker towards its lower edge, and a shadow on what lies under it."""
         under = ~mask & (self.moved(mask, 0, 1) | self.moved(mask, -1, 1))
         self.scale(under, 0.55)
