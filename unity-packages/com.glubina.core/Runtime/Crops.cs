@@ -105,6 +105,9 @@ namespace Glubina.Core
         /// <summary>Whether a thing of the bag is anything of the fields: a harvest, seeds, a bucket or what feeds plants.</summary>
         public static bool IsItem(Block item) => FruitOf(item) != CropKind.None || Sown(item) != CropKind.None || item >= Block.Bucket && item <= Block.EtherFeed;
 
+        /// <summary>How many seeds lie in a harvest. The place and what has been gathered before decide, so reloading a save cannot reroll it.</summary>
+        internal static int SeedsFrom(Cell c, int gathered) => 1 + new Random(c.GetHashCode() * 31 + gathered).Next(MostSeeds);
+
         // ---- Where
 
         /// <summary>Whether a kind takes root in a block.</summary>

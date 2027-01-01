@@ -181,7 +181,7 @@ namespace Glubina
                 moved.y = 0f;
                 figure.Walked += Mathf.Min(1f, moved.magnitude);
                 figure.Stride = Mathf.MoveTowards(figure.Stride, helper.Doing == Doing.Walk ? 1f : 0f, seconds * 6f);
-                bool works = helper.Doing == Doing.Dig || helper.Doing == Doing.Cook;
+                bool works = helper.Doing == Doing.Dig || helper.Doing == Doing.Cook || helper.Doing == Doing.Farm;
                 figure.Toil = Mathf.MoveTowards(figure.Toil, works ? 1f : 0f, seconds * 4f);
                 Mood mood = helper.Job == Job.Guard ? helper.Doing == Doing.Shoot ? Mood.Aim : Mood.Guard
                     : helper.Doing == Doing.Shoot ? Mood.Aim : helper.Job == Job.Cook ? Mood.Stir : helper.Job == Job.Miner || works ? Mood.Dig : Mood.Idle;

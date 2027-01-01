@@ -5,10 +5,10 @@ using System.IO;
 namespace Glubina.Core
 {
     // Saved: append only.
-    public enum Job : byte { Guard, Miner, Cook, Lamplighter }
-    public enum Doing { Rest, Walk, Dig, Cook, Shoot }
+    public enum Job : byte { Guard, Miner, Cook, Lamplighter, Farmer }
+    public enum Doing { Rest, Walk, Dig, Cook, Shoot, Farm }
     /// <summary>Why someone does not work.</summary>
-    public enum Lack { Nothing, Food, Torches, Way, Work }
+    public enum Lack { Nothing, Food, Torches, Way, Work, Water, Seeds, Fields }
 
     /// <summary>A rescued gnome who lives by the Hearth. Everyone has a job, and everyone shoots when a horde comes to the house.</summary>
     public sealed class Helper
@@ -39,6 +39,8 @@ namespace Glubina.Core
         internal Errand Task;
         internal float Fed = Siege.DayLength, Wait, Along, Worked, Struck, LookForPost;
         internal int Way, Since;
+        /// <summary>A farmer: so many beds he can still water.</summary>
+        internal int Can;
         internal readonly List<Cell> Dug = new List<Cell>(), Todo = new List<Cell>();
         internal readonly Queue<Cell> Route = new Queue<Cell>();
         internal Cell? Next;
@@ -97,8 +99,8 @@ namespace Glubina.Core
 
         static bool IsFood(Block item) => item == Block.Berries || item == Block.Mushroom || item == Block.Stew;
 
-        /// <summary>What a lamplighter needs stays with him.</summary>
-        int Reserve(Block item) => (item == Block.Coal || item == Block.Timber || item == Block.Torch) && helpers.Exists(h => h.Job == Job.Lamplighter) ? 3 : 0;
+        /// <summary>What a lamplighter needs stays with him, and a farmer keeps seeds.</summary>
+        int Reserve(Block item) => Crops.Sown(item) != CropKind.None && HasFarmer ? SeedsKept : (item == Block.Coal || item == Block.Timber || item == Block.Torch) && helpers.Exists(h => h.Job == Job.Lamplighter) ? 3 : 0;
 
         public bool HasGoods
         {
@@ -134,12 +136,23 @@ namespace Glubina.Core
 
         /// <summary>How much of a thing the player would leave: all raw food, and a little for torches.</summary>
         public int Spare(Block item) => item == Block.Berries || item == Block.Mushroom ? Math.Min(run.Count(item), MostStored - Stored(item))
+            : Crops.Sown(item) != CropKind.None ? HasFarmer ? Math.Min(run.Count(item), Math.Max(0, SeedsKept - Stored(item))) : 0
             : item == Block.Coal || item == Block.Timber ? Math.Min(run.Count(item), Math.Max(0, 5 - Stored(item))) : 0;
+
+        /// <summary>What settlers can use: food, what torches are made of, and seeds.</summary>
+        public static readonly IReadOnlyList<Block> Supplies = MakeSupplies();
+
+        static List<Block> MakeSupplies()
+        {
+            var all = new List<Block> { Block.Berries, Block.Mushroom, Block.Coal, Block.Timber };
+            for (int i = 1; i < Crops.Count; i++) all.Add(Crops.Seed((CropKind)i));
+            return all;
+        }
 
         public bool LeaveSupplies()
         {
             bool any = false;
-            foreach (Block item in new[] { Block.Berries, Block.Mushroom, Block.Coal, Block.Timber })
+            foreach (Block item in Supplies)
             {
                 int spare = Spare(item);
                 run.Give(item, -spare);
@@ -181,7 +194,7 @@ namespace Glubina.Core
             return best;
         }
 
-        void AddHelper()
+        internal void AddHelper()
         {
             if (helpers.Count >= MostHelpers) return;
             if (helpers.Count == 0) home = world.Hearth;
@@ -246,6 +259,15 @@ namespace Glubina.Core
                 if (Stored(item) == 0) continue;
                 store[(int)item]--;
                 helper.Fed = item == Block.Stew ? StewFeeds : RawFeeds;
+                return;
+            }
+            // What the fields gave comes last, and corn is for the mill.
+            for (int i = 1; i < Crops.Count; i++)
+            {
+                Block fruit = Crops.Fruit((CropKind)i);
+                if ((Crops.Info((CropKind)i).Use & CropUse.Flour) != 0 || Stored(fruit) <= Reserve(fruit)) continue;
+                store[(int)fruit]--;
+                helper.Fed = RawFeeds;
                 return;
             }
             if (hungerTold > 0f) return;
@@ -321,6 +343,9 @@ namespace Glubina.Core
                 case Job.Lamplighter:
                     LightUp(helper);
                     break;
+                case Job.Farmer:
+                    Farm(helper, seconds);
+                    break;
                 default:
                     if (!helper.AtHome) GoHome(helper);
                     break;
@@ -335,7 +360,7 @@ namespace Glubina.Core
         bool Passes(Cell c)
         {
             Block block = world.Get(c);
-            return !world.IsSolid(c) || block == Block.Gate || block == Block.Growth || block == Block.Door || block == Block.DoorTop || (reopens && scars.Contains(c) && May(c));
+            return !world.IsSolid(c) || block == Block.Gate || block == Block.Growth || block == Block.Door || block == Block.DoorTop || block == Block.Glazing && Glazing.IsDoor(Glazing.PartOf(world.Look(c))) || (reopens && scars.Contains(c) && May(c));
         }
 
         /// <summary>The way on foot to the nearest cell that will do, without the first cell, or null.</summary>
@@ -417,7 +442,7 @@ namespace Glubina.Core
             Cell next = helper.Route.Peek(), from = helper.At;
             foreach (Cell c in new[] { next, next.Up, (next.Y < from.Y ? next : from).Up.Up })
             {
-                if (Blocks.IsDoor(world.Get(c)) || Blocks.IsGate(world.Get(c))) LetThrough(c);
+                if (Blocks.IsDoor(world.Get(c)) || Blocks.IsGate(world.Get(c)) || world.Get(c) == Block.Glazing) LetThrough(c);
                 if (!world.IsSolid(c) || (c.Equals(from.Up.Up) && next.Y <= from.Y)) continue;
                 if (May(c)) Hack(helper, c, seconds);
                 else GiveUp(helper);
@@ -791,7 +816,7 @@ namespace Glubina.Core
             foreach (Helper helper in helpers)
             {
                 byte job = from.ReadByte();
-                if (job > (byte)Job.Lamplighter) throw new InvalidDataException("Unknown job.");
+                if (job > (byte)Job.Farmer) throw new InvalidDataException("Unknown job.");
                 helper.Job = (Job)job;
                 helper.Fed = from.ReadSingle();
                 helper.Way = from.ReadInt32() & 0xffff;

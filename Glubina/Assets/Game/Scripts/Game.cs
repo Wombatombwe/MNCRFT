@@ -679,8 +679,8 @@ namespace Glubina
 
         void TalkTo(Helper helper)
         {
-            var cards = new Choice[4];
-            for (int i = 0; i < 4; i++) cards[i] = new Choice(Hud.Glyph((Job)i), Hud.Name((Job)i), Hud.About((Job)i) + (helper.Job == (Job)i ? "\n\n<color=#a5db80>Сейчас занят этим</color>" : ""));
+            var cards = new Choice[(int)Job.Farmer + 1];
+            for (int i = 0; i < cards.Length; i++) cards[i] = new Choice(Hud.Glyph((Job)i), Hud.Name((Job)i), Hud.About((Job)i) + (helper.Job == (Job)i ? "\n\n<color=#a5db80>Сейчас занят этим</color>" : ""));
             Pause(true);
             Offer(Hud.Name(helper), Hud.Says(helper) + "\nКаким делом ему заняться?", cards, "", chosen =>
             {
@@ -696,10 +696,16 @@ namespace Glubina
         void OpenStore(string note)
         {
             var goods = new List<string>();
+            for (CropKind kind = (CropKind)1; (int)kind < Crops.Count; kind++)
+            {
+                Block fruit = Crops.Fruit(kind), seed = Crops.Seed(kind);
+                if (siege.Stored(fruit) > 0) goods.Add(Hud.Name(fruit, siege.Stored(fruit)));
+                if (seed != fruit && siege.Stored(seed) > 0) goods.Add(Hud.Name(seed, siege.Stored(seed)));
+            }
             foreach (Block item in Goods)
                 if (siege.Stored(item) > 0) goods.Add(Hud.Name(item, siege.Stored(item)).Replace(' ', '\u00a0'));
             var left = new List<string>();
-            foreach (Block item in new[] { Block.Berries, Block.Mushroom, Block.Coal, Block.Timber })
+            foreach (Block item in Siege.Supplies)
                 if (siege.Spare(item) > 0) left.Add(Hud.Name(item, siege.Spare(item)).Replace(' ', '\u00a0'));
             int stew = siege.Stored(Block.Stew);
             Pause(true);
@@ -707,14 +713,14 @@ namespace Glubina
             {
                 new Choice("stock", "Взять добычу", (goods.Count > 0 ? string.Join(", ", goods) : "Пока пусто")),
                 new Choice("cook", "Взять похлёбку", $"Похлёбка: {stew}\nЯгоды: {siege.Stored(Block.Berries)}, грибы: {siege.Stored(Block.Mushroom)}\n\nПоселенцы едят то же самое"),
-                new Choice("supplies", "Оставить припасы", (left.Count > 0 ? string.Join(", ", left) : "У тебя нет ни еды, ни угля с корнями, которые им нужны")),
+                new Choice("supplies", "Оставить припасы", (left.Count > 0 ? string.Join(", ", left) : "У тебя нет ни еды, ни угля с корнями, ни семян, которые им нужны")),
                 new Choice("leave", "Уйти", "")
             }, "", chosen =>
             {
                 if (chosen == 3) return;
                 bool done = chosen == 0 ? siege.TakeGoods() : chosen == 1 ? siege.TakeStew() : siege.LeaveSupplies();
                 sounds.Play(done ? "coins" : "deny");
-                OpenStore(!done ? chosen == 0 && goods.Count > 0 ? "Это запас фонарщика" : chosen == 2 ? "Оставить нечего" : "Здесь пусто" : chosen == 2 ? "Поселенцы благодарят!" : "Теперь это в твоей сумке");
+                OpenStore(!done ? chosen == 0 && goods.Count > 0 ? "Это запас поселенцев: он нужен им для работы" : chosen == 2 ? "Оставить нечего" : "Здесь пусто" : chosen == 2 ? "Поселенцы благодарят!" : "Теперь это в твоей сумке");
             }, true);
         }
 
@@ -1322,6 +1328,15 @@ namespace Glubina
                         break;
                     case SiegeEvent.SettlerLights:
                         if ((at - Eye).sqrMagnitude < 24f * 24f) sounds.Play("place", at, 0.7f);
+                        break;
+                    case SiegeEvent.SettlerReaps:
+                    case SiegeEvent.SettlerSows:
+                        if ((at - Eye).sqrMagnitude > 24f * 24f) break;
+                        sounds.Play("dig_soft", at, 0.5f);
+                        view.Burst(cell, Block.Leaves, 4);
+                        break;
+                    case SiegeEvent.SettlerWaters:
+                        if ((at - Eye).sqrMagnitude < 24f * 24f) sounds.Play("splash", at, 0.35f);
                         break;
                     case SiegeEvent.SettlersHungry:
                         hud.Say("Поселенцам нечего есть: оставь ягод или грибов в кладовой у Горна", 5f);

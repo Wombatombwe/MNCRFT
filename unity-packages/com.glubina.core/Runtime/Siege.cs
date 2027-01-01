@@ -21,7 +21,8 @@ namespace Glubina.Core
         NativeWakes, BoarPaws, BoarCrashes, TongueCatches, SporesFly, ShellHit, ShardsFly,
         RuinFound, MapFound, RelicTaken,
         Lightning,
-        Rolls, Dodges, Guards, GuardBreaks, Parries, EnemyReels, BladeFlashes, BladeFalls }
+        Rolls, Dodges, Guards, GuardBreaks, Parries, EnemyReels, BladeFlashes, BladeFalls,
+        SettlerReaps, SettlerWaters, SettlerSows }
 
     public readonly struct EnemyInfo
     {

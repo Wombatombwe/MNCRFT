@@ -108,8 +108,7 @@ namespace Glubina.Core
                 items[(int)fruit] += Crops.Roots;
                 return;
             }
-            // The place and what has been gathered before decide, so reloading a save cannot reroll it.
-            int seeds = 1 + new Random(c.GetHashCode() * 31 + Count(fruit)).Next(Crops.MostSeeds);
+            int seeds = Crops.SeedsFrom(c, Count(fruit));
             items[(int)fruit] += Crops.Yield;
             items[(int)Crops.Seed(kind)] += seeds;
         }

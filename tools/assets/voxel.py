@@ -251,13 +251,21 @@ def material():
     return found
 
 
-def pack(path):
+def add(path):
+    """Lays the faces of a new model into the free foot of the picture, so that all others and their files stay as they are."""
+    pack(path, np.asarray(Image.open(path)) / 255)
+
+
+def pack(path, onto=None):
     """Lays all faces into one picture and points the models at their places. Sides are multiples of four with a margin
     of two or more, so two smaller copies of the picture stay clean."""
     margin = 2
     order = sorted(range(len(pieces)), key=lambda n: (-pieces[n].shape[0], -pieces[n].shape[1]))
     # The first corner stays empty: nought means "no skin" to the shader.
     x, y, row, places = 8, 0, 8, {}
+    if onto is not None:
+        # Glowing texels have no alpha.
+        x, y = 0, (int(np.where(onto.any(axis=(1, 2)))[0].max()) + 4) // 4 * 4
     for n in order:
         h, w = ((k + 2 * margin + 3) // 4 * 4 for k in pieces[n].shape[:2])
         if x + w > WIDTH:
@@ -265,7 +273,8 @@ def pack(path):
         places[n] = x + margin, y + margin
         x, row = x + w, max(row, h)
     tall = (y + row + 255) // 256 * 256
-    sheet = np.zeros((tall, WIDTH, 4))
+    sheet = np.zeros((tall, WIDTH, 4)) if onto is None else onto.copy()
+    assert sheet.shape[0] == tall, "No room left: make all models anew"
     for n, (left, top) in places.items():
         h, w = pieces[n].shape[:2]
         hh, ww = ((k + 2 * margin + 3) // 4 * 4 for k in (h, w))

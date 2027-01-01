@@ -254,13 +254,19 @@ namespace Glubina.Core
             foreach (Cell c in some)
             {
                 Block block = world.Get(c);
-                if (block != Block.OpenDoor && block != Block.OpenHatch && block != Block.OpenGate)
+                bool pane = block == Block.Glazing && Glazing.IsOpenDoor(world.Look(c));
+                if (!pane && block != Block.OpenDoor && block != Block.OpenHatch && block != Block.OpenGate)
                 {
                     closing.Remove(c);
                     continue;
                 }
-                if ((closing[c] -= seconds) > 0f || InTheWay(player, c, block == Block.OpenDoor ? 2f : 1f)) continue;
+                if ((closing[c] -= seconds) > 0f || InTheWay(player, c, pane || block == Block.OpenDoor ? 2f : 1f)) continue;
                 closing.Remove(c);
+                if (pane)
+                {
+                    TurnPane(c, null);
+                    continue;
+                }
                 ushort look = world.Look(c);
                 if (block == Block.OpenHatch) world.Set(c, Block.Hatch, look);
                 else if (block == Block.OpenGate) world.Set(c, Block.Gate, look);
@@ -323,6 +329,17 @@ namespace Glubina.Core
         void LetThrough(Cell c)
         {
             Block block = world.Get(c);
+            if (block == Block.Glazing)
+            {
+                ushort look = world.Look(c);
+                if (!Glazing.IsDoor(Glazing.PartOf(look))) return;
+                Cell low = Glazing.PartOf(look) == Pane.DoorTop ? c.Down : c;
+                // One that stands open anyway is left so.
+                if (!Glazing.IsOpen(look)) TurnPane(low, null);
+                else if (!closing.ContainsKey(low)) return;
+                closing[low] = DoorWaits;
+                return;
+            }
             Cell gate = Blocks.LowerDoor(c, block);
             if (Blocks.IsGate(block))
             {
