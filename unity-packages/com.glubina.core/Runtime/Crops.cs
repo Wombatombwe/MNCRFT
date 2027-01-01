@@ -3,7 +3,7 @@ using System;
 namespace Glubina.Core
 {
     /// <summary>What can be sown in a field. The number goes into saves and pictures: new kinds come at the end.</summary>
-    public enum CropKind : byte { None, Carrot, Wheat, Tomato, Glowcap }
+    public enum CropKind : byte { None, Carrot, Wheat, Tomato, Glowcap, MoonGrass }
 
     /// <summary>Each stage has a shape of its own. With the last one the harvest is ready.</summary>
     public enum CropStage : byte { Planted, Growing, Mature }
@@ -29,12 +29,14 @@ namespace Glubina.Core
         public readonly CropUse Use;
         /// <summary>Stays after the harvest and bears again.</summary>
         public readonly bool Regrows;
-        /// <summary>Lives in the dark under the ground, where there are no seasons. It takes mycelium too, which is always wet.</summary>
+        /// <summary>Lives in the dark under the ground, where there are no seasons.</summary>
         public readonly bool Below;
-        /// <summary>How much food one of its harvest gives, raw.</summary>
+        /// <summary>Takes mycelium as well as a field. Mycelium is always wet.</summary>
+        public readonly bool OnMycelium;
+        /// <summary>How much food one of its harvest gives, raw. Nothing for what cannot be eaten.</summary>
         public readonly float Food;
 
-        public CropInfo(CropClass kind, Harvest harvest, Seasons seasons, CropUse use, float food, bool regrows = false, bool below = false)
+        public CropInfo(CropClass kind, Harvest harvest, Seasons seasons, CropUse use, float food, bool regrows = false, bool below = false, bool onMycelium = false)
         {
             Class = kind;
             Harvest = harvest;
@@ -43,6 +45,7 @@ namespace Glubina.Core
             Food = food;
             Regrows = regrows;
             Below = below;
+            OnMycelium = onMycelium;
         }
     }
 
@@ -60,7 +63,8 @@ namespace Glubina.Core
             new CropInfo(CropClass.Root, Harvest.Root, Seasons.Spring | Seasons.Summer | Seasons.Autumn, CropUse.Cooking, 12f),                    // Carrot
             new CropInfo(CropClass.Grain, Harvest.Seeds, Seasons.Spring | Seasons.Summer, CropUse.Cooking | CropUse.Flour, 6f),                    // Wheat
             new CropInfo(CropClass.Vegetable, Harvest.Seeds, Seasons.Summer, CropUse.Cooking, 14f, regrows: true),                                 // Tomato
-            new CropInfo(CropClass.Ether, Harvest.Seeds, Seasons.All, CropUse.Cooking | CropUse.Alchemy, 8f, below: true)                          // Glowcap
+            new CropInfo(CropClass.Ether, Harvest.Seeds, Seasons.All, CropUse.Cooking | CropUse.Alchemy, 8f, below: true, onMycelium: true),       // Glowcap
+            new CropInfo(CropClass.Ether, Harvest.Seeds, Seasons.All, CropUse.Alchemy, 0f, below: true)                                            // MoonGrass
         };
 
         /// <summary>How many kinds there are, None among them.</summary>
@@ -111,7 +115,7 @@ namespace Glubina.Core
         // ---- Where
 
         /// <summary>Whether a kind takes root in a block.</summary>
-        public static bool Suits(CropKind kind, Block ground) => ground == Block.Tilled || ground == Block.Mycelium && Info(kind).Below;
+        public static bool Suits(CropKind kind, Block ground) => ground == Block.Tilled || ground == Block.Mycelium && Info(kind).OnMycelium;
 
         /// <summary>Whether a field has been watered.</summary>
         public static bool IsWet(World world, Cell soil)
@@ -123,11 +127,12 @@ namespace Glubina.Core
         /// <summary>So much daylight at most falls on what grows below the ground.</summary>
         public const int Dusk = 3;
 
-        /// <summary>A find in the earth, or Air: roots and seeds lie under wild grass, spores in mycelium. The place decides it.</summary>
-        internal static Block Lost(Cell c, Block ground)
+        /// <summary>A find in the earth, or Air: roots and seeds lie under wild grass, spores in mycelium, seeds of moon grass in the moss of dark halls. The place decides it.</summary>
+        internal static Block Lost(Cell c, Block ground, bool dark)
         {
             var luck = new Random(c.GetHashCode() ^ 0x5EED);
             if (ground == Block.Mycelium) return luck.Next(6) == 0 ? Seed(CropKind.Glowcap) : Block.Air;
+            if (ground == Block.Moss && dark) return luck.Next(6) == 0 ? Seed(CropKind.MoonGrass) : Block.Air;
             if (ground != Block.Grass || luck.Next(6) != 0) return Block.Air;
             return Seed((CropKind)(1 + luck.Next(3)));
         }

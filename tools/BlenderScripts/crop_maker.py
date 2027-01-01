@@ -84,6 +84,9 @@ def paint_all(p):
     p.place("gills", "1aa0b8 48dce0 b0fcf4", glow=0.95, drawn=lambda x, y: 0.9 if x % 3 == 0 else 0.35)
     p.place("stem", "5f7f8c 87a8b0 b4d0d2 dceeea", glow=0.05, drawn=lambda x, y: 0.35 + 0.4 * (x % 4 in (1, 2)))
     p.place("spawn", "3c8a98 6cc4c8 c4f4ec", glow=0.35)
+    p.place("moon_blade", "34465f 587291 86a2be c6dcec", glow=0.32, drawn=lambda x, y: 0.95 if x % 4 == 1 and y % 5 else 0.62 if x % 4 == 2 else 0.3)
+    p.place("moon_stalk", "4a5f63 6c868c 97b0b6", drawn=lambda x, y: 0.3 + 0.5 * (x % 4 in (1, 2)))
+    p.place("moon_drop", "4f78c8 7aa6ea a9ccfa", glow=1.1, drawn=lambda x, y: 0.55 + 0.3 * ((x + 2 * y) % 5 == 0))
 
 
 # ------------------------------------------------------------------------------------------------- the shapes
@@ -327,3 +330,61 @@ def glowcap(s, stage, luck):
         s.dome(top, 2.5 + high * 0.27, 2 + high * 0.2, "cap", "gills", 8 if high > 14 else 6)
     for _ in range(4):
         s.ball((luck.randint(-13, 13), luck.randint(-13, 13), 1), 1.5, "spawn")
+
+
+def moon_blade(s, foot, way, high, reach, wide, drop=0):
+    """A silver blade that rises, bends over like a crescent and hangs its tip, with a drop of light on it."""
+    flat = vec(math.cos(way), math.sin(way), 0)
+    side = vec(-flat[1], flat[0], 0)
+    line = [foot + flat * reach * out + (0, 0, high * up) for out, up in ((0, 0), (0.22, 0.62), (0.58, 1.0), (1.0, 0.72))]
+    line[0] = foot - (0, 0, 1)
+    widths, run = (wide * 0.35, wide * 0.5, wide * 0.5, wide * 0.1), 0.0
+    for i in range(3):
+        a, b, long = line[i], line[i + 1], np.linalg.norm(line[i + 1] - line[i])
+        v, light = (run % 8, run % 8 + min(8, long)), 0.75 + 0.25 * i / 2
+        s.face((a + side * widths[i], a - side * widths[i], b - side * widths[i + 1], b + side * widths[i + 1]), ((0, v[0]), (wide, v[0]), (wide, v[1]), (0, v[1])), "moon_blade", 0.45, light)
+        run += long
+    if drop:
+        s.ball(line[3] - (0, 0, drop), (drop * 0.8, drop * 0.8, drop * 1.3), "moon_drop")
+
+
+@crop("MoonGrass", 0.5)
+def moongrass(s, stage, luck):
+    if stage == 1:
+        for row in ROWS:
+            for x in (-10, 0, 10) if row in ROWS[::2] else (-5, 6):
+                foot = vec(x + luck.randint(-1, 1), row, 0)
+                for way in around(luck, 3):
+                    moon_blade(s, foot, way, luck.uniform(4, 6), luck.uniform(2.5, 4), 2)
+        return
+    tufts = ((-9, -9), (8, -10), (0, 0), (-9, 9), (10, 8)) if stage == 2 else ((-9, -8), (9, -9), (1, 1), (-8, 10), (10, 9))
+    for n, (x, y) in enumerate(tufts):
+        foot = vec(x + luck.randint(-1, 1), y + luck.randint(-1, 1), 0)
+        many, tall = (6, 12) if stage == 2 else (8, 21 if n == 2 else 18)
+        for k, way in enumerate(around(luck, many)):
+            high = tall * luck.uniform(0.7, 1.05)
+            moon_blade(s, foot, way, high, high * luck.uniform(0.4, 0.55), 3 if stage == 2 else 4, 1.5 if stage == 3 and k % 4 == 0 else 0)
+        # In the middle stands a stalk; on the ripe one a small moon has opened.
+        top = foot + turned(luck.random() * 6.28) * 1.5 + (0, 0, tall * (0.9 if stage == 2 else 1.3))
+        s.stem((foot - (0, 0, 2), top), (0.9, 0.6), "moon_stalk", 3)
+        if stage == 2:
+            s.ball(top, (1.1, 1.1, 2), "moon_blade")
+        else:
+            crescent(s, top + (0, 0, 2.5), luck.random() * 6.28, 3.4)
+
+
+def crescent(s, middle, way, size):
+    """A flat sickle with two faces and an edge, its horns to one side."""
+    flat = vec(math.cos(way), math.sin(way), 0)
+    thick = vec(-flat[1], flat[0], 0) * max(0.5, size * 0.16)
+    outer, inner = [], []
+    for k in range(6):
+        t = math.radians(-215 + 50 * k)
+        outer.append(middle + flat * math.cos(t) * size + (0, 0, math.sin(t) * size))
+        inner.append(middle + flat * (math.cos(t) * size * 0.78) + (0, 0, math.sin(t) * size * 0.5 + size * 0.28))
+    inner[0], inner[-1] = outer[0], outer[-1]
+    for k in range(5):
+        for half, turn in ((thick, 1), (-thick, -1)):
+            face = [outer[k] + half, outer[k + 1] + half, inner[k + 1] + half, inner[k] + half]
+            s.flat(face[::-turn], "moon_drop")
+        s.flat([outer[k] + thick, outer[k] - thick, outer[k + 1] - thick, outer[k + 1] + thick], "moon_drop")

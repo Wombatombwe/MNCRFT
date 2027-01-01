@@ -93,13 +93,13 @@ namespace Glubina.Tests
             Assert.That((World.Get(plant), Run.Count(Crops.Fruit(CropKind.Carrot))), Is.EqualTo((Block.Air, 8 + Crops.Roots)));
 
             // All kinds at all stages, wet to the left and dry to the right.
-            var kinds = new[] { CropKind.Carrot, CropKind.Wheat, CropKind.Tomato, CropKind.Glowcap };
-            for (int x = -6; x <= 6; x++) for (int z = 2; z <= 9; z++) World.Set(c + new Cell(x, -1, z), Block.Tilled, (ushort)(x < 0 ? 1 : 0));
+            var kinds = new[] { CropKind.Carrot, CropKind.Wheat, CropKind.Tomato, CropKind.Glowcap, CropKind.MoonGrass };
+            for (int x = -6; x <= 6; x++) for (int z = 2; z <= 11; z++) World.Set(c + new Cell(x, -1, z), Block.Tilled, (ushort)(x < 0 ? 1 : 0));
             for (int k = 0; k < kinds.Length; k++)
                 for (int s = 0; s < 3; s++)
                     for (int x = 0; x < 4; x++)
                         for (int z = 0; z < 2; z++) World.Set(c + new Cell(s * 4 - 6 + x, 0, 2 + k * 2 + z), Block.Crop, Crops.Look(kinds[k], (CropStage)s));
-            Assert.That(game.View.Sown.Count, Is.EqualTo(96));
+            Assert.That(game.View.Sown.Count, Is.EqualTo(kinds.Length * 24));
             game.Player.Stand(c, 0f, 24f);
             yield return new WaitForSeconds(2f);
             yield return Shot("farm_6_all");

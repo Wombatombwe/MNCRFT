@@ -67,8 +67,7 @@ namespace Glubina.Core.Tests
         public void SeedsGoOnlyIntoAField([ValueSource(nameof(Kinds))] CropKind kind)
         {
             Block seed = Crops.Seed(kind);
-            bool below = Crops.Info(kind).Below;
-            if (below) Hide();
+            if (Crops.Info(kind).Below) Hide();
             run.Give(seed, 2);
             foreach (Block ground in new[] { Block.Grass, Block.Dirt, Block.Stone, Block.Sand, Block.Mud })
             {
@@ -76,7 +75,7 @@ namespace Glubina.Core.Tests
                 Assert.That((run.Place(Plant, seed, Feet), run.Unsown), Is.EqualTo((false, Sowing.NoField)), ground.ToString());
             }
             world.Set(Soil, Block.Mycelium);
-            Assert.That(run.Place(Plant, seed, Feet), Is.EqualTo(below));
+            Assert.That(run.Place(Plant, seed, Feet), Is.EqualTo(kind == CropKind.Glowcap));
             world.Set(Plant, Block.Air);
             world.Set(Soil, Block.Tilled);
             int had = run.Count(seed);
@@ -97,10 +96,10 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
-        public void WhatLikesTheDarkIsNotSownUnderTheSky()
+        public void WhatLikesTheDarkIsNotSownUnderTheSky([Values(CropKind.Glowcap, CropKind.MoonGrass)] CropKind kind)
         {
-            run.Give(Crops.Seed(CropKind.Glowcap), 1);
-            Assert.That((run.Place(Plant, Crops.Seed(CropKind.Glowcap), Feet), run.Unsown), Is.EqualTo((false, Sowing.NotBelow)));
+            run.Give(Crops.Seed(kind), 1);
+            Assert.That((run.Place(Plant, Crops.Seed(kind), Feet), run.Unsown), Is.EqualTo((false, Sowing.NotBelow)));
         }
 
         [Test]
@@ -306,11 +305,12 @@ namespace Glubina.Core.Tests
             var found = new int[Crops.Count];
             for (int x = 0; x < 100; x++)
             for (int z = 0; z < 100; z++)
-                foreach (Block ground in new[] { Block.Grass, Block.Mycelium, Block.Dirt })
+                foreach (Block ground in new[] { Block.Grass, Block.Mycelium, Block.Moss, Block.Dirt })
                 {
-                    Block seed = Crops.Lost(new Cell(x, 40, z), ground);
+                    Block seed = Crops.Lost(new Cell(x, 40, z), ground, true);
+                    if (ground == Block.Moss) Assert.That(Crops.Lost(new Cell(x, 40, z), ground, false), Is.EqualTo(Block.Air), "not in the woods above");
                     if (seed == Block.Air) continue;
-                    Assert.That((ground != Block.Dirt, (Crops.Sown(seed) == CropKind.Glowcap) == (ground == Block.Mycelium)), Is.EqualTo((true, true)));
+                    Assert.That(ground, Is.EqualTo(Crops.Sown(seed) == CropKind.Glowcap ? Block.Mycelium : Crops.Sown(seed) == CropKind.MoonGrass ? Block.Moss : Block.Grass));
                     found[(int)Crops.Sown(seed)]++;
                 }
             foreach (CropKind kind in Kinds) Assert.That(found[(int)kind], Is.GreaterThan(300), kind.ToString());
@@ -321,11 +321,20 @@ namespace Glubina.Core.Tests
         {
             foreach (CropKind kind in Kinds)
             {
-                Assert.That(Run.Meal(Crops.Fruit(kind)).food, Is.GreaterThan(0f));
+                Assert.That(Run.Meal(Crops.Fruit(kind)).food > 0f, Is.EqualTo(kind != CropKind.MoonGrass));
                 if (Crops.Seed(kind) != Crops.Fruit(kind)) Assert.That(Run.Meal(Crops.Seed(kind)).food, Is.Zero);
                 Assert.That((Crops.FruitOf(Crops.Fruit(kind)), Crops.Sown(Crops.Seed(kind)), Blocks.Base(Crops.Seed(kind))), Is.EqualTo((kind, kind, Block.Crop)));
             }
             Assert.That(new[] { Block.Bucket, Block.Compost, Block.EtherFeed }.All(i => Crops.IsItem(i) && Blocks.IsItem(i) && !Blocks.IsSapling(i)), Is.True);
+        }
+
+        [Test]
+        public void MoonGrassIsNotAMeal()
+        {
+            run.Give(Crops.Fruit(CropKind.MoonGrass), 3);
+            Assert.That((run.HasFood, run.Eat(), run.Eat(Crops.Fruit(CropKind.MoonGrass)), run.Count(Crops.Fruit(CropKind.MoonGrass))), Is.EqualTo((false, (Block?)null, false, 3)));
+            run.Give(Crops.Fruit(CropKind.Glowcap), 1);
+            Assert.That(run.HasFood, Is.True);
         }
 
         [Test]

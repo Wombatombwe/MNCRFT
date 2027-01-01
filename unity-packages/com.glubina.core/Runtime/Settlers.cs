@@ -265,7 +265,7 @@ namespace Glubina.Core
             for (int i = 1; i < Crops.Count; i++)
             {
                 Block fruit = Crops.Fruit((CropKind)i);
-                if ((Crops.Info((CropKind)i).Use & CropUse.Flour) != 0 || Stored(fruit) <= Reserve(fruit)) continue;
+                if (Crops.Info((CropKind)i).Food <= 0f || (Crops.Info((CropKind)i).Use & CropUse.Flour) != 0 || Stored(fruit) <= Reserve(fruit)) continue;
                 store[(int)fruit]--;
                 helper.Fed = RawFeeds;
                 return;
