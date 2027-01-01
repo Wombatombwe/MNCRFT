@@ -161,9 +161,9 @@ namespace Glubina
         {
             foreach (Enemy enemy in siege.Enemies)
             {
-                if (enemy.Tongue <= 0f || !figures.TryGetValue(enemy, out Figure figure) || figure.Skull == null) continue;
-                Vector3 from = figure.Root.transform.TransformPoint(new Vector3(0f, 0.78f, 0.3f)), to = new Vector3(player.X, player.Y + 0.85f, player.Z);
-                view.DrawTongue(from, to, Mathf.Clamp01((0.8f - enemy.Tongue) * 9f));
+                if (enemy.Tongue <= 0f || !figures.TryGetValue(enemy, out Figure figure) || !figure.Warrior && figure.Skull == null) continue;
+                Vector3 from = figure.Warrior ? figure.Warrior.Mouth : figure.Root.transform.TransformPoint(new Vector3(0f, 0.78f, 0.3f)), to = new Vector3(player.X, player.Y + 0.85f, player.Z);
+                view.DrawTongue(from, to, Mathf.Clamp01((Siege.TongueTime - enemy.Tongue) * 9f));
             }
             foreach (Cloud cloud in siege.Clouds) view.Spores(new Vector3(cloud.X, cloud.Y, cloud.Z), Mathf.Clamp01(cloud.Left), seconds);
             if (siege.Aflame > 0f) view.Smoulder(new Vector3(player.X, player.Y + 0.6f, player.Z), seconds);

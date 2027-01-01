@@ -14,8 +14,8 @@ namespace Glubina
     {
         const string Folder = "Characters/";
         const float FramesASecond = 24f;
-        static readonly string[] Names = { "Idle", "Walk", "Walk_Back", "Strafe_L", "Strafe_R", "Attack_1", "Attack_2", "Attack_3", "Hit", "Stagger", "Die", "Run", "Feed", "Paw", "Dive" };
-        const int Idle = 0, Walk = 1, Back = 2, Left = 3, Right = 4, Blows = 4, Hit = 8, Stagger = 9, Die = 10, Run = 11, Feed = 12, Paw = 13, Dive = 14;
+        static readonly string[] Names = { "Idle", "Walk", "Walk_Back", "Strafe_L", "Strafe_R", "Attack_1", "Attack_2", "Attack_3", "Hit", "Stagger", "Die", "Run", "Feed", "Paw", "Dive", "Tongue" };
+        const int Idle = 0, Walk = 1, Back = 2, Left = 3, Right = 4, Blows = 4, Hit = 8, Stagger = 9, Die = 10, Run = 11, Feed = 12, Paw = 13, Dive = 14, Tongue = 15;
 
         /// <summary>What belongs to one kind: its files and the numbers that go with its movements.</summary>
         sealed class Build
@@ -32,6 +32,10 @@ namespace Glubina
             public float Flies;
             /// <summary>It digs for food while nobody disturbs it, and paws the ground before it charges.</summary>
             public bool Charges;
+            /// <summary>It catches with its tongue from afar.</summary>
+            public bool Licks;
+            /// <summary>It spits from afar. The rules do not draw back before a shot, so the movement begins this many seconds early.</summary>
+            public float Shoots;
         }
 
         // The speeds are those that the scripts in tools/BlenderScripts print.
@@ -42,7 +46,9 @@ namespace Glubina
             [EnemyKind.Crawler] = new Build { Model = "Spider", Walk = 1.48f, Run = 2.81f, Lands = 13f, Sinks = 1f, Neck = 16f },
             [EnemyKind.Boar] = new Build { Model = "Boar", Walk = 1.17f, Run = 4.19f, Lands = 16f, Sinks = 1f, Neck = 24f, Charges = true },
             [EnemyKind.Flyer] = new Build { Model = "Flyer", Flies = 2.5f, Lands = 10f, Sinks = 0.7f, Neck = 30f },
-            [EnemyKind.Hornet] = new Build { Model = "Hornet", Flies = 2.5f, Lands = 10f, Sinks = 0.8f, Neck = 24f }
+            [EnemyKind.Hornet] = new Build { Model = "Hornet", Flies = 2.5f, Lands = 10f, Sinks = 0.8f, Neck = 24f },
+            [EnemyKind.Bogling] = new Build { Model = "Bogling", Walk = 0.91f, Run = 2.38f, Lands = 15f, Sinks = 1f, Neck = 24f, Licks = true },
+            [EnemyKind.Spitter] = new Build { Model = "Spitter", Walk = 1.09f, Run = 2.68f, Lands = 18f, Sinks = 0.9f, Neck = 30f, Shoots = 14f / FramesASecond }
         };
 
         public static bool Has(EnemyKind kind) => Builds.ContainsKey(kind);
@@ -57,15 +63,17 @@ namespace Glubina
         int lastStroke;
         Build build;
         /// <summary>The weapon, or else the fangs: what flashes before a blow.</summary>
-        Transform blade, fangs;
+        Transform blade, fangs, mouth;
         Transform head;
         Quaternion headRest;
         float lookX, lookY;
         /// <summary>How far a bite has come, or less than 0 when there is none, and how the one who bites was at the last picture.</summary>
-        float bite = -1f, lastWindup, lastSwing;
+        float bite = -1f, lastWindup, lastSwing, held;
 
         /// <summary>The place that a blow comes from.</summary>
         public Vector3 BladeTip => blade ? blade.position + blade.forward * 1.1f : fangs ? fangs.position : transform.position + Vector3.up * 1.8f;
+        /// <summary>Where a tongue or a shot comes out.</summary>
+        public Vector3 Mouth => mouth ? mouth.position : BladeTip;
         public bool Armed => build.Weapon != null;
         public float Sinks => build.Sinks;
 
@@ -81,6 +89,7 @@ namespace Glubina
             skin.updateWhenOffscreen = true;
             if (made.Armed) made.Arm(skin, made.build.Weapon);
             else made.fangs = System.Array.Find(skin.bones, bone => bone.name == "Hit_Socket");
+            made.mouth = System.Array.Find(skin.bones, bone => bone.name == "Mouth_Socket");
             if (made.build.Neck > 0f) made.head = System.Array.Find(skin.bones, bone => bone.name == "Head");
             if (made.head) made.headRest = made.head.localRotation;
             made.Learn(body, model);
@@ -146,7 +155,7 @@ namespace Glubina
         }
 
         /// <summary>Whether a figure is not whole without a movement.</summary>
-        bool Needs(int clip) => clip == Walk ? build.Walk > 0f : clip == Run ? build.Run > 0f || build.Flies > 0f : clip == Feed || clip == Paw ? build.Charges : clip == Dive ? build.Flies > 0f : clip == Back ? build.Back > 0f : clip == Left || clip == Right ? build.Aside > 0f : clip <= Blows + 1 || clip >= Hit || Armed;
+        bool Needs(int clip) => clip == Walk ? build.Walk > 0f : clip == Run ? build.Run > 0f || build.Flies > 0f : clip == Feed || clip == Paw ? build.Charges : clip == Dive ? build.Flies > 0f : clip == Tongue ? build.Licks : clip == Back ? build.Back > 0f : clip == Left || clip == Right ? build.Aside > 0f : clip <= Blows + 1 || clip >= Hit || Armed;
 
         void OnDestroy()
         {
@@ -213,6 +222,11 @@ namespace Glubina
                 At(Paw, (1f - Mathf.Clamp01(enemy.Paw / Siege.PawTime)) * lengths[Paw]);
                 Over(Paw, seconds, 0.12f);
             }
+            else if (enemy.Tongue > 0f && build.Licks)
+            {
+                At(Tongue, (1f - Mathf.Clamp01(enemy.Tongue / Siege.TongueTime)) * lengths[Tongue]);
+                Over(Tongue, seconds, 0.06f);
+            }
             else if (bite >= 0f)
             {
                 At(Blows + 1, bite);
@@ -271,6 +285,11 @@ namespace Glubina
         void Bites(Enemy enemy, float seconds)
         {
             if (Armed) return;
+            if (build.Shoots > 0f)
+            {
+                Shoots(enemy, seconds);
+                return;
+            }
             float wind = Duels.Wind(enemy.Kind), swing = enemy.Swing;
             if (enemy.Reel > 0f) bite = -1f;
             else if (enemy.Windup > 0f) bite = wind - enemy.Windup;
@@ -283,6 +302,27 @@ namespace Glubina
                 if (bite > lengths[Blows + 1] - 0.1f) bite = -1f;
             }
             (lastWindup, lastSwing) = (enemy.Windup, swing);
+        }
+
+        /// <summary>
+        /// Follows a shot: it gets ready in the last moments of its rest, as long as it stands still, and spits when the rest
+        /// begins anew. If no shot comes, because there is nobody in sight, it soon lets go.
+        /// </summary>
+        void Shoots(Enemy enemy, float seconds)
+        {
+            float wind = build.Shoots, swing = enemy.Swing, rest = swing * enemy.Info.Every;
+            bool stands = forward * forward + aside * aside < 0.2f;
+            if (enemy.Reel > 0f) bite = -1f;
+            else if (swing > 0.9f && lastSwing < 0.5f) bite = wind;
+            else if (bite >= wind)
+            {
+                bite += seconds;
+                if (bite > lengths[Blows + 1] - 0.1f) bite = -1f;
+            }
+            else if (!stands) bite = -1f;
+            else if (rest > 0f && rest < wind) (bite, held) = (wind - rest, 0f);
+            else if (bite >= 0f && (held += seconds) > 0.3f) bite = -1f;
+            lastSwing = swing;
         }
 
         /// <summary>The head follows the player as far as the neck allows. Will is 0 when it has other things to do.</summary>

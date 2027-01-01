@@ -60,7 +60,8 @@ class Model:
         self.name, self.paints, self.size = name, paints, size
         self.cells = {}
         # Sides that lie so many voxels deep in others of these bones are left out. These must hardly turn against each other.
-        self.deep, self.still = 0, ()
+        # A loose bone slides in and out of them and keeps all its sides.
+        self.deep, self.still, self.loose = 0, (), ()
         # Fewer and larger rectangles that run on under what covers them, for bodies with many small steps.
         # Where the nought of a limb is, for limbs that are all alike: painted from there, they share their part of the picture.
         self.frames = {}
@@ -90,7 +91,7 @@ class Model:
 
     def rectangles(self, cells):
         """The outer sides, put together to as few rectangles as a simple search finds."""
-        covers = [self.cells[bone] for bone in self.still if self.cells[bone] is not cells] if self.deep else []
+        covers = [self.cells[bone] for bone in self.still if self.cells[bone] is not cells] if self.deep and not any(self.cells[bone] is cells for bone in self.loose) else []
         for side, n in enumerate(SIDES):
             axis = side // 2
             u, v = [a for a in range(3) if a != axis]
@@ -364,7 +365,7 @@ class Rig:
         model.thing.modifiers.new("Armature", "ARMATURE").object = self.thing
 
     def key(self, turns, places, frame):
-        """Turns are those of the whole frame, not of the parent."""
+        """Turns and places are those of the whole frame, not of the parent."""
         for bone, (_, parent) in self.bones.items():
             pose = self.thing.pose.bones[bone]
             own = turns.get(bone)
@@ -376,7 +377,7 @@ class Rig:
                 turn.negate()
             pose.rotation_quaternion = turn
             pose.keyframe_insert("rotation_quaternion", frame=frame)
-            pose.location = places.get(bone, Vector()) * VOXEL
+            pose.location = above.inverted() @ places.get(bone, Vector()) * VOXEL
             pose.keyframe_insert("location", frame=frame)
 
 

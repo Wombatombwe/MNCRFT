@@ -19,7 +19,7 @@ namespace Glubina.Core
     {
         public const float NativesEvery = 5f, NativesFromHome = 34f, Eased = 0.6f, Caught = 0.4f;
         public const float CloudTime = 4.5f, CloudReach = 2.3f, CloudDamage = 5f, PoisonDamage = 2.2f, FlameDamage = 4f, PoisonLeaves = 8f;
-        public const float PickOnStone = 3f, RushSpeed = 9.5f, RushTime = 1.15f, PawTime = 0.75f, DazeTime = 1.8f, TongueReach = 8.5f;
+        public const float PickOnStone = 3f, RushSpeed = 9.5f, RushTime = 1.15f, PawTime = 0.75f, DazeTime = 1.8f, TongueReach = 8.5f, TongueTime = 0.8f;
         const float NativesFrom = 28f, NativesTo = 48f, NativesLeave = 70f, LosesSight = 32f, Ear = 13f, NightEar = 17f, Ambushes = 4.6f, Pack = 11f;
         const float CampLight = 8;
 
@@ -340,7 +340,7 @@ namespace Glubina.Core
                         return true;
                     }
                     if (!sees || enemy.Wait > 0f || toPlayer < 2.6f || toPlayer > TongueReach || Math.Abs(py) > 3f) return false;
-                    enemy.Tongue = 0.8f;
+                    enemy.Tongue = TongueTime;
                     enemy.Wait = 5f;
                     Note(SiegeEvent.TongueCatches, player.X, player.Y + 1f, player.Z);
                     return true;
