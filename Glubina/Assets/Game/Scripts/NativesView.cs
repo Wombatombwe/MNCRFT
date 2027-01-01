@@ -33,8 +33,9 @@ namespace Glubina
                     if (FourLegs(kind))
                     {
                         bool daze = enemy.Daze > 0f;
-                        nod = m.Step * 4f * m.Pace + m.Blow * 9f - m.Wind * 6f - m.Hurt * 10f + (enemy.Paw > 0f ? 7f : 0f);
-                        bob = Mathf.Abs(m.Lift) * 0.05f * m.Pace - (enemy.Paw > 0f ? 0.05f : 0f);
+                        nod = m.Step * 4f * m.Pace + m.Blow * 12f - m.Wind * 11f - m.Hurt * 10f + (enemy.Paw > 0f ? 7f : 0f);
+                        // It crouches before it leaps.
+                        bob = Mathf.Abs(m.Lift) * 0.05f * m.Pace - 0.09f * m.Wind - (enemy.Paw > 0f ? 0.05f : 0f);
                         tilt = daze ? 7f * Mathf.Sin(t * 5f) : 0f;
                     }
                     else if (kind == EnemyKind.Hornet)

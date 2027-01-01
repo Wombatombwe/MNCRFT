@@ -30,7 +30,7 @@ namespace Glubina
         Player player;
         Hud hud;
         bool playing, warnedOil, warnedDark, warnedFood, toldGrowth, warnedLoud;
-        bool toldGas, toldWater, toldSwim, toldShield, wasUnder, warnedBreath, toldFlood;
+        bool toldGas, toldWater, toldSwim, toldShield, toldDuel, toldParry, wasUnder, warnedBreath, toldFlood;
         float strokeIn, laterIn;
         string later;
         AudioLowPassFilter muffle;
@@ -95,9 +95,10 @@ namespace Glubina
             slot = new SaveSlot(Folder);
             ReadLegacy();
             ReadWardrobe();
-            Save save = slot.Read(out string problem);
+            string problem = null;
+            Save save = BuildArena() ? null : slot.Read(out problem);
             if (problem != null) Debug.LogWarning("Could not read a save. " + problem);
-            if (save == null)
+            if (save == null && run == null)
             {
                 int used = seed != 0 ? seed : Random.Range(1, 1000000);
                 if (Small) run = new Run(Generator.Create(used));
@@ -110,7 +111,7 @@ namespace Glubina
                 siege = new Siege(run);
                 Hud.Fights = siege;
             }
-            else
+            else if (save != null)
             {
                 run = save.Run;
                 siege = save.Siege;
@@ -151,11 +152,19 @@ namespace Glubina
             deepest = save?.Deepest ?? player.Feet.Y;
             time = save?.Time ?? 0f;
             Pause(true);
+            if (InArena)
+            {
+                // Something has begun: nothing may be bought here any more.
+                time = 1f;
+                player.Dress();
+                OfferRival();
+                return;
+            }
             if (save != null)
             {
                 ShowScreen("Глубина", "Выживай: ищи еду, копай, строй дом. Каждый четвёртый день тебя находит орда.\n" +
                     "Горн — твой дом: лечит, наполняет лампу, возвращает после смерти. Его можно забрать с собой и поставить где угодно.\n\n" +
-                    $"<color=#edc275>{Hud.Name(run.Hero)}: {Progress()}</color>", true, Resume, Mirror, Anew, Tune, Leave);
+                    $"<color=#edc275>{Hud.Name(run.Hero)}: {Progress()}</color>", true, Resume, Mirror, ToArena, Anew, Tune, Leave);
                 return;
             }
             if (problem != null) trouble += "Прошлое сохранение не открылось: оно от старой версии или повреждено.\n";
@@ -216,7 +225,7 @@ namespace Glubina
                     if (!legacy.Open(hero)) OpenShop((int)Unlock.Sapper);
                     else if (legacy.HasSecond(hero)) OfferWeapon(hero);
                     else Begin(hero, false);
-                }, presses: new[] { new Press(Key.O, "O", $"Открытия: {Hud.Shards(legacy.Shards)}"), new Press(Key.N, "N", $"Настройки, сложность: {Hud.Name(Settings.Now.Level).ToLowerInvariant()}") }, controls: true);
+                }, presses: new[] { new Press(Key.O, "O", $"Открытия: {Hud.Shards(legacy.Shards)}"), new Press(Key.N, "N", $"Настройки, сложность: {Hud.Name(Settings.Now.Level).ToLowerInvariant()}"), ToArena }, controls: true);
         }
 
         void OfferWeapon(Hero hero)
@@ -315,7 +324,7 @@ namespace Glubina
         void Teach()
         {
             lessons?.Close();
-            lessons = Settings.Now.lesson < Lessons.Count ? new Lessons(run, siege, Settings.Now.lesson) : null;
+            lessons = !InArena && Settings.Now.lesson < Lessons.Count ? new Lessons(run, siege, Settings.Now.lesson) : null;
         }
 
         void Learn(float seconds)
@@ -338,7 +347,7 @@ namespace Glubina
             if (keys.nKey.wasPressedThisFrame || Pressed(keys, Key.Escape))
             {
                 setting = false;
-                if (pick != null) OfferHero();
+                if (pick != null && !InArena) OfferHero();
                 else hud.ShowScreen(shownHeading, shownText, shownPresses, shownControls);
                 return;
             }
@@ -406,7 +415,7 @@ namespace Glubina
         /// <summary>Pays for what has been done. The world is saved right after, so nothing is paid twice.</summary>
         int Pay()
         {
-            int shards = Worth();
+            int shards = InArena ? 0 : Worth();
             if (shards == 0) return 0;
             run.Paid += shards;
             legacy.Earn(shards);
@@ -554,6 +563,11 @@ namespace Glubina
             if (time == 0f && Pressed(keys, Key.N))
             {
                 OpenSettings();
+                return;
+            }
+            if (time == 0f && Pressed(keys, Key.B))
+            {
+                GoToArena();
                 return;
             }
             if (left) chosen = leaving;
@@ -878,24 +892,26 @@ namespace Glubina
                     sounds.Play("hurt");
                     player.Speak("hurt");
                 }
-                React(seconds);
+                if (InArena) Spar(keys, seconds);
+                else React(seconds);
                 if (placing) Place(keys, mouse, seconds);
                 else FreeHands(mouse);
                 if (keys.eKey.wasPressedThisFrame && !placing && !hud.Bags.IsOpen && run.State == RunState.Playing) Meet(Ahead());
-                if (keys.tKey.wasPressedThisFrame && playing && !hud.Bags.IsOpen && siege.Riding == null && run.State == RunState.Playing) OpenOwn();
+                if (!InArena && keys.tKey.wasPressedThisFrame && playing && !hud.Bags.IsOpen && siege.Riding == null && run.State == RunState.Playing) OpenOwn();
                 if (placing && (hud.Bags.IsOpen || siege.Riding != null || run.State != RunState.Playing)) StopPlacing();
                 Learn(seconds);
-                OfferPerk(seconds);
+                if (!InArena) OfferPerk(seconds);
                 saveIn -= seconds;
                 if (saveIn <= 0f && run.State == RunState.Playing) StoreAside();
                 if (keys.escapeKey.wasPressedThisFrame && run.State == RunState.Playing)
                 {
                     if (hud.Bags.IsOpen) CloseBag();
                     else if (placing) StopPlacing();
+                    else if (playing && InArena) PauseArena();
                     else if (playing)
                     {
                         Pause(true);
-                        ShowScreen("Пауза", Build() + Memory() + "\n\n" + (Store() ? "Игра сохранена" : "Не удалось сохранить игру"), true, Resume, Mirror, Tune, Anew, Leave);
+                        ShowScreen("Пауза", Build() + Memory() + "\n\n" + (Store() ? "Игра сохранена" : "Не удалось сохранить игру"), true, Resume, Mirror, ToArena, Tune, Anew, Leave);
                     }
                 }
             }
@@ -914,12 +930,22 @@ namespace Glubina
             else if (pick != null)
             {
                 ChooseCard(keys);
+                if (run == null) return;
             }
             else if (page != OwnPage.None)
             {
                 UseOwn(keys);
             }
-            else if (Pressed(keys, Key.C) && !sureAboutNew && run.State == RunState.Playing)
+            else if (InArena && UseArena(keys))
+            {
+                if (run == null) return;
+            }
+            else if (!InArena && !sureAboutNew && Pressed(keys, Key.B) && run.State == RunState.Playing)
+            {
+                GoToArena();
+                if (run == null) return;
+            }
+            else if (Pressed(keys, Key.C) && !InArena && !sureAboutNew && run.State == RunState.Playing)
             {
                 LookInMirror();
             }
@@ -927,7 +953,7 @@ namespace Glubina
             {
                 OpenSettings();
             }
-            else if (Pressed(keys, Key.R) && time > 0f)
+            else if (Pressed(keys, Key.R) && !InArena && time > 0f)
             {
                 if (run.State == RunState.Playing && !sureAboutNew)
                 {
@@ -1174,6 +1200,40 @@ namespace Glubina
                         break;
                     case SiegeEvent.EnemyStrikes:
                         sounds.Play("enemy_strike", at);
+                        if (toldDuel) break;
+                        toldDuel = true;
+                        hud.Say("Ctrl — перекат, ПКМ с оружием — блок, R — парирование", 6f);
+                        break;
+                    case SiegeEvent.Rolls:
+                        sounds.Play("swing", null, 0.45f);
+                        sounds.Play("wear_soft", null, 0.6f);
+                        break;
+                    case SiegeEvent.Dodges:
+                        sounds.Play("swing", at, 0.6f);
+                        break;
+                    case SiegeEvent.Guards:
+                        sounds.Play("shield_hit", at, 0.8f);
+                        break;
+                    case SiegeEvent.GuardBreaks:
+                        sounds.Play("shield_breaks", at, 0.8f);
+                        player.Speak("hurt", 0.7f);
+                        hud.Say("Блок пробит: не хватило сил", 2f);
+                        break;
+                    case SiegeEvent.Parries:
+                        sounds.Play("shell_hit", at);
+                        view.Burst(cell, Block.Crystal, 10);
+                        if (toldParry) break;
+                        toldParry = true;
+                        hud.Say("Парировал! Бей, пока враг открыт: удары сильнее", 4f);
+                        break;
+                    case SiegeEvent.BladeFlashes:
+                        sounds.Play("ratchet", at, 0.55f);
+                        break;
+                    case SiegeEvent.BladeFalls:
+                        sounds.Play("swing", at, 0.9f);
+                        break;
+                    case SiegeEvent.EnemyReels:
+                        sounds.Play("heavy", at, 0.6f);
                         break;
                     case SiegeEvent.Spit:
                         sounds.Play("spit", at);
@@ -1473,6 +1533,7 @@ namespace Glubina
         /// <summary>Saves without holding up the game: only the copy is made here, the rest on another thread.</summary>
         void StoreAside()
         {
+            if (InArena) return;
             if (writing != null && !writing.IsCompleted) return;
             if (writing != null && writing.IsFaulted)
             {
@@ -1493,12 +1554,15 @@ namespace Glubina
 
         void Forget()
         {
+            if (InArena) return;
             FinishWriting();
             slot.Delete();
         }
 
         bool Store()
         {
+            // Nothing from the arena may take the place of the real world.
+            if (InArena) return true;
             saveIn = SaveEvery;
             FinishWriting();
             try

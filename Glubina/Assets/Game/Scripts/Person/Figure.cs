@@ -20,6 +20,10 @@ namespace Glubina
         public float Gesturing;
         /// <summary>Degrees the body bows and turns to the right with a blow.</summary>
         public float Lean, Twist;
+        /// <summary>0..1, how far a roll has come, 0 for none, and the way it goes: degrees about the world's up.</summary>
+        public float Roll, RollWay;
+        /// <summary>0..1, how badly the person reels.</summary>
+        public float Reel;
     }
 
     /// <summary>A person made of joints: wears a <see cref="Suit"/> and moves by itself.</summary>
@@ -212,6 +216,8 @@ namespace Glubina
             if (moves.Gesturing > 0f) Gesture(moves.Gesture, GestureSeconds - moves.Gesturing);
             Hold(moves);
             Add(Part.Body, moves.Lean, moves.Twist);
+            if (moves.Reel > 0f) Add(Part.Body, -16f * moves.Reel, 0f, 7f * moves.Reel * Wave(7f));
+            if (moves.Roll > 0f) Tuck(Mathf.Clamp01(Mathf.Sin(moves.Roll * Mathf.PI) * 1.8f));
 
             Add(Part.Head, Mathf.Clamp(moves.Down, -65f, 60f) - turns[(int)Part.Body].x, moves.Aside - turns[(int)Part.Body].y);
             Trim(moves, going, run, seconds);
@@ -489,6 +495,21 @@ namespace Glubina
             Turn(Part.LegL, -26f * Mathf.Max(0f, -a), -12f, -5f);
             Turn(Part.ShinL, 46f * Mathf.Max(0f, -a));
             Turn(Part.Head, 0f, -10f * b, 8f * a);
+        }
+
+        /// <summary>Rolled up like a ball.</summary>
+        void Tuck(float much)
+        {
+            void To(Part part, float x, float y = 0f, float z = 0f) => turns[(int)part] = Vector3.Lerp(turns[(int)part], new Vector3(x, y, z), much);
+            To(Part.Body, 38f);
+            To(Part.LegR, -104f, 6f);
+            To(Part.LegL, -104f, -6f);
+            To(Part.ShinR, 118f);
+            To(Part.ShinL, 118f);
+            To(Part.ArmR, -48f, 0f, 8f);
+            To(Part.ArmL, -48f, 0f, -8f);
+            To(Part.ForeR, -70f);
+            To(Part.ForeL, -70f);
         }
 
         void Sit()
