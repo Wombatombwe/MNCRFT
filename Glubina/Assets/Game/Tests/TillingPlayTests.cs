@@ -19,23 +19,31 @@ namespace Glubina.Tests
             for (float t = 0f; t < limit && World.Get(c) != into; t += Time.deltaTime) yield return null;
         }
 
-        [UnityTest, Timeout(600000)]
+        [UnityTest, Timeout(1200000)]
         public IEnumerator AHoePloughsWithTheRightButton()
         {
-            yield return Armoury();
+            yield return Wide(7);
+            yield return Dressed();
             Finest();
+            // Here movements count, not edges: smoothed ones take seconds for each picture without a video card.
+            Settings.Now.smoothing = 0;
+            Settings.Now.Apply(Camera.main);
+            World.Streaming.Need(World.Land.Camp, 4);
             Cell c = Meadow(10, 14);
             Block hoe = Arms.Of(ArmKind.Hoe, Ore.Iron);
             Run.Give(hoe, 1);
             Hold(hoe);
             // Looking down at the place two blocks ahead.
-            game.Player.Stand(c, 0f, 40f);
+            Leap(c, 0f, 40f);
+            yield return Arrive();
+            Time.captureDeltaTime = 0.1f;
             yield return new WaitForSeconds(2f);
             Cell at = game.Player.Target ?? c;
             Assert.That(World.Get(at), Is.EqualTo(Block.Grass), "before the hoe");
             yield return Shot("till_0_ready");
 
             // A press that is let go ploughs one place, and raises no guard.
+            Time.captureDeltaTime = 1f / 30f;
             Press(true);
             yield return Until(0.55f);
             Assert.That((game.Siege.Guarding, World.Get(at)), Is.EqualTo((false, Block.Grass)), "not before the blow lands");
@@ -45,6 +53,7 @@ namespace Glubina.Tests
             yield return Turns(at, Block.Tilled);
             Assert.That(World.Get(at), Is.EqualTo(Block.Tilled));
             yield return Shot("till_2_struck");
+            Time.captureDeltaTime = 0.1f;
             yield return new WaitForSeconds(1f);
             yield return Shot("till_3_done");
 
