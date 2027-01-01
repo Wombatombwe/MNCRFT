@@ -519,7 +519,7 @@ namespace Glubina
             figure.Turn = Mathf.LerpAngle(figure.Turn, Mathf.Atan2(enemy.FaceX, enemy.FaceZ) * Mathf.Rad2Deg, 1f - Mathf.Exp(-seconds * 14f));
             Quaternion turn = Quaternion.Euler(0f, figure.Turn, 0f);
             figure.Root.transform.SetPositionAndRotation(at, turn);
-            bool busy = enemy.Reel > 0f || enemy.Asleep;
+            bool busy = enemy.Reel > 0f || enemy.Asleep || enemy.Daze > 0f || enemy.Paw > 0f || enemy.Charge > 0f;
             figure.Warrior.Look(new Vector3(player.X, player.Y + Body.EyeHeight, player.Z), busy ? 0f : enemy.Windup > 0f ? 0.5f : 1f, seconds);
             figure.Warrior.Pose(enemy, Quaternion.Inverse(turn) * moved, seconds, enemy.Chill > 0f ? 0.45f : 1f);
             Flash(enemy, figure, figure.Warrior.BladeTip);
@@ -552,7 +552,7 @@ namespace Glubina
             Drop(one, seconds);
             Warrior warrior = one.Figure.Warrior;
             var cell = new Cell(Mathf.FloorToInt(one.At.x), Mathf.FloorToInt(one.At.y + 0.3f), Mathf.FloorToInt(one.At.z));
-            if (one.Age >= warrior.FallTime && !one.Landed)
+            if (one.Age >= warrior.FallTime && one.Speed <= 0f && !one.Landed)
             {
                 one.Landed = true;
                 view.Burst(cell, Block.Dirt, 12);
