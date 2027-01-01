@@ -155,6 +155,15 @@ namespace Glubina.Core
             }
         }
 
+        /// <summary>As at the beginning of a day: for the next fight in an arena.</summary>
+        internal void Refresh()
+        {
+            Wake();
+            Health = HealthLimit;
+            Oil = OilLimit;
+            Food = Math.Max(Food, 100f);
+        }
+
         internal void Wake()
         {
             State = RunState.Playing;

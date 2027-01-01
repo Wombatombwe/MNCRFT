@@ -159,7 +159,8 @@ namespace Glubina.Tests
                     bool kept = siege.Locked == foe;
                     for (int i = 0; i < 25; i++) { Alone(foe, far); foe.Body.MoveTo(stand + new Cell(5, 0, 2)); Run.Rest(100f, 0f); yield return null; }
                     yield return Shot($"d3_{kind}_lock_{sight}");
-                    Vector3 mine = game.Player.Body.X * Vector3.right + game.Player.Body.Z * Vector3.forward;
+                    // From where the camera stands: in a fight it looks across from one side.
+                    Vector3 mine = Vector3.ProjectOnPlane(Camera.main.transform.position, Vector3.up);
                     float off = Vector3.Angle(Vector3.ProjectOnPlane(Camera.main.transform.forward, Vector3.up), new Vector3(foe.Body.X, 0f, foe.Body.Z) - mine);
                     Check(kept && siege.Locked == foe && off < 12f, $"{kind} kept in view from {sight}: {kept}, {off:0} degrees off");
                     InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Middle));

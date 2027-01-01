@@ -716,19 +716,41 @@ namespace Glubina
         void StepAway(Quaternion gaze)
         {
             bool front = sight == Sight3.Front;
-            Quaternion turn = front ? Quaternion.Euler(-pitch, yaw + 180f, 0f) : gaze;
-            Vector3 beside = eyes + (front ? Vector3.down * 0.15f : gaze * new Vector3(0.45f, 0.12f, 0f)), back = turn * Vector3.back;
-            if (!Free(beside)) beside = eyes;
-            float free = 0f, most = front ? 2.8f : 3.3f;
+            // In a fight hand to hand it stands farther aside and looks across, so that the player does not hide the enemy.
+            fencing = Mathf.MoveTowards(fencing, !front && Fences() ? 1f : 0f, Time.deltaTime * 2.5f);
+            float aside = Mathf.SmoothStep(0f, 1f, fencing);
+            Quaternion turn = front ? Quaternion.Euler(-pitch, yaw + 180f, 0f) : Quaternion.Euler(pitch + 4f * aside, yaw - Across * aside, 0f);
+            Vector3 back = turn * Vector3.back, off = front ? Vector3.down * 0.15f : gaze * Vector3.Lerp(new Vector3(0.45f, 0.12f, 0f), new Vector3(1.4f, 0.6f, 0f), aside);
+            // By a wall there is less room.
+            float room = 1f;
+            while (room > 0f && !Free(eyes + off * room)) room -= 0.125f;
+            roomy = room < roomy ? room : Mathf.MoveTowards(roomy, room, Time.unscaledDeltaTime * 3f);
+            Vector3 beside = eyes + off * Mathf.Max(0f, roomy);
+            float free = 0f, most = front ? 2.8f : Mathf.Lerp(3.3f, 2.4f, aside);
             while (free < most && Free(beside + back * (free + 0.25f))) free += 0.1f;
             far = free < far ? free : Mathf.MoveTowards(far, free, Time.unscaledDeltaTime * 9f);
             eye.transform.SetPositionAndRotation(beside + back * far, turn);
-            if (front) return;
+            // A blow goes where the player looks, not where the camera does.
+            if (front || aside > 0.5f) return;
             // The hand goes where the middle of the picture shows, not beside it.
             Vector3 seen = eye.transform.position;
             Vector3 aimed = Glubina.Core.Sight.Find(run.World, seen.x, seen.y, seen.z, along.x, along.y, along.z, far + Reach, out Aim there)
                 ? seen + along * Mathf.Max(far + 0.6f, Vector3.Dot(WorldView.Centre(there.Hit) - seen, along)) : seen + along * (far + Reach);
             along = (aimed - eyes).normalized;
+        }
+
+        const float Across = 14f, FenceReach = 7f;
+        /// <summary>0..1: how far the camera has gone aside for a fight, and how much of that the walls allow.</summary>
+        float fencing, roomy = 1f;
+
+        /// <summary>A weapon for close quarters is in the hand, and there is somebody to use it on.</summary>
+        bool Fences()
+        {
+            if (run.Arm?.Group != ArmGroup.Melee) return false;
+            if (siege.Locked != null || siege.Training) return true;
+            foreach (Enemy enemy in siege.Enemies)
+                if (enemy.Health > 0f && !enemy.Asleep && (Middle(enemy) - eyes).sqrMagnitude < FenceReach * FenceReach) return true;
+            return false;
         }
 
         bool Free(Vector3 at)

@@ -477,6 +477,7 @@ namespace Glubina
             int left = Mathf.CeilToInt(siege.UntilSiege);
             day.text = siege.Attacked ? $"Орда {siege.Beaten + 1}{Sky(siege.Weather)}: осталось врагов {siege.Left}"
                 : $"День {siege.Day}{(siege.Night ? ", ночь" : "")}{Sky(siege.Weather)}. Орда через {left / 60}:{left % 60:00}" + (siege.SiegeWeather == Weather.Rain ? " в дождь" : siege.SiegeWeather == Weather.Fog ? " в туман" : siege.SiegeWeather == Weather.Snow ? " в снег" : "") + (siege.Keeper != null ? " (время замерло)" : "");
+            if (siege.Training) day.text = "Арена";
             memory.text = Memory(siege);
             day.color = siege.Attacked || left < 60 ? Ui.Bad : Ui.Bright;
             string sky = siege.Attacked ? "horde" : siege.Weather == Weather.Rain ? "rain" : siege.Weather == Weather.Fog ? "fog" : siege.Weather == Weather.Snow ? "snow" : siege.Night ? "moon" : "sun";

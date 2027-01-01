@@ -32,6 +32,9 @@ namespace Glubina
             public float HeadTurn;
             /// <summary>The shield of someone who carries one.</summary>
             public GameObject Shield;
+            /// <summary>Someone on bones, with movements of his own. All joints are empty then.</summary>
+            public Warrior Warrior;
+            public bool Flashed;
             /// <summary>The sound of a pump.</summary>
             public AudioSource Hum;
         }
@@ -461,13 +464,14 @@ namespace Glubina
 
         Figure Make(Enemy enemy)
         {
-            Figure figure = Make(enemy.Kind.ToString());
+            Figure figure = enemy.Kind == EnemyKind.Skeleton ? MakeWarrior() : Make(enemy.Kind.ToString());
             figure.Last = Place(enemy);
             figure.Phase = figures.Count * 1.7f;
             foreach (Renderer part in figure.Parts)
                 if (part.name.Contains("_Fuse")) figure.Spark = part.gameObject;
             figure.Turn = Mathf.Atan2(enemy.FaceX, enemy.FaceZ) * Mathf.Rad2Deg;
-            if (enemy.Shield > 0f)
+            // A warrior has both hands full.
+            if (enemy.Shield > 0f && !figure.Warrior)
             {
                 // The model stands on its own axes, as exported, so it gets a holder of its own.
                 figure.Shield = new GameObject("Shield");
@@ -477,6 +481,74 @@ namespace Glubina
                 figure.Parts = figure.Root.GetComponentsInChildren<Renderer>();
             }
             return figure;
+        }
+
+        Figure MakeWarrior()
+        {
+            var root = new GameObject("Skeleton");
+            root.transform.SetParent(transform, false);
+            var figure = new Figure { Root = root, Warrior = Warrior.Make(root, "SkeletonWarrior", "RustySword") };
+            figure.Parts = root.GetComponentsInChildren<Renderer>();
+            return figure;
+        }
+
+        /// <summary>Shortly before a blow something flashes, so that it can be met in time.</summary>
+        void Flash(Enemy enemy, Figure figure, Vector3 at)
+        {
+            bool soon = enemy.Windup > 0f && enemy.Windup <= Stroke.Flash;
+            if (soon && !figure.Flashed) view.Glint(at);
+            figure.Flashed = soon;
+        }
+
+        void PoseWarrior(Enemy enemy, Figure figure, float seconds)
+        {
+            Vector3 at = Place(enemy), moved = at - figure.Last;
+            figure.Last = at;
+            moved.y = 0f;
+            figure.Turn = Mathf.LerpAngle(figure.Turn, Mathf.Atan2(enemy.FaceX, enemy.FaceZ) * Mathf.Rad2Deg, 1f - Mathf.Exp(-seconds * 14f));
+            Quaternion turn = Quaternion.Euler(0f, figure.Turn, 0f);
+            figure.Root.transform.SetPositionAndRotation(at, turn);
+            figure.Warrior.Pose(enemy, Quaternion.Inverse(turn) * moved, seconds, enemy.Chill > 0f ? 0.45f : 1f);
+            Flash(enemy, figure, figure.Warrior.BladeTip);
+            var middle = new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(enemy.MiddleY), Mathf.FloorToInt(at.z));
+            float hurt = enemy.Hurt > 0f ? 0.7f : 0f;
+            // The embers in his eyes flare up before a blow and go dim while he is open.
+            float glow = enemy.Open ? 0.35f + 0.2f * Mathf.Sin(Time.time * 14f) : 1.3f + (enemy.Windup > 0f ? 0.5f : 0f) + (figure.Flashed ? 1.4f : 0f);
+            Light(figure, middle, hurt + (figure.Flashed ? 0.25f : 0f), glow + hurt, enemy.Chill > 0f ? 0.75f : 0f);
+        }
+
+        /// <summary>A warrior has a fall of his own; he lies for a while and sinks away.</summary>
+        bool FallWarrior(Fallen one, float seconds)
+        {
+            one.Age += seconds;
+            Drop(one, seconds);
+            Warrior warrior = one.Figure.Warrior;
+            var cell = new Cell(Mathf.FloorToInt(one.At.x), Mathf.FloorToInt(one.At.y + 0.3f), Mathf.FloorToInt(one.At.z));
+            if (one.Age >= warrior.FallTime && !one.Landed)
+            {
+                one.Landed = true;
+                view.Burst(cell, Block.Dirt, 12);
+            }
+            float sink = Mathf.SmoothStep(0f, 1f, (one.Age - 3f) / 0.8f);
+            one.Figure.Root.transform.position = one.At + Vector3.down * (0.6f * sink);
+            warrior.Fall(one.Age, seconds);
+            Light(one.Figure, cell, 0f, 1.3f * Mathf.Clamp01(1f - one.Age), 0f);
+            return one.Age < 3.8f;
+        }
+
+        /// <summary>Whoever dies in the air or on an edge drops to the ground first.</summary>
+        void Drop(Fallen one, float seconds)
+        {
+            int x = Mathf.FloorToInt(one.At.x), z = Mathf.FloorToInt(one.At.z);
+            if (run.World.IsSolid(new Cell(x, Mathf.FloorToInt(one.At.y - 0.02f), z)))
+            {
+                one.Speed = 0f;
+                return;
+            }
+            one.Speed += 20f * seconds;
+            one.At.y -= Mathf.Min(one.Speed * seconds, 0.45f);
+            int floor = Mathf.FloorToInt(one.At.y);
+            if (run.World.IsSolid(new Cell(x, floor, z))) one.At.y = floor + 1f;
         }
 
         Figure Make(string model)
@@ -559,6 +631,11 @@ namespace Glubina
 
         void Pose(Enemy enemy, Figure figure, float seconds, Body player)
         {
+            if (figure.Warrior)
+            {
+                PoseWarrior(enemy, figure, seconds);
+                return;
+            }
             bool keeper = enemy == siege.Keeper;
             EnemyKind kind = enemy.Kind;
             var (lean, armA, armB, sunk) = keeper ? KeeperPose() : (0f, 0f, 0f, 0f);
@@ -605,7 +682,7 @@ namespace Glubina
                 {
                     case Role.Body:
                     {
-                        float bob = (Mathf.Abs(lift) - 0.5f) * 0.035f * tall * pace, nod = lean + 6f * pace + blow * 20f - wind * 13f - hurt * 16f;
+                        float bob = (Mathf.Abs(lift) - 0.5f) * 0.035f * tall * pace, nod = lean + 6f * pace + blow * 24f - wind * 20f - hurt * 16f;
                         float aside = step * 5f * pace, tilt = step * 3.5f * pace;
                         if (kind == EnemyKind.Flyer) { bob = 0.05f * Mathf.Sin(t * 5f); nod = (enemy.Diving ? 42f : 10f * pace) - hurt * 20f; aside = 0f; tilt = bank; }
                         else if (Hovers(kind)) { bob = 0.09f + 0.06f * Mathf.Sin(t * 1.8f); nod = 13f * pace + blow * 18f - wind * 10f - hurt * 14f; aside = 4f * Mathf.Sin(t * 1.1f); tilt = bank * 0.6f + 2f * Mathf.Sin(t * 1.4f); }
@@ -662,7 +739,7 @@ namespace Glubina
                         else if (kind == EnemyKind.Shade) Bend(figure, joint, -28f * pace - 14f + 7f * Mathf.Sin(t * 1.7f + side) - wind * 95f - blow * 48f);
                         else if (kind == EnemyKind.Spitter) Bend(figure, joint, step * side * 24f * pace - 8f + 4f * breath + wind * 32f - blow * 24f);
                         // A brute strikes with both fists.
-                        else Bend(figure, joint, step * side * 24f * pace + 3f * breath - wind * (TwoFists(kind) ? 150f : 60f) - blow * 62f - hurt * 14f);
+                        else Bend(figure, joint, step * side * 24f * pace + 3f * breath - wind * (TwoFists(kind) ? 165f : 110f) - blow * 62f - hurt * 14f);
                         break;
                     case Role.Fore:
                         if (keeper) Bend(figure, joint, -14f - 10f * pace + (siege.Act == KeeperAct.LiftRock || siege.Act == KeeperAct.RaiseArms ? -16f : 0f));
@@ -692,7 +769,8 @@ namespace Glubina
             float swell = lit ? 1f + 0.16f * (1f - enemy.Fuse.Value / Siege.BlasterFuse) : 1f;
             // A hit squeezes for a moment.
             root.localScale = new Vector3(swell * (1f + hurt * 0.07f), swell * (1f - hurt * 0.09f), swell * (1f + hurt * 0.07f));
-            float flash = blink * 0.8f + (enemy.Hurt > 0f ? (keeper ? 0.35f : 0.8f) : 0f);
+            if (!keeper) Flash(enemy, figure, at + turn * new Vector3(0f, tall + 0.15f, 0.25f));
+            float flash = blink * 0.8f + (enemy.Hurt > 0f ? (keeper ? 0.35f : 0.8f) : 0f) + (figure.Flashed ? 0.45f : 0f);
             Light(figure, middle, flash, 1.4f + flash + wind * 0.8f, enemy.Chill > 0f ? 0.75f : 0f);
         }
 
@@ -725,6 +803,7 @@ namespace Glubina
         bool Fall(Fallen one, float seconds)
         {
             Figure figure = one.Figure;
+            if (figure.Warrior) return FallWarrior(one, seconds);
             one.Age += seconds;
             Transform root = figure.Root.transform;
             Quaternion turn = Quaternion.Euler(0f, figure.Turn, 0f);
@@ -741,15 +820,7 @@ namespace Glubina
                 return part < 1f;
             }
 
-            // Whoever dies in the air or on an edge drops to the ground first.
-            if (!run.World.IsSolid(new Cell(cell.X, Mathf.FloorToInt(one.At.y - 0.02f), cell.Z)))
-            {
-                one.Speed += 20f * seconds;
-                one.At.y -= Mathf.Min(one.Speed * seconds, 0.45f);
-                int floor = Mathf.FloorToInt(one.At.y);
-                if (run.World.IsSolid(new Cell(cell.X, floor, cell.Z))) one.At.y = floor + 1f;
-            }
-            else one.Speed = 0f;
+            Drop(one, seconds);
 
             float fall = Mathf.Clamp01(one.Age / down);
             fall *= fall;

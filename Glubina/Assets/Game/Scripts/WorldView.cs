@@ -993,6 +993,25 @@ namespace Glubina
                 }, 1);
         }
 
+        /// <summary>A short cold flash on something that is about to strike.</summary>
+        public void Glint(Vector3 at)
+        {
+            (flash, flashAt) = (0.08f, at);
+            for (int i = 0; i < 10; i++)
+            {
+                // A star of four long rays, and some dust.
+                Vector3 way = i < 4 ? Quaternion.Euler(0f, 0f, i * 90f) * Vector3.up * 1.6f : Random.insideUnitSphere * 1.2f;
+                sparks.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at,
+                    velocity = way,
+                    startSize = i < 4 ? 0.1f : Random.Range(0.03f, 0.06f),
+                    startLifetime = i < 4 ? 0.2f : Random.Range(0.12f, 0.28f),
+                    startColor = new Color(1f, 0.96f, 0.8f, 1f)
+                }, 1);
+            }
+        }
+
         /// <summary>A tongue of fire ahead, or a little smoke when there is no oil.</summary>
         public void Breathe(Vector3 at, Vector3 way, bool burns)
         {
