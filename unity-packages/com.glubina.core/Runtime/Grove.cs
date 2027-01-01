@@ -27,8 +27,12 @@ namespace Glubina.Core
         public int Count => due.Count;
         static float Wait => DaysForAnAge * Siege.DayLength;
 
-        /// <summary>A sapling takes root in any loose ground, whatever its kind.</summary>
-        public static bool IsSoil(Block block)
+        /// <summary>Whether a kind takes root in a block: cacti only in sand, palms in sand and earth, all others in earth. Nothing grows out of snow.</summary>
+        public static bool Suits(TreeKind kind, Block ground) => IsSand(ground) ? kind == TreeKind.Cactus || kind == TreeKind.Palm : kind != TreeKind.Cactus && IsEarth(ground);
+
+        static bool IsSand(Block block) => block == Block.Sand || block == Block.RedSand;
+
+        static bool IsEarth(Block block)
         {
             switch (block)
             {
@@ -39,11 +43,8 @@ namespace Glubina.Core
                 case Block.Moss:
                 case Block.Mycelium:
                 case Block.Mud:
-                case Block.Sand:
-                case Block.RedSand:
                 case Block.Clay:
                 case Block.PaleClay:
-                case Block.Snow:
                 case Block.Ash: return true;
                 default: return false;
             }

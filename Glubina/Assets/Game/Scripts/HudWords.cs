@@ -510,11 +510,14 @@ namespace Glubina
 
         public static string Name(TreeKind kind) => TreeNames[(int)kind].name;
 
+        /// <summary>Where a sapling may be planted.</summary>
+        public static string Soil(TreeKind kind) => kind == TreeKind.Cactus ? "Кактус сажают только на песок" : kind == TreeKind.Palm ? "Пальму сажают на землю или на песок, но не на снег" : "Сажают на землю, на песке и снегу не приживётся";
+
         static (string title, string text) Sapling(TreeKind kind)
         {
             if ((int)kind >= TreeNames.Length) return ("", "");
             int room = Mathf.CeilToInt(Trees.Info(kind).Wide);
-            return ("Саженец " + TreeNames[(int)kind].of, $"Посади на любую землю, за {Days(Grove.DaysForAnAge * 3f)} вырастет. Взрослому нужно {room} {Plural(room, "блок", "блока", "блоков")} вокруг: другое дерево рядом не даст посадить, а под крышей он не растёт");
+            return ("Саженец " + TreeNames[(int)kind].of, $"{Soil(kind)}. За {Days(Grove.DaysForAnAge * 3f)} вырастет. Взрослому нужно {room} {Plural(room, "блок", "блока", "блоков")} вокруг: другое дерево рядом не даст посадить, а под крышей он не растёт");
         }
 
         /// <summary>Days of the game in words.</summary>

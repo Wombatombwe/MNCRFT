@@ -252,6 +252,7 @@ namespace Glubina.Core.Tests
             var run = new Run(world);
             var grove = new Grove(world);
             run.Planted += c => grove.Add(c, 100f);
+            if (kind == TreeKind.Cactus) world.Set(Foot.Down, Block.Sand);
             Assert.That(Plant(run, Foot, kind), Is.True);
             Assert.That((run.Count(Trees.Seed(kind)), world.Get(Foot), world.Thing(Foot)), Is.EqualTo((0, Block.Sapling, Trees.Seed(kind))));
             Assert.That((Trees.KindAt(world, Foot), Trees.AgeAt(world, Foot), world.IsSolid(Foot)), Is.EqualTo((kind, TreeAge.Sapling, false)));
@@ -325,6 +326,7 @@ namespace Glubina.Core.Tests
             Assert.That(Plant(run, young + new Cell(0, 0, 4), TreeKind.Birch), Is.True);
             // What is left of a felled one takes no room.
             Trees.Fell(world, Foot, 1f, 0f);
+            world.Set(Foot + new Cell(1, -1, 0), Block.Sand);
             Assert.That(Plant(run, Foot + new Cell(1, 0, 0), TreeKind.Cactus), Is.True);
         }
 
@@ -340,22 +342,23 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
-        public void AnySoilWillDoButNoRock()
+        public void EveryKindHasItsGround([ValueSource(nameof(Growing))] TreeKind kind)
         {
             World world = Field();
             var run = new Run(world);
-            foreach (Block soil in new[] { Block.Grass, Block.Dirt, Block.Sand, Block.RedSand, Block.Snow, Block.Clay, Block.Gravel, Block.Moss })
+            void Try(bool grows, params Block[] grounds)
             {
-                world.Set(Foot.Down, soil);
-                Assert.That(Plant(run, Foot, TreeKind.Palm), Is.True, soil.ToString());
-                world.Set(Foot, Block.Air);
+                foreach (Block ground in grounds)
+                {
+                    world.Set(Foot.Down, ground);
+                    Assert.That(Plant(run, Foot, kind), Is.EqualTo(grows), ground.ToString());
+                    Assert.That(run.Refused, Is.EqualTo(grows ? Planting.Fine : Planting.NoSoil));
+                    world.Set(Foot, Block.Air);
+                }
             }
-            foreach (Block rock in new[] { Block.Stone, Block.Planks, Block.Ice })
-            {
-                world.Set(Foot.Down, rock);
-                Assert.That(Plant(run, Foot, TreeKind.Palm), Is.False, rock.ToString());
-                Assert.That(run.Refused, Is.EqualTo(Planting.NoSoil));
-            }
+            Try(kind != TreeKind.Cactus, Block.Grass, Block.Dirt, Block.Moss, Block.Mud, Block.Clay, Block.Gravel);
+            Try(kind == TreeKind.Cactus || kind == TreeKind.Palm, Block.Sand, Block.RedSand);
+            Try(false, Block.Snow, Block.Ice, Block.Stone, Block.Planks);
         }
 
         [Test]

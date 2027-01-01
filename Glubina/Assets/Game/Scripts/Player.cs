@@ -607,7 +607,7 @@ namespace Glubina
             else if (found)
             {
                 sounds.Play("deny", null, 0.5f);
-                if (run.Refused == Planting.NoSoil) hud.Say("Саженцу нужна земля: трава, песок, глина, снег", 4f);
+                if (run.Refused == Planting.NoSoil) hud.Say(Hud.Soil(Trees.KindOf(held)), 4f);
                 else if (run.Refused == Planting.TooClose) hud.Say($"Слишком близко к другому дереву ({Hud.Name(run.Neighbour).ToLowerInvariant()}): когда вырастут, им не хватит места. Отойди подальше", 5f);
                 else if (held == Block.Torch && run.World.Water(before) > 1) hud.Say("Под водой факел не горит");
                 else if (Blocks.IsItem(held)) hud.Say(Hud.Describe(held, run).title + ": " + Hud.Describe(held, run).text.ToLowerInvariant(), 3f);

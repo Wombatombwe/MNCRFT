@@ -484,7 +484,7 @@ namespace Glubina.Core
             if (Blocks.IsSapling(item))
             {
                 TreeKind kind = Trees.KindOf(item);
-                if (!Grove.IsSoil(World.Get(c.Down))) return Refuse(Planting.NoSoil);
+                if (!Grove.Suits(kind, World.Get(c.Down))) return Refuse(Planting.NoSoil);
                 if (Grove.Crowding(World, c, kind) is Cell other)
                 {
                     Neighbour = Trees.KindAt(World, other);
