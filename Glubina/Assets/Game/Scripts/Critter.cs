@@ -48,7 +48,6 @@ namespace Glubina
             string model = kind.ToString();
             GameObject body = Instantiate(Art.Load<GameObject>(Warrior.Folder + model), root.transform);
             Warrior.Dress(body, model);
-            body.GetComponentInChildren<SkinnedMeshRenderer>().updateWhenOffscreen = true;
             made.Learn(body, model);
             // A herd does not breathe as one.
             made.idle = Random.value * 9f;

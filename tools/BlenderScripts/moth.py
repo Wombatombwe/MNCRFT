@@ -87,5 +87,5 @@ CLIPS = dict(Idle=lambda: flaps(48, 4, 42, 0), Run=lambda: flaps(24, 4, 56, 16),
 
 if __name__ == "__main__":
     beast = Beast("Moth", BONES, moth(), solve, CLIPS, {"Idle", "Run"}, rolls=("Die",), flies=("Idle", "Run", "Hit"))
-    beast.build(128, 2000, (-0.65, -0.35, -0.05), (0.65, 0.45, 0.7))
+    beast.build(128, (-0.65, -0.35, -0.05), (0.65, 0.45, 0.7))
     beast.finish("moth", [("Idle", 0, "f"), ("Idle", 3, "q"), ("Idle", 9, "q"), ("Idle", 0, "u"), ("Run", 2, "l"), ("Run", 5, "b"), ("Hit", 3, "q"), ("Die", 26, "q")], (0, 0, 0.25), 0.9, 54)

@@ -112,6 +112,6 @@ CLIPS = dict(Idle=lambda: grazers.idle(READY), Feed=lambda: grazers.feed(READY, 
 
 if __name__ == "__main__":
     beast = Beast("Deer", BONES, deer(), solve, CLIPS, {"Idle", "Walk", "Run", "Feed"}, rolls=("Die",), flies=("Run",))
-    beast.build(128, 3500, (-0.5, -1.0, -0.02), (0.5, 0.8, 2.2))
+    beast.build(128, (-0.5, -1.0, -0.02), (0.5, 0.8, 2.2))
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {beast.wide(['Spine']):.2f} m wide")
     beast.finish("deer", [("Idle", 0, "f"), ("Idle", 20, "b"), ("Feed", 12, "l"), ("Walk", 5, "l"), ("Run", 2, "l"), ("Run", 9, "q"), ("Hit", 3, "q"), ("Die", 26, "q")], (0, 0, 0.95), 1.75, 54)

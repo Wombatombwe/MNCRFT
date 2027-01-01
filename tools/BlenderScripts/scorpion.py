@@ -165,7 +165,7 @@ CLIPS = dict(Idle=idle, Walk=lambda: going(READY, WALK, 3.5, 0, **SWAY), Run=lam
 
 if __name__ == "__main__":
     beast = Beast("Scorpion", BONES, scorpion(), solve, CLIPS, {"Idle", "Walk", "Run", "Sleep"}, rolls=("Die",), digs=("Sleep",))
-    beast.build(128, 4200, (-0.7, -1.2, -0.5), (0.7, 0.9, 1.2))
+    beast.build(128, (-0.7, -1.2, -0.5), (0.7, 0.9, 1.2))
     far = beast.reach("Attack_1", STING[0], ["Tail_4"])
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {beast.wide(['Body']):.2f} m wide, stings {far:.2f} m ahead")
     assert DRAFT or abs(far - 1.5) < 0.5

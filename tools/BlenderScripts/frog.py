@@ -87,6 +87,6 @@ CLIPS = dict(Idle=lambda: (72, idle), Walk=lambda: hops(14, 4, HOP), Run=lambda:
 
 if __name__ == "__main__":
     beast = Beast("Frog", BONES, frog(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",), flies=("Walk", "Run"))
-    beast.build(128, 2000, (-0.3, -0.4, -0.3), (0.3, 0.35, 0.45))
+    beast.build(128, (-0.3, -0.4, -0.3), (0.3, 0.35, 0.45))
     print(f"   is {beast.wide(['Head']):.2f} m wide, a hop of {HOP * VOXEL:.2f} m")
     beast.finish("frog", [("Idle", 0, "f"), ("Idle", 21, "b"), ("Walk", 5, "l"), ("Run", 3, "l"), ("Run", 6, "q"), ("Run", 9, "l"), ("Hit", 3, "q"), ("Die", 24, "q")], (0, 0, 0.16), 0.55, 54)

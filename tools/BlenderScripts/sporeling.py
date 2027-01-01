@@ -111,7 +111,7 @@ CLIPS = dict(Idle=lambda: idling(READY, 48, 1.2, Cap=(1, 0.3, (3, 0, 3)), Sprout
 
 if __name__ == "__main__":
     beast = Beast("Sporeling", BONES, sporeling(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",))
-    beast.build(128, 4200, (-0.6, -0.6, -0.05), (0.6, 0.6, 1.5))
+    beast.build(128, (-0.6, -0.6, -0.05), (0.6, 0.6, 1.5))
     far = beast.reach("Attack_1", SLAP[0])
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {beast.wide(['Cap']):.2f} m wide, slaps {far:.2f} m ahead")
     assert DRAFT or abs(far - 1.5) < 0.4

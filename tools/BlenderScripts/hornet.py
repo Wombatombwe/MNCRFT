@@ -204,6 +204,6 @@ CLIPS = dict(Idle=idle, Run=fly, Dive=dive, Attack_1=sting, Hit=hit, Stagger=sta
 
 if __name__ == "__main__":
     beast = Beast("Hornet", BONES, hornet(), solve, CLIPS, {"Idle", "Run", "Dive"}, rolls=("Die",), flies=("Idle", "Run", "Dive", "Attack_1", "Hit", "Stagger"))
-    beast.build(128, 4200, (-0.9, -0.65, -0.05), (0.9, 0.95, 0.9))
+    beast.build(128, (-0.9, -0.65, -0.05), (0.9, 0.95, 0.9))
     print(f"   is {beast.wide(['Body']):.2f} m wide, stings {beast.measure('Attack_1', 2, 'Hit_Socket').z:.2f} m ahead")
     beast.finish("hornet", [("Idle", 0, "f"), ("Idle", 13, "q"), ("Run", 1, "l"), ("Run", 4, "q"), ("Dive", 1, "l"), ("Attack_1", 2, "q"), ("Stagger", 16, "q"), ("Die", 24, "q")], (0, 0, 0.5), 1.0, 46)

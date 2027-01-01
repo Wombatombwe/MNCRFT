@@ -270,7 +270,7 @@ CLIPS = dict(Idle=idle, Walk=lambda: gait(WALK, 4, 0.0), Run=lambda: gait(RUN, 5
 
 if __name__ == "__main__":
     beast = Beast("Spider", BONES, spider(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",))
-    beast.build(128, 4200, (-0.5, -0.8, -0.7), (0.5, 1.0, 0.9))
+    beast.build(128, (-0.5, -0.8, -0.7), (0.5, 1.0, 0.9))
     wide = beast.wide(["Abdomen"])
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, its belly is {wide:.2f} m wide, bites {beast.reach('Attack_1', BITE[0]):.2f} m ahead")
     assert DRAFT or wide >= 0.5

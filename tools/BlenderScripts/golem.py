@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from two_legs import falling, frame, going, idling, poses, ready, reeling, sided, solver, speed, struck  # noqa: E402
-from voxel_beast import SIDES, Beast, Coat, blend, drawn, trunk  # noqa: E402
+from voxel_beast import SIDES, Beast, Coat, blend, drawn, hewn, trunk  # noqa: E402
 from voxel_character import Model  # noqa: E402
 
 DARK, ROCK, LIGHT = (0.33, 0.31, 0.29), (0.53, 0.50, 0.45), (0.70, 0.67, 0.60)
@@ -84,6 +84,9 @@ def golem():
         stone(m, f"Shin_{name}", [(4, 0, 6, 6.2), (11, 0, 5.4, 5.4)], 0.2, s * 8, 12.0)
         m.box(f"Foot_{name}", *sided(s, 1, 0, -7, 16, 4, 9), blend(ROCK, DARK, 0.3))
         m.box(f"Foot_{name}", *sided(s, 3, 0, 9, 14, 3, 11), blend(ROCK, LIGHT, 0.4))
+    hewn(m, [b for b in m.cells if b not in ("Head", "Spine")], 8, 7, wild=True)
+    hewn(m, ["Spine"], 8, 7, keep=lambda x, y, z: z > 6 and x < 9, wild=True)
+    hewn(m, ["Head"], 8, 7, 0, 0, keep=lambda x, y, z: z > 11, wild=True)
     crystal(m, "Arm_L", 20, 50, -3, 13, 5)
     crystal(m, "Arm_L", 26, 49, 0, 8, 3)
     crystal(m, "Arm_L", 17, 50, 2, 6, 3)
@@ -111,7 +114,7 @@ CLIPS = dict(Idle=lambda: idling(READY, 72, 0.8), Walk=lambda: going(READY, WALK
              Hit=lambda: struck(READY, 0.6), Stagger=lambda: reeling(READY, 0.7, 3.0), Die=lambda: falling(READY, 9, True, 20, 34))
 
 if __name__ == "__main__":
-    beast = Beast("Golem", BONES, golem(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",))
-    beast.build(256, 4200, (-1.05, -0.6, -0.05), (1.05, 0.75, 2.1))
+    beast = Beast("Golem", BONES, golem(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",), heavy=True)
+    beast.build(256, (-1.05, -0.6, -0.05), (1.05, 0.75, 2.1))
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {beast.wide(['Spine']):.2f} m wide")
     beast.finish("golem", [("Idle", 0, "f"), ("Walk", 5, "q"), ("Run", 4, "l"), ("Attack_1", 9, "l"), ("Attack_1", 18, "q"), ("Attack_1", 24, "l"), ("Stagger", 16, "q"), ("Die", 34, "q")], (0, 0, 0.92), 1.75, 52)

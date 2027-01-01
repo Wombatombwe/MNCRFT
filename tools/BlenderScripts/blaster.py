@@ -166,6 +166,6 @@ CLIPS = dict(Idle=idle, Walk=lambda: going(READY, WALK, 3, 4.5, 14, 0.7, 2, 8, 1
 
 if __name__ == "__main__":
     beast = Beast("Blaster", BONES, blaster(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",))
-    beast.build(128, 4200, (-0.8, -0.8, -0.05), (0.8, 0.8, 1.6))
+    beast.build(128, (-0.8, -0.8, -0.05), (0.8, 0.8, 1.6))
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {beast.wide(['Keg']):.2f} m wide")
     beast.finish("blaster", [("Idle", 0, "f"), ("Idle", 0, "b"), ("Walk", 3, "q"), ("Run", 2, "l"), ("Attack_1", 12, "q"), ("Attack_1", 26, "q"), ("Stagger", 16, "q"), ("Die", 26, "q")], (0, 0, 0.66), 1.3, 52)

@@ -57,6 +57,6 @@ def lizard():
 
 if __name__ == "__main__":
     beast = Beast("Lizard", BONES, lizard(), solver(BONES, ROWS, THIGH, SHIN), clips(), {"Idle", "Walk", "Run"}, rolls=("Die",))
-    beast.build(128, 2500, (-0.45, -0.65, -0.25), (0.45, 1.0, 0.5))
+    beast.build(128, (-0.45, -0.65, -0.25), (0.45, 1.0, 0.5))
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {beast.wide(['Body']):.2f} m wide")
     beast.finish("lizard", [("Idle", 0, "f"), ("Idle", 20, "b"), ("Idle", 55, "c"), ("Walk", 5, "u"), ("Run", 2, "u"), ("Run", 6, "q"), ("Hit", 3, "q"), ("Die", 26, "q")], (0, 0, 0.14), 0.85, 50)

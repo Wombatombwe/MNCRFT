@@ -76,6 +76,7 @@ namespace Glubina
         Beauty built;
         bool sculpted;
         float nextFires, sparksOwed, motesOwed;
+        MeshFilter boulder;
         MaterialPropertyBlock crackProperties, debrisProperties, globProperties;
         Mesh cube, rock, stone, moss, ice, gem, flesh;
         ParticleSystem debris, sparks, smoke;
@@ -1042,15 +1043,9 @@ namespace Glubina
         /// <summary>What a golem throws: a rough boulder with some moss on it.</summary>
         public void DrawBoulder(Vector3 at)
         {
-            var parameters = new RenderParams(colours) { matProps = globProperties };
-            Matrix4x4 whole = Matrix4x4.TRS(at, Quaternion.Euler(Time.time * 300f, Time.time * 200f, 0f), Vector3.one * 0.5f);
-            void Lump(Mesh shape, float x, float y, float z, float wide, float high, float deep) =>
-                Graphics.RenderMesh(parameters, shape, 0, whole * Matrix4x4.TRS(new Vector3(x, y, z), Quaternion.identity, new Vector3(wide, high, deep)));
-            Lump(stone, 0f, 0f, 0f, 0.8f, 0.8f, 0.8f);
-            Lump(stone, 0.12f, -0.08f, 0.1f, 0.86f, 0.5f, 0.62f);
-            Lump(stone, -0.1f, 0.06f, -0.12f, 0.56f, 0.9f, 0.6f);
-            Lump(stone, -0.06f, -0.14f, 0.06f, 0.6f, 0.42f, 0.98f);
-            Lump(moss, 0.16f, 0.38f, 0.14f, 0.4f, 0.12f, 0.36f);
+            if (!boulder) boulder = Art.Load<GameObject>(Warrior.Folder + "Boulder").GetComponentInChildren<MeshFilter>();
+            Matrix4x4 whole = Matrix4x4.TRS(at, Quaternion.Euler(Time.time * 300f, Time.time * 200f, 0f), Vector3.one);
+            Graphics.RenderMesh(new RenderParams(Warrior.Skin("Boulder")) { matProps = globProperties }, boulder.sharedMesh, 0, whole * boulder.transform.localToWorldMatrix);
         }
 
         /// <summary>A lump of ice or a splinter of crystal in flight.</summary>

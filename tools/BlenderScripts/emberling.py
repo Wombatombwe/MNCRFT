@@ -70,6 +70,7 @@ def emberling():
                               ("Flame_2", -6, -3, ((22, 26, 3, "red"), (26, 29, 2, "ember"), (29, 31, 1, "amber"))), ("Flame_3", 6, -2, ((22, 25, 3, "red"), (25, 28, 2, "ember"), (28, 33, 1, "amber")))):
         for y0, y1, w, paint in parts:
             m.box(bone, x - w, y0, z - w, x + w, y1, z + w, paint)
+    m.waste = 0.1
     return m
 
 
@@ -97,7 +98,7 @@ CLIPS = dict(Idle=lambda: idling(READY, 36, 1.1, Head=(2, 0.2, (-4, 0, 0)), **BU
 
 if __name__ == "__main__":
     beast = Beast("Emberling", BONES, emberling(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",))
-    beast.build(128, 4200, (-0.6, -0.5, -0.05), (0.6, 0.5, 1.2))
+    beast.build(128, (-0.6, -0.5, -0.05), (0.6, 0.5, 1.2))
     far = beast.reach("Attack_1", SLAP[0])
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {beast.wide(['Spine']):.2f} m wide, slaps {far:.2f} m ahead")
     assert DRAFT or abs(far - 1.3) < 0.4

@@ -217,6 +217,6 @@ CLIPS = dict(Idle=idle, Walk=walk, Run=run, Attack_1=spit, Hit=hit, Stagger=stag
 
 if __name__ == "__main__":
     beast = Beast("Spitter", BONES, spitter(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",))
-    beast.build(128, 4200, (-0.55, -0.55, -0.05), (0.55, 0.9, 1.7))
+    beast.build(128, (-0.55, -0.55, -0.05), (0.55, 0.9, 1.7))
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {beast.wide(['Spine']):.2f} m wide, mouth {beast.measure('Attack_1', SPIT[0], 'Mouth_Socket') * 1}")
     beast.finish("spitter", [("Idle", 0, "f"), ("Walk", 4, "l"), ("Run", 3, "l"), ("Attack_1", 11, "l"), ("Attack_1", 14, "l"), ("Attack_1", 11, "q"), ("Stagger", 16, "q"), ("Die", 30, "q")], (0, 0, 0.72), 1.35, 52)

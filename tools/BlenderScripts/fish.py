@@ -76,5 +76,5 @@ CLIPS = dict(Idle=lambda: swims(48, 2, 15), Run=lambda: swims(20, 2, 26), Hit=hi
 
 if __name__ == "__main__":
     beast = Beast("Fish", BONES, fish(), solve, CLIPS, {"Idle", "Run"}, rolls=("Die",), flies=("Idle", "Run", "Hit"))
-    beast.build(128, 1500, (-0.3, -0.4, -0.05), (0.3, 0.6, 0.5))
+    beast.build(128, (-0.3, -0.4, -0.05), (0.3, 0.6, 0.5))
     beast.finish("fish", [("Idle", 0, "f"), ("Idle", 6, "l"), ("Idle", 6, "u"), ("Run", 3, "u"), ("Run", 8, "q"), ("Idle", 20, "b"), ("Hit", 3, "q"), ("Die", 24, "q")], (0, 0, 0.2), 0.62, 54)

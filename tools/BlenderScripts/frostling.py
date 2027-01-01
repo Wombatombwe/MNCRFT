@@ -161,6 +161,6 @@ CLIPS = dict(Idle=idle, Run=run, Attack_1=throw, Hit=hit, Stagger=stagger, Die=d
 
 if __name__ == "__main__":
     beast = Beast("Frostling", BONES, frostling(), solve, CLIPS, {"Idle", "Run"}, rolls=("Die",), flies=("Idle", "Run", "Attack_1", "Hit", "Stagger"))
-    beast.build(128, 4200, (-0.6, -0.5, -0.1), (0.6, 0.5, 1.8))
+    beast.build(128, (-0.6, -0.5, -0.1), (0.6, 0.5, 1.8))
     print(f"   is {beast.wide(['Spine']):.2f} m wide")
     beast.finish("frostling", [("Idle", 0, "f"), ("Idle", 12, "b"), ("Run", 3, "l"), ("Attack_1", 6, "q"), ("Attack_1", 11, "q"), ("Attack_1", 14, "l"), ("Stagger", 17, "q"), ("Die", 26, "q")], (0, 0, 0.78), 1.35, 52)

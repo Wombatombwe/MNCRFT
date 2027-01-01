@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from two_legs import frame, poses, ready, sided, solver, speed, strides, wave  # noqa: E402
-from voxel_beast import DRAFT, SIDES, Beast, Coat, blend, mirrored, mix, trunk  # noqa: E402
+from voxel_beast import DRAFT, SIDES, Beast, Coat, blend, hewn, mirrored, mix, trunk  # noqa: E402
 from voxel_character import Model  # noqa: E402
 
 DARK, ROCK, LIGHT = (0.20, 0.19, 0.185), (0.37, 0.355, 0.335), (0.53, 0.51, 0.47)
@@ -122,6 +122,9 @@ def brute():
     body(m)
     head(m)
     limbs(m)
+    hewn(m, [b for b in m.cells if b not in ("Head", "Jaw", "Spine")], 8, 7, wild=True)
+    hewn(m, ["Spine"], 8, 7, keep=lambda x, y, z: z > 6 and x < 9, wild=True)
+    hewn(m, ["Head", "Jaw"], 8, 7, 0, 0, keep=lambda x, y, z: z > 12, wild=True)
     return m
 
 
@@ -165,8 +168,8 @@ def slam():
     """Both fists high over the head, then down upon the ground; there they stick for a moment."""
     wind, rest = SLAM
     drawn = pose(body=(0, 0.2, -4), Pelvis=(-6, 0, 0), Spine=(-18, 0, 0), Head=(6, 0, 0), Jaw=(22, 0, 0), Arm=(-164, 0, 14), Forearm=(-34, 0, -24), l=(10, 0, 4), r=(-10, 0, -5))
-    met = pose(body=(0, -5, 10), Pelvis=(14, 0, 0), Spine=(34, 0, 0), Head=(-34, 0, 0), Jaw=(6, 0, 0), Arm=(-92, 0, 4), Forearm=(-6, 0, -10), l=(11, 0, 15), r=(-11, 0, -6), rt=(18, 14))
-    stuck = pose(met, body=(0, -5.6, 9), Spine=(37, 0, 0), Head=(-26, 0, 0), Jaw=(14, 0, 0))
+    met = pose(body=(0, -4.2, 10), Pelvis=(14, 0, 0), Spine=(34, 0, 0), Head=(-34, 0, 0), Jaw=(6, 0, 0), Arm=(-92, 0, 4), Forearm=(-6, 0, -10), l=(11, 0, 15), r=(-11, 0, -6), rt=(18, 14))
+    stuck = pose(met, body=(0, -4.5, 9), Spine=(37, 0, 0), Head=(-26, 0, 0), Jaw=(14, 0, 0))
     return wind + rest, [(0, READY, "soft"), (wind - 7, drawn, "soft"), (wind - 4, pose(drawn, Spine=(-21, 0, 0), body=(0, 0.2, -5)), "soft"), (wind, met, "fall"), (wind + 3, stuck, "land"), (wind + 10, pose(stuck, Spine=(35, 2, 2)), "soft"), (wind + rest, READY, "soft")]
 
 
@@ -196,8 +199,8 @@ def die():
 CLIPS = dict(Idle=idle, Walk=walk, Run=run, Attack_1=slam, Hit=hit, Stagger=stagger, Die=die)
 
 if __name__ == "__main__":
-    beast = Beast("Brute", BONES, brute(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",))
-    beast.build(256, 4200, (-0.95, -0.7, -0.05), (0.95, 0.8, 2.1))
+    beast = Beast("Brute", BONES, brute(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",), heavy=True)
+    beast.build(256, (-0.95, -0.7, -0.05), (0.95, 0.8, 2.1))
     wide, far = beast.wide(["Spine"]), beast.reach("Attack_1", SLAM[0])
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {wide:.2f} m wide, slams {far:.2f} m ahead")
     assert DRAFT or abs(far - 1.9) < 0.4

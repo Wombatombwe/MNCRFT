@@ -201,7 +201,7 @@ CLIPS = dict(Idle=idle, Walk=walk, Attack_1=snap, Sleep=sleep, Hit=hit, Stagger=
 
 if __name__ == "__main__":
     beast = Beast("Snapper", BONES, snapper(), solve, CLIPS, {"Idle", "Walk", "Sleep"}, digs=("Die",))
-    beast.build(256, 4200, (-0.8, -0.8, -0.05), (0.8, 0.8, 2.0))
+    beast.build(256, (-0.8, -0.8, -0.05), (0.8, 0.8, 2.0))
     far = beast.reach("Attack_1", SNAP[0])
     print(f"   head is {beast.wide(['Head']):.2f} m wide, snaps {far:.2f} m ahead, lies at {min(c[:, 1].min() for c in beast.corners(*beast.pose('Die', die()[1][-1][1])).values()) / 32:.2f} m")
     beast.finish("snapper", [("Idle", 0, "f"), ("Sleep", 0, "q"), ("Attack_1", 9, "l"), ("Attack_1", 9, "q"), ("Attack_1", 14, "l"), ("Attack_1", 14, "q"), ("Stagger", 18, "q"), ("Die", 30, "q")], (0, 0, 0.75), 1.6, 50)
