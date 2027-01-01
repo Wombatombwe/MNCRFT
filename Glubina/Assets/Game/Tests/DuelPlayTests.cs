@@ -51,11 +51,27 @@ namespace Glubina.Tests
                     yield return Shot($"d1_roll_{sight}_{way}_a");
                     for (int i = 0; i < 4; i++) yield return null;
                     yield return Shot($"d1_roll_{sight}_{way}_b");
+                    while (siege.Rolling) yield return null;
+                    yield return Shot($"d1_roll_{sight}_{way}_c");
                     for (int i = 0; i < 20; i++) yield return null;
                     float went = new Vector2(game.Player.Body.X - x, game.Player.Body.Z - z).magnitude;
                     Check(Mathf.Abs(went - Duels.RollLength) < 0.35f, $"a roll is {Duels.RollLength} long: {went:0.00}");
                     Check(rolled, $"roll {sight} {way}: went {game.Player.Body.X - x:0.0}, {game.Player.Body.Z - z:0.0}; stamina {had:0} to {siege.Stamina:0}");
                 }
+
+            // The weapon held across the body, from the eyes and from the front.
+            foreach (Sight3 sight in new[] { Sight3.Eyes, Sight3.Front })
+            {
+                game.Player.Stand(stand, 0f, 8f);
+                game.Player.See(sight);
+                yield return Shot($"d5_rest_{sight}");
+                InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Right));
+                for (int i = 0; i < 12; i++) yield return null;
+                Check(siege.Guarding, $"guards, seen from {sight}");
+                yield return Shot($"d5_guard_{sight}");
+                InputSystem.QueueStateEvent(mouse, new MouseState());
+                for (int i = 0; i < 12; i++) yield return null;
+            }
 
             // Enemies: on to the wave with brutes.
             for (int wave = 0; wave < 3; wave++)

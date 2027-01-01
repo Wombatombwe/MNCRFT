@@ -657,7 +657,7 @@ namespace Glubina
             // The lamp makes room when both hands are needed.
             lampAside = Mathf.MoveTowards(lampAside, armed != null && (play.Motion.Left != null || armed.Twin) ? 1f : 0f, Time.deltaTime * 8f);
             lamp.localPosition = new Vector3(-0.47f, -0.42f - 0.5f * lampAside * lampAside, 0.78f);
-            hand.localPosition = new Vector3(Mathf.Sin(walked * 1.65f) * 0.012f, -Mathf.Abs(bob) * 0.6f, 0f);
+            hand.localPosition = new Vector3(Mathf.Sin(walked * 1.65f) * 0.012f, -Mathf.Abs(bob) * 0.6f - 0.28f * Mathf.Sin(moves.Roll * Mathf.PI), 0f);
 
             Cell head = body.Feet.Up;
             float sky = run.Light.Sky(head) / 15f, light = run.Light.Lamp(head) / 15f;
