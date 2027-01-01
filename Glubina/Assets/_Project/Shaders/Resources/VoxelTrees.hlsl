@@ -126,7 +126,9 @@ half3 Hurt(half3 colour, TreeOut i)
     int2 at = int2(floor(float2(turn * _TreeHurtWay.y, i.positionWS.y - _TreeHurt.y) * 32.0)) + 16;
     if (any(at < 0) || any(at > 31)) return colour;
     half2 mark = LOAD_TEXTURE2D(_TreeCracks, int2(at.x + 32 * min(5, (int)(_TreeHurt.w * 6.0)), at.y)).rg;
-    return mark.r > 0.5 ? colour * 0.22 : mark.g > 0.5 ? saturate(colour * 1.25 + half3(0.16, 0.11, 0.06)) : colour;
+    // Under the bark is light wood, but the flesh of cacti and bamboo is green.
+    half3 fresh = colour.g > colour.r * 1.3 ? saturate(colour * 1.8 + 0.1) : half3(0.62, 0.35, 0.14) * (0.85 + 0.3 * frac(sin(dot(float2(at), float2(12.9898, 78.233))) * 43758.5453));
+    return mark.r > 0.5 ? colour * 0.15 : mark.g > 0.5 ? fresh : colour;
 }
 
 half4 TreeFragment(TreeOut i, bool front : SV_IsFrontFace) : SV_Target
