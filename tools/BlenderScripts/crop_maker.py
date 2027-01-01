@@ -84,9 +84,9 @@ def paint_all(p):
     p.place("gills", "1aa0b8 48dce0 b0fcf4", glow=0.95, drawn=lambda x, y: 0.9 if x % 3 == 0 else 0.35)
     p.place("stem", "5f7f8c 87a8b0 b4d0d2 dceeea", glow=0.05, drawn=lambda x, y: 0.35 + 0.4 * (x % 4 in (1, 2)))
     p.place("spawn", "3c8a98 6cc4c8 c4f4ec", glow=0.35)
-    p.place("moon_blade", "34465f 587291 86a2be c6dcec", glow=0.16, drawn=lambda x, y: 0.95 if x % 4 == 1 and y % 5 else 0.62 if x % 4 == 2 else 0.3)
+    p.place("moon_blade", "34465f 587291 86a2be c6dcec", glow=0.32, drawn=lambda x, y: 0.95 if x % 4 == 1 and y % 5 else 0.62 if x % 4 == 2 else 0.3)
     p.place("moon_stalk", "4a5f63 6c868c 97b0b6", drawn=lambda x, y: 0.3 + 0.5 * (x % 4 in (1, 2)))
-    p.place("moon_drop", "4f78c8 7aa6ea a9ccfa", glow=0.5, drawn=lambda x, y: 0.55 + 0.3 * ((x + 2 * y) % 5 == 0))
+    p.place("moon_drop", "4f78c8 7aa6ea a9ccfa", glow=1.1, drawn=lambda x, y: 0.55 + 0.3 * ((x + 2 * y) % 5 == 0))
 
 
 # ------------------------------------------------------------------------------------------------- the shapes

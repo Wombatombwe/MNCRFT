@@ -144,6 +144,9 @@ def item(name, kind, seeds, painted):
         s.stem(((0, 0, 11), (0, 0, 13)), (4.3, 4.3), "brass", 8)
         for x, y in ((-9, -5), (-4, -10), (3, -10), (8, -7), (11, -2)):
             s.ball((x, y, 1), (1.8, 1.4, 1.4), tones)
+        if kind == "MoonGrass":
+            # A mark on the linen: its seeds look much like spores.
+            crescent(s, vec(2, -9, 6), 0, 5)
     elif kind == "Carrot":
         s.stem(((7, 0, -12), (4, 0, -5), (0, 0, 3), (-3, 0, 9), (-4, 0, 11)), (0.5, 2.5, 4, 4.4, 2), "carrot", 8)
         for a in (-0.9, -0.45, 0, 0.5, 1.0):
