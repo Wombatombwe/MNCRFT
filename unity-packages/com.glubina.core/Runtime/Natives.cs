@@ -366,6 +366,8 @@ namespace Glubina.Core
             }
         }
 
+        const float RushReach = 1.3f;
+
         /// <summary>A boar paws the ground, then runs straight on. Whoever steps aside is safe; a wall leaves the boar dazed.</summary>
         bool Rush(Enemy enemy, Body player, float px, float py, float pz, float toPlayer, bool sees, float pace, float seconds)
         {
@@ -382,15 +384,17 @@ namespace Glubina.Core
                 enemy.Paw -= seconds * pace;
                 body.Step(enemy.PushX, enemy.PushZ, body.Swimming, seconds);
                 if (enemy.Paw <= 0f) enemy.Charge = RushTime;
+                Foretell(enemy, (Math.Max(0f, enemy.Paw) + (toPlayer - RushReach) / RushSpeed) / Math.Max(0.1f, pace));
                 return true;
             }
             if (enemy.Charge > 0f)
             {
                 enemy.Charge -= seconds;
+                Foretell(enemy, (toPlayer - RushReach) / (RushSpeed * Math.Max(0.1f, pace)));
                 float fromX = body.X, fromZ = body.Z, speed = RushSpeed * pace;
                 Cell ahead = CellAt(body.X + enemy.FaceX * 0.9f, body.Y + 0.1f, body.Z + enemy.FaceZ * 0.9f);
                 body.Step(enemy.FaceX * speed, enemy.FaceZ * speed, world.IsSolid(ahead) && !world.IsSolid(ahead.Up) && !world.IsSolid(ahead.Up.Up), seconds);
-                if (toPlayer < 1.3f && Math.Abs(py) < 1.6f)
+                if (toPlayer < RushReach && Math.Abs(py) < 1.6f)
                 {
                     enemy.Charge = 0f;
                     enemy.Rest = enemy.Info.Every;
@@ -407,6 +411,7 @@ namespace Glubina.Core
             }
             if (!sees || enemy.Wait > 0f || toPlayer < 3.2f || toPlayer > 11f || Math.Abs(py) > 1.5f || !body.Grounded) return false;
             enemy.Paw = PawTime;
+            enemy.Coming = false;
             Note(SiegeEvent.BoarPaws, body.X, enemy.MiddleY, body.Z);
             return true;
         }

@@ -14,10 +14,31 @@ namespace Glubina
     {
         const string Folder = "Characters/";
         const float FramesASecond = 24f;
-        /// <summary>How fast the ground goes by under the feet in a movement played as it was made, in blocks per second.</summary>
-        const float WalkGoes = 1.25f, BackGoes = 0.57f, AsideGoes = 0.5f;
-        static readonly string[] Names = { "Idle", "Walk", "Walk_Back", "Strafe_L", "Strafe_R", "Attack_1", "Attack_2", "Attack_3", "Hit", "Stagger", "Die" };
-        const int Idle = 0, Walk = 1, Back = 2, Left = 3, Right = 4, Blows = 4, Hit = 8, Stagger = 9, Die = 10;
+        static readonly string[] Names = { "Idle", "Walk", "Walk_Back", "Strafe_L", "Strafe_R", "Attack_1", "Attack_2", "Attack_3", "Hit", "Stagger", "Die", "Run" };
+        const int Idle = 0, Walk = 1, Back = 2, Left = 3, Right = 4, Blows = 4, Hit = 8, Stagger = 9, Die = 10, Run = 11;
+
+        /// <summary>What belongs to one kind: its files and the numbers that go with its movements.</summary>
+        sealed class Build
+        {
+            /// <summary>A weapon is held in the right hand; whoever has none strikes with a part of its body.</summary>
+            public string Model, Weapon;
+            /// <summary>How fast the ground goes by under the feet in a movement played as it was made, in blocks per second. 0 for one it has not.</summary>
+            public float Walk, Back, Aside, Run;
+            /// <summary>The frame of the fall in which it hits the ground, and how deep it sinks away afterwards.</summary>
+            public float Lands, Sinks;
+            /// <summary>How far the head turns after the player, in degrees.</summary>
+            public float Neck;
+        }
+
+        // The speeds are those that the scripts in tools/BlenderScripts print.
+        static readonly Dictionary<EnemyKind, Build> Builds = new Dictionary<EnemyKind, Build>
+        {
+            [EnemyKind.Skeleton] = new Build { Model = "SkeletonWarrior", Weapon = "RustySword", Walk = 1.25f, Back = 0.57f, Aside = 0.5f, Lands = 20f, Sinks = 0.6f },
+            [EnemyKind.Wolf] = new Build { Model = "Wolf", Walk = 1.36f, Run = 4.1f, Lands = 14f, Sinks = 0.9f, Neck = 42f },
+            [EnemyKind.Crawler] = new Build { Model = "Spider", Walk = 1.48f, Run = 2.81f, Lands = 13f, Sinks = 1f, Neck = 16f }
+        };
+
+        public static bool Has(EnemyKind kind) => Builds.ContainsKey(kind);
 
         static readonly Dictionary<string, Material> skins = new Dictionary<string, Material>();
 
@@ -27,20 +48,34 @@ namespace Glubina
         readonly float[] lengths = new float[Names.Length], weights = new float[Names.Length];
         float idle, steps, forward, aside;
         int lastStroke;
-        /// <summary>The point of the blade, for a flash.</summary>
-        Transform blade;
+        Build build;
+        /// <summary>The weapon, or else the fangs: what flashes before a blow.</summary>
+        Transform blade, fangs;
+        Transform head;
+        Quaternion headRest;
+        float lookX, lookY;
+        /// <summary>How far a bite has come, or less than 0 when there is none, and how the one who bites was at the last picture.</summary>
+        float bite = -1f, lastWindup, lastSwing;
 
-        public Vector3 BladeTip => blade ? blade.position + blade.forward * 1.1f : transform.position + Vector3.up * 1.8f;
+        /// <summary>The place that a blow comes from.</summary>
+        public Vector3 BladeTip => blade ? blade.position + blade.forward * 1.1f : fangs ? fangs.position : transform.position + Vector3.up * 1.8f;
+        public bool Armed => build.Weapon != null;
+        public float Sinks => build.Sinks;
 
         /// <summary>Puts the figure and what it holds under a holder that stands on the ground and looks along Z.</summary>
-        public static Warrior Make(GameObject root, string model, string weapon)
+        public static Warrior Make(GameObject root, EnemyKind kind)
         {
             Warrior made = root.AddComponent<Warrior>();
+            made.build = Builds[kind];
+            string model = made.build.Model;
             GameObject body = Instantiate(Art.Load<GameObject>(Folder + model), root.transform);
             Dress(body, model);
             var skin = body.GetComponentInChildren<SkinnedMeshRenderer>();
             skin.updateWhenOffscreen = true;
-            made.Arm(skin, weapon);
+            if (made.Armed) made.Arm(skin, made.build.Weapon);
+            else made.fangs = System.Array.Find(skin.bones, bone => bone.name == "Hit_Socket");
+            if (made.build.Neck > 0f) made.head = System.Array.Find(skin.bones, bone => bone.name == "Head");
+            if (made.head) made.headRest = made.head.localRotation;
             made.Learn(body, model);
             return made;
         }
@@ -97,11 +132,14 @@ namespace Glubina
                 graph.Connect(clips[at], 0, mixer, at);
             }
             for (int i = 0; i < Names.Length; i++)
-                if (!clips[i].IsValid()) Debug.LogError($"{model} has no movement {Names[i]}");
+                if (!clips[i].IsValid() && Needs(i)) Debug.LogError($"{model} has no movement {Names[i]}");
             graph.Play();
             weights[Idle] = 1f;
             Show();
         }
+
+        /// <summary>Whether a figure is not whole without a movement.</summary>
+        bool Needs(int clip) => clip == Run ? build.Run > 0f : clip == Back ? build.Back > 0f : clip == Left || clip == Right ? build.Aside > 0f : clip <= Blows + 1 || clip >= Hit || Armed;
 
         void OnDestroy()
         {
@@ -121,7 +159,12 @@ namespace Glubina
                 if (clips[i].IsValid()) all += weights[i];
             for (int i = 0; i < weights.Length; i++)
                 if (clips[i].IsValid()) mixer.SetInputWeight(i, weights[i] / Mathf.Max(0.0001f, all));
+            // The turn of the head comes on top of the movement and must not add up.
+            if (head) head.localRotation = headRest;
             graph.Evaluate(0f);
+            if (!head) return;
+            headRest = head.localRotation;
+            head.rotation = Quaternion.AngleAxis(lookX, transform.up) * Quaternion.AngleAxis(lookY, transform.right) * head.rotation;
         }
 
         /// <summary>One movement takes over from all others within some seconds.</summary>
@@ -138,6 +181,7 @@ namespace Glubina
             float follow = 1f - Mathf.Exp(-seconds * 10f);
             forward = Mathf.Lerp(forward, moved.z / seconds, follow);
             aside = Mathf.Lerp(aside, moved.x / seconds, follow);
+            Bites(enemy, seconds * quick);
             if (enemy.Reel > 0f)
             {
                 int clip = enemy.Open ? Stagger : Hit;
@@ -152,11 +196,29 @@ namespace Glubina
                 Over(Blows + enemy.Stroke, seconds, lastStroke != 0 && lastStroke != enemy.Stroke ? 0.12f : 0.1f);
                 lastStroke = enemy.Stroke;
             }
+            else if (bite >= 0f)
+            {
+                At(Blows + 1, bite);
+                Over(Blows + 1, seconds, 0.08f);
+            }
+            else if (!Armed)
+            {
+                idle += seconds * quick;
+                // It walks and runs in one and the same step, so that the legs agree while one goes over into the other.
+                float goes = Mathf.Sqrt(forward * forward + aside * aside), runs = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(build.Walk * 1.2f, build.Run * 0.8f, goes)), moves = Mathf.Clamp01(goes * 1.6f);
+                float once = Mathf.Lerp(build.Walk * lengths[Walk], build.Run * lengths[Run], runs);
+                steps = Mathf.Repeat(steps + (forward < -0.1f ? -1f : 1f) * seconds * Mathf.Min(goes, build.Run * 2.2f) / Mathf.Max(0.1f, once), 1f);
+                At(Idle, Mathf.Repeat(idle, lengths[Idle]));
+                At(Walk, steps * lengths[Walk]);
+                At(Run, steps * lengths[Run]);
+                for (int i = 0; i < weights.Length; i++)
+                    weights[i] = Mathf.MoveTowards(weights[i], i == Idle ? 1f - moves : i == Walk ? moves * (1f - runs) : i == Run ? moves * runs : 0f, seconds / 0.16f);
+            }
             else
             {
                 lastStroke = 0;
                 idle += seconds * quick;
-                float ahead = Mathf.Abs(forward) / (forward >= 0f ? WalkGoes : BackGoes), side = Mathf.Abs(aside) / AsideGoes, goes = Mathf.Max(ahead, side);
+                float ahead = Mathf.Abs(forward) / (forward >= 0f ? build.Walk : build.Back), side = Mathf.Abs(aside) / build.Aside, goes = Mathf.Max(ahead, side);
                 steps += seconds * Mathf.Min(goes, 2.6f);
                 float walks = Mathf.Clamp01(goes * 1.6f), part = ahead / Mathf.Max(0.001f, ahead + side);
                 At(Idle, Mathf.Repeat(idle, lengths[Idle]));
@@ -172,14 +234,56 @@ namespace Glubina
             Show();
         }
 
+        /// <summary>
+        /// Follows a bite: while it is drawn back the rules tell how far it has come, and after the blow the movement runs out
+        /// by itself. What stands in the way is bitten without drawing back.
+        /// </summary>
+        void Bites(Enemy enemy, float seconds)
+        {
+            if (Armed) return;
+            float wind = Duels.Wind(enemy.Kind), swing = enemy.Swing;
+            if (enemy.Reel > 0f) bite = -1f;
+            else if (enemy.Windup > 0f) bite = wind - enemy.Windup;
+            else if (lastWindup > 0f && bite >= 0f) bite = wind;
+            else if (swing > 0.9f && lastSwing < 0.5f) bite = wind - 0.1f;
+            else if (bite >= 0f)
+            {
+                bite += seconds;
+                // The last of it goes over into the next step.
+                if (bite > lengths[Blows + 1] - 0.1f) bite = -1f;
+            }
+            (lastWindup, lastSwing) = (enemy.Windup, swing);
+        }
+
+        /// <summary>The head follows the player as far as the neck allows. Will is 0 when it has other things to do.</summary>
+        public void Look(Vector3 eyes, float will, float seconds)
+        {
+            if (!head) return;
+            Vector3 to = transform.InverseTransformPoint(eyes) - transform.InverseTransformPoint(head.position);
+            float x = 0f, y = 0f;
+            if (will > 0f && to.sqrMagnitude < 14f * 14f)
+            {
+                x = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+                y = -Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg;
+                // Nobody looks through the back of the head.
+                x = Mathf.Abs(x) > 115f ? 0f : Mathf.Clamp(x, -build.Neck, build.Neck) * will;
+                y = Mathf.Clamp(y, -build.Neck * 0.6f, build.Neck * 0.6f) * will;
+            }
+            float follow = 1f - Mathf.Exp(-seconds * 7f);
+            lookX = Mathf.Lerp(lookX, x, follow);
+            lookY = Mathf.Lerp(lookY, y, follow);
+        }
+
         /// <summary>Falls, and lies where it has fallen.</summary>
         public void Fall(float age, float seconds)
         {
+            lookX = Mathf.MoveTowards(lookX, 0f, seconds * 200f);
+            lookY = Mathf.MoveTowards(lookY, 0f, seconds * 200f);
             At(Die, age);
             Over(Die, seconds, 0.08f);
             Show();
         }
 
-        public float FallTime => 20f / FramesASecond;
+        public float FallTime => build.Lands / FramesASecond;
     }
 }
