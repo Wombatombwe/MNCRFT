@@ -356,9 +356,11 @@ namespace Glubina.Core.Tests
                     world.Set(Foot, Block.Air);
                 }
             }
-            Try(kind != TreeKind.Cactus, Block.Grass, Block.Dirt, Block.Mud, Block.Clay);
-            Try(kind == TreeKind.Cactus || kind == TreeKind.Palm, Block.Sand, Block.RedSand);
-            Try(false, Block.Snow, Block.Moss, Block.Gravel, Block.Ice, Block.Stone, Block.Planks);
+            Block[] earth = { Block.Grass, Block.Dirt, Block.Mud, Block.Mycelium }, sand = { Block.Sand, Block.RedSand };
+            Try(kind != TreeKind.Cactus, earth);
+            Try(kind == TreeKind.Cactus || kind == TreeKind.Palm, sand);
+            // Whatever else there is to stand on.
+            Try(false, Enumerable.Range(1, 255).Select(i => (Block)i).Where(b => Blocks.IsKnown((byte)b) && Blocks.IsSolid(b) && !Blocks.IsTree(b) && !earth.Contains(b) && !sand.Contains(b)).ToArray());
         }
 
         [Test]
