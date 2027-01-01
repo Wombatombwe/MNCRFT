@@ -150,10 +150,28 @@ namespace Glubina.Tests
             TreeKind[] small = { TreeKind.Cactus, TreeKind.Oak, TreeKind.Birch, TreeKind.Spruce, TreeKind.Palm, TreeKind.Bamboo, TreeKind.DeadTree };
             for (int x = -2; x < 16; x++) for (int z = -2; z < 5; z++) World.Set(bare + new Cell(x, -1, z), Block.Sand);
             for (int i = 0; i < small.Length; i++) World.SetThing(bare + new Cell(i * 2, 0, 2), Trees.Seed(small[i]));
-            Leap(bare + new Cell(6, 0, -3), 0f, -14f);
+            Leap(bare + new Cell(6, 0, -3), 0f, 18f);
             yield return Arrive();
             for (int i = 0; i < 10; i++) yield return null;
             yield return Shot("trees_saplings");
+
+            // The gash of the axe lies on the bark, at every age. Drawing forgets it after one picture.
+            Assert.That(Resources.Load<Texture2D>("Trees/T_Tree_Cracks").width, Is.EqualTo(192));
+            for (int i = 0; i < 3; i++)
+            {
+                // The oaks of the first row, from the grown one to the young one, each a little further through.
+                Cell oaks = stage + new Cell(-13 + new[] { 10, 7, 3 }[i], 0, 15 - i * 2);
+                Leap(oaks + new Cell(0, 0, -3), 0f, i == 2 ? 20f : 4f);
+                yield return Arrive();
+                for (int k = 0; k < 6; k++) yield return null;
+                game.View.Woods.Shake(oaks + (i == 2 ? default : new Cell(0, 1, 0)), 0.95f - i * 0.3f, Camera.main.transform.position);
+                yield return Shot("trees_gash_" + i);
+            }
+            Leap(bare + new Cell(1, 0, -1), 0f, 30f);
+            yield return Arrive();
+            for (int k = 0; k < 6; k++) yield return null;
+            game.View.Woods.Shake(bare + new Cell(0, 0, 2), 0.7f, Camera.main.transform.position);
+            yield return Shot("trees_gash_sapling");
 
             // Put down by hand: first too near to another, then where there is room.
             Block seed = Trees.Seed(TreeKind.Maple);
