@@ -299,7 +299,7 @@ namespace Glubina.Core
         }
 
         /// <summary>Does not fill its cell, so that its boxes have to be asked for.</summary>
-        internal static bool Boxed(Block block) => Blocks.IsShape(block) || Blocks.IsTree(block);
+        internal static bool Boxed(Block block) => Blocks.IsShape(block) || Blocks.IsTree(block) || block == Block.Glazing;
 
         static int Floor(float v) => (int)Math.Floor(v);
     }

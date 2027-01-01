@@ -309,6 +309,7 @@ namespace Glubina
             if (Blocks.IsThing(item)) return (Shape(Blocks.Base(item)).title + " " + From(Blocks.StuffOf(item)), Shape(Blocks.Base(item)).text);
             if (Blocks.IsSapling(item)) return Sapling(Trees.KindOf(item));
             if (Crops.IsItem(item)) return Field(item, run);
+            if (Glazing.IsItem(item)) return PaneNames[(int)Glazing.PartOf(item)];
             switch (item)
             {
                 case Block.Branch: return ("Ветка", "Остаётся от молодых деревьев, одна и та же от любого. Из веток и земли выходит компост");
@@ -484,7 +485,7 @@ namespace Glubina
 
         /// <summary>What the mouse does with a thing in the hand.</summary>
         public static string Use(Block item) =>
-            Arms.IsTool(item) ? "Левая кнопка — копать" : Arms.IsWeapon(item) ? "Левая кнопка — бить" : item == Block.Mushroom || Crops.Sown(item) != CropKind.None && Crops.FruitOf(item) != CropKind.None ? "Правая кнопка — посадить или съесть"
+            Glazing.IsItem(item) ? "Правая кнопка — поставить" : Arms.IsTool(item) ? "Левая кнопка — копать" : Arms.IsWeapon(item) ? "Левая кнопка — бить" : item == Block.Mushroom || Crops.Sown(item) != CropKind.None && Crops.FruitOf(item) != CropKind.None ? "Правая кнопка — посадить или съесть"
             : Crops.Sown(item) != CropKind.None ? "Правая кнопка — посеять" : item == Block.Bucket ? "Правая кнопка — зачерпнуть или полить" : item == Block.Compost || item == Block.EtherFeed ? "Правая кнопка — удобрить"
             : Blocks.IsSapling(item) ? "Правая кнопка — посадить" : Blocks.IsArmour(item) ? "Правая кнопка — надеть"
             : Run.Meal(item).food > 0f ? "Правая кнопка — съесть" : Blocks.IsItem(item) && item != Block.Cart || item == Block.Heart || item == Block.Vault ? "" : "Правая кнопка — поставить";
@@ -550,6 +551,21 @@ namespace Glubina
             return words.Count < 2 ? string.Concat(words) : string.Join(", ", words.GetRange(0, words.Count - 1)) + " и " + words[words.Count - 1];
         }
 
+        const string Greenhouse = "Под закрытой стеклянной крышей всё растёт круглый год";
+
+        /// <summary>By the numbers of <see cref="Pane"/>.</summary>
+        static readonly (string title, string text)[] PaneNames =
+        {
+            ("Стена теплицы", "Ставь изнутри: стекло встаёт на дальний край клетки, углы соединяются сами. " + Greenhouse),
+            ("Стена с цоколем", "Клёпаная сталь внизу, стекло сверху. Соединяется с обычной стеной теплицы"),
+            ("Дверь теплицы", "Высотой в два блока. E — открыть. Посевы не мёрзнут, даже если забыл её закрыть"),
+            ("Скат крыши", "Ставь на стену или на другой скат: крыша поднимается к середине, а торцы закрываются сами"),
+            ("Конёк", "Закрывает верх, где сходятся два ската. В нём горит эфирный огонёк"),
+            ("Плоская крыша", "Прозрачный потолок для низкой или широкой теплицы"),
+            ("Форточка", "Встаёт вместо ската. E — открыть. Открытая пускает дождь на грядки, а тепло остаётся"),
+            ("", "")
+        };
+
         static (string title, string text) Field(Block item, Run run)
         {
             if (item == Block.Bucket) return ("Ведро", run.BucketWater > 0 ? $"Воды ещё на {run.BucketWater} {Plural(run.BucketWater, "грядку", "грядки", "грядок")}. Политая земля влажная {Days(Fields.DaysWet)}" : $"Пустое. Зачерпни воду, её хватит на {Run.BucketHolds} грядок");
@@ -569,7 +585,7 @@ namespace Glubina
             if (Crops.IsRipe(world, c)) return $"E — собрать: {Name(kind).ToLowerInvariant()}";
             string left = $"{Name(kind)}: до урожая {Days(Mathf.Ceil(siege.Fields.Left(c) * 2f) / 2f)}";
             CropInfo info = Crops.Info(kind);
-            return !info.Below && (info.Seasons & siege.Season) == 0 ? left + $". Ждёт своего сезона: растёт {When(kind)}" : !Crops.IsWet(world, c.Down) ? left + ". Земля сухая: полей" : left;
+            return !info.Below && (info.Seasons & siege.Season) == 0 && !siege.Fields.IsSheltered(c) ? left + $". Ждёт своего сезона: растёт {When(kind)}" : !Crops.IsWet(world, c.Down) ? left + ". Земля сухая: полей" : left;
         }
 
         /// <summary>Days of the game in words.</summary>

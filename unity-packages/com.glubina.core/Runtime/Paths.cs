@@ -52,7 +52,7 @@ namespace Glubina.Core
             world.Changed += (c, old, now) =>
             {
                 bool spikes = wary > 0 && (old == Block.Spikes || now == Block.Spikes);
-                if ((spikes || Blocks.IsSolid(old) != Blocks.IsSolid(now) || Blocks.IsShape(old) || Blocks.IsShape(now)) && IndexOf(c, buildingCorner) >= 0) stale = true;
+                if ((spikes || Blocks.IsSolid(old) != Blocks.IsSolid(now) || Blocks.IsShape(old) || Blocks.IsShape(now) || now == Block.Glazing) && IndexOf(c, buildingCorner) >= 0) stale = true;
             };
         }
 

@@ -23,6 +23,7 @@ namespace Glubina.Core
         readonly LightMap light;
         /// <summary>Whether it rains on a day over a place, apart from roofs.</summary>
         readonly Func<int, Cell, bool> rains;
+        readonly Greenhouses houses;
         readonly Dictionary<Cell, Plant> plants = new Dictionary<Cell, Plant>();
         /// <summary>All fields, and until when each is wet.</summary>
         readonly Dictionary<Cell, float> soils = new Dictionary<Cell, float>();
@@ -31,6 +32,7 @@ namespace Glubina.Core
         internal Fields(World world, LightMap light, Func<int, Cell, bool> rains)
         {
             (this.world, this.light, this.rains) = (world, light, rains);
+            houses = new Greenhouses(world, light);
             world.Changed += (c, old, now) =>
             {
                 if (now == Block.Tilled && old != Block.Tilled) soils[c] = 0f;
@@ -93,7 +95,15 @@ namespace Glubina.Core
         }
 
         /// <summary>Nothing keeps the rain off. Light says nothing here: it passes glass, which rain does not.</summary>
-        bool Open(Cell soil) => world.Top(soil.X, soil.Z) <= soil.Y + 1;
+        bool Open(Cell soil)
+        {
+            for (int y = world.Top(soil.X, soil.Z) - 1; y > soil.Y; y--)
+                if (world.Covers(new Cell(soil.X, y, soil.Z))) return false;
+            return true;
+        }
+
+        /// <summary>Whether a plant stands in a greenhouse, where it grows in every season.</summary>
+        public bool IsSheltered(Cell c) => houses.Holds(c) ?? false;
 
         void Advance(Cell c, float clock)
         {
@@ -113,6 +123,9 @@ namespace Glubina.Core
             }
             CropStage stage = Crops.StageAt(world, c);
             CropInfo info = Crops.Info(kind);
+            bool? housed = info.Below || stage == CropStage.Mature ? false : houses.Holds(c);
+            // It makes up for the time when all of its house is there.
+            if (!housed.HasValue) return;
             bool placed = !info.Below || light.Sky(c) <= Crops.Dusk, open = Open(soil);
             float from = plant.Since;
             while (from < clock)
@@ -122,7 +135,7 @@ namespace Glubina.Core
                 float to = Math.Min(clock, Math.Max(day * Siege.DayLength, from + 0.01f));
                 if (ground == Block.Tilled && open && rains(day, soil)) soils[soil] = Math.Max(Until(soil), to + DaysWet * Siege.DayLength);
                 float wet = ground == Block.Mycelium ? to : Math.Min(to, Until(soil));
-                if (wet > from && placed && stage != CropStage.Mature && (info.Below || (info.Seasons & Siege.SeasonOn(day)) != 0)) plant.Grown += (wet - from) / Siege.DayLength;
+                if (wet > from && placed && stage != CropStage.Mature && (info.Below || housed.Value || (info.Seasons & Siege.SeasonOn(day)) != 0)) plant.Grown += (wet - from) / Siege.DayLength;
                 from = to;
             }
             plant.Since = clock;

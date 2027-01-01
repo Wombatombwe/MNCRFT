@@ -103,6 +103,7 @@ namespace Glubina
         public static string Material(Block block)
         {
             if (Blocks.IsSapling(block) || block == Block.Crop || Crops.IsItem(block)) return "soft";
+            if (block == Block.Glazing || Glazing.IsItem(block)) return "crystal";
             if (Blocks.IsThing(block))
                 switch (Stuffs.Info(Blocks.StuffOf(block)).Kind)
                 {

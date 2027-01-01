@@ -647,6 +647,9 @@ namespace Glubina
                 case Block.FoePlate: return "Чует только врагов. E — всех";
                 case Block.Cord: return siege.IsLive(c) ? "По шнуру идёт сигнал" : "Сигнала нет";
                 case Block.Crop: return Hud.Plant(run.World, c, siege);
+                case Block.Glazing:
+                    ushort look = run.World.Look(c);
+                    return Glazing.IsDoor(Glazing.PartOf(look)) || Glazing.PartOf(look) == Pane.Vent ? Glazing.IsOpen(look) ? "E — закрыть" : "E — открыть" : null;
                 case Block.Rail: return signal == "" ? null : siege.IsLive(c) ? "Рельс гонит вагонетки" : "Рельс держит вагонетки до сигнала";
                 default: return null;
             }
@@ -730,7 +733,7 @@ namespace Glubina
                 else if (Local() is Dweller local) TalkTo(local);
                 else if (Ride() is Cart cart) Use(cart);
                 else if (player.Target is Cell ripe && player.Reap(ripe)) return;
-                else if (player.Target is Cell thing && siege.Turn(thing)) return;
+                else if (player.Target is Cell thing && siege.Turn(thing, player.Body)) return;
                 else if (siege.Helpers.Count > 0 && player.Target is Cell fire && run.World.Get(fire) == Block.Hearth) OpenStore("");
                 return;
             }

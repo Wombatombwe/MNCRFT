@@ -35,10 +35,10 @@ def picture(pixels, name, folder):
     return image
 
 
-def paint(painted, folder):
+def paint(painted, folder, name="T_Crops"):
     """The same look as in the game: colour by light, holes, and glow on top."""
-    colour, glow = picture(painted.colour, "T_Crops", folder), picture(painted.glow, "T_Crops_Emission", folder)
-    made = bpy.data.materials.new("M_Crops")
+    colour, glow = picture(painted.colour, name, folder), picture(painted.glow, name + "_Emission", folder)
+    made = bpy.data.materials.new(name.replace("T_", "M_"))
     made.use_nodes = True
     nodes, links = made.node_tree.nodes, made.node_tree.links
     nodes.clear()

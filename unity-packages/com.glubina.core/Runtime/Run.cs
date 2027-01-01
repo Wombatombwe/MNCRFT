@@ -5,7 +5,8 @@ using System.IO;
 namespace Glubina.Core
 {
     public enum RunState { Playing, Won, Lost }
-    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret, Planks, Stew, Pump, Door, Hatches, Lever, Plates, Cord, Rails, Cart, Bricks, Shingles, Lamps, Bucket, Compost, EtherFeed }
+    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret, Planks, Stew, Pump, Door, Hatches, Lever, Plates, Cord, Rails, Cart, Bricks, Shingles, Lamps, Bucket, Compost, EtherFeed,
+        GlassWall, GlassSill, GlassDoor, GlassRoof, GlassRidge, GlassFlat, GlassVent }
 
     public enum Difficulty { Easy, Usual, Hard }
 
@@ -310,7 +311,13 @@ namespace Glubina.Core
                 Cell half = c + Cell.Sideways[block == Block.Bed ? way : Shapes.Behind(way)];
                 if (World.Get(half) == (block == Block.Bed ? Block.BedHead : Block.Bed)) World.Set(half, Block.Air);
             }
+            Pane part = Glazing.PartOf(World.Look(c));
             World.Set(c, Block.Air);
+            if (block == Block.Glazing && Glazing.IsDoor(part))
+            {
+                Cell half = part == Pane.DoorTop ? c.Down : c.Up;
+                if (Glazing.IsAt(World, half) && Glazing.IsDoor(Glazing.PartOf(World.Look(half)))) World.Set(half, Block.Air);
+            }
             if (Blocks.IsDoor(block))
             {
                 Cell half = block == Block.DoorTop || block == Block.OpenDoorTop ? c.Down : c.Up;
@@ -418,6 +425,7 @@ namespace Glubina.Core
         /// </summary>
         public bool Build(Aim aim, Block item, Cell feet, float lookX, float lookZ)
         {
+            if (Glazing.IsItem(item)) return PutPane(aim, item, feet, lookX, lookZ);
             Block shape = Blocks.Base(item);
             Stuff stuff = Blocks.StuffOf(item);
             int side = aim.Side == 2 || aim.Side == 3 ? -1 : aim.Side < 2 ? aim.Side : aim.Side - 2;
@@ -479,7 +487,7 @@ namespace Glubina.Core
             return false;
         }
 
-        bool Put(Cell c, Block item, int pose, Cell feet)
+        bool Put(Cell c, Block item, int pose, Cell feet, bool joined = false)
         {
             Refused = Planting.Fine;
             Unsown = Sowing.Fine;
@@ -488,8 +496,9 @@ namespace Glubina.Core
             if (!World.Contains(c) || World.Get(c) != Block.Air || Count(item) == 0) return false;
             if (Blocks.IsSolid(block) && (c.Equals(feet) || c.Equals(feet.Up))) return false;
             // Aimed at the wall, a door still stands on the ground.
-            if (block == Block.Door && !World.IsSolid(c.Down)) c = c.Down;
-            if (block == Block.Door && (!World.Contains(c.Up) || World.Get(c) != Block.Air || World.Get(c.Up) != Block.Air || c.Up.Equals(feet) || c.Equals(feet) || c.Equals(feet.Up))) return false;
+            bool pane = Glazing.IsItem(item), twice = pane && Glazing.PartOf(item) == Pane.Door;
+            if ((block == Block.Door || twice && !joined) && !World.IsSolid(c.Down)) c = c.Down;
+            if ((block == Block.Door || twice) && (!World.Contains(c.Up) || World.Get(c) != Block.Air || World.Get(c.Up) != Block.Air || c.Up.Equals(feet) || c.Equals(feet) || c.Equals(feet.Up))) return false;
             // First of all, so that whoever plants is always told what ground it needs.
             if (Blocks.IsSapling(item) && !Grove.Suits(Trees.KindOf(item), World.Get(c.Down))) return Refuse(Planting.NoSoil);
             CropKind crop = Crops.Sown(item);
@@ -510,7 +519,8 @@ namespace Glubina.Core
                     return Refuse(Planting.TooClose);
                 }
             }
-            if (!TouchesSolid(c)) return false;
+            if (!joined && !TouchesSolid(c)) return false;
+            if (pane && pose == 0) pose = Glazing.Look(Glazing.PartOf(item), 0);
             Cell head = c + Cell.Sideways[pose & 3];
             if (block == Block.Bed && (!World.Contains(head) || World.Get(head) != Block.Air || head.Equals(feet) || head.Equals(feet.Up))) return false;
             items[(int)item]--;
@@ -520,6 +530,7 @@ namespace Glubina.Core
             if (Blocks.IsOpaque(block) && World.Get(c.Down) == Block.Tilled) World.Set(c.Down, Block.Dirt);
             if (block == Block.Sapling) Planted?.Invoke(c);
             if (block == Block.Crop) Sowed?.Invoke(c);
+            if (twice) World.Set(c.Up, Block.Glazing, Glazing.Look(Pane.DoorTop, Glazing.SideOf((ushort)pose)));
             if (block == Block.Door) World.Set(c.Up, Block.DoorTop, World.Look(c));
             if (block == Block.Bed) World.Set(head, Block.BedHead, World.Look(c));
             return true;
@@ -625,7 +636,14 @@ namespace Glubina.Core
             (Of((Block.Iron, 1), (Block.Coal, 1)), Block.Lamp, 2),
             (Of((Block.Iron, 3)), Block.Bucket, 1),
             (Of((Block.Branch, 3), (Block.Dirt, 1)), Block.Compost, 2),
-            (Of((Block.Crystal, 2), (Block.Compost, 1)), Block.EtherFeed, 1)
+            (Of((Block.Crystal, 2), (Block.Compost, 1)), Block.EtherFeed, 1),
+            (Of((Block.Sand, 2), (Block.CopperOre, 1)), Glazing.Item(Pane.Wall), 4),
+            (Of((Block.Sand, 2), (Block.Iron, 1)), Glazing.Item(Pane.Sill), 4),
+            (Of((Block.Sand, 1), (Block.CopperOre, 1)), Glazing.Item(Pane.Door), 1),
+            (Of((Block.Sand, 2), (Block.CopperOre, 1)), Glazing.Item(Pane.Roof), 4),
+            (Of((Block.Sand, 2), (Block.CopperOre, 1)), Glazing.Item(Pane.Ridge), 4),
+            (Of((Block.Sand, 2), (Block.CopperOre, 1)), Glazing.Item(Pane.Flat), 4),
+            (Of((Block.Sand, 1), (Block.Iron, 1)), Glazing.Item(Pane.Vent), 2)
         };
 
         public static IReadOnlyList<(Block item, int count)> Cost(Recipe recipe) => Recipes[(int)recipe].cost;

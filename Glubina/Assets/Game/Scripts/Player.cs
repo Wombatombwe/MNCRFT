@@ -169,7 +169,7 @@ namespace Glubina
         {
             Block held = run.Bag.Held;
             Arm? arm = run.Arm;
-            GameObject wood = view.Woods.Model(held) ?? view.Sown.Model(held);
+            GameObject wood = view.Woods.Model(held) ?? view.Sown.Model(held) ?? view.Panes.Model(held);
             string model = wood || Pieces.Has(held) ? "Piece" + (int)held + (held == Block.Bucket && run.BucketWater > 0 ? " full" : "") : Pictures.Model(held), wanted = held == Block.Air ? "" : arm is Arm it ? $"Arm {it.Kind} {it.Ore} {it.Own}" : model ?? view.Style + held;
             if (shownTool == wanted) return;
             shownTool = wanted;
@@ -230,7 +230,7 @@ namespace Glubina
                 if (all.size == Vector3.zero) all = part.bounds;
                 else all.Encapsulate(part.bounds);
             made.transform.position -= all.center;
-            bool tall = held == Block.Torch || held == Block.Door || held == Block.Branch || Blocks.IsSapling(held);
+            bool tall = held == Glazing.Item(Pane.Door) || held == Block.Torch || held == Block.Door || held == Block.Branch || Blocks.IsSapling(held);
             float size = (tall ? 0.42f : 0.27f) / Mathf.Max(all.size.x, all.size.y, all.size.z);
             Hold(new Vector3(0.48f, tall ? -0.36f : -0.4f, 0.8f), new Vector3(tall ? 6f : 4f, 32f, tall ? -8f : 0f), size);
         }
@@ -666,6 +666,7 @@ namespace Glubina
                 else if (run.Refused == Planting.TooClose) hud.Say($"Слишком близко к другому дереву ({Hud.Name(run.Neighbour).ToLowerInvariant()}): когда вырастут, им не хватит места. Отойди подальше", 5f);
                 else if (sown != CropKind.None) hud.Say(run.World.Get(hit) == Block.Crop || run.World.Get(hit) == Block.Tilled && run.World.Get(hit.Up) == Block.Crop ? "Здесь уже растёт" : run.Unsown == Sowing.NotBelow ? "Здесь слишком светло: этот гриб растёт только под землёй" : run.Unsown == Sowing.NoField ? "Сеют на вспаханную землю: возьми мотыгу и нажми правую кнопку на траве или земле" : "Здесь уже что-то растёт", 4f);
                 else if (held == Block.Torch && run.World.Water(before) > 1) hud.Say("Под водой факел не горит");
+                else if (Glazing.IsItem(held)) hud.Say("Здесь не поместится");
                 else if (Blocks.IsItem(held)) hud.Say(Hud.Describe(held, run).title + ": " + Hud.Describe(held, run).text.ToLowerInvariant(), 3f);
             }
         }
@@ -686,8 +687,8 @@ namespace Glubina
         void SaySown(CropKind kind)
         {
             CropInfo info = Crops.Info(kind);
-            bool early = !info.Below && (info.Seasons & siege.Season) == 0;
-            hud.Say(early ? $"Посеяно, но будет ждать своего сезона: {Hud.Name(kind).ToLowerInvariant()} растёт {Hud.When(kind)}"
+            bool early = !info.Below && (info.Seasons & siege.Season) == 0 && !siege.Fields.IsSheltered(before);
+            hud.Say(early ? $"Посеяно, но будет ждать своего сезона: {Hud.Name(kind).ToLowerInvariant()} растёт {Hud.When(kind)}, а в теплице круглый год"
                 : !Crops.IsWet(run.World, before.Down) ? "Посеяно. Полей из ведра: в сухой земле ничего не растёт" : $"Посеяно. Урожай через {Hud.Days(Fields.DaysForAStage * 2f)}", 5f);
         }
 

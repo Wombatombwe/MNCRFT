@@ -102,6 +102,12 @@ namespace Glubina.Core
             }
             ushort look = world.Look(c);
             int from = all.Count, pose = Pose(look);
+            if (block == Block.Glazing)
+            {
+                Panes(world, c, all);
+                Place();
+                return;
+            }
             switch (block)
             {
                 case Block.Slab: Add(0, pose == 1 ? 8 : 0, 0, 16, pose == 1 ? 16 : 8, 16); break;
@@ -160,10 +166,15 @@ namespace Glubina.Core
             }
             if (Turns(block)) Turn(all, from, pose & 3);
             Settle(world, c, block, all, from);
-            for (int i = from; i < all.Count; i++)
+            Place();
+
+            void Place()
             {
-                Box b = all[i];
-                all[i] = new Box(c.X + b.X0 / 16f, c.Y + b.Y0 / 16f, c.Z + b.Z0 / 16f, c.X + b.X1 / 16f, c.Y + b.Y1 / 16f, c.Z + b.Z1 / 16f);
+                for (int i = from; i < all.Count; i++)
+                {
+                    Box b = all[i];
+                    all[i] = new Box(c.X + b.X0 / 16f, c.Y + b.Y0 / 16f, c.Z + b.Z0 / 16f, c.X + b.X1 / 16f, c.Y + b.Y1 / 16f, c.Z + b.Z1 / 16f);
+                }
             }
 
             void Add(float x0, float y0, float z0, float x1, float y1, float z1) => all.Add(new Box(x0, y0, z0, x1, y1, z1));
@@ -185,6 +196,19 @@ namespace Glubina.Core
                 case Block.Banner: return true;
                 default: return false;
             }
+        }
+
+        /// <summary>The part of a greenhouse in a cell, in sixteenths.</summary>
+        internal static void Panes(World world, Cell c, List<Box> all)
+        {
+            ushort look = world.Look(c);
+            int from = all.Count, corner = Glazing.Corner(world, c);
+            Glazing.Walls(look, all);
+            Turn(all, from, Glazing.SideOf(look));
+            if (corner < 0) return;
+            from = all.Count;
+            Glazing.Walls(look, all);
+            Turn(all, from, corner);
         }
 
         static void Turn(List<Box> all, int from, int side)
