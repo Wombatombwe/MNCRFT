@@ -50,11 +50,13 @@ namespace Glubina.Core
             else if (enemy.Rest <= 0f && flat < DiveFrom)
             {
                 if (!enemy.Diving) Note(SiegeEvent.FlyerDives, body.X, body.Y, body.Z);
+                if (!enemy.Diving) enemy.Coming = false;
                 enemy.Diving = true;
                 goX = x / away;
                 goY = y / away;
                 goZ = z / away;
                 speed *= DiveSpeed;
+                Foretell(enemy, (away - info.Reach) / Math.Max(0.1f, speed * pace));
             }
             else
             {

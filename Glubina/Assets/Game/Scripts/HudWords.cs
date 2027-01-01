@@ -649,7 +649,7 @@ namespace Glubina
 
         public static string Name(EnemyKind kind) => kind switch
         {
-            EnemyKind.Crawler => "Ползун",
+            EnemyKind.Crawler => "Паук",
             EnemyKind.Spitter => "Плевун",
             EnemyKind.Brute => "Громила",
             EnemyKind.Keeper => "Хранитель",

@@ -84,11 +84,12 @@ namespace Glubina
                 new Choice("blood", Hud.Name(EnemyKind.Skeleton), "Быстрый удар, за ним иногда второй, и медленный сверху двумя руками. Ритм у каждого свой"),
                 new Choice("horde", "Два скелета", "То же самое, но следить надо за обоими"),
                 new Choice("toughness", Hud.Name(EnemyKind.Brute), "Бьёт редко и тяжело: блок съест почти все силы"),
-                new Choice("haste", Hud.Name(EnemyKind.Wolf), "Кружит и бросается коротким прыжком")
+                new Choice("haste", Hud.Name(EnemyKind.Wolf), "Кружит и бросается коротким прыжком"),
+                new Choice("enemy", Hud.Name(EnemyKind.Crawler), "Идёт напролом, встаёт на дыбы и падает жвалами вперёд. Бьёт часто")
             }, "", chosen =>
             {
                 if (chosen < 0) return;
-                rival = chosen == 0 ? (EnemyKind.Skeleton, 1) : chosen == 1 ? (EnemyKind.Skeleton, 2) : chosen == 2 ? (EnemyKind.Brute, 1) : (EnemyKind.Wolf, 1);
+                rival = chosen == 0 ? (EnemyKind.Skeleton, 1) : chosen == 1 ? (EnemyKind.Skeleton, 2) : chosen == 2 ? (EnemyKind.Brute, 1) : chosen == 3 ? (EnemyKind.Wolf, 1) : (EnemyKind.Crawler, 1);
                 FightAgain();
             }, fought, -1, esc: "Продолжить бой");
         }

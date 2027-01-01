@@ -59,6 +59,13 @@ class Model:
     def __init__(self, name, paints, size):
         self.name, self.paints, self.size = name, paints, size
         self.cells = {}
+        # Sides that lie so many voxels deep in others of these bones are left out. These must hardly turn against each other.
+        # A loose bone slides in and out of them and keeps all its sides.
+        self.deep, self.still, self.loose = 0, (), ()
+        # Fewer and larger rectangles that run on under what covers them, for bodies with many small steps.
+        # Where the nought of a limb is, for limbs that are all alike: painted from there, they share their part of the picture.
+        self.frames = {}
+        self.sparing, self.waste = False, 0.25
 
     def put(self, bone, c, paint):
         cells = self.cells.setdefault(bone, {})
@@ -74,19 +81,31 @@ class Model:
                 for z in range(z0, z1):
                     self.put(bone, (x, y, z), paint)
 
+    def lift(self, bones, by):
+        """Moves parts up that were told in a frame of their own."""
+        for bone in bones:
+            self.cells[bone] = {(x, y + by, z): paint for (x, y, z), paint in self.cells[bone].items()}
+
     def taken(self, c):
         return any(c in cells for cells in self.cells.values())
 
     def rectangles(self, cells):
         """The outer sides, put together to as few rectangles as a simple search finds."""
+        covers = [self.cells[bone] for bone in self.still if self.cells[bone] is not cells] if self.deep and not any(self.cells[bone] is cells for bone in self.loose) else []
         for side, n in enumerate(SIDES):
             axis = side // 2
             u, v = [a for a in range(3) if a != axis]
             layers = {}
             for c in cells:
                 if (c[0] + n[0], c[1] + n[1], c[2] + n[2]) not in cells:
+                    if covers and all(any((c[0] + k * n[0], c[1] + k * n[1], c[2] + k * n[2]) in other for other in covers) for k in range(1, self.deep + 1)):
+                        continue
                     layers.setdefault(c[axis], set()).add((c[u], c[v]))
             for layer, faces in sorted(layers.items()):
+                if self.sparing:
+                    for rectangle in self.cover(cells, axis, u, v, layer, n[axis], faces):
+                        yield (side, axis, u, v, layer, *rectangle)
+                    continue
                 while faces:
                     a, b = min(faces, key=lambda f: (f[1], f[0]))
                     w = 1
@@ -100,9 +119,65 @@ class Model:
                             faces.discard((a + i, b + j))
                     yield side, axis, u, v, layer, a, b, w, h
 
-    def shade(self, c, side, u, v):
+    def cover(self, cells, axis, u, v, layer, ahead, faces):
+        """Rectangles over all faces of a layer. They may also lie where the body is solid on both sides, for nobody sees that."""
+        a0, a1 = min(a for a, _ in faces), max(a for a, _ in faces) + 1
+        b0, b1 = min(b for _, b in faces), max(b for _, b in faces) + 1
+        may, left = np.zeros((b1 - b0, a1 - a0), bool), np.zeros((b1 - b0, a1 - a0), int)
+        for b in range(b0, b1):
+            for a in range(a0, a1):
+                c = [0, 0, 0]
+                c[axis], c[u], c[v] = layer, a, b
+                inside = tuple(c) in cells
+                c[axis] += ahead
+                left[b - b0, a - a0] = (a, b) in faces
+                may[b - b0, a - a0] = (a, b) in faces or (inside and tuple(c) in cells)
+        high, wide = may.shape
+        while left.any():
+            y, x = np.argwhere(left)[0]
+            best = None
+            runs = {}
+            for j in list(range(y, -1, -1)) + list(range(y + 1, high)):
+                near = runs.get(j + 1 if j < y else j - 1, (0, wide))
+                if near is None or not may[j, x]:
+                    runs[j] = None
+                    continue
+                p = q = x
+                while p > near[0] and may[j, p - 1]:
+                    p -= 1
+                while q + 1 < near[1] and may[j, q + 1]:
+                    q += 1
+                runs[j] = (p, q + 1)
+            for top in range(y, -1, -1):
+                if runs[top] is None:
+                    break
+                for low in range(y, high):
+                    if runs[low] is None:
+                        break
+                    p, q = max(runs[top][0], runs[low][0]), min(runs[top][1], runs[low][1])
+                    part = left[top:low + 1, p:q]
+                    worth = part.sum() - self.waste * (part.size - part.sum())
+                    if best is None or worth > best[0]:
+                        best = (worth, top, low + 1, p, q)
+            _, top, low, p, q = best
+            rows, columns = np.nonzero(left[top:low, p:q])
+            top, low, p, q = top + rows.min(), top + rows.max() + 1, p + columns.min(), p + columns.max() + 1
+            # No two of them show in the same place.
+            may[top:low, p:q] &= left[top:low, p:q] == 0
+            left[top:low, p:q] = 0
+            yield int(a0 + p), int(b0 + top), int(q - p), int(low - top)
+
+    @staticmethod
+    def hole(full, w, h):
+        """The first place in the picture where so much is free."""
+        sums = np.pad(full.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+        free = np.argwhere(sums[h:, w:] - sums[:-h, w:] - sums[h:, :-w] + sums[:-h, :-w] == 0)
+        return (int(free[0][1]), int(free[0][0])) if len(free) else None
+
+    def shade(self, c, side, u, v, alone=None):
         """Dark where something stands close by, lit along upper edges."""
         n = SIDES[side]
+        taken = alone.__contains__ if alone else self.taken
         front = [c[i] + n[i] for i in range(3)]
         dark = 0
         for du in (-1, 0, 1):
@@ -111,10 +186,10 @@ class Model:
                     p = list(front)
                     p[u] += du
                     p[v] += dv
-                    dark += self.taken(tuple(p)) * (1.0 if du == 0 or dv == 0 else 0.6)
+                    dark += taken(tuple(p)) * (1.0 if du == 0 or dv == 0 else 0.6)
         light = 1 - 0.085 * min(dark, 5)
         above = (c[0], c[1] + 1, c[2])
-        if side not in (2, 3) and not self.taken(above):
+        if side not in (2, 3) and not taken(above):
             light *= 1.10
         return light * {2: 1.05, 3: 0.82}.get(side, 1.0)
 
@@ -127,37 +202,55 @@ class Model:
         picture, glow = np.zeros((size, size, 4)), np.zeros((size, size, 4))
         glow[..., 3] = 1
         picture[..., 3] = 1
+        # What each rectangle shows; those that look alike, or alike in a mirror, share one place in the picture.
+        looks, shown, like = [], {}, []
+        for i, (bone, side, axis, u, v, layer, a, b, w, h) in enumerate(quads):
+            cells, look = self.cells[bone], np.zeros((w, h, 4))
+            for s in range(w):
+                for t in range(h):
+                    c = [0, 0, 0]
+                    c[axis], c[u], c[v] = layer, a + s, b + t
+                    colour, shine = self.paints.at(cells[tuple(c)], [p - q for p, q in zip(c, self.frames.get(bone, (0, 0, 0)))], side)
+                    look[s, t, :3] = np.clip(colour * (self.shade(c, side, u, v, cells if bone in self.frames else None) if shine > 0 else 1), 0, 1)
+                    look[s, t, 3] = shine
+            looks.append(look)
+            same, other = (w, h, np.round(look, 6).tobytes()), (w, h, np.round(look[::-1], 6).tobytes())
+            if same in shown:
+                like.append((shown[same], False))
+            elif other in shown:
+                like.append((shown[other], True))
+            else:
+                shown[same] = i
+                like.append((i, False))
+        texels = sum(looks[i].shape[0] * looks[i].shape[1] for i in shown.values())
         # Shelves, the tallest first; lying rectangles are stood up.
-        order = sorted(range(len(quads)), key=lambda i: (-min(quads[i][8:10]), -max(quads[i][8:10])))
+        order = sorted(shown.values(), key=lambda i: (-min(quads[i][8:10]), -max(quads[i][8:10])))
         x = y = shelf = 0
-        places = {}
+        places, full = {}, np.zeros((size, size), int)
         for i in order:
             w, h = quads[i][8:10]
             turned = h > w
             if turned:
                 w, h = h, w
-            if x + w > size:
+            if self.sparing:
+                # Small ones fill the holes between large ones.
+                x, y = self.hole(full, w, h) or (0, size)
+                full[y:y + h, x:x + w] = 1
+                shelf = 0
+            elif x + w > size:
                 x, y, shelf = 0, y + shelf, 0
             shelf = max(shelf, h)
-            assert y + h <= size, f"{self.name}: the picture of {size} is too small"
+            assert y + h <= size, f"{self.name}: the picture of {size} is too small for {texels} texels, {2 * len(quads)} triangles, { {bone: 2 * sum(q[0] == bone for q in quads) for bone in self.cells} }"
             places[i] = (x, y, turned)
             x += w
-        self.used = (y + shelf) / size
+            look = looks[i].transpose(1, 0, 2) if turned else looks[i]
+            picture[y:y + h, places[i][0]:x] = look.transpose(1, 0, 2)
+        glow[..., :3] = np.where(picture[..., 3:] == 0, picture[..., :3], 0)
+        self.used = full.mean() if self.sparing else (y + shelf) / size
         verts, faces, uvs, owners, index = [], [], [], [], {}
         for i, (bone, side, axis, u, v, layer, a, b, w, h) in enumerate(quads):
-            px, py, turned = places[i]
             n = SIDES[side]
-            cells = self.cells[bone]
-            for s in range(w):
-                for t in range(h):
-                    c = [0, 0, 0]
-                    c[axis], c[u], c[v] = layer, a + s, b + t
-                    colour, shine = self.paints.at(cells[tuple(c)], c, side)
-                    tx, ty = (px + t, py + s) if turned else (px + s, py + t)
-                    picture[ty, tx, :3] = np.clip(colour * (self.shade(c, side, u, v) if shine > 0 else 1), 0, 1)
-                    picture[ty, tx, 3] = shine
-                    if shine == 0:
-                        glow[ty, tx, :3] = picture[ty, tx, :3]
+            px, py, turned = places[like[i][0]]
             plane = layer + (1 if n[axis] > 0 else 0)
             corners = [(0, 0), (w, 0), (w, h), (0, h)]
             # Seen from outside the corners go round against the clock.
@@ -175,6 +268,8 @@ class Model:
                     verts.append(out(p))
                     owners.append(bone)
                 face.append(index[key])
+                if like[i][1]:
+                    s = w - s
                 q = (t, s) if turned else (s, t)
                 uvs.append(((px + q[0]) / size, (py + q[1]) / size))
             faces.append(face)
@@ -270,7 +365,7 @@ class Rig:
         model.thing.modifiers.new("Armature", "ARMATURE").object = self.thing
 
     def key(self, turns, places, frame):
-        """Turns are those of the whole frame, not of the parent."""
+        """Turns and places are those of the whole frame, not of the parent."""
         for bone, (_, parent) in self.bones.items():
             pose = self.thing.pose.bones[bone]
             own = turns.get(bone)
@@ -282,7 +377,7 @@ class Rig:
                 turn.negate()
             pose.rotation_quaternion = turn
             pose.keyframe_insert("rotation_quaternion", frame=frame)
-            pose.location = places.get(bone, Vector()) * VOXEL
+            pose.location = above.inverted() @ places.get(bone, Vector()) * VOXEL
             pose.keyframe_insert("location", frame=frame)
 
 

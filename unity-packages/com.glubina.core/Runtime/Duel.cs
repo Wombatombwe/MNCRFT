@@ -205,6 +205,15 @@ namespace Glubina.Core
             enemy.Rest = enemy.Info.Every;
         }
 
+        /// <summary>Warns once of a charge or a dive that will strike home in so many seconds.</summary>
+        void Foretell(Enemy enemy, float due)
+        {
+            if (enemy.Coming || due > Stroke.Flash) return;
+            enemy.Coming = true;
+            Body body = enemy.Body;
+            Note(SiegeEvent.BladeFlashes, body.X + enemy.FaceX * 0.3f, body.Y + body.Height + 0.3f, body.Z + enemy.FaceZ * 0.3f);
+        }
+
         /// <summary>True while a blow is drawn back. Shortly before it falls its aim is set, so stepping aside late works.</summary>
         bool Winds(Enemy enemy, Body player, float pace, float seconds)
         {
