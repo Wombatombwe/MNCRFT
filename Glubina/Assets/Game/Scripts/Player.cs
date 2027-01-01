@@ -570,7 +570,11 @@ namespace Glubina
                 if (can) view.Burst(before, thing, 4);
                 else hud.Say(!free ? "Сердце не отдать, пока жив Хранитель" : block == Block.Site ? "Нажми E" : block == Block.Bedrock ? "Это не пробить" : run.CanMine(block) ? "Возьми в руку кирку" : "Нужна кирка получше");
             }
+            run.Facing = (along.x, along.z);
+            bool felled = block == Block.Tree || Blocks.IsTree(block) && run.World.Get(Trees.Foot(run.World, hit)) == Block.Tree;
             if (!run.Mine(hit, seconds, aim.Side)) return;
+            // A falling tree has sounds of its own.
+            if (felled) return;
             sounds.Play("break", WorldView.Centre(hit));
             view.Burst(hit, thing, 18);
             if (block == Block.Chest) hud.Say("В сундуке припасы: руда, факелы и опоры");

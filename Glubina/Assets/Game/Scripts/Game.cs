@@ -135,6 +135,7 @@ namespace Glubina
             Music = new GameObject("Music").AddComponent<Music>();
             hud = new GameObject("Hud").AddComponent<Hud>();
             player = new GameObject("Player").AddComponent<Player>();
+            view.Sound = (sound, at, loud) => sounds.Play(sound, at, loud);
             view.Show(run);
             hud.Show(run, sounds);
             hud.Dresser.Begin(sounds);

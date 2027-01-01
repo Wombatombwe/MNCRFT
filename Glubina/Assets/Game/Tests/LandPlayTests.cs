@@ -135,7 +135,7 @@ namespace Glubina.Tests
                     int count = 0;
                     Cell at = default;
                     for (int y = Land.Sea; y < World.EndlessHeight; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
-                        if (wanted == Block.Bamboo ? column.Get(x, y, z) == Block.Beam && column.LookAt(x, y, z) == Shapes.Cane : column.Get(x, y, z) == wanted)
+                        if (column.Get(x, y, z) == Block.Tree && Trees.Info((TreeKind)column.LookAt(x, y, z)).Wood == wanted)
                         {
                             if (count++ == 0) at = new Cell(cx * 16 + x, y, cz * 16 + z);
                         }

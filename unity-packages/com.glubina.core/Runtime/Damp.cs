@@ -147,7 +147,7 @@ namespace Glubina.Core
                     Block block = world.Get(c);
                     if (gas < 4 || broken >= MostBroken || !Blocks.IsSolid(block) || block >= Block.Heart || random.NextDouble() > BreaksRock * force) continue;
                     if (world.HasHearth && Generator.Between(c, world.Hearth) < HearthHolds) continue;
-                    if (run.Blast(c)) broken++;
+                    if (run.Blast(c, cell)) broken++;
                 }
         }
 

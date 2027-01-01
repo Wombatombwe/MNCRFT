@@ -164,18 +164,8 @@ namespace Glubina.Core
                 int x = random.Next(3, width - 3), z = random.Next(3, width - 3), tall = random.Next(4, 7);
                 var root = new Cell(x, tops[x + z * width], z);
                 if (FromCamp(world, x, z) < 17f || random.NextDouble() > forest.At(x, 0, z) * 1.6f - 0.45f) continue;
-                if (world.Get(root.Down) != Block.Grass || root.Y + tall + 2 >= world.SizeY) continue;
-                for (int y = tall - 2; y <= tall + 1; y++)
-                {
-                    int reach = y < tall ? 2 : 1;
-                    for (int dz = -reach; dz <= reach; dz++)
-                    for (int dx = -reach; dx <= reach; dx++)
-                    {
-                        Cell c = root + new Cell(dx, y, dz);
-                        if (Math.Abs(dx) + Math.Abs(dz) < reach * 2 && world.Get(c) == Block.Air) world.Set(c, Block.Leaves);
-                    }
-                }
-                for (int y = 0; y < tall; y++) world.Set(root + new Cell(0, y, 0), Block.Timber);
+                if (world.Get(root.Down) != Block.Grass || root.Y + 9 >= world.SizeY) continue;
+                Core.Trees.Plant(world, root, tall == 4 ? TreeKind.YoungOak : tall == 5 ? TreeKind.Birch : TreeKind.Oak);
             }
         }
 

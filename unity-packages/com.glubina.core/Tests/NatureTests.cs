@@ -122,13 +122,17 @@ namespace Glubina.Core.Tests
                 {
                     Block block = column.Get(x, y, z);
                     if (Blocks.IsNature(block) || Blocks.IsItem(block)) found[block] = found.TryGetValue(block, out int n) ? n + 1 : 1;
-                    if (block == Block.Beam && column.LookAt(x, y, z) == Shapes.Cane) canes++;
+                    if (block != Block.Tree) continue;
+                    // The wood of a tree stands in it as a whole, see Trees.
+                    Block wood = Trees.Info((TreeKind)column.LookAt(x, y, z)).Wood;
+                    found[wood] = found.TryGetValue(wood, out int logs) ? logs + 1 : 1;
+                    if (wood == Block.Bamboo) canes++;
                 }
             }
             TestContext.WriteLine($"{columns} columns, canes {canes}, " + string.Join(", ", many.Select(m => $"{m.Key} {m.Value}")) + "; " + string.Join(", ", found.OrderBy(f => f.Key).Select(f => $"{f.Key} {f.Value}")));
             Assert.That(canes, Is.GreaterThan(0));
             foreach (Block block in Nature())
-                if (block != Block.Bamboo) Assert.That(found.ContainsKey(block), block.ToString());
+                if (!Blocks.IsLeaves(block)) Assert.That(found.ContainsKey(block), block.ToString());
             // Seldom met, but not never.
             foreach (Block ore in new[] { Block.SilverOre, Block.RubyOre, Block.EmeraldOre }) Assert.That(found[ore], Is.InRange(found[Block.GoldOre] / 8, found[Block.Iron]), ore.ToString());
         }

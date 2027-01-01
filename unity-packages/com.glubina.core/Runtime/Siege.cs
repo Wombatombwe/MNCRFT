@@ -988,7 +988,7 @@ namespace Glubina.Core
             {
                 Cell c = middle + new Cell(x, y, z);
                 float hx = c.X - world.Hearth.X, hy = c.Y - world.Hearth.Y, hz = c.Z - world.Hearth.Z;
-                if (x * x + y * y + z * z <= reach * reach && (!world.HasHearth || hx * hx + hy * hy + hz * hz > SafeCamp * SafeCamp)) run.Blast(c);
+                if (x * x + y * y + z * z <= reach * reach && (!world.HasHearth || hx * hx + hy * hy + hz * hz > SafeCamp * SafeCamp)) run.Blast(c, middle);
             }
         }
 

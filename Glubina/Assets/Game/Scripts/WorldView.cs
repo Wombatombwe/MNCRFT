@@ -85,6 +85,13 @@ namespace Glubina
 
         public Material ColourMaterial => colours;
 
+        /// <summary>The trees, each of one piece.</summary>
+        internal TreesView Woods { get; private set; }
+        /// <summary>Plays a sound at a place; whoever shows the world gives it.</summary>
+        internal Action<string, Vector3, float> Sound;
+        /// <summary>Whether the land around a cell is there to be seen.</summary>
+        internal bool Drawn(Cell c) => chunks.ContainsKey(new Cell(c.X >> 4, c.Y - 1 >> 4, c.Z >> 4));
+
         public void Show(Run newRun)
         {
             run = newRun;
@@ -126,6 +133,9 @@ namespace Glubina
             Lands.transform.SetParent(transform, false);
             Lands.Show(run, tileColours);
             run.World.Follow(block => block == Block.Torch || IsFlame(block) || Blocks.IsPlant(block), Appear, Vanish);
+            Woods = new GameObject("Trees").AddComponent<TreesView>();
+            Woods.transform.SetParent(transform, false);
+            Woods.Show(run, this, (sound, at, loud) => Sound?.Invoke(sound, at, loud));
             run.World.Came += OnCame;
             run.World.Goes += OnGoes;
             run.World.Changed += OnChanged;
@@ -1089,7 +1099,10 @@ namespace Glubina
             Shader.SetGlobalVector(FogId, new Vector4(fog.r, fog.g, fog.b, fog.a));
             Camera.main.backgroundColor = new Color(fog.r, fog.g, fog.b).gamma;
 
-            if (target.HasValue && progress > 0f)
+            bool tree = target.HasValue && Blocks.IsTree(run.World.Get(target.Value));
+            if (tree && progress > 0f) Woods.Shake(target.Value, progress);
+            Woods.Draw(eyes, Time.timeScale == 0f ? 0f : seconds);
+            if (target.HasValue && progress > 0f && !tree)
                 DrawCrack(target.Value, Mathf.Min(CrackStages - 1, (int)(progress * CrackStages)), new Color(0f, 0f, 0f, 0.85f));
         }
 

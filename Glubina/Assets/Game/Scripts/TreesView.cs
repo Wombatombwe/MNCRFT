@@ -1,0 +1,437 @@
+using System;
+using System.Collections.Generic;
+using Glubina.Core;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Random = UnityEngine.Random;
+
+namespace Glubina
+{
+    /// <summary>
+    /// Draws the trees: all of one shape in one go, each with its own place, turn and light. Felled ones fall, lie for a while
+    /// and go. The shapes were grown by tools/BlenderScripts/trees.py, eight of every kind.
+    /// </summary>
+    public sealed class TreesView : MonoBehaviour
+    {
+        const string Folder = "Trees/";
+        const int AtOnce = 256;
+        /// <summary>From here on loose sprigs are left out, in metres.</summary>
+        const float SprigsSeen = 48f;
+        /// <summary>Seconds a felled tree lies there, and until it has sunk away.</summary>
+        const float Lies = 5f, Sinks = 1.6f;
+
+        static readonly int CellsId = Shader.PropertyToID("_Cells"), StandId = Shader.PropertyToID("_Stand");
+
+        /// <summary>One shape of a kind. The upper part turns about the cut, the stump stands on the ground.</summary>
+        sealed class Shape
+        {
+            public Mesh Upper, Sparse, Stump;
+            public float Tall, Reach;
+            public Material Look;
+            public readonly List<Tree> Standing = new List<Tree>(), Stumps = new List<Tree>();
+        }
+
+        sealed class Tree
+        {
+            public Cell Foot;
+            public TreeKind Kind;
+            public Shape Shape;
+            public bool Felled;
+            public Vector3 At;
+            public Quaternion Turn;
+            public Vector4 Light, Stand;
+            /// <summary>The land it stands on is drawn.</summary>
+            public bool Shown;
+        }
+
+        sealed class Falling
+        {
+            public Tree Tree;
+            public Vector3 Way;
+            public float Time, Rest;
+            public bool Cracked, Hit;
+        }
+
+        readonly Dictionary<TreeKind, Shape[]> shapes = new Dictionary<TreeKind, Shape[]>();
+        readonly Dictionary<Cell, Tree> trees = new Dictionary<Cell, Tree>();
+        readonly List<Tree> all = new List<Tree>();
+        readonly List<Falling> falling = new List<Falling>();
+        readonly Stack<Falling> pool = new Stack<Falling>();
+        readonly List<Cell> gone = new List<Cell>();
+
+        /// <summary>Trees that are drawn in one go.</summary>
+        sealed class Batch
+        {
+            public readonly Matrix4x4[] Places = new Matrix4x4[AtOnce];
+            public readonly Vector4[] Cells = new Vector4[AtOnce], Stands = new Vector4[AtOnce];
+            public int Count;
+        }
+
+        readonly Batch near = new Batch(), behind = new Batch(), far = new Batch();
+        MaterialPropertyBlock properties;
+        readonly Plane[] planes = new Plane[6];
+
+        Run run;
+        WorldView view;
+        Action<string, Vector3, float> sound;
+        int nextLit;
+        Cell? shaken;
+        float shake;
+
+        /// <summary>For tests.</summary>
+        internal int Count => trees.Count;
+        internal int FallingNow => falling.Count;
+
+        internal void Show(Run newRun, WorldView newView, Action<string, Vector3, float> play)
+        {
+            (run, view, sound) = (newRun, newView, play);
+            properties = new MaterialPropertyBlock();
+            run.World.Follow(IsFoot, Appear, Vanish);
+            run.World.Changed += OnChanged;
+            run.World.TreeFell += OnFell;
+        }
+
+        void OnDestroy()
+        {
+            if (run != null)
+            {
+                run.World.Changed -= OnChanged;
+                run.World.TreeFell -= OnFell;
+            }
+            foreach (Shape[] kind in shapes.Values)
+            {
+                if (kind.Length > 0) Destroy(kind[0].Look);
+                foreach (Shape shape in kind)
+                {
+                    if (shape.Sparse != shape.Upper) Destroy(shape.Sparse);
+                    Destroy(shape.Upper);
+                    Destroy(shape.Stump);
+                }
+            }
+        }
+
+        static bool IsFoot(Block block) => block == Block.Tree || block == Block.Stump;
+
+        // ---- Which there are
+
+        void Appear(Cell c, Block block)
+        {
+            if (this == null || trees.ContainsKey(c)) return;
+            Tree tree = Make(c, (TreeKind)run.World.Look(c));
+            if (tree == null) return;
+            tree.Felled = block == Block.Stump;
+            (tree.Felled ? tree.Shape.Stumps : tree.Shape.Standing).Add(tree);
+            trees[c] = tree;
+            all.Add(tree);
+            Light(tree);
+        }
+
+        Tree Make(Cell c, TreeKind kind)
+        {
+            Shape[] family = Family(kind);
+            if (family.Length == 0) return null;
+            Shape shape = family[Trees.ShapeAt(c) % family.Length];
+            return new Tree
+            {
+                Foot = c, Kind = kind, Shape = shape, At = new Vector3(c.X + 0.5f, c.Y, c.Z + 0.5f), Turn = Quaternion.Euler(0f, Trees.TurnAt(c), 0f),
+                Stand = new Vector4(c.Y, shape.Tall, Trees.TurnAt(c) * Mathf.Deg2Rad + c.X * 0.17f + c.Z * 0.11f, 1f)
+            };
+        }
+
+        void Remove(Cell c)
+        {
+            if (!trees.TryGetValue(c, out Tree tree)) return;
+            trees.Remove(c);
+            (tree.Felled ? tree.Shape.Stumps : tree.Shape.Standing).Remove(tree);
+            all.Remove(tree);
+        }
+
+        void Vanish(Predicate<Cell> there)
+        {
+            if (this == null) return;
+            gone.Clear();
+            foreach (Cell c in trees.Keys)
+                if (there(c)) gone.Add(c);
+            foreach (Cell c in gone) Remove(c);
+        }
+
+        void OnChanged(Cell c, Block old, Block now)
+        {
+            if (IsFoot(old)) Remove(c);
+            if (IsFoot(now)) Appear(c, now);
+        }
+
+        void OnFell(Fall fall)
+        {
+            Tree tree = Make(fall.Foot, fall.Kind);
+            if (tree == null) return;
+            Light(tree);
+            tree.Shown = true;
+            Falling one = pool.Count > 0 ? pool.Pop() : new Falling();
+            one.Tree = tree;
+            one.Way = new Vector3(fall.X, 0f, fall.Z);
+            one.Time = 0f;
+            one.Cracked = one.Hit = false;
+            one.Rest = Trees.Rest(run.World, fall.Foot, fall.X, fall.Z, Mathf.Max(2f, tree.Shape.Tall * 0.75f));
+            falling.Add(one);
+            shaken = null;
+        }
+
+        /// <summary>A blow makes the tree tremble; the more it has had, the more.</summary>
+        internal void Shake(Cell c, float progress)
+        {
+            shaken = Trees.Foot(run.World, c);
+            shake = progress;
+        }
+
+        // ---- Shapes
+
+        Shape[] Family(TreeKind kind)
+        {
+            if (shapes.TryGetValue(kind, out Shape[] family)) return family;
+            string name = "Tree_" + kind;
+            GameObject model = Art.Load<GameObject>(Folder + name);
+            if (!model) return shapes[kind] = Array.Empty<Shape>();
+            // A copy of the material in the project: without that one the build would leave out the way to draw many at once.
+            var look = new Material(Art.Load<Material>("M_Tree")) { name = name, enableInstancing = true };
+            look.SetTexture("_BaseMap", Art.Load<Texture2D>(Folder + "T_" + name));
+            look.SetTexture("_EmissionMap", Art.Load<Texture2D>(Folder + "T_" + name + "_Emission"));
+            // Whatever axes the file gave its parts: they are laid straight here, once.
+            GameObject copy = Instantiate(model);
+            copy.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            var made = new List<Shape>();
+            MeshFilter[] parts = copy.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 1; ; i++)
+            {
+                MeshFilter upper = Array.Find(parts, part => part.name == "Upper_" + i), stump = Array.Find(parts, part => part.name == "Stump_" + i);
+                if (!upper || !stump) break;
+                var shape = new Shape { Look = look, Upper = Straight(upper, Trees.Cut), Stump = Straight(stump, 0f) };
+                shape.Sparse = WithoutSprigs(shape.Upper);
+                Bounds bounds = shape.Upper.bounds;
+                shape.Tall = bounds.max.y + Trees.Cut;
+                shape.Reach = Mathf.Max(shape.Tall, bounds.extents.x + Mathf.Abs(bounds.center.x), bounds.extents.z + Mathf.Abs(bounds.center.z)) * 0.5f + 1f;
+                made.Add(shape);
+            }
+            Destroy(copy);
+            if (made.Count != Trees.Shapes) Debug.LogError($"{name} has {made.Count} shapes, not {Trees.Shapes}");
+            return shapes[kind] = made.ToArray();
+        }
+
+        static Mesh Straight(MeshFilter part, float down)
+        {
+            Mesh from = part.sharedMesh;
+            Matrix4x4 place = Matrix4x4.Translate(Vector3.down * down) * part.transform.localToWorldMatrix;
+            Vector3[] corners = from.vertices, normals = from.normals;
+            for (int i = 0; i < corners.Length; i++)
+            {
+                corners[i] = place.MultiplyPoint3x4(corners[i]);
+                normals[i] = place.MultiplyVector(normals[i]).normalized;
+            }
+            var mesh = new Mesh { name = from.name, indexFormat = from.indexFormat, vertices = corners, normals = normals, uv = from.uv, colors32 = from.colors32 };
+            int[] triangles = from.triangles;
+            if (place.determinant < 0f)
+                for (int i = 0; i < triangles.Length; i += 3) (triangles[i], triangles[i + 1]) = (triangles[i + 1], triangles[i]);
+            mesh.triangles = triangles;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>The same without the loose sprigs, which take a corner of the picture of their own. A crown of nothing else keeps them.</summary>
+        static Mesh WithoutSprigs(Mesh from)
+        {
+            int[] triangles = from.triangles;
+            Vector2[] uv = from.uv;
+            Vector3[] corners = from.vertices;
+            var kept = new List<int>();
+            float area = 0f, left = 0f;
+            for (int i = 0; i < triangles.Length; i += 3)
+            {
+                Vector2 middle = (uv[triangles[i]] + uv[triangles[i + 1]] + uv[triangles[i + 2]]) / 3f;
+                float size = Vector3.Cross(corners[triangles[i + 1]] - corners[triangles[i]], corners[triangles[i + 2]] - corners[triangles[i]]).magnitude;
+                area += size;
+                if (middle.x > 0.5f && middle.y > 0.25f && middle.y < 0.5f) continue;
+                left += size;
+                for (int k = 0; k < 3; k++) kept.Add(triangles[i + k]);
+            }
+            if (left < area * 0.72f || kept.Count == triangles.Length) return from;
+            Mesh mesh = Instantiate(from);
+            mesh.name = from.name + "_Sparse";
+            mesh.SetTriangles(kept, 0);
+            mesh.Optimize();
+            return mesh;
+        }
+
+        // ---- Light
+
+        void Light(Tree tree)
+        {
+            (float sky, float lamp) low = At(tree.Foot.Up), high = At(tree.Foot + new Cell(0, Mathf.Max(2, Mathf.RoundToInt(tree.Shape.Tall * 0.65f)), 0));
+            tree.Light = new Vector4(low.sky, low.lamp, high.sky, high.lamp);
+
+            // The brightest around the trunk: it stands in the shade of itself.
+            (float, float) At(Cell c)
+            {
+                int sky = run.Light.Sky(c), lamp = run.Light.Lamp(c);
+                foreach (Cell side in Cell.Sideways)
+                {
+                    sky = Mathf.Max(sky, run.Light.Sky(c + side));
+                    lamp = Mathf.Max(lamp, run.Light.Lamp(c + side));
+                }
+                return (sky / (float)LightMap.Max, lamp / (float)LightMap.Max);
+            }
+        }
+
+        // ---- The picture
+
+        internal void Draw(Vector3 from, float seconds)
+        {
+            // A part of them in every picture: lamps are put down and taken away.
+            for (int i = Mathf.Min(all.Count, 24 + all.Count / 24); i > 0; i--)
+            {
+                nextLit = (nextLit + 1) % all.Count;
+                Tree tree = all[nextLit];
+                Light(tree);
+                tree.Shown = view.Drawn(tree.Foot);
+            }
+            Camera eye = Camera.main;
+            GeometryUtility.CalculateFrustumPlanes(eye, planes);
+            Vector3 eyes = eye.transform.position;
+            float sight = Settings.Now.Sight + 8f, shade = QualitySettings.shadowDistance;
+            if (GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset pipeline) shade = pipeline.shadowDistance;
+            var wide = new Bounds(eyes, Vector3.one * (sight * 2f + 60f));
+            foreach (Shape[] family in shapes.Values)
+                foreach (Shape shape in family)
+                {
+                    if (shape.Standing.Count > 0) Gather(shape, shape.Standing, true);
+                    if (shape.Stumps.Count > 0) Gather(shape, shape.Stumps, false);
+                }
+            for (int i = falling.Count - 1; i >= 0; i--) Drop(i, seconds, wide);
+            shaken = null;
+
+            void Gather(Shape shape, List<Tree> some, bool standing)
+            {
+                foreach (Tree tree in some)
+                {
+                    if (!tree.Shown) continue;
+                    float away = Vector3.Distance(tree.At, eyes);
+                    if (away > sight) continue;
+                    bool seen = Seen(tree.At + Vector3.up * shape.Tall * 0.5f, shape.Reach), casts = away < shade + shape.Tall;
+                    if (!seen && !casts) continue;
+                    Batch batch = !seen ? behind : away < SprigsSeen ? near : far;
+                    batch.Places[batch.Count] = Matrix4x4.TRS(tree.At, shaken.HasValue && shaken.Value.Equals(tree.Foot) ? Trembling() * tree.Turn : tree.Turn, Vector3.one);
+                    batch.Cells[batch.Count] = tree.Light;
+                    batch.Stands[batch.Count] = tree.Stand;
+                    if (++batch.Count == AtOnce) Flush(shape, batch, standing, wide);
+                }
+                Flush(shape, near, standing, wide);
+                Flush(shape, far, standing, wide);
+                Flush(shape, behind, standing, wide);
+            }
+        }
+
+        bool Seen(Vector3 middle, float reach)
+        {
+            foreach (Plane plane in planes)
+                if (plane.GetDistanceToPoint(middle) < -reach) return false;
+            return true;
+        }
+
+        Quaternion Trembling() => Quaternion.Euler(Mathf.Sin(Time.time * 41f) * (0.15f + shake * 0.7f), 0f, Mathf.Sin(Time.time * 33f) * (0.15f + shake * 0.7f));
+
+        void Flush(Shape shape, Batch batch, bool standing, Bounds wide)
+        {
+            if (batch.Count == 0) return;
+            properties.SetVectorArray(CellsId, batch.Cells);
+            properties.SetVectorArray(StandId, batch.Stands);
+            var parameters = new RenderParams(shape.Look)
+            {
+                matProps = properties, worldBounds = wide, receiveShadows = true,
+                shadowCastingMode = batch == behind ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On
+            };
+            Graphics.RenderMeshInstanced(parameters, shape.Stump, 0, batch.Places, batch.Count);
+            if (standing)
+            {
+                for (int i = 0; i < batch.Count; i++) batch.Places[i] *= Cut;
+                Graphics.RenderMeshInstanced(parameters, batch == near ? shape.Upper : shape.Sparse, 0, batch.Places, batch.Count);
+            }
+            batch.Count = 0;
+        }
+
+        static readonly Matrix4x4 Cut = Matrix4x4.Translate(Vector3.up * Trees.Cut);
+
+        // ---- The fall
+
+        void Drop(int i, float seconds, Bounds wide)
+        {
+            Falling one = falling[i];
+            Tree tree = one.Tree;
+            one.Time += seconds;
+            Vector3 cut = tree.At + Vector3.up * Trees.Cut;
+            if (!one.Cracked)
+            {
+                one.Cracked = true;
+                sound?.Invoke("break", cut, 1f);
+                sound?.Invoke("creak", cut, 1f);
+                view.Burst(tree.Foot, Trees.Info(tree.Kind).Wood, 20);
+            }
+            float lean = Trees.Lean(one.Time, one.Rest);
+            Quaternion over = Quaternion.AngleAxis(lean, new Vector3(one.Way.z, 0f, -one.Way.x));
+            if (!one.Hit && one.Time >= Trees.HitTime)
+            {
+                one.Hit = true;
+                sound?.Invoke("slam", cut + over * Vector3.up * (tree.Shape.Tall * 0.5f), 1f);
+                Scatter(tree, cut, over);
+            }
+            if (one.Time > Lies + Sinks)
+            {
+                one.Tree = null;
+                pool.Push(one);
+                falling.RemoveAt(i);
+                return;
+            }
+            // Torn off it slides a little forward from the stump and down beside it.
+            float part = Mathf.Clamp01(lean / 88f), sunk = Mathf.Clamp01((one.Time - Lies) / Sinks);
+            Vector3 at = cut + one.Way * (0.12f * part) + Vector3.down * (0.18f * part * part + sunk * sunk * 2.2f);
+            near.Places[0] = Matrix4x4.TRS(at, over * tree.Turn, Vector3.one);
+            near.Cells[0] = tree.Light;
+            Vector4 stand = tree.Stand;
+            stand.w = 1f + Mathf.Clamp01(1f - Mathf.Abs(one.Time - Trees.HitTime) * 2f) * 3f;
+            near.Stands[0] = stand;
+            properties.SetVectorArray(CellsId, near.Cells);
+            properties.SetVectorArray(StandId, near.Stands);
+            Graphics.RenderMeshInstanced(new RenderParams(tree.Shape.Look) { matProps = properties, worldBounds = wide, receiveShadows = true, shadowCastingMode = ShadowCastingMode.On }, tree.Shape.Upper, 0, near.Places, 1);
+        }
+
+        /// <summary>Leaves and splinters where the crown has struck.</summary>
+        void Scatter(Tree tree, Vector3 cut, Quaternion over)
+        {
+            Block leaves = LeavesOf(tree.Kind), wood = Trees.Info(tree.Kind).Wood;
+            for (float up = 1f; up < tree.Shape.Tall - Trees.Cut; up += 0.8f)
+            {
+                Vector3 at = cut + over * Vector3.up * up + Random.insideUnitSphere * 0.5f;
+                view.Burst(new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(at.y), Mathf.FloorToInt(at.z)), up > tree.Shape.Tall * 0.35f && leaves != Block.Air ? leaves : wood, 9);
+            }
+        }
+
+        static Block LeavesOf(TreeKind kind)
+        {
+            switch (kind)
+            {
+                case TreeKind.GoldOak:
+                case TreeKind.GoldBirch: return Block.GoldLeaves;
+                case TreeKind.Maple: return Block.RedLeaves;
+                case TreeKind.Cherry:
+                case TreeKind.YoungCherry: return Block.Blossom;
+                case TreeKind.Acacia: return Block.AcaciaLeaves;
+                case TreeKind.Spruce:
+                case TreeKind.SnowSpruce:
+                case TreeKind.Redwood: return Block.Needles;
+                case TreeKind.Palm: return Block.PalmLeaves;
+                case TreeKind.Cactus:
+                case TreeKind.DeadTree:
+                case TreeKind.BurntTree: return Block.Air;
+                default: return Block.Leaves;
+            }
+        }
+    }
+}
