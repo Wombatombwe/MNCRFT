@@ -116,7 +116,9 @@ namespace Glubina
         void Show()
         {
             float all = 0f;
-            foreach (float weight in weights) all += weight;
+            // A movement that is missing has no say.
+            for (int i = 0; i < weights.Length; i++)
+                if (clips[i].IsValid()) all += weights[i];
             for (int i = 0; i < weights.Length; i++)
                 if (clips[i].IsValid()) mixer.SetInputWeight(i, weights[i] / Mathf.Max(0.0001f, all));
             graph.Evaluate(0f);

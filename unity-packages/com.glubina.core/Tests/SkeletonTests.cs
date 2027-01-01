@@ -164,6 +164,39 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
+        public void EveryoneStandsInTheYardNotInItsWall()
+        {
+            siege.Challenge(EnemyKind.Skeleton, Arena.Most, body);
+            Assert.That(siege.Enemies.Count, Is.EqualTo(Arena.Most));
+            foreach (Enemy enemy in siege.Enemies)
+                Assert.That(!run.World.IsSolid(enemy.Body.Feet) && !run.World.IsSolid(enemy.Body.Feet.Up) && run.World.Bears(enemy.Body.Feet), enemy.Body.Feet.ToString());
+        }
+
+        [Test]
+        public void AtAnEdgeHeWaitsAndDoesNotFallIn()
+        {
+            // A ditch between the two, too wide to step over.
+            Cell middle = Arena.Middle(run.World);
+            for (int x = -Arena.Half; x <= Arena.Half; x++)
+            for (int z = -1; z <= 1; z++)
+            for (int y = -4; y < 0; y++) run.World.Set(middle + new Cell(x, y, z), Block.Air);
+            body.MoveTo(middle + new Cell(0, 0, -3));
+            Foe.Body.MoveTo(middle + new Cell(0, 0, 3));
+            float ground = Foe.Body.Y;
+            Foe.Rest = 0f;
+            int flips = 0;
+            float turns = Foe.Turns;
+            Until(() =>
+            {
+                if (Foe.Turns != turns) flips++;
+                turns = Foe.Turns;
+                Assert.That(Foe.Body.Y, Is.GreaterThan(ground - 0.5f));
+                return false;
+            }, 4f);
+            Assert.That(flips, Is.LessThan(8));
+        }
+
+        [Test]
         public void NothingElseHappensInTraining()
         {
             float clock = siege.Clock;

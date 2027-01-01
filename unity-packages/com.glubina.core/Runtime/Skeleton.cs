@@ -88,7 +88,8 @@ namespace Glubina.Core
                 Cell to = CellAt(body.X + Math.Sign(goX) * 0.5f, body.Y + 0.1f, body.Z + Math.Sign(goZ) * 0.5f);
                 if (!world.IsSolid(to) && !world.Bears(to) && !world.Bears(to.Down))
                 {
-                    enemy.Turns = -enemy.Turns;
+                    // Whoever circles goes back the other way; whoever comes near waits at the edge.
+                    if (!ready && away <= FenceFar) enemy.Turns = -enemy.Turns;
                     goX = goZ = 0f;
                 }
             }

@@ -362,7 +362,7 @@ def solve(p):
     for name, s in (("R", -1), ("L", 1)):
         low = name.lower()
         hip = seat + hips @ (PLACES[f"Leg_{name}"] - PLACES["Pelvis"])
-        foot = Quaternion((0, 1, 0), math.radians(p["root"][1] * 0)) @ turn(*p[f"turn_{low}"])
+        foot = turn(*p[f"turn_{low}"])
         flat = Vector(p[f"foot_{low}"]) + Vector(p["root"])
         # The ankle stands over the sole, which turns about the ball of the foot when the heel goes up.
         ball = Vector((0, 0, 4))

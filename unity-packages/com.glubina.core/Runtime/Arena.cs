@@ -59,6 +59,9 @@ namespace Glubina.Core
             return ring == 4 || ring == 9 ? Block.Slate : Block.Stone;
         }
 
+        internal const int InARow = 7;
+        /// <summary>So many find room between the walls.</summary>
+        public const int Most = 3 * InARow;
         public static int Distance => Apart * 2;
     }
 
@@ -78,6 +81,7 @@ namespace Glubina.Core
         public void Challenge(EnemyKind kind, int count, Body player)
         {
             if (!Training) throw new InvalidOperationException("Only in an arena.");
+            if (count < 0 || count > Arena.Most) throw new ArgumentOutOfRangeException(nameof(count));
             enemies.Clear();
             called.Clear();
             shots.Clear();
@@ -90,7 +94,9 @@ namespace Glubina.Core
             EnemyInfo info = EnemyInfo.Of(kind);
             for (int i = 0; i < count; i++)
             {
-                Cell at = entry + new Cell((i + 1) / 2 * (i % 2 == 0 ? 3 : -3), 0, Arena.Distance);
+                // Seven stand side by side, the next ones behind them.
+                int place = i % Arena.InARow;
+                Cell at = entry + new Cell((place + 1) / 2 * (place % 2 == 0 ? 3 : -3), 0, Arena.Distance + i / Arena.InARow * 2);
                 enemies.Add(new Enemy(kind, new Body(world, at, info.HalfWidth, info.Height)) { Guard = true, FaceX = 0f, FaceZ = -1f, Rest = 0.8f + i * 1.2f });
             }
         }

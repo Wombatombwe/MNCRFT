@@ -470,7 +470,8 @@ namespace Glubina
             foreach (Renderer part in figure.Parts)
                 if (part.name.Contains("_Fuse")) figure.Spark = part.gameObject;
             figure.Turn = Mathf.Atan2(enemy.FaceX, enemy.FaceZ) * Mathf.Rad2Deg;
-            if (enemy.Shield > 0f)
+            // A warrior has both hands full.
+            if (enemy.Shield > 0f && !figure.Warrior)
             {
                 // The model stands on its own axes, as exported, so it gets a holder of its own.
                 figure.Shield = new GameObject("Shield");
