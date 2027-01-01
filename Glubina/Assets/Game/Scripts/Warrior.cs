@@ -15,7 +15,7 @@ namespace Glubina
         internal const string Folder = "Characters/";
         /// <summary>How the rough copy of a body is called, and how much of the picture's height a body fills when that copy takes over. Good pictures count it double.</summary>
         const string Afar = "_Far";
-        const float FarBelow = 0.11f;
+        const float FarBelow = 0.08f;
         const float FramesASecond = 24f;
         static readonly string[] Names = { "Idle", "Walk", "Walk_Back", "Strafe_L", "Strafe_R", "Attack_1", "Attack_2", "Attack_3", "Hit", "Stagger", "Die", "Run", "Feed", "Paw", "Dive", "Tongue", "Sleep", "Rise", "Roar" };
         const int Idle = 0, Walk = 1, Back = 2, Left = 3, Right = 4, Blows = 4, Hit = 8, Stagger = 9, Die = 10, Run = 11, Feed = 12, Paw = 13, Dive = 14, Tongue = 15, Sleep = 16, Rise = 17, Roar = 18;
