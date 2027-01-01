@@ -174,6 +174,22 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
+        public void ATurretMakesNobodyReel()
+        {
+            Enemy brute = Put(EnemyKind.Brute, 8);
+            run.World.Set(floor + new Cell(3, 0, 4), Block.Turret);
+            bool reeled = false, hurt = false;
+            Until(() =>
+            {
+                reeled |= Happened(SiegeEvent.EnemyReels);
+                hurt |= Happened(SiegeEvent.BoltHits) || Happened(SiegeEvent.EnemyHurt);
+                return false;
+            }, 20f, () => { brute.Health = 1000f; run.Rest(100f, 0f); });
+            Assert.That(hurt, "the turret shoots");
+            Assert.That(reeled, Is.False);
+        }
+
+        [Test]
         public void BlowsTakeStrengthThatComesBack()
         {
             int blows = 0;

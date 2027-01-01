@@ -990,7 +990,8 @@ namespace Glubina.Core
             if (keeper) push = 0f;
             enemy.PushX += x / length * push;
             enemy.PushZ += z / length * push;
-            Shake(enemy, weight ?? Math.Abs(push) * 4f);
+            // Turrets and helpers shoot often and lightly: they hurt, but they do not make anybody reel.
+            if (way != Way.Turrets) Shake(enemy, weight ?? Math.Abs(push) * 4f);
             Note(SiegeEvent.EnemyHurt, enemy.Body.X, enemy.MiddleY, enemy.Body.Z);
         }
 
