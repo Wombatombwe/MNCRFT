@@ -312,7 +312,7 @@ namespace Glubina
             if (Glazing.IsItem(item)) return PaneNames[(int)Glazing.PartOf(item)];
             switch (item)
             {
-                case Block.Branch: return ("Ветка", "Остаётся от молодых деревьев, одна и та же от любого. Из веток и земли выходит компост");
+                case Block.Branch: return ("Ветка", "Остаётся от молодых деревьев, одна и та же от любого. Из веток с углём выходят факелы, с землёй компост");
                 case Block.Sand: return ("Песок", "Из песка с углём выходит стекло");
                 case Block.Sandstone: return ("Песчаник", "Тёплый камень пустыни. Из него делают песчаный кирпич");
                 case Block.Clay: return ("Обожжённая глина", "Рыжая и крепкая");
@@ -630,6 +630,7 @@ namespace Glubina
                 case Recipe.Stew: return ("Похлёбка", "Варится только у Горна. Очень сытно, и раны затягиваются");
                 case Recipe.Supports: return ("Опоры", "Ход с опорами не зарастает");
                 case Recipe.Torches: return ("Факелы", "Светят всегда и отгоняют теневиков");
+                case Recipe.BranchTorches: return ("Факелы из веток", "Такие же, как из корня. Ветки дают молодые деревья");
                 case Recipe.Kegs: return ("Бочки с порохом", "Взрываются рядом с врагом: отойди подальше");
                 case Recipe.Bricks: return ("Кирпич", "Обтёсанный камень для стен");
                 case Recipe.Shingles: return ("Черепица", "Для крыши");
