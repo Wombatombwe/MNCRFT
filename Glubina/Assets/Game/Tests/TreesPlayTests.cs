@@ -4,6 +4,7 @@ using System.Linq;
 using Glubina.Core;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
 
 namespace Glubina.Tests
@@ -159,6 +160,9 @@ namespace Glubina.Tests
             run.Bag.Chosen = 4;
             for (int i = 0; i < 12; i++) yield return null;
             yield return Shot("trees_branch_held");
+            yield return Tap(Key.Tab);
+            yield return Shot("trees_bag");
+            yield return Tap(Key.Tab);
             for (int age = 1; age <= 3; age++)
             {
                 game.Siege.Grove.Grow(game.Siege.Clock + 2f * age * Siege.DayLength + 1f, feet);
