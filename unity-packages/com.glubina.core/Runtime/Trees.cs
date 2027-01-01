@@ -33,6 +33,15 @@ namespace Glubina.Core
         YoungCherry = 20
     }
 
+    /// <summary>How old a tree is. Saved in worlds; a grown one is 0, as all were before they could grow.</summary>
+    public enum TreeAge : byte
+    {
+        Grown = 0,
+        Sapling = 1,
+        Young = 2,
+        Middle = 3
+    }
+
     /// <summary>What a kind of tree is for the rules of the world.</summary>
     public readonly struct TreeInfo
     {
@@ -47,10 +56,14 @@ namespace Glubina.Core
         public readonly float Tough;
         /// <summary>The tallest of the kind: nothing may be in the way up to here.</summary>
         public readonly int Tall;
+        /// <summary>How far the crown of a grown one reaches. Around every tree so much is its own, and no other is planted there.</summary>
+        public readonly float Wide;
         /// <summary>Fruit that comes down with it, and shines as long as it hangs.</summary>
         public readonly int Fruit;
+        /// <summary>What a tree that is not grown gives instead of wood.</summary>
+        public readonly int Branches;
 
-        public TreeInfo(Block wood, int logs, int high, float half, float tough, int tall, int fruit = 0)
+        public TreeInfo(Block wood, int logs, int high, float half, float tough, int tall, float wide, int fruit = 0, int branches = 0)
         {
             Wood = wood;
             Logs = logs;
@@ -58,7 +71,9 @@ namespace Glubina.Core
             Half = half;
             Tough = tough;
             Tall = tall;
+            Wide = wide;
             Fruit = fruit;
+            Branches = branches;
         }
     }
 
@@ -67,15 +82,17 @@ namespace Glubina.Core
     {
         public readonly Cell Foot;
         public readonly TreeKind Kind;
+        public readonly TreeAge Age;
         /// <summary>Where to, as a direction of length 1 along the ground.</summary>
         public readonly float X, Z;
         /// <summary>The stump came out with it.</summary>
         public readonly bool Uprooted;
 
-        public Fall(Cell foot, TreeKind kind, float x, float z, bool uprooted)
+        public Fall(Cell foot, TreeKind kind, TreeAge age, float x, float z, bool uprooted)
         {
             Foot = foot;
             Kind = kind;
+            Age = age;
             X = x;
             Z = z;
             Uprooted = uprooted;
@@ -83,9 +100,10 @@ namespace Glubina.Core
     }
 
     /// <summary>
-    /// A tree is one thing. Its foot is a cell <see cref="Block.Tree"/> that knows the kind; the cells <see cref="Block.Bole"/>
+    /// A tree is one thing. Its foot is a cell <see cref="Block.Tree"/> that knows the kind and the age; the cells <see cref="Block.Bole"/>
     /// over and beside it only say where the foot is. Everything above is a picture: which of the shapes of its kind it has and
-    /// how it is turned follows from the place. Felled, the foot becomes a <see cref="Block.Stump"/>.
+    /// how it is turned follows from the place. Felled, the foot becomes a <see cref="Block.Stump"/>. It begins as a
+    /// <see cref="Block.Sapling"/>, see <see cref="Grove"/>.
     /// </summary>
     public static class Trees
     {
@@ -96,31 +114,54 @@ namespace Glubina.Core
 
         static readonly TreeInfo[] Infos =
         {
-            new TreeInfo(Block.Timber, 1, 1, 0.5f, 0.5f, 1),           // None: what is left of a tree without a foot
-            new TreeInfo(Block.Timber, 6, 3, 0.40f, 2.6f, 7),          // Oak
-            new TreeInfo(Block.Timber, 6, 3, 0.40f, 2.6f, 7),          // GoldOak
-            new TreeInfo(Block.Timber, 14, 4, 0.50f, 5.0f, 11),        // GreatOak
-            new TreeInfo(Block.Birch, 6, 4, 0.28f, 2.0f, 9),           // Birch
-            new TreeInfo(Block.Birch, 6, 4, 0.28f, 2.0f, 9),           // GoldBirch
-            new TreeInfo(Block.Maple, 7, 3, 0.36f, 2.8f, 8),           // Maple
-            new TreeInfo(Block.Cherry, 5, 2, 0.34f, 2.2f, 6),          // Cherry
-            new TreeInfo(Block.Acacia, 5, 2, 0.32f, 2.2f, 7),          // Acacia
-            new TreeInfo(Block.Spruce, 7, 3, 0.45f, 3.0f, 7),          // Willow
-            new TreeInfo(Block.Spruce, 8, 3, 0.35f, 2.8f, 12),         // Spruce
-            new TreeInfo(Block.Spruce, 8, 3, 0.35f, 2.8f, 12),         // SnowSpruce
-            new TreeInfo(Block.Redwood, 24, 7, 0.88f, 9.0f, 26),       // Redwood
-            new TreeInfo(Block.Palm, 5, 3, 0.30f, 1.8f, 10),           // Palm
-            new TreeInfo(Block.Cactus, 2, 2, 0.34f, 0.8f, 5),          // Cactus
-            new TreeInfo(Block.Charwood, 3, 2, 0.30f, 1.4f, 6),        // DeadTree
-            new TreeInfo(Block.Charwood, 5, 3, 0.34f, 1.8f, 9),        // BurntTree
-            new TreeInfo(Block.Bamboo, 8, 3, 0.45f, 1.6f, 12),         // Bamboo
-            new TreeInfo(Block.Timber, 5, 3, 0.34f, 2.4f, 7, 3),       // LanternTree
-            new TreeInfo(Block.Timber, 3, 2, 0.26f, 1.2f, 5),          // YoungOak
-            new TreeInfo(Block.Cherry, 3, 2, 0.26f, 1.2f, 5)           // YoungCherry
+            new TreeInfo(Block.Timber, 1, 1, 0.5f, 0.5f, 1, 0f),           // None: what is left of a tree without a foot
+            new TreeInfo(Block.Timber, 6, 3, 0.40f, 2.6f, 7, 2.8f),          // Oak
+            new TreeInfo(Block.Timber, 6, 3, 0.40f, 2.6f, 7, 2.8f),          // GoldOak
+            new TreeInfo(Block.Timber, 14, 4, 0.50f, 5.0f, 11, 4.1f),        // GreatOak
+            new TreeInfo(Block.Birch, 6, 4, 0.28f, 2.0f, 9, 1.8f),           // Birch
+            new TreeInfo(Block.Birch, 6, 4, 0.28f, 2.0f, 9, 1.8f),           // GoldBirch
+            new TreeInfo(Block.Maple, 7, 3, 0.36f, 2.8f, 8, 2.6f),           // Maple
+            new TreeInfo(Block.Cherry, 5, 2, 0.34f, 2.2f, 6, 2.9f),          // Cherry
+            new TreeInfo(Block.Acacia, 5, 2, 0.32f, 2.2f, 7, 3.7f),          // Acacia
+            new TreeInfo(Block.Spruce, 7, 3, 0.45f, 3.0f, 7, 3.2f),          // Willow
+            new TreeInfo(Block.Spruce, 8, 3, 0.35f, 2.8f, 12, 2.4f),         // Spruce
+            new TreeInfo(Block.Spruce, 8, 3, 0.35f, 2.8f, 12, 2.5f),         // SnowSpruce
+            new TreeInfo(Block.Redwood, 24, 7, 0.88f, 9.0f, 26, 3.0f),       // Redwood
+            new TreeInfo(Block.Palm, 5, 3, 0.30f, 1.8f, 10, 2.0f),           // Palm
+            new TreeInfo(Block.Cactus, 2, 2, 0.34f, 0.8f, 5, 0.9f),          // Cactus
+            new TreeInfo(Block.Charwood, 3, 2, 0.30f, 1.4f, 6, 1.3f),        // DeadTree
+            new TreeInfo(Block.Charwood, 5, 3, 0.34f, 1.8f, 9, 1.5f),        // BurntTree
+            new TreeInfo(Block.Bamboo, 8, 3, 0.45f, 1.6f, 12, 2.2f),         // Bamboo
+            new TreeInfo(Block.Timber, 5, 3, 0.34f, 2.4f, 7, 3.2f, 3),       // LanternTree
+            new TreeInfo(Block.Timber, 0, 2, 0.26f, 1.2f, 5, 1.5f, 0, 3),          // YoungOak
+            new TreeInfo(Block.Cherry, 0, 2, 0.26f, 1.2f, 5, 1.7f, 0, 3)           // YoungCherry
         };
 
+        static readonly TreeInfo[][] Ages = { Infos, Array.ConvertAll(Infos, i => Less(i, 0f, 0f, 0)), Array.ConvertAll(Infos, i => Less(i, Math.Min(0.45f, 7f / i.Tall), 0.5f, 3)), Array.ConvertAll(Infos, i => Less(i, 0.7f, 0.7f, 6)) };
+
+        // The same kind before it is grown: shorter and slimmer, and no wood in it yet.
+        static TreeInfo Less(TreeInfo grown, float tall, float thick, int branches) => new TreeInfo(grown.Wood, 0, Math.Max(1, (int)(grown.High * tall + 0.5f)), Math.Max(0.15f, Math.Min(0.5f, grown.Half * thick)),
+            Math.Max(0.4f, grown.Tough * thick * 0.7f), (int)Math.Ceiling(Math.Max(1f, grown.Tall * tall)), grown.Wide, 0, branches);
+
         public static int Count => Infos.Length;
-        public static TreeInfo Info(TreeKind kind) => Infos[(int)kind < Infos.Length ? (int)kind : 0];
+        public static TreeInfo Info(TreeKind kind, TreeAge age = TreeAge.Grown) => Ages[(int)age][(int)kind < Infos.Length ? (int)kind : 0];
+
+        /// <summary>A young tree that never grows, for yards and glades: it gives branches like all young ones.</summary>
+        public static bool IsSmall(TreeKind kind) => kind == TreeKind.YoungOak || kind == TreeKind.YoungCherry;
+
+        // ---- In the second byte of a cell: the kind in six bits, the age above them
+
+        const int Kinds = 64;
+        internal static ushort Look(TreeKind kind, TreeAge age) => (ushort)((int)kind | (int)age * Kinds);
+        public static TreeKind KindOf(ushort look) => (TreeKind)(look % Kinds);
+        public static TreeAge AgeOf(ushort look) => (TreeAge)(look / Kinds & 3);
+        internal static TreeInfo Info(ushort look) => Info(KindOf(look), AgeOf(look));
+
+        // ---- Saplings in the bag
+
+        /// <summary>The sapling of a kind, as it is carried. Small ones for ever have none.</summary>
+        public static Block Seed(TreeKind kind) => kind == TreeKind.None || IsSmall(kind) ? Block.Air : (Block)((int)Block.Branch + (int)kind);
+        public static TreeKind KindOf(Block sapling) => Blocks.IsSapling(sapling) ? (TreeKind)((int)sapling - (int)Block.Branch) : TreeKind.None;
 
         // ---- Where it is
 
@@ -129,10 +170,10 @@ namespace Glubina.Core
         static ushort Way(int dx, int dy, int dz) => (ushort)(dx + 1 + 3 * (dz + 1) | dy << 4);
 
         /// <summary>The cells of a tree: its foot first, then the rest of the trunk.</summary>
-        internal static IEnumerable<(Cell step, Block block, ushort look)> Cells(TreeKind kind)
+        internal static IEnumerable<(Cell step, Block block, ushort look)> Cells(TreeKind kind, TreeAge age = TreeAge.Grown)
         {
-            TreeInfo info = Info(kind);
-            yield return (default, Block.Tree, (ushort)kind);
+            TreeInfo info = Info(kind, age);
+            yield return (default, Block.Tree, Look(kind, age));
             for (int y = 0; y < Math.Min(info.High, MostHigh); y++)
             {
                 if (y > 0) yield return (new Cell(0, y, 0), info.Fruit > 0 && y == info.High - 1 ? Block.ShiningBole : Block.Bole, Way(0, y, 0));
@@ -156,22 +197,31 @@ namespace Glubina.Core
         {
             Cell foot = Foot(world, c);
             Block block = world.Get(foot);
-            return block == Block.Tree || block == Block.Stump ? (TreeKind)world.Look(foot) : TreeKind.None;
+            return block == Block.Tree || block == Block.Stump || block == Block.Sapling ? KindOf(world.Look(foot)) : TreeKind.None;
         }
 
-        /// <summary>Plants a grown tree. False when something is in the way of its trunk.</summary>
-        public static bool Plant(World world, Cell foot, TreeKind kind)
+        public static TreeAge AgeAt(World world, Cell c)
         {
-            foreach (var (step, _, _) in Cells(kind))
+            Cell foot = Foot(world, c);
+            Block block = world.Get(foot);
+            return block == Block.Sapling ? TreeAge.Sapling : block == Block.Tree || block == Block.Stump ? AgeOf(world.Look(foot)) : TreeAge.Grown;
+        }
+
+        internal static TreeInfo InfoAt(World world, Cell c) => Info(KindAt(world, c), AgeAt(world, c));
+
+        /// <summary>Sets a tree into the world. False when something is in the way of its trunk.</summary>
+        public static bool Plant(World world, Cell foot, TreeKind kind, TreeAge age = TreeAge.Grown)
+        {
+            foreach (var (step, _, _) in Cells(kind, age))
                 if (!world.Contains(foot + step) || world.Get(foot + step) != Block.Air) return false;
-            foreach (var (step, block, look) in Cells(kind)) world.Set(foot + step, block, look);
+            foreach (var (step, block, look) in Cells(kind, age)) world.Set(foot + step, block, look);
             return true;
         }
 
         /// <summary>Takes away what belongs to a foot that is no more, or all that stood above its stump.</summary>
-        internal static void Clear(World world, Cell foot, TreeKind kind, bool stump)
+        internal static void Clear(World world, Cell foot, ushort was, bool stump)
         {
-            foreach (var (step, block, look) in Cells(kind))
+            foreach (var (step, block, look) in Cells(KindOf(was), AgeOf(was)))
             {
                 Cell c = foot + step;
                 if (block == Block.Tree || stump && step.Y == 0 || !Blocks.IsBole(world.Get(c)) || world.Look(c) != look) continue;
@@ -185,7 +235,7 @@ namespace Glubina.Core
             Cell foot = Foot(world, c);
             Block block = world.Get(foot);
             if (block != Block.Tree && block != Block.Stump) return new Box(c.X, c.Y, c.Z, c.X + 1, c.Y + 1, c.Z + 1);
-            float half = Info((TreeKind)world.Look(foot)).Half, x = foot.X + 0.5f, z = foot.Z + 0.5f;
+            float half = Info(world.Look(foot)).Half, x = foot.X + 0.5f, z = foot.Z + 0.5f;
             return new Box(Math.Max(c.X, x - half), c.Y, Math.Max(c.Z, z - half), Math.Min(c.X + 1, x + half), block == Block.Stump ? c.Y + Cut : c.Y + 1, Math.Min(c.Z + 1, z + half));
         }
 
@@ -214,20 +264,20 @@ namespace Glubina.Core
         {
             Cell foot = Foot(world, c);
             if (world.Get(foot) != Block.Tree) return false;
-            var kind = (TreeKind)world.Look(foot);
-            world.Set(foot, Block.Stump, (ushort)kind);
+            ushort look = world.Look(foot);
+            world.Set(foot, Block.Stump, look);
             if (uproot) world.Set(foot, Block.Air);
-            world.Felled(Falls(foot, kind, x, z, uproot));
+            world.Felled(Falls(foot, look, x, z, uproot));
             return true;
         }
 
-        internal static Fall Falls(Cell foot, TreeKind kind, float x, float z, bool uprooted)
+        internal static Fall Falls(Cell foot, ushort look, float x, float z, bool uprooted)
         {
             float length = (float)Math.Sqrt(x * x + z * z);
-            if (length > 1e-4f) return new Fall(foot, kind, x / length, z / length, uprooted);
+            if (length > 1e-4f) return new Fall(foot, KindOf(look), AgeOf(look), x / length, z / length, uprooted);
             // Nobody has pushed it: it goes where it leans.
             double turn = TurnAt(foot) * Math.PI / 180;
-            return new Fall(foot, kind, (float)Math.Cos(turn), (float)Math.Sin(turn), uprooted);
+            return new Fall(foot, KindOf(look), AgeOf(look), (float)Math.Cos(turn), (float)Math.Sin(turn), uprooted);
         }
 
         /// <summary>Seconds from the crack until the trunk lies still, and until it meets the ground.</summary>

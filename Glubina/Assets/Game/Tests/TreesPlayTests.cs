@@ -108,6 +108,73 @@ namespace Glubina.Tests
         }
 
         [UnityTest, Timeout(600000)]
+        public IEnumerator ASaplingIsPlantedAndGrows()
+        {
+            yield return Wide(7);
+            Finest();
+            World.Streaming.Need(World.Land.Camp, 4);
+            Cell stage = Meadow(40, 40);
+            var run = game.Run;
+            run.Rest(99f, 99f);
+            // Every kind at every age has its models, and something to hold and to show in the bag.
+            TreeKind[] kinds = Enum.GetValues(typeof(TreeKind)).Cast<TreeKind>().Where(k => Trees.Seed(k) != Block.Air).ToArray();
+            foreach (TreeKind kind in kinds)
+            {
+                foreach (string age in new[] { "", "_Sapling", "_Young", "_Middle" }) Assert.That(Resources.Load<GameObject>("Trees/Tree_" + kind + age), Is.Not.Null, kind + age);
+                Assert.That(game.View.Woods.Model(Trees.Seed(kind)), Is.Not.Null, kind.ToString());
+                Assert.That(Hud.Describe(Trees.Seed(kind), run).title, Does.StartWith("Саженец "));
+            }
+            Assert.That(game.View.Woods.Model(Block.Branch), Is.Not.Null);
+
+            // Four ages side by side, one row for each of some kinds.
+            TreeKind[] shown = { TreeKind.Birch, TreeKind.Oak, TreeKind.Spruce, TreeKind.Palm };
+            TreeAge[] ages = { TreeAge.Sapling, TreeAge.Young, TreeAge.Middle, TreeAge.Grown };
+            for (int k = 0; k < shown.Length; k++)
+            for (int a = 0; a < 4; a++)
+            {
+                Cell c = stage + new Cell(k * 14 - 27 + a * 3 + a / 2, 0, 9 + a * 2);
+                if (ages[a] == TreeAge.Sapling) World.SetThing(c, Trees.Seed(shown[k]));
+                else Assert.That(Trees.Plant(World, c, shown[k], ages[a]), $"{shown[k]} {ages[a]}");
+            }
+            Leap(stage + new Cell(0, 0, -7), 0f, -3f);
+            yield return Arrive();
+            for (int i = 0; i < 20; i++) yield return null;
+            Assert.That(game.View.Woods.Count, Is.GreaterThanOrEqualTo(16));
+            yield return Shot("trees_ages");
+
+            // Put down by hand: first too near to another, then where there is room.
+            Block seed = Trees.Seed(TreeKind.Maple);
+            run.Give(seed, 2);
+            run.Give(Block.Branch, 3);
+            run.Give(Trees.Seed(TreeKind.Bamboo), 1);
+            Cell oak = stage + new Cell(1 * 14 - 27 + 10, 0, 15), free = stage + new Cell(0, 0, -3), feet = stage + new Cell(0, 0, -7);
+            Assert.That((World.Get(oak), run.Place(oak + new Cell(-2, 0, -1), seed, feet), run.Refused, run.Neighbour), Is.EqualTo((Block.Tree, false, Planting.TooClose, TreeKind.Oak)));
+            Assert.That(run.Place(free, seed, feet), Is.True);
+            Leap(feet, 0f, -12f);
+            run.Bag.Swap(run.Bag.Find(Block.Branch), 4);
+            run.Bag.Swap(run.Bag.Find(seed), 5);
+            run.Bag.Chosen = 5;
+            for (int i = 0; i < 12; i++) yield return null;
+            yield return Shot("trees_sapling_held");
+            run.Bag.Chosen = 4;
+            for (int i = 0; i < 12; i++) yield return null;
+            yield return Shot("trees_branch_held");
+            for (int age = 1; age <= 3; age++)
+            {
+                game.Siege.Grove.Grow(game.Siege.Clock + 2f * age * Siege.DayLength + 1f, feet);
+                Assert.That(Trees.AgeAt(World, free), Is.EqualTo(ages[age]));
+                for (int i = 0; i < 3; i++) yield return null;
+            }
+
+            // A young one comes down like the others.
+            Cell young = stage + new Cell(-27 + 3, 0, 11);
+            run.Facing = (0.5f, 1f);
+            for (int i = 0; i < 400 && World.Get(young) == Block.Tree; i++) run.Mine(young, 0.05f);
+            yield return null;
+            Assert.That((World.Get(young), game.View.Woods.FallingNow), Is.EqualTo((Block.Stump, 1)));
+        }
+
+        [UnityTest, Timeout(600000)]
         public IEnumerator AForestIsNoRowOfCopies()
         {
             yield return Wide(7);

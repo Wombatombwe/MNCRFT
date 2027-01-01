@@ -39,7 +39,7 @@ namespace Glubina.Core.Tests
             {
                 TreeInfo info = Trees.Info(kind);
                 Assert.That(Blocks.IsTrunk(info.Wood) || info.Wood == Block.Cactus, kind.ToString());
-                Assert.That((info.Logs > 0, info.High > 0 && info.High <= info.Tall, info.Half > 0f && info.Half < 1f), Is.EqualTo((true, true, true)), kind.ToString());
+                Assert.That((info.Logs > 0 != info.Branches > 0, info.High > 0 && info.High <= info.Tall, info.Half > 0f && info.Half < 1f), Is.EqualTo((true, true, true)), kind.ToString());
             }
         }
 
@@ -64,8 +64,12 @@ namespace Glubina.Core.Tests
             Chop(run, Foot);
             Assert.That(Left(world), Is.Empty);
             Assert.That(falls.Count, Is.EqualTo(1));
-            Assert.That(run.Count(Blocks.Item(info.Wood)), Is.EqualTo(Math.Max(1, info.Logs - Math.Max(1, info.Logs / 3)) + Math.Max(1, info.Logs / 3)));
+            Assert.That(run.Count(Blocks.Item(info.Wood)), Is.EqualTo(info.Logs));
+            Assert.That(run.Count(Block.Branch), Is.EqualTo(info.Branches));
             Assert.That(run.Count(Block.Berries), Is.EqualTo(info.Fruit));
+            // Every grown tree gives its own sapling, always; the small ones of yards are young for ever.
+            Assert.That((Trees.Seed(kind) == Block.Air, Saplings(run).Count), Is.EqualTo((Trees.IsSmall(kind), Trees.IsSmall(kind) ? 0 : 1)));
+            if (!Trees.IsSmall(kind)) Assert.That((run.Count(Trees.Seed(kind)), Trees.KindOf(Trees.Seed(kind))), Is.EqualTo((1, kind)));
         }
 
         [Test]
@@ -223,6 +227,187 @@ namespace Glubina.Core.Tests
             byte[] packed = ColumnPacker.Pack(column);
             Column back = ColumnPacker.Unpack(column.X, column.Z, World.EndlessHeight, packed);
             Assert.That((back.Get(a.X, a.Y, a.Z), (TreeKind)back.LookAt(a.X, a.Y, a.Z)), Is.EqualTo((Block.Stump, TreeKind.Redwood)));
+        }
+
+        // ---- Saplings and growing
+
+        static IEnumerable<TreeKind> Growing() => Kinds().Where(k => !Trees.IsSmall(k));
+        static List<Block> Saplings(Run run) => Kinds().Select(Trees.Seed).Where(s => s != Block.Air && run.Count(s) > 0).ToList();
+        static readonly Cell Away = new Cell(1, 1, 1);
+
+        static bool Plant(Run run, Cell c, TreeKind kind)
+        {
+            run.Give(Trees.Seed(kind), 1);
+            bool done = run.Place(c, Trees.Seed(kind), Away);
+            if (!done) run.Give(Trees.Seed(kind), -1);
+            return done;
+        }
+
+        [Test]
+        public void ASaplingGrowsThroughAllAgesInTwoDaysEach([ValueSource(nameof(Growing))] TreeKind kind)
+        {
+            World world = Field();
+            var run = new Run(world);
+            var grove = new Grove(world);
+            run.Planted += c => grove.Add(c, 100f);
+            Assert.That(Plant(run, Foot, kind), Is.True);
+            Assert.That((run.Count(Trees.Seed(kind)), world.Get(Foot), world.Thing(Foot)), Is.EqualTo((0, Block.Sapling, Trees.Seed(kind))));
+            Assert.That((Trees.KindAt(world, Foot), Trees.AgeAt(world, Foot), world.IsSolid(Foot)), Is.EqualTo((kind, TreeAge.Sapling, false)));
+            TreeAge[] ages = { TreeAge.Young, TreeAge.Middle, TreeAge.Grown };
+            float two = 2f * Siege.DayLength;
+            for (int i = 0; i < 3; i++)
+            {
+                grove.Grow(100f + two * (i + 1) - 1f, Away);
+                Assert.That(Trees.AgeAt(world, Foot), Is.EqualTo(i == 0 ? TreeAge.Sapling : ages[i - 1]), "a little early");
+                grove.Grow(100f + two * (i + 1), Away);
+                Assert.That((Trees.KindAt(world, Foot), Trees.AgeAt(world, Foot), world.Get(Foot)), Is.EqualTo((kind, ages[i], Block.Tree)));
+                // Of the trunk as much as belongs to the age, and nothing left of the one before.
+                Assert.That(Left(world).Count, Is.EqualTo(Trees.Cells(kind, ages[i]).Count()));
+                foreach (Cell c in Left(world)) Assert.That(Trees.Foot(world, c), Is.EqualTo(Foot));
+            }
+            Assert.That(grove.Count, Is.Zero);
+            Chop(run, Foot);
+            Assert.That(run.Count(Trees.Seed(kind)), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void OnlyBranchesFallFromYoungTrees([ValueSource(nameof(Growing))] TreeKind kind, [Values(TreeAge.Young, TreeAge.Middle)] TreeAge age, [Values] bool below)
+        {
+            World world = Field();
+            Trees.Plant(world, Foot, kind, age);
+            var run = new Run(world);
+            Fall? fall = null;
+            world.TreeFell += f => fall = f;
+            int logs = run.Count(Blocks.Item(Trees.Info(kind).Wood));
+            Chop(run, below ? Foot.Down : Foot);
+            Assert.That((fall?.Kind, fall?.Age, fall?.Uprooted), Is.EqualTo(((TreeKind?)kind, (TreeAge?)age, (bool?)below)));
+            if (!below) Chop(run, Foot);
+            Assert.That(Left(world), Is.Empty);
+            // A cactus counts as earth, and some has been dug.
+            Assert.That((run.Count(Block.Branch), run.Count(Blocks.Item(Trees.Info(kind).Wood)), Saplings(run).Count, run.Count(Block.Berries)), Is.EqualTo((age == TreeAge.Young ? 3 : 6, logs + (below && kind == TreeKind.Cactus ? 1 : 0), 0, 0)));
+        }
+
+        [Test]
+        public void ASaplingDugUpComesBack([Values] bool below)
+        {
+            World world = Field();
+            var run = new Run(world);
+            Plant(run, Foot, TreeKind.Birch);
+            Chop(run, below ? Foot.Down : Foot);
+            Assert.That((world.Get(Foot), run.Count(Trees.Seed(TreeKind.Birch)), run.Count(Block.Branch)), Is.EqualTo((Block.Air, 1, 0)));
+        }
+
+        [Test]
+        public void AroundEveryTreeIsRoomForItWhenGrown()
+        {
+            World world = Field();
+            var run = new Run(world);
+            // A wild one.
+            Trees.Plant(world, Foot, TreeKind.Oak);
+            float oak = Trees.Info(TreeKind.Oak).Wide, birch = Trees.Info(TreeKind.Birch).Wide;
+            for (int x = 1; x < 12; x++)
+            {
+                Cell c = Foot + new Cell(x, 0, 0);
+                bool fits = x >= oak + birch;
+                Assert.That(Plant(run, c, TreeKind.Birch), Is.EqualTo(fits), x.ToString());
+                Assert.That(run.Refused, Is.EqualTo(fits ? Planting.Fine : Planting.TooClose));
+                if (fits) break;
+                Assert.That(run.Neighbour, Is.EqualTo(TreeKind.Oak));
+            }
+            // A sapling already needs all the room it will have, and a greater one wants more.
+            Cell young = Foot + new Cell((int)Math.Ceiling(oak + birch), 0, 0);
+            Assert.That(world.Get(young), Is.EqualTo(Block.Sapling));
+            Assert.That(Plant(run, young + new Cell(0, 0, 3), TreeKind.Birch), Is.False);
+            Assert.That(run.Neighbour, Is.EqualTo(TreeKind.Birch));
+            Assert.That(Plant(run, young + new Cell(0, 0, 4), TreeKind.Redwood), Is.False);
+            Assert.That(Plant(run, young + new Cell(0, 0, 4), TreeKind.Birch), Is.True);
+            // What is left of a felled one takes no room.
+            Trees.Fell(world, Foot, 1f, 0f);
+            Assert.That(Plant(run, Foot + new Cell(1, 0, 0), TreeKind.Cactus), Is.True);
+        }
+
+        [Test]
+        public void ATreeOnALedgeIsANeighbourToo()
+        {
+            World world = Field();
+            var run = new Run(world);
+            for (int y = 1; y < 4; y++) world.Set(Foot + new Cell(2, y - 1, 0), Block.Dirt);
+            Trees.Plant(world, Foot + new Cell(2, 3, 0), TreeKind.Birch);
+            Assert.That(Plant(run, Foot, TreeKind.Oak), Is.False);
+            Assert.That(run.Refused, Is.EqualTo(Planting.TooClose));
+        }
+
+        [Test]
+        public void AnySoilWillDoButNoRock()
+        {
+            World world = Field();
+            var run = new Run(world);
+            foreach (Block soil in new[] { Block.Grass, Block.Dirt, Block.Sand, Block.RedSand, Block.Snow, Block.Clay, Block.Gravel, Block.Moss })
+            {
+                world.Set(Foot.Down, soil);
+                Assert.That(Plant(run, Foot, TreeKind.Palm), Is.True, soil.ToString());
+                world.Set(Foot, Block.Air);
+            }
+            foreach (Block rock in new[] { Block.Stone, Block.Planks, Block.Ice })
+            {
+                world.Set(Foot.Down, rock);
+                Assert.That(Plant(run, Foot, TreeKind.Palm), Is.False, rock.ToString());
+                Assert.That(run.Refused, Is.EqualTo(Planting.NoSoil));
+            }
+        }
+
+        [Test]
+        public void WhatIsInTheWayHoldsItUpOnly()
+        {
+            World world = Field();
+            var run = new Run(world);
+            var grove = new Grove(world);
+            run.Planted += c => grove.Add(c, 0f);
+            Plant(run, Foot, TreeKind.Oak);
+            Cell roof = Foot + new Cell(0, 2, 0);
+            world.Set(roof, Block.Planks);
+            float six = 6f * Siege.DayLength;
+            grove.Grow(six, Away);
+            Assert.That((Trees.AgeAt(world, Foot), world.Get(roof)), Is.EqualTo((TreeAge.Sapling, Block.Planks)));
+            world.Set(roof, Block.Air);
+            // Nobody gets a trunk around him.
+            grove.Grow(six, Foot);
+            Assert.That(Trees.AgeAt(world, Foot), Is.EqualTo(TreeAge.Sapling));
+            // All it has missed it makes up for.
+            grove.Grow(six, Away);
+            Assert.That((Trees.AgeAt(world, Foot), grove.Count), Is.EqualTo((TreeAge.Grown, 0)));
+        }
+
+        [Test]
+        public void ThoseThatAreGoneAreForgottenAndWildOnesStayAsTheyAre()
+        {
+            World world = Field();
+            var run = new Run(world);
+            var grove = new Grove(world);
+            run.Planted += c => grove.Add(c, 0f);
+            Plant(run, Foot, TreeKind.Oak);
+            Trees.Plant(world, new Cell(4, 1, 4), TreeKind.YoungOak);
+            world.Set(Foot, Block.Air);
+            grove.Grow(1e5f, Away);
+            Assert.That((grove.Count, world.Get(Foot), Trees.KindAt(world, new Cell(4, 1, 4))), Is.EqualTo((0, Block.Air, TreeKind.YoungOak)));
+        }
+
+        [Test]
+        public void PlantedTreesAreSavedAndGrowOn()
+        {
+            var world = new World(new Land(4));
+            world.Ensure(world.Land.Camp);
+            Cell c = world.Land.Camp + new Cell(3, 30, 3);
+            world.Set(c.Down, Block.Dirt);
+            var run = new Run(world);
+            var siege = new Siege(run);
+            Assert.That(Plant(run, c, TreeKind.Maple), Is.True);
+            run.Give(Block.Branch, 2);
+            Assert.That(siege.Grove.Count, Is.EqualTo(1));
+            Save back = Save.FromBytes((new Save { Run = run, Body = new Body(world, world.Land.Camp), Siege = siege }).ToBytes());
+            Assert.That((Trees.KindAt(back.Run.World, c), Trees.AgeAt(back.Run.World, c), back.Siege.Grove.Count, back.Run.Count(Block.Branch)), Is.EqualTo((TreeKind.Maple, TreeAge.Sapling, 1, 2)));
+            back.Siege.Grove.Grow(back.Siege.Clock + 2f * Siege.DayLength, world.Land.Camp);
+            Assert.That(Trees.AgeAt(back.Run.World, c), Is.EqualTo(TreeAge.Young));
         }
     }
 }

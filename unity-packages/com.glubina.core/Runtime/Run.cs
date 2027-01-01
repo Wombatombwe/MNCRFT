@@ -337,13 +337,24 @@ namespace Glubina.Core
         void Chop(Cell c, bool below)
         {
             Block block = World.Get(c);
-            TreeInfo info = Trees.Info(Trees.KindAt(World, c));
-            Block wood = World.Thing(c);
+            TreeInfo info = Trees.InfoAt(World, c);
+            TreeKind kind = Trees.KindAt(World, c);
+            Block wood = World.Thing(c), seed = Trees.Seed(kind);
+            if (info.Branches > 0)
+            {
+                // There is no wood in a young one yet, only branches.
+                int left = Math.Max(1, info.Branches / 3);
+                items[(int)Block.Branch] += block == Block.Stump ? left : block != Block.Tree ? 1 : below ? info.Branches : info.Branches - left;
+                if (block == Block.Tree) Trees.Fell(World, c, push.x, push.z, below);
+                else World.Set(c, Block.Air);
+                return;
+            }
             int stump = Math.Max(1, info.Logs / 3);
             if (block == Block.Tree)
             {
                 items[(int)wood] += below ? info.Logs : Math.Max(1, info.Logs - stump);
                 items[(int)Block.Berries] += info.Fruit;
+                if (seed != Block.Air) items[(int)seed]++;
                 Trees.Fell(World, c, push.x, push.z, below);
                 return;
             }
@@ -445,8 +456,21 @@ namespace Glubina.Core
             }
         }
 
+        /// <summary>Why the last sapling could not be planted, and whose place it was.</summary>
+        public Planting Refused { get; private set; }
+        public TreeKind Neighbour { get; private set; }
+        /// <summary>Raised when the player has planted a sapling.</summary>
+        internal event Action<Cell> Planted;
+
+        bool Refuse(Planting why)
+        {
+            Refused = why;
+            return false;
+        }
+
         bool Put(Cell c, Block item, int pose, Cell feet)
         {
+            Refused = Planting.Fine;
             Block block = Blocks.Base(item);
             if (State != RunState.Playing || block == Block.Air || block == Block.Heart || block == Block.Vault || Blocks.IsItem(block)) return false;
             if (!World.Contains(c) || World.Get(c) != Block.Air || Count(item) == 0) return false;
@@ -457,12 +481,23 @@ namespace Glubina.Core
             if (Blocks.NeedsFloor(block) && Blocks.IsMachine(World.Get(c.Down))) return false;
             if (Blocks.NeedsFloor(block) && (!World.IsSolid(c.Down) || World.Water(c) > 1)) return false;
             if (Blocks.IsPlant(block) && !Generator.IsSoil(World.Get(c.Down))) return false;
+            if (Blocks.IsSapling(item))
+            {
+                TreeKind kind = Trees.KindOf(item);
+                if (!Grove.IsSoil(World.Get(c.Down))) return Refuse(Planting.NoSoil);
+                if (Grove.Crowding(World, c, kind) is Cell other)
+                {
+                    Neighbour = Trees.KindAt(World, other);
+                    return Refuse(Planting.TooClose);
+                }
+            }
             if (!TouchesSolid(c)) return false;
             Cell head = c + Cell.Sideways[pose & 3];
             if (block == Block.Bed && (!World.Contains(head) || World.Get(head) != Block.Air || head.Equals(feet) || head.Equals(feet.Up))) return false;
             items[(int)item]--;
             if (block == Block.Hearth) World.Hearth = c;
             World.SetThing(c, item, pose);
+            if (block == Block.Sapling) Planted?.Invoke(c);
             if (block == Block.Door) World.Set(c.Up, Block.DoorTop, World.Look(c));
             if (block == Block.Bed) World.Set(head, Block.BedHead, World.Look(c));
             return true;

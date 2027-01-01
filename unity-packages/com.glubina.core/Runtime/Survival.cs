@@ -187,6 +187,9 @@ namespace Glubina.Core
 
         readonly List<Cell> bushes = new List<Cell>(), mushrooms = new List<Cell>();
         float plantsIn = PlantsEvery;
+        Grove grove;
+        /// <summary>The trees the player has planted.</summary>
+        public Grove Grove => grove ??= new Grove(world);
         Cell prey;
 
         /// <summary>0..1. Digging and blasts make noise; when it is full, someone comes to see.</summary>
@@ -211,6 +214,7 @@ namespace Glubina.Core
                 if (old == Block.Mushroom) mushrooms.Remove(c);
                 Plant(c, now);
             };
+            run.Planted += c => Grove.Add(c, Clock);
             run.Broken += (c, block, blast) =>
             {
                 MakeNoise(Blocks.Info(block).Hardness * (blast ? 0.003f : 0.006f));
@@ -234,6 +238,7 @@ namespace Glubina.Core
             plantsIn -= seconds;
             if (plantsIn > 0f) return;
             plantsIn = PlantsEvery;
+            Grove.Grow(Clock, player.Feet);
             for (int i = bushes.Count - 1; i >= 0; i--)
                 if (random.NextDouble() < PlantsEvery / BushTime) world.Set(bushes[i], Block.BerryBush);
             for (int i = mushrooms.Count - 1; i >= 0; i--)

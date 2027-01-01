@@ -494,6 +494,7 @@ namespace Glubina.Core
             Block above = world.Get(c.Up);
             if (Blocks.NeedsFloor(above))
             {
+                if (above == Block.Sapling) above = world.Thing(c.Up);
                 world.Set(c.Up, Block.Air);
                 helper.Load[(int)(above == Block.BerryBush ? Block.Bush : above)]++;
             }
