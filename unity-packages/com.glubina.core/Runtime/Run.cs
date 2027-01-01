@@ -6,7 +6,8 @@ namespace Glubina.Core
 {
     public enum RunState { Playing, Won, Lost }
     public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret, Planks, Stew, Pump, Door, Hatches, Lever, Plates, Cord, Rails, Cart, Bricks, Shingles, Lamps, Bucket, Compost, EtherFeed,
-        GlassWall, GlassSill, GlassDoor, GlassRoof, GlassRidge, GlassFlat, GlassVent }
+        GlassWall, GlassSill, GlassDoor, GlassRoof, GlassRidge, GlassFlat, GlassVent,
+        BranchTorches }
 
     public enum Difficulty { Easy, Usual, Hard }
 
@@ -643,7 +644,8 @@ namespace Glubina.Core
             (Of((Block.Sand, 2), (Block.CopperOre, 1)), Glazing.Item(Pane.Roof), 4),
             (Of((Block.Sand, 2), (Block.CopperOre, 1)), Glazing.Item(Pane.Ridge), 4),
             (Of((Block.Sand, 2), (Block.CopperOre, 1)), Glazing.Item(Pane.Flat), 4),
-            (Of((Block.Sand, 1), (Block.Iron, 1)), Glazing.Item(Pane.Vent), 2)
+            (Of((Block.Sand, 1), (Block.Iron, 1)), Glazing.Item(Pane.Vent), 2),
+            (Of((Block.Branch, 2), (Block.Coal, 1)), Block.Torch, 4)
         };
 
         public static IReadOnlyList<(Block item, int count)> Cost(Recipe recipe) => Recipes[(int)recipe].cost;
