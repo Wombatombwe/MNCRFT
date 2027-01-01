@@ -27,26 +27,13 @@ namespace Glubina.Core
         public int Count => due.Count;
         static float Wait => DaysForAnAge * Siege.DayLength;
 
-        /// <summary>Whether a kind takes root in a block: cacti only in sand, palms in sand and earth, all others in earth. Nothing grows out of snow, moss or gravel.</summary>
+        /// <summary>Whether a kind takes root in a block: cacti only in sand, palms in sand and earth, all others in earth. Nothing grows out of anything else.</summary>
         public static bool Suits(TreeKind kind, Block ground) => IsSand(ground) ? kind == TreeKind.Cactus || kind == TreeKind.Palm : kind != TreeKind.Cactus && IsEarth(ground);
 
         static bool IsSand(Block block) => block == Block.Sand || block == Block.RedSand;
 
-        static bool IsEarth(Block block)
-        {
-            switch (block)
-            {
-                case Block.Grass:
-                case Block.Dirt:
-                case Block.Rubble:
-                case Block.Mycelium:
-                case Block.Mud:
-                case Block.Clay:
-                case Block.PaleClay:
-                case Block.Ash: return true;
-                default: return false;
-            }
-        }
+        /// <summary>All kinds of earth there are. A new one is to be added here; whatever is not named is forbidden.</summary>
+        static bool IsEarth(Block block) => block == Block.Grass || block == Block.Dirt || block == Block.Mud || block == Block.Mycelium;
 
         // ---- The place of a tree
 
