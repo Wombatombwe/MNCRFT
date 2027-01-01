@@ -42,7 +42,7 @@ namespace Glubina.Core
             if (run.State != RunState.Playing) return Tune.None;
             if (siege.Keeper != null) return Tune.Keeper;
             Layer layer = Generator.LayerAt(run.World, player.Feet.Y);
-            if (siege.Ambush != null || siege.Attacked) return Tune.Siege;
+            if (siege.Ambush != null || siege.Attacked || siege.Training) return Tune.Siege;
             return Tune.Surface + (int)layer;
         }
 

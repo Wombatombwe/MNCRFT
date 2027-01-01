@@ -4,7 +4,7 @@ using System.IO;
 
 namespace Glubina.Core
 {
-    public enum EnemyKind : byte { Crawler, Spitter, Brute, Keeper, Flyer, Blaster, Shade, Scout, Boar, Stump, Hornet, Wolf, Golem, Scorpion, Bogling, Snapper, Shellback, Sporeling, Shardling, Frostling, Emberling }
+    public enum EnemyKind : byte { Crawler, Spitter, Brute, Keeper, Flyer, Blaster, Shade, Scout, Boar, Stump, Hornet, Wolf, Golem, Scorpion, Bogling, Snapper, Shellback, Sporeling, Shardling, Frostling, Emberling, Skeleton }
     public enum SiegeEvent { Begins, Ends, Fades, Prowlers, EnemyHurt, EnemyDies, EnemyStrikes, Spit, WallHit, WallBreaks, Recalled, ArrowHits, BoltHits, Blast,
         KeeperWakes, KeeperWarns, KeeperSlams, KeeperRoars, KeeperSleeps, KeeperDies,
         BombHits, ChargeHits,
@@ -21,7 +21,7 @@ namespace Glubina.Core
         NativeWakes, BoarPaws, BoarCrashes, TongueCatches, SporesFly, ShellHit, ShardsFly,
         RuinFound, MapFound, RelicTaken,
         Lightning,
-        Rolls, Dodges, Guards, GuardBreaks, Parries, EnemyReels }
+        Rolls, Dodges, Guards, GuardBreaks, Parries, EnemyReels, BladeFlashes, BladeFalls }
 
     public readonly struct EnemyInfo
     {
@@ -62,7 +62,8 @@ namespace Glubina.Core
             new EnemyInfo(30f, 4f, 2.4f, 1.5f, 1.6f, 0.8f, 0.32f, 1.4f),   // Sporeling
             new EnemyInfo(32f, 9f, 2.8f, 1.6f, 1.3f, 1.2f, 0.34f, 1.4f),   // Shardling
             new EnemyInfo(28f, 7f, 2.4f, 11f, 2.6f, 0.8f, 0.3f, 1.4f),     // Frostling
-            new EnemyInfo(26f, 6f, 3f, 1.5f, 1.2f, 0.8f, 0.34f, 0.8f)      // Emberling
+            new EnemyInfo(26f, 6f, 3f, 1.5f, 1.2f, 0.8f, 0.34f, 0.8f),     // Emberling
+            new EnemyInfo(75f, 16f, 2.6f, 2.2f, 1.5f, 1.5f, 0.3f, 1.9f)    // Skeleton, see Skeleton.cs
         };
 
         public static EnemyInfo Of(EnemyKind kind) => All[(int)kind];
@@ -128,6 +129,11 @@ namespace Glubina.Core
         public float Reel { get; internal set; }
         public bool Open { get; internal set; }
         internal float Shaken, Steady;
+        /// <summary>The blow of a swordsman that is going on, or 0, and the seconds since it began. See <see cref="Core.Stroke"/>.</summary>
+        public int Stroke { get; internal set; }
+        public float StrokeTime { get; internal set; }
+        internal int Next, Last, Alike;
+        internal bool Follows;
 
         /// <summary>1 right after a blow, falling to 0 when ready for the next.</summary>
         public float Swing => Windup > 0f ? 0f : Math.Max(0f, Math.Min(1f, Rest / (Info.Every - Duels.Wind(Kind))));
@@ -356,21 +362,18 @@ namespace Glubina.Core
             PassDuel(player, seconds);
             specialRest = Math.Max(0f, specialRest - seconds);
             Soar(player, seconds);
-            LiveOn(player, seconds);
-            LiveAround(player, seconds);
-            LiveBelow(player, seconds);
-            LiveNear(player, seconds);
-            WatchHeart(player);
-            WatchSites(player);
-            WatchRuins(player, seconds);
-            Help(seconds);
-            Work(player, seconds);
-            WorkTraps(player, seconds);
-            PassWeather(player, seconds);
-            PassFluids(player, seconds);
-            world.Towns?.Tick(seconds, player, this);
+            if (Training)
+            {
+                prey = player.Feet;
+                Ail(player, seconds);
+            }
+            else LiveAll(player, seconds);
 
-            if (!Attacked)
+            if (Training)
+            {
+                if (enemies.Count == 0 && shots.Count == 0) return;
+            }
+            else if (!Attacked)
             {
                 if (Keeper == null) Clock += seconds;
                 if (UntilSiege <= 0f)
@@ -420,6 +423,24 @@ namespace Glubina.Core
             }
             CheckAmbush();
             if (Attacked && Left == 0) Finish();
+        }
+
+        /// <summary>Everything in the land that is not a fight.</summary>
+        void LiveAll(Body player, float seconds)
+        {
+            LiveOn(player, seconds);
+            LiveAround(player, seconds);
+            LiveBelow(player, seconds);
+            LiveNear(player, seconds);
+            WatchHeart(player);
+            WatchSites(player);
+            WatchRuins(player, seconds);
+            Help(seconds);
+            Work(player, seconds);
+            WorkTraps(player, seconds);
+            PassWeather(player, seconds);
+            PassFluids(player, seconds);
+            world.Towns?.Tick(seconds, player, this);
         }
 
         bool Near(Body body, float reach)
@@ -472,7 +493,7 @@ namespace Glubina.Core
                 return;
             }
 
-            if (Reels(enemy, seconds) || Winds(enemy, player, pace, seconds)) return;
+            if (Reels(enemy, seconds) || (enemy.Kind != EnemyKind.Skeleton && Winds(enemy, player, pace, seconds))) return;
 
             float px = player.X - body.X, pz = player.Z - body.Z, py = player.Y - body.Y;
             float toPlayer = (float)Math.Sqrt(px * px + pz * pz);
@@ -486,6 +507,7 @@ namespace Glubina.Core
             float notice = fog ? FogNotice : Notice, reach = fog && info.Reach > 5f ? info.Reach * FogReach : info.Reach;
             bool sees = toPlayer < Math.Max(notice, reach) && Math.Abs(py) < 6f && Clear(enemy, player.X, player.Y + 1f, player.Z);
 
+            if (enemy.Kind == EnemyKind.Skeleton && Fence(enemy, player, sees, pace, seconds)) return;
             if (IsNative(enemy.Kind) && Trick(enemy, player, px, py, pz, toPlayer, sees, pace, seconds))
             {
                 enemy.Idle = 0f;
@@ -1104,7 +1126,7 @@ namespace Glubina.Core
         static EnemyKind Kind(BinaryReader from)
         {
             byte kind = from.ReadByte();
-            if (kind > (byte)EnemyKind.Emberling || kind == (byte)EnemyKind.Keeper || kind == (byte)EnemyKind.Shade || kind == (byte)EnemyKind.Scout || kind == (byte)EnemyKind.Snapper) throw new InvalidDataException($"Unknown enemy {kind}.");
+            if (kind > (byte)EnemyKind.Skeleton || kind == (byte)EnemyKind.Keeper || kind == (byte)EnemyKind.Shade || kind == (byte)EnemyKind.Scout || kind == (byte)EnemyKind.Snapper) throw new InvalidDataException($"Unknown enemy {kind}.");
             return (EnemyKind)kind;
         }
     }

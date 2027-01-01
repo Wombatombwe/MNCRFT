@@ -569,6 +569,7 @@ namespace Glubina
             EnemyKind.Sporeling => "Споровик",
             EnemyKind.Shardling => "Осколочник",
             EnemyKind.Frostling => "Стужень",
+            EnemyKind.Skeleton => "Скелет-воин",
             _ => "Тлеющий"
         };
 
@@ -590,6 +591,7 @@ namespace Glubina
             EnemyKind.Sporeling => "Споровик! Вокруг него и после его гибели висят ядовитые споры. Не стой в них",
             EnemyKind.Shardling => "Осколочник! Возьми кирку. Погибая, разлетается осколками: отскочи",
             EnemyKind.Frostling => "Стужень! От его льда ноги не идут. Подбирайся из-за укрытий",
+            EnemyKind.Skeleton => "Скелет-воин! Клинок блеснёт перед ударом — тогда и парируй (R)",
             EnemyKind.Emberling => "Тлеющий! Поджигает ударом. Вода потушит тебя и погубит его",
             _ => ""
         };

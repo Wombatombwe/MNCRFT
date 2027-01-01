@@ -84,7 +84,7 @@ namespace Glubina.Core
             }
         }
 
-        public static bool IsNative(EnemyKind kind) => kind >= EnemyKind.Boar;
+        public static bool IsNative(EnemyKind kind) => kind >= EnemyKind.Boar && kind <= EnemyKind.Emberling;
         internal static bool Flies(EnemyKind kind) => kind == EnemyKind.Flyer || kind == EnemyKind.Hornet;
         /// <summary>Lies in wait and looks like a part of the land.</summary>
         internal static bool Hides(EnemyKind kind) => kind == EnemyKind.Stump || kind == EnemyKind.Scorpion || kind == EnemyKind.Snapper;

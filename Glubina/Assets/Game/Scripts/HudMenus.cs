@@ -36,7 +36,7 @@ namespace Glubina
     /// <summary>The screens that stop the game: title, pause, cards and lists.</summary>
     public sealed partial class Hud
     {
-        const int MaxCards = 4, MaxRows = 17, MaxPresses = 5;
+        const int MaxCards = 4, MaxRows = 17, MaxPresses = 6;
         const float CardWidth = 400f, CardStep = 424f, ValueWidth = 370f, RowStep = 46f;
 
         sealed class CardView

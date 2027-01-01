@@ -30,18 +30,20 @@ namespace Glubina.Core
             switch (kind)
             {
                 case EnemyKind.Crawler:
-                case EnemyKind.Wolf: return 0.3f;
+                case EnemyKind.Wolf: return 0.45f;
                 case EnemyKind.Shade:
-                case EnemyKind.Emberling: return 0.35f;
+                case EnemyKind.Emberling: return 0.5f;
                 case EnemyKind.Boar:
-                case EnemyKind.Scorpion: return 0.4f;
+                case EnemyKind.Scorpion: return 0.55f;
                 case EnemyKind.Bogling:
                 case EnemyKind.Sporeling:
-                case EnemyKind.Shardling: return 0.45f;
+                case EnemyKind.Shardling: return 0.55f;
                 case EnemyKind.Snapper:
-                case EnemyKind.Shellback: return 0.5f;
-                case EnemyKind.Stump: return 0.65f;
-                case EnemyKind.Brute: return 0.7f;
+                case EnemyKind.Shellback: return 0.6f;
+                case EnemyKind.Stump: return 0.8f;
+                case EnemyKind.Brute: return 0.85f;
+                // He has blows of his own, see Skeleton.cs; this one is only for what stands in his way.
+                case EnemyKind.Skeleton: return 0.6f;
                 default: return 0f;
             }
         }
@@ -175,6 +177,8 @@ namespace Glubina.Core
             enemy.Open = open;
             enemy.Shaken = enemy.Windup = enemy.Charge = enemy.Paw = enemy.Tongue = 0f;
             enemy.Diving = false;
+            enemy.Stroke = enemy.Next = 0;
+            enemy.StrokeTime = 0f;
             // A blow that came to nothing does not look like one that has just fallen.
             enemy.Rest = Math.Min(enemy.Rest, (enemy.Info.Every - Duels.Wind(enemy.Kind)) * 0.6f);
             Note(SiegeEvent.EnemyReels, enemy.Body.X, enemy.MiddleY, enemy.Body.Z);
@@ -207,6 +211,8 @@ namespace Glubina.Core
             EnemyInfo info = enemy.Info;
             Body body = enemy.Body;
             enemy.Idle = 0f;
+            if (enemy.Windup > Stroke.Flash && enemy.Windup - seconds * pace <= Stroke.Flash)
+                Note(SiegeEvent.BladeFlashes, body.X + enemy.FaceX * 0.3f, body.Y + body.Height + 0.3f, body.Z + enemy.FaceZ * 0.3f);
             enemy.Windup -= seconds * pace;
             float x = player.X - body.X, z = player.Z - body.Z, away = (float)Math.Sqrt(x * x + z * z);
             if (enemy.Windup > 0.12f) Face(enemy, x, z);
@@ -215,6 +221,7 @@ namespace Glubina.Core
             if (enemy.Windup > 0f) return true;
             enemy.Windup = 0f;
             enemy.Rest = info.Every - Duels.Wind(enemy.Kind);
+            Note(SiegeEvent.BladeFalls, body.X + enemy.FaceX * 0.6f, enemy.MiddleY, body.Z + enemy.FaceZ * 0.6f);
             bool meets = away < info.Reach + 0.25f && Math.Abs(player.Y - body.Y) < 1.8f && x * enemy.FaceX + z * enemy.FaceZ >= 0.4f * away
                 && Clear(enemy, player.X, player.Y + 1f, player.Z);
             if (meets) Smite(enemy, player);
