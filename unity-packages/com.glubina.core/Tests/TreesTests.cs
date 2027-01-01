@@ -94,6 +94,23 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
+        public void WhatIsGnawedThroughComesDown()
+        {
+            World world = Field();
+            var falls = new List<Fall>();
+            world.TreeFell += falls.Add;
+            Trees.Plant(world, Foot, TreeKind.Redwood);
+            world.Set(Foot + new Cell(1, 2, 0), Block.Air);
+            Assert.That((falls.Count, world.Get(Foot)), Is.EqualTo((1, Block.Stump)));
+            Assert.That(Left(world).All(c => c.Y == Foot.Y), Is.True);
+            world.Set(Foot, Block.Air);
+            Assert.That((falls.Count, Left(world).Count), Is.EqualTo((1, 0)), "a stump does not fall");
+            Trees.Plant(world, Foot, TreeKind.Oak);
+            world.Set(Foot, Block.Air);
+            Assert.That((falls.Count, falls.Last().Uprooted, Left(world).Count), Is.EqualTo((2, true, 0)));
+        }
+
+        [Test]
         public void WhoeverBuildsOverTheFootClearsTheTree()
         {
             World world = Field();

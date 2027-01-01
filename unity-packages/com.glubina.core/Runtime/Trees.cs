@@ -150,7 +150,7 @@ namespace Glubina.Core
             return there == Block.Tree || there == Block.Stump ? foot : c;
         }
 
-        static Cell FootOf(Cell c, ushort look) => new Cell(c.X - ((look & 15) % 3 - 1), c.Y - (look >> 4), c.Z - ((look & 15) / 3 - 1));
+        internal static Cell FootOf(Cell c, ushort look) => new Cell(c.X - ((look & 15) % 3 - 1), c.Y - (look >> 4), c.Z - ((look & 15) / 3 - 1));
 
         public static TreeKind KindAt(World world, Cell c)
         {
@@ -215,17 +215,19 @@ namespace Glubina.Core
             Cell foot = Foot(world, c);
             if (world.Get(foot) != Block.Tree) return false;
             var kind = (TreeKind)world.Look(foot);
-            float length = (float)Math.Sqrt(x * x + z * z);
-            if (length < 1e-4f)
-            {
-                // Nobody has pushed it: it goes where it leans.
-                double turn = TurnAt(foot) * Math.PI / 180;
-                (x, z, length) = ((float)Math.Cos(turn), (float)Math.Sin(turn), 1f);
-            }
+            world.Set(foot, Block.Stump, (ushort)kind);
             if (uproot) world.Set(foot, Block.Air);
-            else world.Set(foot, Block.Stump, (ushort)kind);
-            world.Felled(new Fall(foot, kind, x / length, z / length, uproot));
+            world.Felled(Falls(foot, kind, x, z, uproot));
             return true;
+        }
+
+        internal static Fall Falls(Cell foot, TreeKind kind, float x, float z, bool uprooted)
+        {
+            float length = (float)Math.Sqrt(x * x + z * z);
+            if (length > 1e-4f) return new Fall(foot, kind, x / length, z / length, uprooted);
+            // Nobody has pushed it: it goes where it leans.
+            double turn = TurnAt(foot) * Math.PI / 180;
+            return new Fall(foot, kind, (float)Math.Cos(turn), (float)Math.Sin(turn), uprooted);
         }
 
         /// <summary>Seconds from the crack until the trunk lies still, and until it meets the ground.</summary>

@@ -583,6 +583,9 @@ namespace Glubina.Core
             Changed?.Invoke(c, old, block);
             // A tree does not stand without its foot.
             if (old == Block.Tree || old == Block.Stump) Trees.Clear(this, c, (TreeKind)before, block == Block.Stump);
+            // Whoever gnaws or digs through it brings it down, with the stump when that was the foot.
+            if (old == Block.Tree && block == Block.Air) Felled(Trees.Falls(c, (TreeKind)before, 0f, 0f, true));
+            else if (block == Block.Air && Blocks.IsBole(old)) Trees.Fell(this, Trees.FootOf(c, before), 0f, 0f);
             return true;
         }
     }

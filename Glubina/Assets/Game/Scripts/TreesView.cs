@@ -163,6 +163,7 @@ namespace Glubina
 
         void OnFell(Fall fall)
         {
+            if (Camera.main && Vector3.Distance(Camera.main.transform.position, WorldView.Centre(fall.Foot)) > Settings.Now.Sight) return;
             Tree tree = Make(fall.Foot, fall.Kind);
             if (tree == null) return;
             Light(tree);
