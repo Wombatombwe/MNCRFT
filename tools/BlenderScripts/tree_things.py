@@ -43,42 +43,40 @@ STAGES, CRACK = 6, 32
 
 
 def cracks():
-    """A blow with an axe in six stages, 32 x 32 pixels each: a gash across the trunk with splits up and down from it. Red is the
-    groove, green the fresh wood beside it. The shader lays it around the trunk where it is hit."""
-    sheet, luck = np.zeros((CRACK, CRACK * STAGES, 4), np.float32), random.Random("cracks 2")
+    """A blow with an axe in six stages, 32 x 32 pixels each: a notch of fresh wood with a dark rim, which opens, and splits up and down
+    from it. Red is dark, green fresh wood. The shader lays it around the trunk where it is hit."""
+    sheet, luck = np.zeros((CRACK, CRACK * STAGES, 4), np.float32), random.Random("cracks 4")
     sheet[..., 3] = 1
-    lines = []
-    for n in range(16):
-        # Two long cuts first, then splits from ever further out along them.
-        across = n < 2 or n % 5 == 4
-        x, y = (16, 16 - n) if n < 2 else (16 + luck.choice((-1, 1)) * luck.uniform(0, 3 + n * 0.55), 16 + luck.uniform(-2, 2))
-        way, line = (1 if n == 0 else -1) if across else luck.choice((-1, 1)), []
-        for _ in range(13 if n < 2 else luck.randint(6, 15)):
+    splits = []
+    for n in range(8):
+        x, y, way = 16 + (n % 4 - 1.5) * 4.5 + luck.uniform(-1, 1), 16.0, 1 if n in (1, 2, 4, 7) else -1
+        line = []
+        for _ in range(luck.randint(9, 15)):
             line.append((int(x), int(y)))
-            if across:
-                x, y = x + way, y + luck.choice((0, 0, 0, 1, -1))
-            else:
-                x, y = x + luck.choice((0, 0, 0, 1, -1)), y + way
-        lines.append(line)
+            x, y = x + luck.choice((0, 0, 0, 1, -1)), y + way
+        splits.append(line)
+    ragged = [luck.uniform(-0.8, 0.8) for _ in range(CRACK * 2)]
     for stage in range(STAGES):
         part = (stage + 1) / STAGES
-        groove = np.zeros((CRACK, CRACK), bool)
-        for n, line in enumerate(lines):
-            begins = 0 if n < 2 else (n - 1) / len(lines)
-            for x, y in line[:int(round(len(line) * min(1, max(0, (part - begins) / 0.4))))]:
+        dark, fresh = np.zeros((CRACK, CRACK), bool), np.zeros((CRACK, CRACK), bool)
+        for n, line in enumerate(splits):
+            for x, y in line[:int(round(len(line) * min(1, max(0, (part - n * 0.09) / 0.45))))]:
                 if 0 <= x < CRACK and 0 <= y < CRACK:
-                    groove[y, x] = True
-        # In the middle the cut opens.
-        for y in range(CRACK):
-            for x in range(CRACK):
-                if abs(x - 16) / (2 + 8 * part) + abs(y - 15.5) / (0.4 + 2.4 * part) < 1:
-                    groove[y, x] = True
-        fresh = np.zeros_like(groove)
-        fresh[1:] |= groove[:-1]
-        fresh[:-1] |= groove[1:]
-        fresh &= ~groove & (np.random.default_rng(7).random(groove.shape) < 0.55)
+                    dark[y, x] = True
+        for x in range(CRACK):
+            open_to = 1 - abs(x - 15.5) / (3.5 + 8.5 * part)
+            if open_to <= 0:
+                continue
+            # It slopes in from above and is flat below, as an axe cuts.
+            top, low = 16 + (0.6 + 4.6 * part) * open_to ** 0.7 + ragged[x] * part, 15 - (0.3 + 2.2 * part) * open_to ** 0.5 + ragged[x + CRACK] * part * 0.6
+            for y in range(CRACK):
+                if low - 1 <= y <= top + 1:
+                    fresh[y, x] = low <= y <= top
+                    dark[y, x] = not fresh[y, x]
+            if part > 0.3 and open_to > 0.25:
+                dark[15, x], fresh[15, x] = True, False
         tile = sheet[:, stage * CRACK:(stage + 1) * CRACK]
-        tile[..., 0], tile[..., 1] = groove, fresh
+        tile[..., 0], tile[..., 1] = dark, fresh
     return sheet
 
 
