@@ -171,11 +171,11 @@ namespace Glubina
         /// <summary>Along the picture and up it.</summary>
         static Vector2 PlaceOn(int side, Vector3 at) => new Vector2(Mathf.Clamp(side < 2 ? at.z : at.x, 0.003f, 0.997f), Mathf.Clamp(side >> 1 == 1 ? at.z : at.y, 0.003f, 0.997f));
 
-        // Half a tile to a block, and nothing sinks in: the hollows are real.
+        // Half a tile to a block, and nothing sinks in: the hollows are real. The quarter more tells the shader so, for the pictures from afar have to be darkened there.
         static Halves Picture(int picture, int side, Vector2 place) => new Halves
         {
             X = Mathf.FloatToHalf(((picture & 1) + place.x) * 0.5f), Y = Mathf.FloatToHalf(((picture >> 1 & 1) + place.y) * 0.5f),
-            Z = Mathf.FloatToHalf(Mesher.SolidTiles + (picture >> 2) + (side >> 1) * WorldView.TilesAtMost), W = Mathf.FloatToHalf(8.5f)
+            Z = Mathf.FloatToHalf(Mesher.SolidTiles + (picture >> 2) + (side >> 1) * WorldView.TilesAtMost), W = Mathf.FloatToHalf(8.75f)
         };
 
         /// <summary>All blocks of a chunk that are made of parts. Any thread may put one together, but only the first one may show it.</summary>

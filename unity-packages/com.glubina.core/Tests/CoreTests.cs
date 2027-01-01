@@ -217,6 +217,18 @@ namespace Glubina.Core.Tests
                 Assert.That(far.Tiles.Count(t => t >= Mesher.SolidTiles), Is.EqualTo((4 + 3) * 4));
                 int picture = stone.Variant * 6 + 2;
                 Assert.That(far.Tiles, Does.Contain(Mesher.SolidTiles + (picture >> 2)));
+
+                // A few layers at a time give the same as all of them at once.
+                foreach ((MeshData whole, bool close) in new[] { (near, true), (far, false) })
+                {
+                    var pieces = new MeshData();
+                    for (int y = 0; y < World.ChunkSize; y += 4) Mesher.Build(world, light, new Cell(0, 0, 0), pieces, close, y, y + 4);
+                    Assert.That(pieces.Positions, Is.EqualTo(whole.Positions));
+                    Assert.That(pieces.Triangles, Is.EqualTo(whole.Triangles));
+                    Assert.That(pieces.Tiles, Is.EqualTo(whole.Tiles));
+                    Assert.That(pieces.Solids, Is.EqualTo(whole.Solids));
+                    Assert.That(pieces.Around, Is.EqualTo(whole.Around));
+                }
             }
             finally { Mesher.Use(Array.Empty<SolidModel>()); }
         }

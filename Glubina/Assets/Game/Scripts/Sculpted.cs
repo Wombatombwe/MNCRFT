@@ -66,6 +66,9 @@ namespace Glubina
             }
         }
 
+        /// <summary>Reads the file, which only the first thread may do.</summary>
+        public static void Prepare() => Gems();
+
         static Dictionary<int, List<Vector3>[]> Gems()
         {
             if (gems != null) return gems;

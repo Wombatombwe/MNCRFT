@@ -74,16 +74,17 @@ half3 GlubinaLight(Surface s, float4 positionCS)
 #if defined(GLUBINA_PLAIN)
     s.gloss = 0.0;
 #else
-    // Rain darkens what lies open and leaves puddles that mirror the sky.
+    // Rain darkens what lies open and leaves puddles that mirror the sky. What they lie on is still seen, and the walls of its hollows stay dry.
     half puddle = 0.0;
     UNITY_BRANCH
     if (_GlubinaWet.x > 0.01 && s.sky > 0.85 && s.through < 0.1)
     {
         half wet = _GlubinaWet.x * saturate(s.sky * 8.0 - 7.0);
-        puddle = wet * saturate(s.face.y * 4.0 - 3.0) * smoothstep(0.43, 0.49, GlubinaNoise(s.position * float3(0.45, 0.45, 0.45)) * 0.7 + GlubinaNoise(s.position * 1.9) * 0.3) * saturate(1.25 - s.occlusion * 0.25);
+        half level = saturate(dot(s.normal, s.face) * 2.0 - 1.0);
+        puddle = wet * level * saturate(s.face.y * 4.0 - 3.0) * smoothstep(0.56, 0.62, GlubinaNoise(s.position * float3(0.45, 0.45, 0.45)) * 0.7 + GlubinaNoise(s.position * 1.9) * 0.3) * saturate(1.25 - s.occlusion * 0.25);
         s.colour *= 1.0 - 0.42 * wet - 0.33 * puddle;
-        s.gloss = lerp(max(s.gloss, 0.55 * wet), 0.92, puddle);
-        s.normal = normalize(lerp(s.normal, s.face, puddle * 0.9));
+        s.gloss = lerp(max(s.gloss, 0.55 * wet * level), 0.92, puddle);
+        s.normal = normalize(lerp(s.normal, s.face, puddle * 0.6));
     }
 #endif
     half closed = 1.0;
@@ -106,7 +107,7 @@ half3 GlubinaLight(Surface s, float4 positionCS)
     if (puddle > 0.0)
     {
         half edge = pow(1.0 - saturate(dot(s.normal, toEye)), 3.0);
-        colour += GlubinaMirrored(s.position, reflect(-toEye, s.normal)) * (puddle * (0.34 + 0.66 * edge));
+        colour += GlubinaMirrored(s.position, reflect(-toEye, s.normal)) * (puddle * (0.1 + 0.9 * edge) * corner * corner);
     }
 #endif
 

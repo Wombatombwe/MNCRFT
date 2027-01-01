@@ -33,6 +33,9 @@ namespace Glubina
             return (luck & 0xffffff) / 16777216f;
         }
 
+        /// <summary>Whether the chunk that was looked at last has leaves. Only they are another from near.</summary>
+        public static bool Leafy { get; private set; }
+
         /// <summary>Collects the plants of a chunk. False when nothing grows there.</summary>
         /// <param name="near">Its leaves are put together from parts.</param>
         public static bool Grow(Run run, Cell chunk, bool near)
@@ -44,6 +47,7 @@ namespace Glubina
             Colours.Clear();
             Reaches.Clear();
             Corners.Clear();
+            Leafy = false;
             if (run.World.IsEmpty(chunk)) return false;
             sculpted = Settings.Now.Sculpted;
             const int size = World.ChunkSize;
@@ -58,6 +62,7 @@ namespace Glubina
                 Next();
                 Next();
                 if (sculpted) Hang(run, c, block, new Vector3(x + 0.5f, y + 0.5f, z + 0.5f));
+                if (Blocks.IsLeaves(block)) Leafy = true;
                 if (Blocks.IsLeaves(block)) Crown(run, c, block, new Vector3(x + 0.5f, y + 0.5f, z + 0.5f), near && sculpted);
                 else if (run.World.Get(c.Up) == Block.Air) Ground(run, c, block, new Vector3(x + 0.5f, y + 1f, z + 0.5f));
             }

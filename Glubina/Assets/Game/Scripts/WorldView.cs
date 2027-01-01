@@ -51,12 +51,15 @@ namespace Glubina
         readonly Vector4[] fires = new Vector4[Fires];
         readonly Dictionary<Cell, Mesh> cracked = new Dictionary<Cell, Mesh>();
         readonly MeshData data = new MeshData();
-        readonly List<Vector3> positions = new List<Vector3>();
-        readonly List<Vector3> normals = new List<Vector3>();
-        readonly List<Vector4> uvs = new List<Vector4>();
-        readonly List<Vector4> shades = new List<Vector4>();
-        readonly List<int> triangles = new List<int>();
-        readonly List<int> panes = new List<int>();
+        /// <summary>What a mesh is filled with. Any thread may lay it out, only the first one may put it into the mesh.</summary>
+        sealed class Laid
+        {
+            public readonly List<Vector3> Positions = new List<Vector3>(), Normals = new List<Vector3>();
+            public readonly List<Vector4> Uvs = new List<Vector4>(), Shades = new List<Vector4>();
+            public readonly List<int> Triangles = new List<int>(), Panes = new List<int>();
+        }
+
+        readonly Laid single = new Laid(), nothing = new Laid();
 
         Run run;
         readonly HashSet<Cell> shown = new HashSet<Cell>();
@@ -149,9 +152,8 @@ namespace Glubina
             refining?.Wait();
             stale = true;
             Mesher.Use(Solids.Models, !sculpted);
-            partsOf[data] = new Solids.Parts();
-            partsOf[refined] = new Solids.Parts();
-            foreach (MeshData shape in shapes) partsOf[shape] = new Solids.Parts();
+            foreach (MeshData shape in shapes.Concat(distantShapes).Append(data).Append(refined)) (partsOf[shape], laidOf[shape]) = (new Solids.Parts(), new Laid());
+            Sculpted.Prepare();
             // The land in the distance has these colours too.
             tileColours ??= new Color32[TilesAtMost];
             AverageTiles(tileColours, flat);
@@ -326,7 +328,7 @@ namespace Glubina
         void OnCame(int x, int z) => more = true;
 
         /// <summary>For tests: everything in sight is there and drawn.</summary>
-        internal bool Ready => !more && sortedFrom.HasValue && nextWanted >= wanted.Count && Lands.Settled && (!run.World.Endless || run.World.Streaming.Whole);
+        internal bool Ready => !more && sortedFrom.HasValue && nextWanted >= wanted.Count && distant.Count == 0 && bare.Count == 0 && Lands.Settled && (!run.World.Endless || run.World.Streaming.Whole);
 
         /// <summary>Without its neighbour the edge of a chunk cannot be drawn any more.</summary>
         void OnGoes(int cx, int cz)
@@ -343,6 +345,7 @@ namespace Glubina
         {
             const int size = World.ChunkSize;
             var here = new Cell(Mathf.FloorToInt(from.x / size), Mathf.FloorToInt(from.y / size), Mathf.FloorToInt(from.z / size));
+            if (partsWere != PartsFor) (partsWere, sortedFrom) = (PartsFor, null);
             if (!sortedFrom.HasValue || !sortedFrom.Value.Equals(here) || (more && Time.unscaledTime >= nextSort))
             {
                 more = false;
@@ -377,22 +380,75 @@ namespace Glubina
                 foreach (KeyValuePair<Cell, MeshRenderer> green in plants) green.Value.enabled = Away(green.Key, from) < PlantsSeen * 1.9f + size * 2;
             }
             watch.Restart();
-            while (nextWanted < wanted.Count)
+            while (true)
             {
-                if (wanted[nextWanted].away > AtOnce && watch.Elapsed.TotalMilliseconds > BuildMilliseconds) break;
+                bool due = nextWanted < wanted.Count && (Lands.Snap || wanted[nextWanted].away <= AtOnce);
+                // One more of those at hand does not wait, the others share what is left of the time.
+                if (watch.Elapsed.TotalMilliseconds > BuildMilliseconds && (!due || wanted[nextWanted].away > AtOnce)) break;
+                if (!due && distant.Count > 0)
+                {
+                    Advance();
+                    continue;
+                }
+                if (nextWanted >= wanted.Count) break;
                 // A few at once, each on its own thread: nothing changes the world while this one waits.
-                batch.Clear();
-                while (batch.Count < shapes.Length && nextWanted < wanted.Count)
+                List<Cell> some = due ? batch : distant;
+                some.Clear();
+                while (some.Count < shapes.Length && nextWanted < wanted.Count)
                 {
                     Cell chunk = wanted[nextWanted++].chunk;
                     if (chunks.ContainsKey(chunk) || !run.World.HasAround(chunk.X, chunk.Z)) continue;
                     if (run.World.IsEmpty(chunk)) Place(chunk, null);
-                    else batch.Add(chunk);
+                    else some.Add(chunk);
+                }
+                if (!due)
+                {
+                    (distantLayer, distantPlaced) = (0, 0);
+                    continue;
                 }
                 if (batch.Count > 1) Parallel.For(0, batch.Count, i => Shape(batch[i], shapes[i]));
                 else if (batch.Count == 1) Shape(batch[0], shapes[0]);
                 for (int i = 0; i < batch.Count; i++) Place(batch[i], shapes[i]);
             }
+            // At least one, or a slow machine would never have any grass.
+            bool any = false;
+            while (bare.Count > 0 && (!any || watch.Elapsed.TotalMilliseconds < BuildMilliseconds))
+            {
+                Cell chunk = bare.Dequeue();
+                if (!chunks.TryGetValue(chunk, out Mesh mesh) || !mesh) continue;
+                Grow(chunk);
+                any = true;
+            }
+        }
+
+        /// <summary>Chunks far off that are being built, a few layers of all of them at a time. Whole ones would hold up the picture.</summary>
+        readonly List<Cell> distant = new List<Cell>();
+        readonly MeshData[] distantShapes = { new MeshData(), new MeshData(), new MeshData(), new MeshData() };
+        const int LayersAtOnce = 4;
+        int distantLayer, distantPlaced;
+
+        void Advance()
+        {
+            if (distantLayer < World.ChunkSize)
+            {
+                int from = distantLayer, to = distantLayer += LayersAtOnce;
+                Parallel.For(0, distant.Count, i =>
+                {
+                    if (!run.World.HasAround(distant[i].X, distant[i].Z)) return;
+                    Mesher.Build(run.World, run.Light, distant[i], distantShapes[i], close.Contains(distant[i]), from, to);
+                    if (to == World.ChunkSize) Finish(distantShapes[i]);
+                });
+                return;
+            }
+            Cell chunk = distant[distantPlaced];
+            if (!chunks.ContainsKey(chunk) && run.World.HasAround(chunk.X, chunk.Z))
+            {
+                Place(chunk, distantShapes[distantPlaced], false);
+                bare.Enqueue(chunk);
+                // It may have come near since its first layer was read.
+                if (close.Contains(chunk)) later.Add(chunk);
+            }
+            if (++distantPlaced == distant.Count) distant.Clear();
         }
 
         /// <summary>Chunks whose blocks are put together from parts.</summary>
@@ -400,7 +456,10 @@ namespace Glubina
         readonly HashSet<Cell> closer = new HashSet<Cell>();
 
         // From the middle of a chunk. Its nearest corner may be fourteen metres closer.
-        static float PartsSeen => Settings.Now.Beauty == Beauty.High ? 23f : Settings.Now.Beauty == Beauty.Middle ? 16f : 0f;
+        static float PartsSeen => PartsFor ?? (Settings.Now.Beauty == Beauty.High ? 23f : Settings.Now.Beauty == Beauty.Middle ? 16f : 0f);
+        /// <summary>Tests look at the same place with parts everywhere and with none.</summary>
+        internal static float? PartsFor;
+        float? partsWere;
 
         /// <summary>Finds out which chunks are near enough to show the parts of their blocks, and has those drawn anew that were not or no longer are.</summary>
         void Approach(Vector3 from)
@@ -428,12 +487,19 @@ namespace Glubina
 
         /// <summary>What only has to be drawn with more parts or with fewer, one at a time.</summary>
         readonly List<Cell> later = new List<Cell>();
-        /// <summary>The one that is being put together right now. That takes too long for a single frame, so another thread does it.</summary>
+        /// <summary>The one that is being put together right now. That takes too long for a single frame: its cells are read a few layers in each, then another thread makes the parts.</summary>
         readonly MeshData refined = new MeshData();
+        /// <summary>A slow picture leaves more time in each frame, or blocks would stay flat for long.</summary>
+        float RefineMilliseconds => Lands.Snap ? BuildMilliseconds : Mathf.Clamp(Time.unscaledDeltaTime * 60f, 1f, 4f);
         Task refining;
         Cell refinedChunk;
+        /// <summary>The next layer to read, or none when it waits for the other thread or for work.</summary>
+        int? layer;
         /// <summary>Something else has been drawn there in the meantime.</summary>
         bool stale;
+
+        /// <summary>Whether all blocks near and far are drawn as they should be.</summary>
+        internal bool Refined => later.Count == 0 && refining == null && !layer.HasValue;
 
         void Refine(Vector3 from)
         {
@@ -442,22 +508,35 @@ namespace Glubina
                 if (!refining.IsCompleted) return;
                 refining.GetAwaiter().GetResult();
                 refining = null;
-                if (!stale) Place(refinedChunk, refined);
+                // Grass is the same from near and from afar, and takes the longest of all.
+                if (!stale) Place(refinedChunk, refined, leafy.Contains(refinedChunk));
                 return;
             }
-            if (later.Count == 0) return;
-            int next = 0;
-            for (int i = 1; i < later.Count; i++)
-                if (Away(later[i], from) < Away(later[next], from)) next = i;
-            Cell chunk = later[next];
-            later.RemoveAt(next);
-            if (!chunks.TryGetValue(chunk, out Mesh mesh) || !mesh || !run.World.HasAround(chunk.X, chunk.Z)) return;
+            watch.Restart();
+            if (!layer.HasValue)
+            {
+                if (later.Count == 0) return;
+                int next = 0;
+                for (int i = 1; i < later.Count; i++)
+                    if (Away(later[i], from) < Away(later[next], from)) next = i;
+                refinedChunk = later[next];
+                later.RemoveAt(next);
+                layer = 0;
+                stale = false;
+            }
+            if (stale || !chunks.TryGetValue(refinedChunk, out Mesh mesh) || !mesh || !run.World.HasAround(refinedChunk.X, refinedChunk.Z))
+            {
+                layer = null;
+                return;
+            }
             // The world may only be read here, the parts by anyone.
-            Mesher.Build(run.World, run.Light, chunk, refined, close.Contains(chunk));
-            refinedChunk = chunk;
-            stale = false;
-            Solids.Parts parts = partsOf[refined];
-            refining = Task.Run(() => parts.Make(refined));
+            int at = layer.Value;
+            do Mesher.Build(run.World, run.Light, refinedChunk, refined, close.Contains(refinedChunk), at, ++at);
+            while (at < World.ChunkSize && watch.Elapsed.TotalMilliseconds < RefineMilliseconds);
+            layer = at;
+            if (at < World.ChunkSize) return;
+            layer = null;
+            refining = Task.Run(() => Finish(refined));
         }
 
         /// <summary>Draws anew what has changed: at once when it is near, and a few at a time when it is further.</summary>
@@ -474,6 +553,8 @@ namespace Glubina
                 bool shown = chunks.ContainsKey(chunk);
                 if (shown && Away(chunk, from) > AtOnce && watch.Elapsed.TotalMilliseconds > BuildMilliseconds) continue;
                 dirty.Remove(chunk);
+                // Half of it has been read already: all over again.
+                if (!shown && distant.Contains(chunk)) (distantLayer, distantPlaced) = (0, 0);
                 if (!shown || !run.World.HasAround(chunk.X, chunk.Z)) continue;
                 batch.Add(chunk);
                 if (batch.Count == shapes.Length) Together();
@@ -527,6 +608,7 @@ namespace Glubina
             shown.Remove(chunk);
             if (run.World.Endless && IsAbove(chunk)) Lands.Cover(chunk.X, chunk.Z, false);
             Fluids.Drop(chunk);
+            leafy.Remove(chunk);
             if (!mesh) return;
             if (pieced.TryGetValue(chunk, out Mesh parts))
             {
@@ -545,12 +627,19 @@ namespace Glubina
 
         /// <summary>For each of the shapes the parts of its blocks, put together by the same thread.</summary>
         readonly Dictionary<MeshData, Solids.Parts> partsOf = new Dictionary<MeshData, Solids.Parts>();
+        readonly Dictionary<MeshData, Laid> laidOf = new Dictionary<MeshData, Laid>();
         readonly Dictionary<Cell, Mesh> pieced = new Dictionary<Cell, Mesh>();
 
         void Shape(Cell chunk, MeshData shape)
         {
             Mesher.Build(run.World, run.Light, chunk, shape, close.Contains(chunk));
+            Finish(shape);
+        }
+
+        void Finish(MeshData shape)
+        {
             partsOf[shape].Make(shape);
+            Lay(shape, laidOf[shape], true);
         }
 
         /// <summary>Shows the parts of the blocks of a chunk, or takes them away when there are none.</summary>
@@ -580,17 +669,18 @@ namespace Glubina
         }
 
         /// <summary>Puts what has been built into the scene. Null: there is nothing but air.</summary>
-        void Place(Cell chunk, MeshData shape)
+        /// <param name="green">What grows there has to be drawn anew too.</param>
+        void Place(Cell chunk, MeshData shape, bool green = true)
         {
             if (chunk.Equals(refinedChunk)) stale = true;
             chunks.TryGetValue(chunk, out Mesh mesh);
             if (!mesh && shape != null && shape.VertexCount + shape.Solids.Count > 0) mesh = AddChunk(chunk);
             if (mesh)
             {
-                bool panes = Fill(mesh, shape ?? data, true);
+                bool panes = Fill(mesh, shape != null ? laidOf[shape] : nothing);
                 Piece(chunk, shape != null ? partsOf[shape] : null);
                 holders[chunk].GetComponent<MeshRenderer>().sharedMaterials = panes ? paneLook : plainLook;
-                Grow(chunk);
+                if (green) Grow(chunk);
             }
             bool first = !chunks.ContainsKey(chunk);
             chunks[chunk] = mesh;
@@ -599,10 +689,17 @@ namespace Glubina
             if (first) Uncover(chunk);
         }
 
+        /// <summary>Chunks with leaves: they are drawn another way from near.</summary>
+        readonly HashSet<Cell> leafy = new HashSet<Cell>();
+        /// <summary>Chunks that have come far off and wait for their grass.</summary>
+        readonly Queue<Cell> bare = new Queue<Cell>();
+
         void Grow(Cell chunk)
         {
             if (Settings.Now.Beauty == Beauty.Low) return;
             bool any = Plants.Grow(run, chunk, close.Contains(chunk));
+            if (Plants.Leafy) leafy.Add(chunk);
+            else leafy.Remove(chunk);
             if (!plants.TryGetValue(chunk, out MeshRenderer green))
             {
                 if (!any) return;
@@ -632,20 +729,40 @@ namespace Glubina
         }
 
         /// <summary>True when a part of it is glass: that is a second piece of the mesh.</summary>
-        /// <param name="apart">The parts of blocks go into another mesh.</param>
-        bool Fill(Mesh mesh, MeshData data, bool apart = false)
+        bool Fill(Mesh mesh, MeshData data)
         {
-            positions.Clear();
-            normals.Clear();
-            uvs.Clear();
-            shades.Clear();
+            Lay(data, single, false);
+            return Fill(mesh, single);
+        }
+
+        static bool Fill(Mesh mesh, Laid from)
+        {
+            mesh.Clear();
+            mesh.SetVertices(from.Positions);
+            mesh.SetNormals(from.Normals);
+            mesh.SetUVs(0, from.Uvs);
+            mesh.SetUVs(1, from.Shades);
+            bool panes = from.Panes.Count > 0;
+            mesh.subMeshCount = panes ? 2 : 1;
+            mesh.SetTriangles(from.Triangles, 0);
+            if (panes) mesh.SetTriangles(from.Panes, 1);
+            return panes;
+        }
+
+        /// <param name="apart">The parts of blocks go into another mesh.</param>
+        void Lay(MeshData data, Laid to, bool apart)
+        {
+            to.Positions.Clear();
+            to.Normals.Clear();
+            to.Uvs.Clear();
+            to.Shades.Clear();
             for (int i = 0; i < data.VertexCount; i++)
             {
                 var at = new Vector3(data.Positions[i * 3], data.Positions[i * 3 + 1], data.Positions[i * 3 + 2]);
                 var normal = new Vector3(data.Normals[i * 3], data.Normals[i * 3 + 1], data.Normals[i * 3 + 2]);
-                positions.Add(at);
-                normals.Add(normal);
-                shades.Add(new Vector4(data.Shade[i * 3], data.Shade[i * 3 + 1], data.Shade[i * 3 + 2], data.Uvs[i * 2 + 1]));
+                to.Positions.Add(at);
+                to.Normals.Add(normal);
+                to.Shades.Add(new Vector4(data.Shade[i * 3], data.Shade[i * 3 + 1], data.Shade[i * 3 + 2], data.Uvs[i * 2 + 1]));
                 int tile = data.Tiles[i];
                 int side = data.Sides[i] & 7, flags = data.Sides[i] >> 3, axis = side < 2 ? 0 : side < 4 ? 1 : 2;
                 if (tile == (int)Block.Timber && axis == 1) tile = EndOfTimber;
@@ -654,28 +771,19 @@ namespace Glubina
                 float along = axis == 0 ? at.z : at.x, up = axis == 1 ? at.z : at.y;
                 // A shape has laid its picture out itself.
                 if (flags != 0) (along, up) = (data.Uvs[i * 2], data.Uvs[i * 2 + 1]);
-                uvs.Add(new Vector4(along * perMetre, up * perMetre, tile + axis * TilesAtMost, (sculpted && Sculpted.Cells(tile) ? perMetre + 2f : perMetre) + (flags >> 1) * 8f));
+                to.Uvs.Add(new Vector4(along * perMetre, up * perMetre, tile + axis * TilesAtMost, (sculpted && Sculpted.Cells(tile) ? perMetre + 2f : perMetre) + (flags >> 1) * 8f));
             }
-            triangles.Clear();
-            triangles.AddRange(data.Triangles);
-            if (sculpted) Sculpted.Set(data, positions, normals, uvs, shades, triangles);
+            to.Triangles.Clear();
+            to.Panes.Clear();
+            to.Panes.AddRange(data.Glass);
+            to.Triangles.AddRange(data.Triangles);
+            if (sculpted) Sculpted.Set(data, to.Positions, to.Normals, to.Uvs, to.Shades, to.Triangles);
             if (!apart && data.Solids.Count > 0)
             {
                 var parts = new Solids.Parts();
                 parts.Make(data);
-                parts.AddTo(positions, normals, uvs, shades, triangles);
+                parts.AddTo(to.Positions, to.Normals, to.Uvs, to.Shades, to.Triangles);
             }
-            mesh.Clear();
-            mesh.SetVertices(positions);
-            mesh.SetNormals(normals);
-            mesh.SetUVs(0, uvs);
-            mesh.SetUVs(1, shades);
-            panes.Clear();
-            panes.AddRange(data.Glass);
-            mesh.subMeshCount = panes.Count > 0 ? 2 : 1;
-            mesh.SetTriangles(triangles, 0);
-            if (panes.Count > 0) mesh.SetTriangles(panes, 1);
-            return panes.Count > 0;
         }
 
         /// <summary>One picture for one block; the others spread over two by two.</summary>

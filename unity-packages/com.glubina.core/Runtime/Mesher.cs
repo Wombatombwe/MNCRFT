@@ -181,13 +181,14 @@ namespace Glubina.Core
         /// <summary>
         /// Builds visible faces of one chunk. Torches, traps and sites are drawn as models, not here.
         /// Near ones have blocks put together from parts; further off these are plain faces with a picture of the parts.
+        /// Whoever has little time may have the layers from one up to another only, and the next ones added later.
         /// </summary>
-        public static void Build(World world, LightMap light, Cell chunk, MeshData mesh, bool near = false)
+        public static void Build(World world, LightMap light, Cell chunk, MeshData mesh, bool near = false, int from = 0, int to = World.ChunkSize)
         {
-            mesh.Clear();
+            if (from == 0) mesh.Clear();
             around ??= new Around();
             const int size = World.ChunkSize;
-            for (int y = 0; y < size; y++)
+            for (int y = from; y < to; y++)
             for (int z = 0; z < size; z++)
             for (int x = 0; x < size; x++)
             {
