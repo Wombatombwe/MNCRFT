@@ -104,6 +104,18 @@ namespace Glubina.Core
                 }
         }
 
+        /// <summary>Helps a planted tree on by an age, or to the end. It needs the same room as when it grows by itself.</summary>
+        internal Feeding Feed(Cell c, bool whole, float clock, Cell player)
+        {
+            TreeAge age = Trees.AgeAt(world, c);
+            if (!due.ContainsKey(c) || age == TreeAge.Grown) return Feeding.Grown;
+            TreeAge next = whole || age == TreeAge.Middle ? TreeAge.Grown : age + 1;
+            if (!Step(c, Trees.KindAt(world, c), next, player)) return Feeding.NoRoom;
+            if (next == TreeAge.Grown) due.Remove(c);
+            else due[c] = clock + Wait;
+            return Feeding.Fine;
+        }
+
         bool Step(Cell c, TreeKind kind, TreeAge next, Cell player)
         {
             foreach (var (step, _, _) in Trees.Cells(kind, next))

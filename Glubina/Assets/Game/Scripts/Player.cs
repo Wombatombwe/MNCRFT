@@ -169,8 +169,8 @@ namespace Glubina
         {
             Block held = run.Bag.Held;
             Arm? arm = run.Arm;
-            GameObject wood = view.Woods.Model(held);
-            string model = wood || Pieces.Has(held) ? "Piece" + (int)held : Pictures.Model(held), wanted = held == Block.Air ? "" : arm is Arm it ? $"Arm {it.Kind} {it.Ore} {it.Own}" : model ?? view.Style + held;
+            GameObject wood = view.Woods.Model(held) ?? view.Sown.Model(held);
+            string model = wood || Pieces.Has(held) ? "Piece" + (int)held + (held == Block.Bucket && run.BucketWater > 0 ? " full" : "") : Pictures.Model(held), wanted = held == Block.Air ? "" : arm is Arm it ? $"Arm {it.Kind} {it.Ore} {it.Own}" : model ?? view.Style + held;
             if (shownTool == wanted) return;
             shownTool = wanted;
             if (tool) Destroy(tool);
@@ -388,8 +388,10 @@ namespace Glubina
                 else if (play.Lands())
                 {
                     furrow = null;
+                    int seeds = Seeds();
                     if (run.Till(c))
                     {
+                        Find(seeds);
                         sounds.Play("dig_" + Sounds.Material(Block.Tilled), WorldView.Centre(c), 0.9f);
                         view.Burst(c.Up, Block.Dirt, 10);
                     }
@@ -571,9 +573,9 @@ namespace Glubina
             {
                 toMouth = 1f;
                 if (wanted.HasValue) thrust = 1f;
-                hud.Say(meal == Block.Stew ? "Горячая похлёбка: сытно, и раны затягиваются" : meal == Block.Berries ? "Ягоды" : meal == Block.Meat ? "Мясо с охоты: сытно" : "Сырой гриб. Из грибов и ягод у Горна выйдет похлёбка");
+                hud.Say(meal == Block.Stew ? "Горячая похлёбка: сытно, и раны затягиваются" : meal == Block.Berries ? "Ягоды" : meal == Block.Meat ? "Мясо с охоты: сытно" : Crops.FruitOf(meal.Value) is var fruit && fruit != CropKind.None ? Hud.Name(fruit) + ": прямо с грядки" : "Сырой гриб. Из грибов и ягод у Горна выйдет похлёбка");
             }
-            else hud.Say(run.Count(Block.Berries) + run.Count(Block.Mushroom) + run.Count(Block.Meat) + run.Count(Block.Stew) > 0 ? "Ты сыт" : "Нечего есть: ягоды растут на лугах, грибы в пещерах, а мясо даёт охота", 3f);
+            else hud.Say(run.HasFood ? "Ты сыт" : "Нечего есть: ягоды растут на лугах, грибы в пещерах, а мясо даёт охота", 3f);
         }
 
         void Blow(bool blowing, float seconds)
@@ -619,6 +621,7 @@ namespace Glubina
             }
             run.Facing = (along.x, along.z);
             bool felled = block == Block.Tree || Blocks.IsTree(block) && run.World.Get(Trees.Foot(run.World, hit)) == Block.Tree;
+            int seeds = Seeds();
             if (!run.Mine(hit, seconds, aim.Side)) return;
             // A falling tree has sounds of its own.
             if (felled) return;
@@ -627,6 +630,7 @@ namespace Glubina
             if (block == Block.Chest) hud.Say("В сундуке припасы: руда, факелы и опоры");
             else if (block == Block.Hearth) hud.Say("Горн в сумке. Поставь его там, где будет дом", 5f);
             else if (block == Block.BerryBush) hud.Say("Ягоды можно съесть: G", 3f);
+            else if (block != Block.Crop) Find(seeds);
         }
 
         /// <summary>The right button: puts down or eats what is in the hand.</summary>
@@ -635,7 +639,10 @@ namespace Glubina
             Block held = run.Bag.Held;
             if (held == Block.Air || run.Arm != null) return;
             bool food = Run.Meal(held).food > 0f;
-            if (held == Block.Cart)
+            CropKind sown = Crops.Sown(held);
+            if (held == Block.Bucket) Water();
+            else if (held == Block.Compost || held == Block.EtherFeed) Feed(held);
+            else if (held == Block.Cart)
             {
                 if (!found || siege.PutCart(hit, along.x, along.z)) return;
                 sounds.Play("deny", null, 0.5f);
@@ -646,18 +653,94 @@ namespace Glubina
                 thrust = 1f;
                 sounds.Play("place", WorldView.Centre(before));
                 if (Blocks.IsSapling(held)) hud.Say($"Посажено. Через {Hud.Days(Grove.DaysForAnAge)} подрастёт, через {Hud.Days(Grove.DaysForAnAge * 3f)} станет взрослым", 4f);
+                if (sown != CropKind.None) SaySown(sown);
                 if (held == Block.Hearth) hud.Say("Теперь твой дом здесь: сюда вернёт рог, здесь очнёшься после смерти", 6f);
             }
-            else if (food) Eat(held);
+            // Whoever aims at a field wants to sow and not to eat.
+            else if (food && !(sown != CropKind.None && found && (run.World.Get(hit) == Block.Tilled || run.World.Get(hit) == Block.Crop))) Eat(held);
             else if (Blocks.IsArmour(held)) Wear(held);
             else if (found)
             {
                 sounds.Play("deny", null, 0.5f);
                 if (run.Refused == Planting.NoSoil) hud.Say(Hud.Soil(Trees.KindOf(held)), 4f);
                 else if (run.Refused == Planting.TooClose) hud.Say($"Слишком близко к другому дереву ({Hud.Name(run.Neighbour).ToLowerInvariant()}): когда вырастут, им не хватит места. Отойди подальше", 5f);
+                else if (sown != CropKind.None) hud.Say(run.Unsown == Sowing.NotBelow ? "Здесь слишком светло: этот гриб растёт только под землёй" : run.Unsown == Sowing.NoField ? "Сеют на вспаханную землю: возьми мотыгу и нажми правую кнопку на траве или земле" : "Здесь уже что-то растёт", 4f);
                 else if (held == Block.Torch && run.World.Water(before) > 1) hud.Say("Под водой факел не горит");
                 else if (Blocks.IsItem(held)) hud.Say(Hud.Describe(held, run).title + ": " + Hud.Describe(held, run).text.ToLowerInvariant(), 3f);
             }
+        }
+
+        int Seeds()
+        {
+            int all = 0;
+            for (CropKind kind = (CropKind)1; (int)kind < Crops.Count; kind++) all += run.Count(Crops.Seed(kind));
+            return all;
+        }
+
+        /// <summary>Tells of seeds that lay in the ground.</summary>
+        void Find(int before)
+        {
+            if (Seeds() > before) hud.Say("В земле нашлось, что посеять: смотри в сумке", 4f);
+        }
+
+        void SaySown(CropKind kind)
+        {
+            CropInfo info = Crops.Info(kind);
+            bool early = !info.Below && (info.Seasons & siege.Season) == 0;
+            hud.Say(early ? $"Посеяно, но будет ждать своего сезона: {Hud.Name(kind).ToLowerInvariant()} растёт {Hud.When(kind)}"
+                : !Crops.IsWet(run.World, before.Down) ? "Посеяно. Полей из ведра: в сухой земле ничего не растёт" : $"Посеяно. Урожай через {Hud.Days(Fields.DaysForAStage * 2f)}", 5f);
+        }
+
+        /// <summary>The bucket: dips it into water, or waters a field from it.</summary>
+        void Water()
+        {
+            if (run.BucketWater < Run.BucketHolds && run.WaterAhead(eyes.x, eyes.y, eyes.z, along.x, along.y, along.z) is Cell pond && run.Scoop(pond))
+            {
+                thrust = 1f;
+                sounds.Play("splash", WorldView.Centre(pond), 0.6f);
+                hud.Say($"Ведро полное: хватит на {Run.BucketHolds} грядок", 3f);
+                return;
+            }
+            if (found && run.Pour(hit))
+            {
+                thrust = 1f;
+                sounds.Play("wade", WorldView.Centre(hit), 0.8f);
+                hud.Say(run.BucketWater > 0 ? $"Полито. Воды ещё на {run.BucketWater}" : "Полито. Ведро пустое", 2f);
+                return;
+            }
+            sounds.Play("deny", null, 0.5f);
+            bool field = found && run.World.Get(run.FieldOf(hit)) == Block.Tilled;
+            hud.Say(field && Crops.IsWet(run.World, run.FieldOf(hit)) ? "Земля ещё влажная" : run.BucketWater == 0 ? "Ведро пустое: зачерпни воду, нажав правую кнопку на воде" : "Поливают вспаханную землю", 3f);
+        }
+
+        void Feed(Block food)
+        {
+            Feeding came = found ? run.Feed(hit, food, body.Feet) : Feeding.NoPlant;
+            if (came == Feeding.Fine)
+            {
+                thrust = 1f;
+                sounds.Play("place", WorldView.Centre(hit));
+                view.Burst(before, Block.Leaves, 14);
+                hud.Say(food == Block.EtherFeed ? "Выросло!" : "Подросло", 2f);
+                return;
+            }
+            sounds.Play("deny", null, 0.5f);
+            hud.Say(came == Feeding.Grown ? "Здесь удобрение уже ни к чему" : came == Feeding.NoRoom ? "Дереву некуда расти: убери то, что мешает, и отойди от ствола" : "Удобряют грядки и посаженные деревья", 3f);
+        }
+
+        /// <summary>Gathers a ripe harvest without the plant being dug up.</summary>
+        internal bool Reap(Cell c)
+        {
+            CropKind kind = Crops.KindAt(run.World, c);
+            if (kind == CropKind.None) return false;
+            Block fruit = Crops.Fruit(kind), seed = Crops.Seed(kind);
+            int fruits = run.Count(fruit), seeds = run.Count(seed);
+            if (!run.Reap(c)) return false;
+            thrust = 1f;
+            sounds.Play("dig_soft", WorldView.Centre(c), 0.9f);
+            view.Burst(c, Block.Crop, 12);
+            hud.Say($"{Hud.Name(kind)} +{run.Count(fruit) - fruits}" + (seed != fruit ? $", {(kind == CropKind.Glowcap ? "споры" : "семена")} +{run.Count(seed) - seeds}" : "") + (Crops.Info(kind).Regrows ? ". Куст принесёт ещё" : ""), 3f);
+            return true;
         }
 
         /// <summary>Puts on the armour in the hand.</summary>

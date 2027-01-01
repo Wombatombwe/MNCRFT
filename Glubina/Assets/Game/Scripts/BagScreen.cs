@@ -20,7 +20,7 @@ namespace Glubina
         static readonly (string glyph, string name, Recipe[] recipes)[] Trades =
         {
             ("tools", "Снаряжение", new[] { Recipe.IronPick, Recipe.CrystalPick, Recipe.IronWeapon, Recipe.CrystalWeapon }),
-            ("home", "Свет и еда", new[] { Recipe.Torches, Recipe.LampOil, Recipe.Stew }),
+            ("home", "Свет, еда и поле", new[] { Recipe.Torches, Recipe.LampOil, Recipe.Stew, Recipe.Bucket, Recipe.Compost, Recipe.EtherFeed }),
             ("build", "Постройки", new[] { Recipe.Supports, Recipe.Planks, Recipe.Door, Recipe.Hatches, Recipe.Bricks, Recipe.Shingles, Recipe.Lamps }),
             ("traps", "Ловушки", new[] { Recipe.Spikes, Recipe.Kegs, Recipe.Turret }),
             ("machines", "Механизмы", new[] { Recipe.Lever, Recipe.Plates, Recipe.Cord, Recipe.Rails, Recipe.Cart, Recipe.Pump }),

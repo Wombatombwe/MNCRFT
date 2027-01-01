@@ -158,7 +158,7 @@ TILLED = "1d130c 33231a 4a3322 634731 7f5f43 9c7b59"
 FURROW = (2, 1, 0, 0, 0, 1, 2, 3)
 
 
-def tilled(variant=0):
+def tilled(variant=0, wet=False):
     """A field: four ridges and furrows that run through every block the same way, with clods, stones and straw between them."""
     block, stones = ReliefBlock("Block_TilledEarth", 31, variant), {}
     rows = np.array(FURROW * (C // len(FURROW)))
@@ -208,8 +208,13 @@ def tilled(variant=0):
                 p.nail(u, v, 2, "3a2416 5a3a22 8a5a30 b07a42 d09a58", 0.4)
             else:
                 p.fill((np.indices((C, C))[0] // 3 == u // 3) & (np.indices((C, C))[1] // 2 == v // 2), "48433d 625c54 7d766c 999184", 1.6 + p.rng.uniform(-0.6, 0.9, (C, C)))
+        if wet and side == 4:
+            # Soaked through: dark, with drops that shine in the furrows.
+            p.rgb *= np.array([0.5, 0.52, 0.6])
+            drops = (p.rng.random((C, C)) < 0.1) & (rows[None, :] >= 2)
+            p.rgb[drops] = shades("6f7f8c") * p.rng.uniform(0.8, 1.15, (int(drops.sum()), 1))
         p.light(sky=side < 4)
-        block.paint[side] = leaning(p.done(gloss=0.05), tilt)
+        block.paint[side] = leaning(p.done(gloss=0.5 if wet and side == 4 else 0.05), tilt)
     return block
 
 

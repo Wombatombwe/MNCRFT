@@ -150,15 +150,25 @@ namespace Glubina
     {
         const int Columns = 12, Rows = 11, Tools = 96;
         public const int Lamp = Tools + 24, Horn = Tools + 25;
+        /// <summary>The bucket with water in it. No thing has this number.</summary>
+        public const int FullBucket = Blocks.Kinds;
 
         public static Texture2D Sheet => Art.Load<Texture2D>(Settings.Now.Sculpted ? "Textures/items" : "Textures/items_old");
 
-        public static int Of(Block item, Run run, int better = 0) => item == Block.Pick ? (int)Arms.Of(ArmKind.Pick, Arms.OfTier(run.PickTier + better)) : item == Block.Weapon ? (int)Arms.Of(Arms.KindOf(run.Hero, run.Second), Arms.OfTier(run.WeaponTier + better)) : (int)item;
+        public static int Of(Block item, Run run, int better = 0) => item == Block.Pick ? (int)Arms.Of(ArmKind.Pick, Arms.OfTier(run.PickTier + better)) : item == Block.Weapon ? (int)Arms.Of(Arms.KindOf(run.Hero, run.Second), Arms.OfTier(run.WeaponTier + better)) : item == Block.Bucket && run.BucketWater > 0 ? FullBucket : (int)item;
 
         /// <summary>Shapes made of a stuff have a sheet of their own, see <see cref="Things"/>.</summary>
         public static void Put(RawImage image, int picture)
         {
-            if (picture >= (int)Block.Branch && picture < Blocks.Kinds)
+            if (picture >= Blocks.FirstCrop)
+            {
+                // All of the fields: tools/BlenderScripts/crops.py drew them. Harvests by their numbers, then seeds, then tools and food for plants.
+                int from = picture - Blocks.FirstCrop, cell = picture == FullBucket ? 65 : picture == (int)Block.Bucket ? 64 : from > 128 ? from - 63 : from >= 64 ? from - 32 : from;
+                image.texture = Art.Load<Texture2D>("Textures/crop_items");
+                image.uvRect = new Rect(cell % 8 / 8f, 1f - (cell / 8 + 1) / 9f, 1f / 8f, 1f / 9f);
+                return;
+            }
+            if (picture >= (int)Block.Branch)
             {
                 // The branch and the saplings: tools/BlenderScripts/tree_things.py drew them.
                 int at = picture - (int)Block.Branch;
@@ -223,7 +233,8 @@ namespace Glubina
             if (Blocks.IsArm(item)) return Ores[(int)Arms.OreOf(item)];
             if (Blocks.IsArmour(item)) return Mails[(int)Armours.MailOf(item)];
             if (Run.Meal(item).food > 0f) return new Color(0.5f, 0.85f, 0.3f, 0.3f);
-            if (Blocks.IsSapling(item)) return new Color(0.45f, 0.85f, 0.35f, 0.26f);
+            if (Blocks.IsSapling(item) || Crops.Sown(item) != CropKind.None || item == Block.Compost) return new Color(0.45f, 0.85f, 0.35f, 0.26f);
+            if (item == Block.EtherFeed) return new Color(1f, 0.6f, 0.15f, 0.4f);
             if (Blocks.IsWork(item)) return new Color(0.9f, 0.6f, 0.3f, 0.16f);
             if (Blocks.IsTrap(item)) return new Color(1f, 0.34f, 0.2f, 0.32f);
             if (Blocks.IsMachine(item) && !Blocks.Opens(item) || item == Block.Pump || item == Block.Cart) return new Color(0.45f, 0.62f, 1f, 0.3f);

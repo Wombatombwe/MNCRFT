@@ -84,7 +84,18 @@ namespace Glubina.Core
                 case Block.Mushroom: return (7f, 0f);
                 case Block.Stew: return (55f, 30f);
                 case Block.Meat: return (26f, 4f);
-                default: return (0f, 0f);
+                default: return (Crops.Info(Crops.FruitOf(item)).Food, 0f);
+            }
+        }
+
+        /// <summary>Whether there is anything to eat.</summary>
+        public bool HasFood
+        {
+            get
+            {
+                for (CropKind kind = (CropKind)1; (int)kind < Crops.Count; kind++)
+                    if (Count(Crops.Fruit(kind)) > 0) return true;
+                return Count(Block.Berries) + Count(Block.Mushroom) + Count(Block.Meat) + Count(Block.Stew) > 0;
             }
         }
 
@@ -102,7 +113,12 @@ namespace Glubina.Core
         public Block? Eat()
         {
             bool much = Food < 45f || Health < HealthLimit * 0.5f;
-            foreach (Block item in much ? new[] { Block.Stew, Block.Meat, Block.Berries, Block.Mushroom } : new[] { Block.Berries, Block.Meat, Block.Mushroom, Block.Stew })
+            foreach (Block item in much ? new[] { Block.Stew, Block.Meat } : new[] { Block.Berries, Block.Meat })
+                if (Eat(item)) return item;
+            // Of the fields: what the kitchen will not miss, never the last one that could be planted.
+            for (CropKind kind = (CropKind)1; (int)kind < Crops.Count; kind++)
+                if (Count(Crops.Fruit(kind)) > (Crops.Sown(Crops.Fruit(kind)) != CropKind.None ? 1 : 0) && Eat(Crops.Fruit(kind))) return Crops.Fruit(kind);
+            foreach (Block item in much ? new[] { Block.Berries, Block.Mushroom } : new[] { Block.Mushroom, Block.Stew })
                 if (Eat(item)) return item;
             return null;
         }
@@ -215,6 +231,7 @@ namespace Glubina.Core
                 Plant(c, now);
             };
             run.Planted += c => Grove.Add(c, Clock);
+            WatchFields();
             run.Broken += (c, block, blast) =>
             {
                 MakeNoise(Blocks.Info(block).Hardness * (blast ? 0.003f : 0.006f));
@@ -239,6 +256,7 @@ namespace Glubina.Core
             if (plantsIn > 0f) return;
             plantsIn = PlantsEvery;
             Grove.Grow(Clock, player.Feet);
+            Fields.Tick(Clock);
             for (int i = bushes.Count - 1; i >= 0; i--)
                 if (random.NextDouble() < PlantsEvery / BushTime) world.Set(bushes[i], Block.BerryBush);
             for (int i = mushrooms.Count - 1; i >= 0; i--)

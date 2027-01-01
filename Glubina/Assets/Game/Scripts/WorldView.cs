@@ -90,6 +90,7 @@ namespace Glubina
 
         /// <summary>The trees, each of one piece.</summary>
         internal TreesView Woods { get; private set; }
+        internal CropsView Sown { get; private set; }
         /// <summary>Plays a sound at a place; whoever shows the world gives it.</summary>
         internal Action<string, Vector3, float> Sound;
         /// <summary>Whether the land around a cell is there to be seen.</summary>
@@ -139,6 +140,9 @@ namespace Glubina
             Woods = new GameObject("Trees").AddComponent<TreesView>();
             Woods.transform.SetParent(transform, false);
             Woods.Show(run, this, (sound, at, loud) => Sound?.Invoke(sound, at, loud));
+            Sown = new GameObject("Crops").AddComponent<CropsView>();
+            Sown.transform.SetParent(transform, false);
+            Sown.Show(run, this);
             run.World.Came += OnCame;
             run.World.Goes += OnGoes;
             run.World.Changed += OnChanged;
@@ -990,7 +994,7 @@ namespace Glubina
             properties.SetVector(LocalId, new Vector4(sky, lamp, glow, cold));
             foreach (Renderer part in model.GetComponentsInChildren<Renderer>())
             {
-                if (Woods && Woods.IsLook(part.sharedMaterial)) TreesView.LightUp(properties, sky, lamp);
+                if (Woods && Woods.IsLook(part.sharedMaterial) || Sown && Sown.IsLook(part.sharedMaterial)) TreesView.LightUp(properties, sky, lamp);
                 else if ((part.sharedMaterial != pieceLook || !pieceLook) && !pieces.Painted(part.sharedMaterial)) part.sharedMaterial = colours;
                 part.shadowCastingMode = ShadowCastingMode.Off;
                 part.SetPropertyBlock(properties);
@@ -1000,7 +1004,7 @@ namespace Glubina
         public void Burst(Cell at, Block block, int count)
         {
             if (Blocks.IsSapling(block)) block = TreesView.LeavesOf(Trees.KindOf(block));
-            if (block == Block.Sapling || block == Block.Air) block = Block.Leaves;
+            if (block == Block.Sapling || block == Block.Crop || Crops.IsItem(block) || block == Block.Air) block = Block.Leaves;
             // Dust of a wall is lit from where the wall is open.
             int sky = run.Light.Sky(at), lamp = run.Light.Lamp(at);
             if (Blocks.IsOpaque(run.World.Get(at)))
@@ -1213,6 +1217,7 @@ namespace Glubina
             bool tree = target.HasValue && (Blocks.IsTree(run.World.Get(target.Value)) || run.World.Get(target.Value) == Block.Sapling);
             if (tree && progress > 0f) Woods.Shake(target.Value, progress, eyes);
             Woods.Draw(eyes, Time.deltaTime);
+            Sown.Draw(eyes);
             if (target.HasValue && progress > 0f && !tree)
                 DrawCrack(target.Value, Mathf.Min(CrackStages - 1, (int)(progress * CrackStages)), new Color(0f, 0f, 0f, 0.85f));
         }

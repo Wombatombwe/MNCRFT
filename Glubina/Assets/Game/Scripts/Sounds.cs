@@ -102,7 +102,7 @@ namespace Glubina
         /// <summary>Which family of dig and step sounds a block uses.</summary>
         public static string Material(Block block)
         {
-            if (Blocks.IsSapling(block)) return "soft";
+            if (Blocks.IsSapling(block) || block == Block.Crop || Crops.IsItem(block)) return "soft";
             if (Blocks.IsThing(block))
                 switch (Stuffs.Info(Blocks.StuffOf(block)).Kind)
                 {

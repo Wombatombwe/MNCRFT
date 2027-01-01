@@ -29,6 +29,7 @@ namespace Glubina
         Sounds sounds;
         Player player;
         Hud hud;
+        Seasons season;
         bool playing, warnedOil, warnedDark, warnedFood, toldGrowth, warnedLoud;
         bool toldGas, toldWater, toldSwim, toldShield, toldDuel, toldParry, wasUnder, warnedBreath, toldFlood;
         float strokeIn, laterIn;
@@ -645,6 +646,7 @@ namespace Glubina
                 case Block.Plate: return "Чует всех. E — только врагов";
                 case Block.FoePlate: return "Чует только врагов. E — всех";
                 case Block.Cord: return siege.IsLive(c) ? "По шнуру идёт сигнал" : "Сигнала нет";
+                case Block.Crop: return Hud.Plant(run.World, c, siege);
                 case Block.Rail: return signal == "" ? null : siege.IsLive(c) ? "Рельс гонит вагонетки" : "Рельс держит вагонетки до сигнала";
                 default: return null;
             }
@@ -727,6 +729,7 @@ namespace Glubina
                 if (helper != null) TalkTo(helper);
                 else if (Local() is Dweller local) TalkTo(local);
                 else if (Ride() is Cart cart) Use(cart);
+                else if (player.Target is Cell ripe && player.Reap(ripe)) return;
                 else if (player.Target is Cell thing && siege.Turn(thing)) return;
                 else if (siege.Helpers.Count > 0 && player.Target is Cell fire && run.World.Get(fire) == Block.Hearth) OpenStore("");
                 return;
@@ -1061,6 +1064,8 @@ namespace Glubina
             bool hungry = run.Food < Run.Hungry;
             if (hungry && !warnedFood) hud.Say(run.Food > 0f ? "Ты голоден. G — поесть: ягоды растут на лугах, грибы в пещерах" : "Ты умираешь от голода", 4f);
             warnedFood = hungry;
+            if (season != siege.Season && season != Seasons.None) hud.Say($"{Hud.Name(siege.Season)}. Она продлится {Hud.Days(Siege.DaysInSeason)}".Replace("Лето. Она", "Лето. Оно"), 5f);
+            season = siege.Season;
             if (!toldGrowth && player.Target is Cell seen && run.World.Get(seen) == Block.Growth)
             {
                 toldGrowth = true;

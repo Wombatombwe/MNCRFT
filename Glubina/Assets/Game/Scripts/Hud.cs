@@ -476,7 +476,7 @@ namespace Glubina
             wet.color = body.Submerged ? new Color(0.02f, 0.2f, 0.3f, 0.16f) : Color.clear;
             int left = Mathf.CeilToInt(siege.UntilSiege);
             day.text = siege.Attacked ? $"Орда {siege.Beaten + 1}{Sky(siege.Weather)}: осталось врагов {siege.Left}"
-                : $"День {siege.Day}{(siege.Night ? ", ночь" : "")}{Sky(siege.Weather)}. Орда через {left / 60}:{left % 60:00}" + (siege.SiegeWeather == Weather.Rain ? " в дождь" : siege.SiegeWeather == Weather.Fog ? " в туман" : siege.SiegeWeather == Weather.Snow ? " в снег" : "") + (siege.Keeper != null ? " (время замерло)" : "");
+                : $"День {siege.Day}, {Name(siege.Season).ToLowerInvariant()}{(siege.Night ? ", ночь" : "")}{Sky(siege.Weather)}. Орда через {left / 60}:{left % 60:00}" + (siege.SiegeWeather == Weather.Rain ? " в дождь" : siege.SiegeWeather == Weather.Fog ? " в туман" : siege.SiegeWeather == Weather.Snow ? " в снег" : "") + (siege.Keeper != null ? " (время замерло)" : "");
             if (siege.Training) day.text = "Арена";
             memory.text = Memory(siege);
             day.color = siege.Attacked || left < 60 ? Ui.Bad : Ui.Bright;
@@ -539,7 +539,7 @@ namespace Glubina
             special.Show(siege.SpecialReady, siege.SpecialRest, Ui.Gold, false, false, seconds);
             horn.Show(siege.Recalling > 0f ? siege.Recalling : 1f, 0f, Ui.Gold, siege.Recalling > 0f, false, seconds);
             lamp.Show(1f, 0f, Ui.Flame, run.LampOn, run.Oil <= 0f, seconds);
-            bool meals = run.Count(Block.Berries) + run.Count(Block.Mushroom) + run.Count(Block.Meat) + run.Count(Block.Stew) > 0;
+            bool meals = run.HasFood;
             meal.Show(1f, 0f, Ui.Leaf, meals && run.Food < Run.Hungry, !meals, seconds);
 
             Arm? arm = run.Arm;

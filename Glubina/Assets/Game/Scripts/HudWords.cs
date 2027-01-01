@@ -282,7 +282,7 @@ namespace Glubina
                 case Lesson.Walk: return ("Осмотрись", "Мышь — смотреть, WASD — идти, Пробел — прыжок, Shift — бег.\nПодсказки можно выключить: Esc, затем N.");
                 case Lesson.Dig: return ("Копай", Take(Block.Pick, "кирку", bag) + ", наведи прицел на землю и держи левую кнопку мыши. Всё выкопанное попадает в сумку: Tab.");
                 case Lesson.Food: return ("Найди еду", "На лугу растут кусты с красными ягодами. Держи левую кнопку, чтобы собрать, и нажми G, когда проголодаешься. Куст потом даст новые.\nСытый герой понемногу лечится сам.");
-                case Lesson.Torch: return ("Поставь факел", Take(Block.Torch, "факелы", bag) + " и щёлкни правой кнопкой по земле. Факелы светят всегда, а масло в лампе кончается.\nЕщё факелы делают в сумке, раздел «Свет и еда»: нужны корень и уголь.");
+                case Lesson.Torch: return ("Поставь факел", Take(Block.Torch, "факелы", bag) + " и щёлкни правой кнопкой по земле. Факелы светят всегда, а масло в лампе кончается.\nЕщё факелы делают в сумке, раздел «Свет, еда и поле»: нужны корень и уголь.");
                 case Lesson.Descend: return ("Спускайся", "Копай вниз ступеньками, а не колодцем: по ним легко вернуться, и не упадёшь в пещеру.");
                 case Lesson.Support: return ("Закрепи ход", Take(Block.Support, "опоры", bag) + " и поставь одну в своём ходе правой кнопкой.\nГлубина живая: ходы без факелов, опор и досок со временем зарастают.");
                 case Lesson.Iron: return ("Найди железо", "Рыжие точки в камне, глубже 20 м. Ещё нужен корень: он темнее земли и похож на дерево.\nПещеры и старые шахты сберегут время.");
@@ -308,9 +308,10 @@ namespace Glubina
             if (Blocks.IsArmour(item)) return (PieceNames[(int)Armours.MailOf(item)][(int)Armours.SlotOf(item)], $"Защита +{Armours.Guard(item)}%\nВесь набор: {Lower(Boon(Armours.MailOf(item)))}");
             if (Blocks.IsThing(item)) return (Shape(Blocks.Base(item)).title + " " + From(Blocks.StuffOf(item)), Shape(Blocks.Base(item)).text);
             if (Blocks.IsSapling(item)) return Sapling(Trees.KindOf(item));
+            if (Crops.IsItem(item)) return Field(item, run);
             switch (item)
             {
-                case Block.Branch: return ("Ветка", "Остаётся от молодых деревьев, одна и та же от любого. Пока просто лежит в сумке");
+                case Block.Branch: return ("Ветка", "Остаётся от молодых деревьев, одна и та же от любого. Из веток и земли выходит компост");
                 case Block.Sand: return ("Песок", "Из песка с углём выходит стекло");
                 case Block.Sandstone: return ("Песчаник", "Тёплый камень пустыни. Из него делают песчаный кирпич");
                 case Block.Clay: return ("Обожжённая глина", "Рыжая и крепкая");
@@ -356,7 +357,7 @@ namespace Glubina
                 case Block.Support: return ("Опора", "Ход с опорами не зарастает");
                 case Block.Torch: return ("Факел", "Светит всегда и отгоняет теневиков. Ход рядом с ним не зарастает");
                 case Block.Dirt: return ("Земля", "Быстро ставится, быстро ломается");
-                case Block.Tilled: return ("Вспаханная земля", "Готова под посев. Пашут мотыгой");
+                case Block.Tilled: return ("Вспаханная земля", "Готова под посев. Пашут мотыгой, поливают из ведра. Влажная темнее сухой");
                 case Block.Stone: return ("Камень", "Крепкая стена. Идёт на рычаги и плиты");
                 case Block.Gravel: return ("Гравий", "Сойдёт, чтобы засыпать яму");
                 case Block.Rubble: return ("Щебень", "Сойдёт, чтобы засыпать яму");
@@ -483,13 +484,14 @@ namespace Glubina
 
         /// <summary>What the mouse does with a thing in the hand.</summary>
         public static string Use(Block item) =>
-            Arms.IsTool(item) ? "Левая кнопка — копать" : Arms.IsWeapon(item) ? "Левая кнопка — бить" : item == Block.Mushroom ? "Правая кнопка — посадить или съесть"
+            Arms.IsTool(item) ? "Левая кнопка — копать" : Arms.IsWeapon(item) ? "Левая кнопка — бить" : item == Block.Mushroom || Crops.Sown(item) != CropKind.None && Crops.FruitOf(item) != CropKind.None ? "Правая кнопка — посадить или съесть"
+            : Crops.Sown(item) != CropKind.None ? "Правая кнопка — посеять" : item == Block.Bucket ? "Правая кнопка — зачерпнуть или полить" : item == Block.Compost || item == Block.EtherFeed ? "Правая кнопка — удобрить"
             : Blocks.IsSapling(item) ? "Правая кнопка — посадить" : Blocks.IsArmour(item) ? "Правая кнопка — надеть"
             : Run.Meal(item).food > 0f ? "Правая кнопка — съесть" : Blocks.IsItem(item) && item != Block.Cart || item == Block.Heart || item == Block.Vault ? "" : "Правая кнопка — поставить";
 
         public static string Kind(Block item) =>
             Arms.IsTool(item) ? "Инструмент" : Arms.IsWeapon(item) ? "Оружие" : Blocks.IsArmour(item) ? "Броня" : Run.Meal(item).food > 0f ? "Еда" : Blocks.IsTrap(item) ? "Ловушка"
-            : Blocks.IsMachine(item) || item == Block.Pump || item == Block.Cart ? "Механизм" : item == Block.Hearth || item == Block.Heart ? "Особое" : Blocks.IsSapling(item) ? "Саженец" : Bag.IsStuff(item) ? "Припас" : "Постройка";
+            : Blocks.IsMachine(item) || item == Block.Pump || item == Block.Cart ? "Механизм" : item == Block.Hearth || item == Block.Heart ? "Особое" : Blocks.IsSapling(item) ? "Саженец" : Crops.FruitOf(item) == CropKind.None && Crops.Sown(item) != CropKind.None ? "Семена" : item == Block.Bucket ? "Инструмент" : item == Block.Compost || item == Block.EtherFeed ? "Удобрение" : Bag.IsStuff(item) ? "Припас" : "Постройка";
 
         static readonly string[][] PieceNames =
         {
@@ -519,6 +521,55 @@ namespace Glubina
             if ((int)kind >= TreeNames.Length) return ("", "");
             int room = Mathf.CeilToInt(Trees.Info(kind).Wide);
             return ("Саженец " + TreeNames[(int)kind].of, $"{Soil(kind)}. За {Days(Grove.DaysForAnAge * 3f)} вырастет. Взрослому нужно {room} {Plural(room, "блок", "блока", "блоков")} вокруг: другое дерево рядом не даст посадить, а под крышей он не растёт");
+        }
+
+        /// <summary>A crop by name, of it, its seeds, and a word on the plant.</summary>
+        static readonly (string name, string of, string seeds, string text)[] CropNames =
+        {
+            ("Растение", "", "", ""),
+            ("Морковь", "моркови", "", "Её сажают саму: из одной выйдет четыре"),
+            ("Пшеница", "пшеницы", "Семена пшеницы", "Сырое зерно почти не насыщает, зато пригодится на кухне"),
+            ("Помидор", "помидора", "Семена помидора", "Куст остаётся после сбора и плодоносит снова"),
+            ("Светящийся гриб", "светящегося гриба", "Споры светящегося гриба", "Растёт только в темноте под землёй: на вспаханной земле или на грибнице, которую поливать не надо")
+        };
+
+        public static string Name(CropKind kind) => CropNames[(int)kind].name;
+
+        public static string Name(Seasons season) => season == Seasons.Spring ? "Весна" : season == Seasons.Summer ? "Лето" : season == Seasons.Autumn ? "Осень" : "Зима";
+
+        /// <summary>When a crop grows: "весной и летом".</summary>
+        public static string When(CropKind kind)
+        {
+            CropInfo info = Crops.Info(kind);
+            if (info.Below || info.Seasons == Seasons.All) return "круглый год";
+            var words = new System.Collections.Generic.List<string>();
+            if ((info.Seasons & Seasons.Spring) != 0) words.Add("весной");
+            if ((info.Seasons & Seasons.Summer) != 0) words.Add("летом");
+            if ((info.Seasons & Seasons.Autumn) != 0) words.Add("осенью");
+            if ((info.Seasons & Seasons.Winter) != 0) words.Add("зимой");
+            return words.Count < 2 ? string.Concat(words) : string.Join(", ", words.GetRange(0, words.Count - 1)) + " и " + words[words.Count - 1];
+        }
+
+        static (string title, string text) Field(Block item, Run run)
+        {
+            if (item == Block.Bucket) return ("Ведро", run.BucketWater > 0 ? $"Воды ещё на {run.BucketWater} {Plural(run.BucketWater, "грядку", "грядки", "грядок")}. Политая земля влажная {Days(Fields.DaysWet)}" : $"Пустое. Зачерпни воду, её хватит на {Run.BucketHolds} грядок");
+            if (item == Block.Compost) return ("Компост", "Растение или посаженное дерево сразу переходит на следующую стадию, в любой сезон");
+            if (item == Block.EtherFeed) return ("Эфирное удобрение", "Растение или посаженное дерево вырастает сразу целиком, в любой сезон");
+            CropKind sown = Crops.Sown(item), kind = sown != CropKind.None ? sown : Crops.FruitOf(item);
+            var (name, _, seeds, text) = CropNames[(int)kind];
+            string sowing = $"Растёт {When(kind)}, созреет за {Days(Fields.DaysForAStage * 2f)} во влажной земле";
+            if (Crops.FruitOf(item) == CropKind.None) return (seeds, sowing + ". " + text);
+            return (name, sown != CropKind.None ? sowing + ". " + text : text);
+        }
+
+        /// <summary>What a plant in the field is waiting for.</summary>
+        public static string Plant(World world, Cell c, Siege siege)
+        {
+            CropKind kind = Crops.KindAt(world, c);
+            if (Crops.IsRipe(world, c)) return $"E — собрать: {Name(kind).ToLowerInvariant()}";
+            string left = $"{Name(kind)}: до урожая {Days(Mathf.Ceil(siege.Fields.Left(c) * 2f) / 2f)}";
+            CropInfo info = Crops.Info(kind);
+            return !info.Below && (info.Seasons & siege.Season) == 0 ? left + $". Ждёт своего сезона: растёт {When(kind)}" : !Crops.IsWet(world, c.Down) ? left + ". Земля сухая: полей" : left;
         }
 
         /// <summary>Days of the game in words.</summary>

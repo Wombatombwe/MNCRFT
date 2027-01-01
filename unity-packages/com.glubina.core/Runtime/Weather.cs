@@ -57,8 +57,8 @@ namespace Glubina.Core
             if (world.Endless)
             {
                 Biome land = world.Land.BiomeAt(player.Feet.X, player.Feet.Z);
-                dry = land == Biome.Desert || land == Biome.Canyon;
-                cold = land == Biome.Snow || land == Biome.Taiga || land == Biome.Peaks;
+                dry = IsDry(land);
+                cold = IsCold(land);
             }
             if (Weather == Weather.Rain)
             {
