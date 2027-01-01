@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEngine;
@@ -13,8 +14,11 @@ namespace Glubina.Project.Editor
     {
         const string ArtFolder = "Assets/_Project/Art/", BlocksFolder = "/Models/Blocks/";
         static readonly string[] NormalMaps = { "_Normal", "_Bump" };
-        /// <summary>Whole words, so "Prune" is no run; "Walking" and "walk01" are walks.</summary>
-        static readonly Regex Loops = new Regex("(?:^|[^a-z])(?:idle|walk|walking|run|running|strafe|strafing)(?![a-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        /// <summary>The words of a name: "HeroWalk", "hero_walk01" and "Hero|Walk" all have a walk, "Prune" has no run.</summary>
+        static readonly Regex Words = new Regex("[A-Z]+(?![a-z])|[A-Z]?[a-z]+", RegexOptions.CultureInvariant);
+        static readonly HashSet<string> Loops = new HashSet<string> { "idle", "walk", "walking", "run", "running", "strafe", "strafing" };
+        /// <summary>A clip that leads from one to another, or is over at some time, does not go round.</summary>
+        static readonly HashSet<string> Once = new HashSet<string> { "start", "stop", "begin", "end", "to", "attack", "jump", "hit", "die", "death", "stagger" };
 
         bool IsOurs => assetPath.StartsWith(ArtFolder, StringComparison.Ordinal) && !assetPath.Contains(BlocksFolder);
 
@@ -55,13 +59,24 @@ namespace Glubina.Project.Editor
         {
             if (!IsOurs) return;
             var importer = (ModelImporter)assetImporter;
-            // Always from the file itself: clips stored by an earlier import would hide what was changed in Blender.
+            // Always from the file itself: clips stored by an earlier import would hide
+            // what was changed in Blender. Clips are cut there, not by hand in Unity.
             ModelImporterClipAnimation[] clips = importer.defaultClipAnimations;
             if (clips.Length == 0) return;
             foreach (ModelImporterClipAnimation clip in clips) clip.loopTime = GoesRound(clip.name);
             importer.clipAnimations = clips;
         }
 
-        internal static bool GoesRound(string clip) => Loops.IsMatch(clip);
+        internal static bool GoesRound(string clip)
+        {
+            bool loops = false;
+            foreach (Match word in Words.Matches(clip))
+            {
+                string lower = word.Value.ToLowerInvariant();
+                if (Once.Contains(lower)) return false;
+                loops |= Loops.Contains(lower);
+            }
+            return loops;
+        }
     }
 }

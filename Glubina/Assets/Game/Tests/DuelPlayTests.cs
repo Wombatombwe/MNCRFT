@@ -56,6 +56,8 @@ namespace Glubina.Tests
                     for (int i = 0; i < 20; i++) yield return null;
                     float went = new Vector2(game.Player.Body.X - x, game.Player.Body.Z - z).magnitude;
                     Check(Mathf.Abs(went - Duels.RollLength) < 0.35f, $"a roll is {Duels.RollLength} long: {went:0.00}");
+                    Vector2 wanted = way == Key.W ? Vector2.up : way == Key.D ? Vector2.right : Vector2.down;
+                    Check(Vector2.Angle(wanted, new Vector2(game.Player.Body.X - x, game.Player.Body.Z - z)) < 10f, $"a roll with {way} goes the right way");
                     Check(rolled, $"roll {sight} {way}: went {game.Player.Body.X - x:0.0}, {game.Player.Body.Z - z:0.0}; stamina {had:0} to {siege.Stamina:0}");
                 }
 
