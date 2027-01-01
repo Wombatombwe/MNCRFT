@@ -23,7 +23,7 @@ namespace Glubina.Project.Editor
         bool IsOurs => assetPath.StartsWith(ArtFolder, StringComparison.Ordinal) && !assetPath.Contains(BlocksFolder);
 
         /// <summary>Raise this after changing the rules below, so existing files are imported again.</summary>
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
         /// <summary>After the general rules of the folder: what is set here counts.</summary>
         public override int GetPostprocessOrder() => 10;
 
