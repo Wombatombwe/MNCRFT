@@ -1,4 +1,5 @@
 using System;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEngine;
 
@@ -11,8 +12,9 @@ namespace Glubina.Project.Editor
     sealed class VoxelAssetPostprocessor : AssetPostprocessor
     {
         const string ArtFolder = "Assets/_Project/Art/", BlocksFolder = "/Models/Blocks/";
-        static readonly string[] NormalMaps = { "_Normal", "_Bump" }, Loops = { "idle", "walk", "run", "strafe" };
-        static readonly char[] Gaps = { '_', '|', ' ', '-', '.' };
+        static readonly string[] NormalMaps = { "_Normal", "_Bump" };
+        /// <summary>Whole words, so "Prune" is no run; "Walking" and "walk01" are walks.</summary>
+        static readonly Regex Loops = new Regex("(?:^|[^a-z])(?:idle|walk|walking|run|running|strafe|strafing)(?![a-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         bool IsOurs => assetPath.StartsWith(ArtFolder, StringComparison.Ordinal) && !assetPath.Contains(BlocksFolder);
 
@@ -53,14 +55,13 @@ namespace Glubina.Project.Editor
         {
             if (!IsOurs) return;
             var importer = (ModelImporter)assetImporter;
-            // Clips that were cut by hand keep their cuts.
-            ModelImporterClipAnimation[] clips = importer.clipAnimations.Length > 0 ? importer.clipAnimations : importer.defaultClipAnimations;
+            // Always from the file itself: clips stored by an earlier import would hide what was changed in Blender.
+            ModelImporterClipAnimation[] clips = importer.defaultClipAnimations;
             if (clips.Length == 0) return;
             foreach (ModelImporterClipAnimation clip in clips) clip.loopTime = GoesRound(clip.name);
             importer.clipAnimations = clips;
         }
 
-        /// <summary>By whole words, so "Prune" is no run.</summary>
-        internal static bool GoesRound(string clip) => Array.Exists(clip.ToLowerInvariant().Split(Gaps), word => Array.IndexOf(Loops, word) >= 0);
+        internal static bool GoesRound(string clip) => Loops.IsMatch(clip);
     }
 }

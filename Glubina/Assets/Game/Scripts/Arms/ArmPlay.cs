@@ -58,6 +58,7 @@ namespace Glubina
                 if (Motion != null) now = from = Motion.Still(Motion.Ready);
             }
             arm = next;
+            guard = push = 0f;
             Rise = 1f;
             since = 0f;
         }
