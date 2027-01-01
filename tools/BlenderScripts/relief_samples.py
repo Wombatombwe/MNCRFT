@@ -1,4 +1,4 @@
-"""Mossy masonry and the iron crate of the standard 32x32 v2.2: checks, FBX and pictures for the pull request.
+"""The blocks of relief_blocks.py and relief_machines.py, after the standard 32x32 v2.2: checks, FBX and pictures for the pull request.
 
 Usage: blender -b --python-exit-code 1 -P tools/BlenderScripts/relief_samples.py -- MODELS_DIR PREVIEWS_DIR
 """
@@ -13,7 +13,8 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-from relief_blocks import C, crate, mossy_masonry
+from relief_blocks import C, crate, mossy_masonry, slate
+from relief_machines import core, steel, vent
 from voxel_block import clear_scene, export
 
 MOST = 1500
@@ -78,7 +79,7 @@ def main(models, previews):
     clear_scene()
     Path(previews).mkdir(parents=True, exist_ok=True)
     studio()
-    for make, many in ((mossy_masonry, 3), (crate, 1)):
+    for make, many in ((mossy_masonry, 3), (crate, 1), (slate, 3), (steel, 1), (core, 1), (vent, 1)):
         looks = []
         for look in range(many):
             block = make(look)

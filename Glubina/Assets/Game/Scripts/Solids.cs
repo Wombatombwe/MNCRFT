@@ -47,16 +47,22 @@ namespace Glubina
         /// <summary>The first tile with leaves, the first after them, and the first after those that are as green as the land.</summary>
         public static Vector4 Leaves { get; private set; }
 
-        /// <summary>The tiles with blocks in the cube style: the first of each block, and the first after it. As many as Blocks.shader takes.</summary>
+        /// <summary>The tiles with blocks in the cube style: the first of each row of them, and the first after it. As many as Blocks.shader takes.</summary>
         public static Vector4[] Cubes()
         {
-            var found = new Vector4[8];
-            int many = 0;
+            var ranges = new List<Vector4>();
             for (int i = 0; i < Models.Length; i++)
+                if (pieces[i][0].Length > 0 && pieces[i][0][0].Facing >= 0)
+                    ranges.Add(new Vector4(Mesher.SolidTiles + (models[i].Picture >> 2), Mesher.SolidTiles + (models[i].Picture + models[i].Variants * 6 + 3 >> 2)));
+            ranges.Sort((a, b) => a.x.CompareTo(b.x));
+            var found = new Vector4[8];
+            int last = -1;
+            foreach (Vector4 range in ranges)
             {
-                if (pieces[i][0].Length == 0 || pieces[i][0][0].Facing < 0) continue;
-                if (many == found.Length) throw new InvalidOperationException("Blocks.shader takes no more blocks in the cube style");
-                found[many++] = new Vector4(Mesher.SolidTiles + (models[i].Picture >> 2), Mesher.SolidTiles + (models[i].Picture + models[i].Variants * 6 + 3 >> 2));
+                // Blocks whose pictures follow one another take one place together.
+                if (last >= 0 && range.x <= found[last].y) found[last].y = Mathf.Max(found[last].y, range.y);
+                else if (++last < found.Length) found[last] = range;
+                else throw new InvalidOperationException("Blocks.shader takes no more blocks in the cube style");
             }
             return found;
         }

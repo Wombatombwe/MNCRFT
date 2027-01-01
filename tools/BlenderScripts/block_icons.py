@@ -14,12 +14,12 @@ import numpy as np
 from mathutils import Vector
 
 from cube_blocks import planks, stone, turf
-from relief_blocks import crate, mossy_masonry
+from relief_blocks import crate, mossy_masonry, slate
 from voxel_block import clear_scene
 
 SIZE, ACROSS = 160, 12
-ICONS = {1: turf, 3: stone, 29: planks, 81: mossy_masonry, 86: crate}
-RELIEF = (81, 86)
+ICONS = {1: turf, 3: stone, 29: planks, 9: slate, 81: mossy_masonry, 86: crate}
+RELIEF = (9, 81, 86)
 
 
 def main(resources):

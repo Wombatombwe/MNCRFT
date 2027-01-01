@@ -18,9 +18,9 @@ namespace Glubina.Tests
             Settings.Now.graphic = (int)Beauty.High;
             Settings.Now.Apply(Camera.main);
             game.View.Adjust();
-            Block[] kinds = { Block.Stone, Block.Planks, Block.Grass, Block.Boiler, Block.MossBricks, Block.Crate };
+            Block[] kinds = { Block.Stone, Block.Planks, Block.Grass, Block.Boiler, Block.MossBricks, Block.Crate, Block.Slate, Block.Pipes, Block.SteelLamp, Block.Fan };
             foreach (Block kind in kinds) Assert.That(Solids.Models.Any(m => m.Block == kind), $"{kind} has parts");
-            Cell yard = Yard(24, 24);
+            Cell yard = Yard(34, 24);
             for (int i = 0; i < kinds.Length; i++)
             {
                 World.Set(yard + new Cell(i * 3, 0, 3), kinds[i]);
@@ -43,7 +43,8 @@ namespace Glubina.Tests
             yield return new WaitForSeconds(1f);
             yield return Shot("263_cubes_wall");
             // The blocks of the standard 32x32: from a corner, as on the picture they are made after, and as walls.
-            foreach ((Cell stand, float yaw, string name) in new[] { (new Cell(14, 1, 1), -45f, "266_mossy_bricks"), (new Cell(13, 1, 1), 45f, "267_crate") })
+            foreach ((Cell stand, float yaw, string name) in new[] { (new Cell(14, 1, 1), -45f, "266_mossy_bricks"), (new Cell(13, 1, 1), 45f, "267_crate"),
+                (new Cell(16, 1, 1), 45f, "269_slate"), (new Cell(19, 1, 1), 45f, "270_pipes"), (new Cell(22, 1, 1), 45f, "271_ether_core"), (new Cell(25, 1, 1), 45f, "272_vent") })
             {
                 World.Set(yard + stand + new Cell(0, -1, 0), Block.Stone);
                 game.Player.Stand(yard + stand, yaw, 32f);
@@ -54,6 +55,9 @@ namespace Glubina.Tests
             game.Player.Stand(yard + new Cell(13, 0, 4), 0f, 0f);
             yield return new WaitForSeconds(1f);
             yield return Shot("268_relief_walls");
+            game.Player.Stand(yard + new Cell(22, 0, 1), 0f, 0f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot("273_relief_walls");
             // Among blocks in the former style.
             var random = new System.Random(3);
             Block[] others = { Block.Dirt, Block.Bricks, Block.Timber, Block.Gears };
