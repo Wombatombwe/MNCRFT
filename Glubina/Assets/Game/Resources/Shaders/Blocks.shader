@@ -36,6 +36,8 @@ Shader "Glubina/Blocks"
             #define TILES 512.0
             // Mesher.SolidTiles
             #define SOLID_TILES 128.0
+            // How deep the lowest places of a relief lie, in metres, as cube_blocks_to_game.py counts them.
+            #define HOLLOW 0.12
             #define TILE_TEXELS 512.0
 
             // Tiles with blocks in the cube style, the first and the first after them. Their texels have hard edges.
@@ -169,6 +171,7 @@ Shader "Glubina/Blocks"
 #endif
                 uv = Pick(uv, axis, cells);
 
+                bool cube = false;
                 // Four sides of a block of parts share a tile. From afar they must not run into one another.
                 if (tile >= SOLID_TILES)
                 {
@@ -179,7 +182,6 @@ Shader "Glubina/Blocks"
                     float2 low = floor(uv * 2.0) * 0.5;
                     uv = clamp(uv, low + wide, low + 0.5 - wide);
                     // Close by, a texel of the picture is blended with the next only where the two meet within one point of the screen.
-                    bool cube = false;
                     for (int n = 0; n < 8; n++) cube = cube || tile >= _GlubinaCubes[n].x && tile < _GlubinaCubes[n].y;
                     if (cube)
                     {
@@ -257,7 +259,23 @@ Shader "Glubina/Blocks"
                 s.gloss = relief.z;
                 s.sky = i.shade.x;
                 s.lamp = i.shade.y;
-                s.occlusion = i.shade.z * lerp(0.72, 1.0, relief.a);
+                half low = lerp(0.72, 1.0, relief.a);
+#if !defined(GLUBINA_PLAIN)
+                // From afar such a block is a flat picture. One would see the wall behind a hollow there, so it is drawn, or it would spring up when one comes near.
+                UNITY_BRANCH
+                if (cube && perMetre < 0.6 && relief.a < 0.97)
+                {
+                    float3 look = toEye / away;
+                    float2 sight = float2(dot(look, right), dot(look, up));
+                    float2 quarter = floor(uv * 2.0) * 0.5;
+                    float2 behind = clamp(uv - sight * ((1.0 - relief.a) * HOLLOW * 0.5 / max(dot(look, face), 0.15)), quarter + 0.008, quarter + 0.492);
+                    half wall = saturate((SAMPLE_TEXTURE2D_ARRAY_GRAD(_Reliefs, sampler_Reliefs, behind, base, dx, dy).a - relief.a) * 12.0);
+                    float3 outward = abs(sight.x) > abs(sight.y) ? right * sign(sight.x) : up * sign(sight.y);
+                    s.normal = normalize(lerp(s.normal, outward, wall));
+                    low *= 1.0 - 0.5 * wall;
+                }
+#endif
+                s.occlusion = i.shade.z * low;
                 s.through = leaves ? 0.35 : 0.0;
                 half3 light = GlubinaLight(s, i.positionCS);
                 light += colour.rgb * (glow * 2.4 * (0.85 + 0.15 * sin(_Time.y * 1.7 + patch * 9.0)));
