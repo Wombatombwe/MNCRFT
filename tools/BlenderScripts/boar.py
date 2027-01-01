@@ -245,7 +245,7 @@ CLIPS = dict(Idle=idle, Walk=walk, Run=run, Feed=feed, Paw=paw, Attack_1=gore, H
 
 if __name__ == "__main__":
     beast = Beast("Boar", BONES, boar(), solve, CLIPS, {"Idle", "Walk", "Run", "Feed"}, rolls=("Die",))
-    beast.build(128, 4200, (-0.5, -1.0, 0), (0.5, 1.15, 1.2))
+    beast.build(128, (-0.5, -1.0, 0), (0.5, 1.15, 1.2))
     wide, far = beast.wide(["Spine", "Neck"]), beast.reach("Attack_1", GORE[0])
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {wide:.2f} m wide, gores {far:.2f} m ahead")
     assert DRAFT or wide >= 0.65

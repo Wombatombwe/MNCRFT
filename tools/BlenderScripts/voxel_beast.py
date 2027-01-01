@@ -43,6 +43,102 @@ def blend(a, b, t):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
 
+def most(longest, heavy=False):
+    """How many triangles a creature may have, by its longest side in metres. Broad ones of stone get more: they have twice the skin."""
+    assert longest <= 10, "whoever is longer is put together from parts, each with a limit of its own"
+    if heavy and 1.2 < longest < 3:
+        return 7000
+    return next(many for size, many in ((0.7, 1000), (1.2, 2000), (3, 4500), (5, 12000), (10, 25000)) if longest <= size)
+
+
+def hewn(m, bones, wide=9, high=8, out=0.22, into=0.2, chips=0.3, tone=0.16, keep=None, wild=False):
+    """Rough stones in the sides of smooth bodies: some stand out by a voxel, some lie deeper, corners are broken off, and dark
+    joints are painted between them. Keep tells of places (by distance from the middle, height, depth) that stay as they are. Wild rock has
+    broken joints that do not line up; else it was laid by masons."""
+    def luck(*n):
+        return math.sin(sum(v * k for v, k in zip(n, (12.9898, 78.233, 37.719, 9.131)))) * 43758.5453 % 1
+    for number, bone in enumerate(bones):
+        cells, out_there, gone, painted = m.cells[bone], {}, set(), {}
+        for c, paint in cells.items():
+            x, y, z = max(c[0], -1 - c[0]), c[1], c[2]
+            if isinstance(paint, str) or keep and keep(x, y, z):
+                continue
+            sides = [n for n in ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)) if (c[0] + n[0], y, z + n[2]) not in cells]
+            if not sides:
+                continue
+            row, up = divmod(y + number * 3, high)
+            across = {n: n[0] != 0 for n in sides}
+            if len(set(across.values())) == 2 and luck(row, number, sides[0][2] + sides[-1][2], x // 6) < chips and 1 < up < 2 + high * 0.6:
+                gone.add(c)
+                continue
+            n = sides[0]
+            way = 0 if across[n] else n[2]
+            column, along = divmod((z + 64 if across[n] else x) + (int(wide * luck(row, number, 5)) if wild else wide // 2 if row % 2 else 0), wide)
+            chance = luck(row, column, way, number)
+            if (up == 0 or along == 0) and not (wild and luck(row, column, way, up == 0, number) < 0.55):
+                painted[c] = blend(paint, (0.03, 0.03, 0.04), 0.5)
+                continue
+            shade = (luck(column, row, number, way) - 0.5) * 2 * tone
+            shade += 0.14 if up == high - 1 else 0.0
+            painted[c] = blend(paint, (0.9, 0.88, 0.84) if shade > 0 else (0.03, 0.03, 0.04), abs(shade))
+            if chance < out:
+                beyond = (c[0] + n[0], y, z + n[2])
+                if beyond not in cells and len(sides) == 1:
+                    out_there[beyond] = painted[c]
+            elif chance > 1 - into and (c[0] - n[0], y, z - n[2]) in cells and len(sides) == 1:
+                gone.add(c)
+        cells.update(painted)
+        for c in gone:
+            for n in ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)):
+                back = (c[0] + n[0], c[1], c[2] + n[2])
+                if back in cells and back not in painted and not isinstance(cells[back], str):
+                    cells[back] = blend(cells[c], (0.03, 0.03, 0.04), 0.2)
+        for c in gone:
+            del cells[c]
+        for c, paint in out_there.items():
+            m.put(bone, c, paint)
+
+
+FAR_FROM = 2000
+
+
+def from_afar(m, least=(4, 2, 1)):
+    """The same body of voxels twice as large, for who is seen from far away. What shines is kept first, as it is seen furthest."""
+    far = Model(m.name + "_Far", m.paints, max(64, m.size // 2))
+    far.still, far.deep, far.loose, far.sparing, far.waste = m.still, (m.deep + 1) // 2, m.loose, True, 0.5
+    far.frames = {bone: tuple(v // 2 for v in at) for bone, at in m.frames.items()}
+    for bone, cells in m.cells.items():
+        whole = {}
+        for (x, y, z), paint in cells.items():
+            bare = any((x + a, y + b, z + c) not in cells for a, b, c in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)))
+            whole.setdefault((x // 2, y // 2, z // 2), []).append((paint, bare))
+        # Thin bodies, such as wings, are kept though they fill less than half.
+        made = {}
+        for few in least:
+            made = {c: paints for c, paints in whole.items() if len(paints) >= few}
+            if len(made) * 8 > 0.6 * len(cells):
+                break
+        for c, paints in made.items():
+            seen = [paint for paint, bare in paints if bare] or [paints[0][0]]
+            shining = [p for p in seen if isinstance(p, str) and m.paints.at(p, c, 0)[1] == 0]
+            seen = shining if len(shining) * 2 >= len(seen) else seen
+            named = [p for p in seen if isinstance(p, str)]
+            if len(named) * 2 >= len(seen):
+                paint = max(set(named), key=lambda p: (named.count(p), p))
+            else:
+                plain = [p for p in seen if not isinstance(p, str)]
+                paint = tuple(round(sum(v) / len(plain), 2) for v in zip(*plain))
+            far.put(bone, c, paint)
+    thing = far.build(bones=True)
+    for v in thing.data.vertices:
+        v.co *= 2
+    thing.data.update()
+    for v in thing.data.vertices:
+        assert len(v.groups) == 1 and abs(v.groups[0].weight - 1) < 1e-6 and all(abs(k / VOXEL - round(k / VOXEL)) < 1e-3 for k in v.co)
+    assert far.triangles < 0.6 * m.triangles, f"{far.name}: {far.triangles} triangles of {m.triangles}"
+    return far
+
+
 class Fur:
     """Tufts that lie over one another like tiles, each a step higher at its end, where its corners are cut off."""
 
@@ -128,12 +224,12 @@ def track(keys, frame):
 class Beast:
     """Bones, a model and a way to turn a pose into turns of bones. A kind of body says how in solve(pose)."""
 
-    def __init__(self, name, bones, model, solve, clips, loops, rolls=(), flies=(), digs=()):
+    def __init__(self, name, bones, model, solve, clips, loops, rolls=(), flies=(), digs=(), heavy=False):
         """Clips in rolls are laid on the ground whatever the pose; those in flies need not touch it, those in digs lie in it."""
         self.name, self.bones, self.model, self.solve, self.clips, self.loops, self.rolls = name, bones, model, solve, clips, loops, rolls
         self.at = {bone: Vector(p) for bone, p, _ in bones}
         self.parent = {bone: parent for bone, _, parent in bones}
-        self.lows, self.flies, self.digs = {}, flies, digs
+        self.lows, self.flies, self.digs, self.heavy = {}, flies, digs, heavy
 
     def joints(self, turns, places):
         """Where every joint comes."""
@@ -173,7 +269,7 @@ class Beast:
             places[first] = places.get(first, Vector()) + Vector((0, lift, 0))
         return turns, places
 
-    def build(self, size, most, low, high):
+    def build(self, size, low, high):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.context.scene.render.fps = FPS
         self.rig = Rig(self.name + "Rig", self.bones)
@@ -184,7 +280,8 @@ class Beast:
         m.save(ART)
         if DRAFT:
             print(f"{self.name}: {m.triangles} triangles,", ", ".join(f"{part} {many}" for part, many in self.parts().items()))
-        count = m.check(99999 if DRAFT else most, low, high)
+        limit = most(max(m.thing.dimensions), self.heavy)
+        count = m.check(99999 if DRAFT else limit, low, high)
         self.solid = {}
         for bone, cells in m.cells.items():
             # Outer corners only would do, but all of them are cheap.
@@ -194,8 +291,16 @@ class Beast:
         empty = [b for b in self.at if b != "Root" and "Socket" not in b and b not in self.solid]
         assert not empty, f"bones without a body: {empty}"
         assert len(self.bones) <= 32, f"{len(self.bones)} bones"
-        print(f"{self.name}: {count} triangles of {most}, {len(self.bones)} bones, picture used {m.used:.0%}")
+        print(f"{self.name}: {count} triangles of {limit}, {len(self.bones)} bones, picture used {m.used:.0%}")
         self.rig.wear(m)
+        self.far = None
+        if count > FAR_FROM:
+            self.far = from_afar(m)
+            self.far.save(ART)
+            self.rig.wear(self.far)
+            self.far.thing.hide_render = "--far" not in sys.argv
+            m.thing.hide_render = "--far" in sys.argv
+            print(f"{self.name} from afar: {self.far.triangles} triangles, picture of {self.far.size} used {self.far.used:.0%}")
         self.animate()
         self.check_bones()
 
@@ -302,9 +407,11 @@ class Beast:
         wanted = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--show=")]
         if not DRAFT or "--export" in sys.argv:
             bpy.context.scene.frame_set(0)
-            export([self.rig.thing, self.model.thing], os.path.join(ART, self.name + ".fbx"), True)
+            export([self.rig.thing, self.model.thing] + ([self.far.thing] if self.far else []), os.path.join(ART, self.name + ".fbx"), True)
+            if "--plain" in sys.argv:
+                return
         light()
-        for look in self.model.thing.data.materials:
+        for look in [*self.model.thing.data.materials, *(self.far.thing.data.materials if self.far else ())]:
             look.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 2.5
         bpy.data.objects["Lamp"].data.energy *= 0.8
         if DRAFT:

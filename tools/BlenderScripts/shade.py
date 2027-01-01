@@ -154,7 +154,7 @@ CLIPS = dict(Idle=idle, Run=run, Attack_1=slash, Hit=hit, Stagger=stagger, Die=d
 
 if __name__ == "__main__":
     beast = Beast("Shade", BONES, shade(), solve, CLIPS, {"Idle", "Run"}, rolls=("Die",), flies=("Idle", "Run", "Attack_1", "Hit", "Stagger"))
-    beast.build(128, 4200, (-0.6, -0.6, -0.05), (0.6, 0.5, 1.7))
+    beast.build(128, (-0.6, -0.6, -0.05), (0.6, 0.5, 1.7))
     far = beast.reach("Attack_1", SLASH[0])
     print(f"   is {beast.wide(['Spine']):.2f} m wide, slashes {far:.2f} m ahead")
     assert DRAFT or abs(far - 1.5) < 0.4

@@ -62,6 +62,6 @@ def salamander():
 
 if __name__ == "__main__":
     beast = Beast("Salamander", BONES, salamander(), solver(BONES, ROWS, THIGH, SHIN), clips(), {"Idle", "Walk", "Run"}, rolls=("Die",))
-    beast.build(128, 2500, (-0.5, -0.65, -0.25), (0.5, 1.05, 0.55))
+    beast.build(128, (-0.5, -0.65, -0.25), (0.5, 1.05, 0.55))
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {beast.wide(['Body']):.2f} m wide")
     beast.finish("salamander", [("Idle", 0, "f"), ("Idle", 20, "b"), ("Idle", 55, "c"), ("Walk", 5, "u"), ("Run", 2, "u"), ("Run", 6, "q"), ("Hit", 3, "q"), ("Die", 26, "q")], (0, 0, 0.14), 0.9, 50)

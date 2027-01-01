@@ -114,7 +114,7 @@ CLIPS = dict(Idle=idle, Walk=lambda: going(READY, WALK, 3.5, 5.5, 14, 0.7, 4, 6,
 
 if __name__ == "__main__":
     beast = Beast("Shardling", BONES, shardling(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",))
-    beast.build(128, 4200, (-0.7, -0.7, -0.05), (0.7, 0.5, 1.7))
+    beast.build(128, (-0.7, -0.7, -0.05), (0.7, 0.5, 1.7))
     far = beast.reach("Attack_1", STAB[0])
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {beast.wide(['Spine', 'Arm_L', 'Arm_R']):.2f} m wide, stabs {far:.2f} m ahead")
     assert DRAFT or abs(far - 1.6) < 0.4

@@ -89,6 +89,6 @@ CLIPS = dict(Idle=lambda: (72, idle), Feed=lambda: (48, feed), Walk=lambda: goin
 
 if __name__ == "__main__":
     beast = Beast("Crab", BONES, crab(), solve, CLIPS, {"Idle", "Feed", "Walk", "Run"}, rolls=("Die",))
-    beast.build(128, 3000, (-0.7, -0.8, -0.35), (0.7, 0.6, 0.9))
+    beast.build(128, (-0.7, -0.8, -0.35), (0.7, 0.6, 0.9))
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {beast.wide(['Body']):.2f} m wide")
     beast.finish("crab", [("Idle", 0, "f"), ("Idle", 30, "b"), ("Feed", 12, "q"), ("Walk", 4, "q"), ("Run", 2, "l"), ("Run", 6, "u"), ("Hit", 3, "q"), ("Die", 28, "q")], (0, 0, 0.3), 1.05, 54)

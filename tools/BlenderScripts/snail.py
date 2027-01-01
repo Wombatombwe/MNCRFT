@@ -127,6 +127,6 @@ CLIPS = dict(Idle=lambda: (96, idle), Feed=lambda: (72, feed), Walk=lambda: glid
 
 if __name__ == "__main__":
     beast = Beast("Snail", BONES, snail(), solve, CLIPS, {"Idle", "Feed", "Walk"}, rolls=("Die",))
-    beast.build(128, 3500, (-0.45, -0.7, -0.05), (0.45, 0.7, 1.1))
+    beast.build(128, (-0.45, -0.7, -0.05), (0.45, 0.7, 1.1))
     print(f"   is {beast.wide(['Shell']):.2f} m wide")
     beast.finish("snail", [("Idle", 0, "f"), ("Idle", 30, "b"), ("Feed", 12, "l"), ("Walk", 12, "l"), ("Walk", 36, "l"), ("Hit", 3, "q"), ("Hit", 10, "q"), ("Die", 26, "q")], (0, 0, 0.42), 1.0, 54)

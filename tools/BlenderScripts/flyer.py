@@ -211,6 +211,6 @@ CLIPS = dict(Idle=idle, Run=fly, Dive=dive, Attack_1=bite, Hit=hit, Stagger=stag
 
 if __name__ == "__main__":
     beast = Beast("Flyer", BONES, flyer(), solve, CLIPS, {"Idle", "Run", "Dive"}, rolls=("Die",), flies=("Idle", "Run", "Dive", "Attack_1", "Hit", "Stagger"))
-    beast.build(128, 4200, (-1.15, -0.65, 0), (1.15, 0.6, 1.0))
+    beast.build(128, (-1.15, -0.65, 0), (1.15, 0.6, 1.0))
     print(f"   is {beast.wide(['Body']):.2f} m wide, {beast.wide(['Tip_L', 'Tip_R']):.2f} m from tip to tip")
     beast.finish("flyer", [("Idle", 0, "f"), ("Idle", 4, "q"), ("Run", 1, "l"), ("Run", 5, "q"), ("Dive", 0, "l"), ("Attack_1", 5, "q"), ("Stagger", 16, "q"), ("Die", 24, "q")], (0, 0, 0.45), 1.05, 46)

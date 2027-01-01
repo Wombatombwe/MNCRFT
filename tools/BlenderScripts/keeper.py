@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from two_legs import falling, frame, going, idling, mix, plus, poses, ready, reeling, sided, solver, speed, struck, wave  # noqa: E402, F401
-from voxel_beast import DRAFT, SIDES, Beast, Coat, blend, hull, mirrored  # noqa: E402
+from voxel_beast import DRAFT, SIDES, Beast, Coat, blend, hewn, hull, mirrored  # noqa: E402
 from voxel_character import Model  # noqa: E402
 
 DARK, ROCK, LIGHT = (0.15, 0.13, 0.19), (0.29, 0.265, 0.35), (0.46, 0.43, 0.52)
@@ -86,6 +86,12 @@ def body(m):
     m.box("Spine", -11, 59, 19, 11, 61, 21, "iron")
     for x, y in ((-14, 59), (12, 59), (-1, 46), (-1, 72)):
         m.box("Spine", x, y, 22, x + 2, y + 2, 24, "brass_light")
+    # A collar of plates, and chains that hang from the grate to the belt.
+    for x in range(-24, 24, 8):
+        m.box("Spine", x, 78, 12 if abs(x + 4) < 16 else 8, x + 7, 83, 20 if abs(x + 4) < 16 else 15, "brass_dark" if (x // 8) % 2 else "brass")
+    for s in (1, -1):
+        for i in range(5):
+            m.box("Spine", *sided(s, 15 + i, 56 - 3 * i, 20 - i // 2, 17 + i + i % 2, 59 - 3 * i, 22 - i // 2), "iron" if i % 2 else "brass_dark")
     # Plates, and two chimneys for the heat of the heart.
     m.box("Spine", -18, 46, -23, 18, 74, -17, blend(ROCK, LIGHT, 0.35))
     for x in (-15, 8):
@@ -113,16 +119,31 @@ def head(m):
             m.box("Head", *sided(s, x0, y0, z0, x1, y1, z1), what)
     m.box("Head", -3, 78, 30, 3, 88, 35, blend(ROCK, LIGHT, 0.4))
     m.box("Head", -12, 74, 10, 12, 76, 28, "mouth")
-    # The crown.
-    for x in range(-14, 14):
-        for z in range(4, 32):
-            if x in (-14, -13, 12, 13) or z in (4, 5, 30, 31):
-                for y in range(94, 99 + (3 if (x + 14) % 9 < 4 and z > 5 or z % 9 < 4 and abs(x) > 11 else 0)):
-                    m.put("Head", (x, y, z), metal((x, y, z)))
-    m.box("Head", -2, 99, 29, 2, 105, 32, "brass_light")
-    m.box("Head", -2, 95, 31, 2, 100, 33, "ruby")
+    # The crown: a band with two rims, a tooth in every corner and between.
+    for x in range(-15, 15):
+        for z in range(3, 33):
+            ax = max(x, -1 - x)
+            if ax > 12 or z < 5 or z > 30:
+                m.box("Head", x, 93, z, x + 1, 99, z + 1, "brass_dark")
+            if ax > 12 or z < 5 or z > 30:
+                rim = ax == 14 or z in (3, 32)
+                m.box("Head", x, 94, z, x + 1, 95, z + 1, "brass_light" if rim else "brass")
+                m.box("Head", x, 95, z, x + 1, 99, z + 1, "brass")
+                m.box("Head", x, 99, z, x + 1, 100, z + 1, "brass_light" if rim else "brass")
     for s in (1, -1):
-        m.box("Head", *sided(s, 8, 95, 31, 11, 98, 33), "amber")
+        for x0, z0, x1, z1, high in ((11, 29, 15, 33, 105), (11, 3, 15, 7, 105), (12, 15, 15, 20, 107), (5, 30, 9, 33, 103), (4, 3, 8, 6, 103)):
+            m.box("Head", *sided(s, x0, 99, z0, x1, high - 2, z1), "brass")
+            m.box("Head", *sided(s, x0 + 1, high - 2, z0 + 1, x1 - 1, high, z1 - 1), "brass_light")
+        m.box("Head", *sided(s, 14, 96, 16, 16, 98, 19), "amber")
+    m.box("Head", -4, 99, 30, 4, 103, 33, "brass")
+    m.box("Head", -2, 103, 30, 2, 108, 33, "brass_light")
+    m.box("Head", -2, 95, 32, 2, 101, 34, "ruby")
+    for s in (1, -1):
+        m.box("Head", *sided(s, 8, 95, 32, 11, 98, 34), "amber")
+        # Folds of a long life, and a ring of brass on every horn.
+        m.box("Head", *sided(s, 3, 90, 33, 12, 91, 34), blend(ROCK, LIGHT, 0.9))
+        m.box("Head", *sided(s, 21, 95, 11, 30, 98, 19), "brass")
+        m.box("Head", *sided(s, 13, 78, 14, 15, 86, 24), blend(ROCK, DARK, 0.2))
     stone(m, "Jaw", [(66, 20, 11, 10), (70, 20, 14, 13), (76, 20, 15, 13.5)], 0.35)
     m.box("Jaw", -12, 75, 10, 12, 76, 30, "mouth")
     mirrored(m, "Jaw", 8, 75, 31, 12, 84, 35, "bone")
@@ -155,6 +176,25 @@ def limbs(m):
         stone(m, f"Shin_{name}", [(6, 0, 10, 10), (15, 0, 10.5, 10.5), (21, 0, 8, 8)], 0.15, s * 13, crack=lambda c: 8 < c[1] < 15 and c[2] > 7 and abs(abs(c[0] + 0.5) - 13 - 3 * ((c[1] // 2) % 2)) < 1)
         m.box(f"Shin_{name}", *sided(s, 2, 15, -12, 24, 19, 12), "brass")
         m.box(f"Shin_{name}", *sided(s, 9, 14, 11, 17, 21, 14), "brass_light")
+        # Rivets on every band, claws of brass on the knuckles, a boss on the knee, signs of fire on the shoulder.
+        for k in (24, 33, 42):
+            m.box(f"Arm_{name}", *sided(s, k, 77, 15, k + 3, 79, 17), "brass_light")
+            m.box(f"Arm_{name}", *sided(s, k, 77, -17, k + 3, 79, -15), "brass_light")
+        for z in (-11, 8):
+            m.box(f"Arm_{name}", *sided(s, 49, 77, z, 51, 79, z + 3), "brass_light")
+            m.box(f"Forearm_{name}", *sided(s, 47, 41, z, 49, 44, z + 3), "brass_light")
+        for k in (23, 42):
+            m.box(f"Forearm_{name}", *sided(s, k, 41, 13, k + 3, 44, 15), "brass_light")
+        m.box(f"Forearm_{name}", *sided(s, 19, 26, -16, 51, 29, 16), "brass_dark")
+        for i, z in enumerate((-10, -1, 8)):
+            m.box(f"Forearm_{name}", *sided(s, 47, 9, z, 50, 15, z + 6), "brass")
+            m.box(f"Forearm_{name}", *sided(s, 49, 10, z + 1, 52, 14, z + 5), "brass_light")
+        for dy, row in enumerate(("..x..", ".x.x.", "x.x.x", ".x.x.", "..x..", "..x..")):
+            for dx, mark in enumerate(row):
+                if mark == "x":
+                    m.box(f"Arm_{name}", *sided(s, 31 + 2 * dx, 74 - 2 * dy, 12, 33 + 2 * dx, 76 - 2 * dy, 16), "amber" if dy in (2, 3) else "ember")
+        m.box(f"Leg_{name}", *sided(s, 6, 24, 10, 20, 34, 13), "brass_dark")
+        m.box(f"Leg_{name}", *sided(s, 8, 26, 12, 18, 32, 14), "brass")
         m.box(f"Foot_{name}", *sided(s, 1, 0, -12, 26, 8, 14), blend(ROCK, LIGHT, 0.2))
         for x in (1, 10, 18):
             m.box(f"Foot_{name}", *sided(s, x, 0, 14, x + 7, 6, 19), blend(ROCK, LIGHT, 0.55))
@@ -166,6 +206,9 @@ def keeper():
     body(m)
     head(m)
     limbs(m)
+    hewn(m, [b for b in m.cells if b not in ("Head", "Jaw", "Beard", "Spine")], 11, 9, 0.16, 0.14, 0.2)
+    hewn(m, ["Spine"], 11, 9, 0.16, 0.14, 0.2, keep=lambda x, y, z: z > 10 and x < 15)
+    hewn(m, ["Head", "Jaw"], 11, 9, 0, 0, keep=lambda x, y, z: z > 26)
     return m
 
 
@@ -245,7 +288,7 @@ CLIPS = dict(Idle=lambda: idling(READY, 72, 0.9, Beard=(1, 0.2, (4, 0, 2)), Jaw=
 
 if __name__ == "__main__":
     beast = Beast("Keeper", BONES, keeper(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",), digs=("Rise",))
-    beast.build(512, 4500, (-1.7, -1.2, -0.05), (1.7, 1.2, 3.6))
+    beast.build(512, (-1.7, -1.2, -0.05), (1.7, 1.2, 3.6))
     far = beast.reach("Attack_1", SLAM[0])
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {beast.wide(['Spine']):.2f} m wide, slams {far:.2f} m ahead")
     beast.finish("keeper", [("Idle", 0, "f"), ("Idle", 0, "b"), ("Walk", 5, "q"), ("Run", 3, "l"), ("Attack_1", 16, "q"), ("Attack_1", 23, "l"), ("Roar", 17, "q"), ("Die", 64, "q")], (0, 0, 1.65), 3.1, 52)

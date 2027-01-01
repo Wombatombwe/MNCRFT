@@ -276,7 +276,7 @@ CLIPS = dict(Idle=idle, Walk=walk, Run=run, Attack_1=bite, Hit=hit, Stagger=stag
 
 if __name__ == "__main__":
     beast = Beast("Wolf", BONES, wolf(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",))
-    beast.build(128, 4200, (-0.5, -1.1, 0), (0.5, 1.3, 1.25))
+    beast.build(128, (-0.5, -1.1, 0), (0.5, 1.3, 1.25))
     wide = beast.wide(["Spine", "Neck"])
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {wide:.2f} m wide, bites {beast.reach('Attack_1', BITE[0]):.2f} m ahead")
     assert DRAFT or wide >= 0.55

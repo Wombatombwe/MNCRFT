@@ -637,12 +637,18 @@ def main():
     warrior.check(4500, (-0.6, -0.4, 0), (0.6, 0.4, 2.05))
     blade.check(600, (-0.2, -1.3, -0.3), (0.2, 0.3, 0.3))
     rig.wear(warrior)
+    from voxel_beast import from_afar
+    far = from_afar(warrior, (2, 1))
+    far.save(ART)
+    far.thing.hide_render = True
+    rig.wear(far)
+    print(f"from afar: {far.triangles} triangles")
     lengths = animate(rig)
     check_movements(rig, warrior.thing, lengths)
     if not DRAFT or "--export" in sys.argv:
         bpy.context.scene.frame_set(0)
         export([blade.thing], os.path.join(ART, "RustySword.fbx"), False)
-        export([rig.thing, warrior.thing], os.path.join(ART, "SkeletonWarrior.fbx"), True)
+        export([rig.thing, warrior.thing, far.thing], os.path.join(ART, "SkeletonWarrior.fbx"), True)
     # Only for the pictures: the sword in the hand.
     blade.thing.parent = rig.thing
     blade.thing.parent_type = "BONE"

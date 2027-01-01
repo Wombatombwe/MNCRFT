@@ -220,7 +220,7 @@ CLIPS = dict(Idle=idle, Walk=walk, Run=run, Attack_1=slap, Tongue=tongue, Hit=hi
 
 if __name__ == "__main__":
     beast = Beast("Bogling", BONES, bogling(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",))
-    beast.build(128, 4200, (-0.7, -0.5, -0.05), (0.7, 0.5, 1.4))
+    beast.build(128, (-0.7, -0.5, -0.05), (0.7, 0.5, 1.4))
     wide, far = beast.wide(["Spine"]), beast.reach("Attack_1", SLAP[0])
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {wide:.2f} m wide, slaps {far:.2f} m ahead")
     assert DRAFT or abs(far - 1.6) < 0.4

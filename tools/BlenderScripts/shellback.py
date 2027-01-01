@@ -169,7 +169,7 @@ CLIPS = dict(Idle=idle, Walk=lambda: going(READY, WALK, 3.5, 0, 2.5, **SWAY), Ru
 
 if __name__ == "__main__":
     beast = Beast("Shellback", BONES, shellback(), solve, CLIPS, {"Idle", "Walk", "Run"}, rolls=("Die",))
-    beast.build(256, 4200, (-0.6, -1.4, -0.5), (0.7, 0.8, 1.35))
+    beast.build(256, (-0.6, -1.4, -0.5), (0.7, 0.8, 1.35))
     far = beast.reach("Attack_1", CHOP[0])
     print(f"   walks {speed(WALK):.2f} m/s, runs {speed(RUN):.2f} m/s, is {beast.wide(['Shell']):.2f} m wide, chops {far:.2f} m ahead")
     assert DRAFT or abs(far - 1.7) < 0.4

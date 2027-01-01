@@ -13,6 +13,9 @@ namespace Glubina
     sealed class Warrior : MonoBehaviour
     {
         internal const string Folder = "Characters/";
+        /// <summary>How the rough copy of a body is called, and how much of the picture's height a body fills when that copy takes over. Good pictures count it double.</summary>
+        const string Afar = "_Far";
+        const float FarBelow = 0.08f;
         const float FramesASecond = 24f;
         static readonly string[] Names = { "Idle", "Walk", "Walk_Back", "Strafe_L", "Strafe_R", "Attack_1", "Attack_2", "Attack_3", "Hit", "Stagger", "Die", "Run", "Feed", "Paw", "Dive", "Tongue", "Sleep", "Rise", "Roar" };
         const int Idle = 0, Walk = 1, Back = 2, Left = 3, Right = 4, Blows = 4, Hit = 8, Stagger = 9, Die = 10, Run = 11, Feed = 12, Paw = 13, Dive = 14, Tongue = 15, Sleep = 16, Rise = 17, Roar = 18;
@@ -109,7 +112,6 @@ namespace Glubina
             GameObject body = Instantiate(Art.Load<GameObject>(Folder + model), root.transform);
             Dress(body, model);
             var skin = body.GetComponentInChildren<SkinnedMeshRenderer>();
-            skin.updateWhenOffscreen = true;
             if (made.Armed) made.Arm(skin, made.build.Weapon);
             else made.fangs = System.Array.Find(skin.bones, bone => bone.name == "Hit_Socket");
             made.mouth = System.Array.Find(skin.bones, bone => bone.name == "Mouth_Socket");
@@ -122,12 +124,30 @@ namespace Glubina
 
         internal static void Dress(GameObject model, string name)
         {
+            Renderer near = null, far = null;
+            foreach (Renderer part in model.GetComponentsInChildren<Renderer>())
+            {
+                bool rough = part.name.EndsWith(Afar, System.StringComparison.Ordinal);
+                part.sharedMaterial = Skin(rough ? name + Afar : name);
+                if (part is SkinnedMeshRenderer skin) skin.updateWhenOffscreen = true;
+                if (rough) far = part;
+                else near = part;
+            }
+            if (!near || !far) return;
+            var levels = model.AddComponent<LODGroup>();
+            levels.SetLODs(new[] { new LOD(FarBelow, new[] { near }), new LOD(0f, new[] { far }) });
+            levels.RecalculateBounds();
+        }
+
+        /// <summary>The paint of a model, one for all who wear it.</summary>
+        internal static Material Skin(string name)
+        {
             if (!skins.TryGetValue(name, out Material look) || !look)
             {
                 skins[name] = look = new Material(Art.Load<Shader>("Shaders/VertexColour")) { name = name };
                 look.SetTexture("_Skin", Art.Load<Texture2D>(Folder + "T_" + name));
             }
-            foreach (Renderer part in model.GetComponentsInChildren<Renderer>()) part.sharedMaterial = look;
+            return look;
         }
 
         /// <summary>
