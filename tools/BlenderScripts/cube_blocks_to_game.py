@@ -12,16 +12,22 @@ import numpy as np
 from PIL import Image
 
 from cube_blocks import boiler, planks, stone, turf
-from voxel_block import EMPTY, N, SIDES, UNIT
+from relief_blocks import ReliefBlock, crate, mossy_masonry
+from voxel_block import EMPTY, SIDES
 
 # Number of the block in the game, how many looks it has there, how many cells deep its hollows are.
-BLOCKS = {3: (stone, 4, 1), 1: (turf, 3, 1), 29: (planks, 2, 1), 189: (lambda variant: boiler(), 1, 2)}
+BLOCKS = {3: (stone, 4, 1), 1: (turf, 3, 1), 29: (planks, 2, 1), 189: (lambda variant: boiler(), 1, 2),
+          81: (lambda variant: (mossy_masonry(variant), 0), 3, 2), 86: (lambda variant: (crate(variant), 0), 1, 3)}
+# Blocks whose pictures have moved to the free end of the last sheet, where there is room for another look.
+MOVED = {81: 1368}
 # The sides in the order of the game, whose y is up.
 GAME_SIDE = [0, 1, 4, 5, 2, 3]
 SHEETS = ("solid", "solid_more", "solid_old", "solid_old_more", "solid_leaves", "solid_last")
 CELL, TILE, ACROSS = 256, 512, 8
 # The ground that the game draws lies just behind the deepest hollow, so the two never flicker.
 BEHIND = 0.008
+# Of a corner, for Solids.cs: the walls of hollows lie in shadow.
+SHADED = 64
 GLOW, GLOSS, DEEP = 0.35, 0.1, 0.12
 
 
@@ -30,7 +36,7 @@ def seen_from(block, deep):
     def key(at, side):
         normal = SIDES[side][0]
         air = [a + n for a, n in zip(at, normal)]
-        outside = not all(0 <= a < N for a in air)
+        outside = not all(0 <= a < block.n for a in air)
         found = [side] if outside else []
         for s in [side, *(k for k in range(6) if k != side)]:
             way = SIDES[s][0]
@@ -39,7 +45,7 @@ def seen_from(block, deep):
                 continue
             # On the outside: where the next block may have a hollow and show it.
             start = at if outside else air
-            depth = N - 1 - start[axis] if way[axis] > 0 else start[axis]
+            depth = block.n - 1 - start[axis] if way[axis] > 0 else start[axis]
             if depth >= deep:
                 continue
             if all(block.cells[tuple(a + w * k for a, w in zip(start, way))] == EMPTY for k in range(1, depth + 1)) or outside:
@@ -63,7 +69,7 @@ def shape(block, deep):
         corners = []
         for a, b in ((0, 0), (w, 0), (w, h), (0, h)):
             p = [0.0] * 3
-            p[axis], p[right], p[up] = (layer + (normal[axis] > 0)) * UNIT, (u + a) * UNIT, (v + b) * UNIT
+            p[axis], p[right], p[up] = (layer + (normal[axis] > 0)) * block.unit, (u + a) * block.unit, (v + b) * block.unit
             corners.append(p)
         if np.dot(np.cross(np.subtract(corners[1], corners[0]), np.subtract(corners[3], corners[0])), normal) < 0:
             corners.reverse()
@@ -78,34 +84,44 @@ def shape(block, deep):
         data += struct.pack("<B6B", len(listed) | GAME_SIDE.index(side) + 1 << 4, *(listed + [0] * (6 - len(listed))))
         data += struct.pack("<HH", len(points), len(triangles))
         for x, y, z in points:
-            data += struct.pack("<3fB", x, z, y, 0)
+            data += struct.pack("<3fB", x, z, y, SHADED if isinstance(block, ReliefBlock) else 0)
         for t in triangles:
             data += struct.pack("<3H", *t)
         count += len(triangles)
     return data, count
 
 
-def pictures(block, side):
+def pictures(block, side, deep):
     """Colour and relief of a side, as solid.py lays them down: in the alpha what glows or is green, and how deep it lies."""
     normal, right, up = SIDES[side]
     axis = [k for k in range(3) if normal[k]][0]
+    if isinstance(block, ReliefBlock):
+        shade, lean, gloss = block.paint[side]
+        depth = block.depth(side) * block.unit
+        drawn = np.dstack([shade, np.full(depth.shape, 255.0)]), np.dstack([127.5 + 127.5 * lean, 255 * gloss, 255 * (1 - np.minimum(depth / DEEP, 1))])
+        return [np.round(p.transpose(1, 0, 2)[::-1]).astype(np.uint8).repeat(CELL // block.n, 0).repeat(CELL // block.n, 1) for p in drawn]
     fine = block.fine
-    colour, relief = np.zeros((N * fine, N * fine, 4)), np.zeros((N * fine, N * fine, 4))
-    for u, v in np.ndindex(N * fine, N * fine):
+    colour, relief = np.zeros((block.n * fine, block.n * fine, 4)), np.zeros((block.n * fine, block.n * fine, 4))
+    for u, v in np.ndindex(block.n * fine, block.n * fine):
         at = [0] * 3
         at[right], at[up] = u // fine, v // fine
         depth = 0
         while True:
-            at[axis] = N - 1 - depth if normal[axis] > 0 else depth
+            at[axis] = block.n - 1 - depth if normal[axis] > 0 else depth
             if block.cells[tuple(at)] != EMPTY:
                 break
             depth += 1
+            if depth == block.n:
+                # Beside a frame that stands out one sees past the block: the ground of the game goes on there as the wood next to it.
+                depth = 0
+                for k in (right, up):
+                    at[k] += (at[k] < deep) - (at[k] >= block.n - deep)
         shade, glows = block.colour(tuple(at), side, (u % fine, v % fine))
         green = block.names[block.cells[tuple(at)]] == "turf"
-        row = N * fine - 1 - v
+        row = block.n * fine - 1 - v
         colour[row, u] = [*shade, 255 * (1 - (GLOW if glows else 1.0 if green else 0.0))]
-        relief[row, u] = [127.5, 127.5, 255 * GLOSS, 255 * (1 - min(depth * UNIT / DEEP, 1))]
-    return [np.round(p).astype(np.uint8).repeat(CELL // N // fine, 0).repeat(CELL // N // fine, 1) for p in (colour, relief)]
+        relief[row, u] = [127.5, 127.5, 255 * GLOSS, 255 * (1 - min(depth * block.unit / DEEP, 1))]
+    return [np.round(p).astype(np.uint8).repeat(CELL // (block.n * fine), 0).repeat(CELL // (block.n * fine), 1) for p in (colour, relief)]
 
 
 def main(resources):
@@ -126,14 +142,15 @@ def main(resources):
             new += old[begun:at]
             continue
         design, looks, deep = BLOCKS[number]
-        assert looks == many, "the game has another number of looks"
-        new += struct.pack("<HBBi6f", number, stuff, many, picture, *[deep * UNIT + BEHIND] * 6)
-        for v in range(many):
-            block, _ = design(v)
+        assert looks == many or number in MOVED, "the game has another number of looks"
+        many, picture = looks, MOVED.get(number, picture)
+        made = [design(v)[0] for v in range(many)]
+        new += struct.pack("<HBBi6f", number, stuff, many, picture, *[deep * made[0].unit + BEHIND] * 6)
+        for v, block in enumerate(made):
             data, count = shape(block, deep)
             new += data
             for k, side in enumerate(GAME_SIDE):
-                places[picture + v * 6 + k] = pictures(block, side)
+                places[picture + v * 6 + k] = pictures(block, side, deep)
             print(block.name, v, count, "triangles")
     assert at == len(old)
     for k, ending in enumerate(("", "_relief")):

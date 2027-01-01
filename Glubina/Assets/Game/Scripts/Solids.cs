@@ -30,9 +30,14 @@ namespace Glubina
             public byte[] Pulled;
             /// <summary>The side all its triangles face, or -1 for a piece that is lit as the side it is seen from.</summary>
             public int Facing;
+            /// <summary>Whether it is darker where it is the wall of a hollow.</summary>
+            public bool Shaded;
         }
 
         const float CellsPerBlock = 16f;
+        /// <summary>The mark of a corner whose block has dark hollows, as cube_blocks_to_game.py writes it, and how much light reaches their walls.</summary>
+        const byte Shaded = 64;
+        const float WallsOfHollows = 0.5f;
 
         static SolidModel[] models;
         static Piece[][][] pieces;
@@ -100,6 +105,10 @@ namespace Glubina
                         {
                             piece.Corners[k] = new Vector3(from.ReadSingle(), from.ReadSingle(), from.ReadSingle());
                             piece.Pulled[k] = from.ReadByte();
+                            // Not a side to be pulled to, but a mark for the whole piece.
+                            if ((piece.Pulled[k] & Shaded) == 0) continue;
+                            piece.Shaded = true;
+                            piece.Pulled[k] = 0;
                         }
                         // Blender is right-handed, Unity is not.
                         for (int k = 0; k < piece.Triangles.Length; k += 3) (piece.Triangles[k], piece.Triangles[k + 2], piece.Triangles[k + 1]) = (from.ReadUInt16(), from.ReadUInt16(), from.ReadUInt16());
@@ -198,7 +207,7 @@ namespace Glubina
                         if (seen == piece.Sides.Length) continue;
                         int side = piece.Sides[seen], many = piece.Corners.Length;
                         uint normal = Packed[piece.Facing < 0 ? side : piece.Facing];
-                        Light(around, side, 1f);
+                        Light(around, side, piece.Shaded && piece.Facing != side ? WallsOfHollows : 1f);
                         Room(many, piece.Triangles.Length);
                         Vector2[] places = piece.Places[seen];
                         Halves[] pictures = piece.Pictures[seen];
