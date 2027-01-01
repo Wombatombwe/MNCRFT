@@ -176,21 +176,21 @@ def crate(variant=0):
         plate[:long, :iron] = plate[:iron, :long] = True
         plate |= plate[::-1] | plate[:, ::-1] | plate[::-1, ::-1]
         carved[plate] = 0
-        # Beams are worn: a splinter is gone from the edge here and there.
-        rng = np.random.default_rng([72, side])
-        for rim in (0, C - 1):
+        # Beams are worn: a splinter is gone from the edge here and there. The edge lies one cell in, for iron stands out round it.
+        rng = np.random.default_rng([72, side, variant])
+        for rim in (1, C - 2):
             u, wide = int(rng.integers(11, 18)), int(rng.integers(2, 5))
             carved[(slice(u, u + wide), rim) if rng.random() < 0.5 else (rim, slice(u, u + wide))] = 2
         block.carved[side] = carved
         plans.append((board, nails, plate, across, seams[k - 1] + 1, seams[k]))
     block.carve()
     for side in range(6):
-        block.paint[side] = paint_crate(side, block.depth(side), *plans[side], beam)
+        block.paint[side] = paint_crate(side, variant, block.depth(side), *plans[side], beam)
     return block
 
 
-def paint_crate(side, depth, board, nails, plate, across, low, high, beam):
-    p = Painter(depth, [71, side])
+def paint_crate(side, variant, depth, board, nails, plate, across, low, high, beam):
+    p = Painter(depth, [71, side, variant])
     rng = p.rng
     upright = np.zeros((C, C), bool)
     upright[:beam] = upright[C - beam:] = True

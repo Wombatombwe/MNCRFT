@@ -69,8 +69,6 @@ class VoxelBlock:
         self.rng = np.random.default_rng([seed, look])
         self.patches = patches(seed * 100 + look, seed, cells=cells)
         self.seed, self.look, self.fine, self.details = seed, look, fine, {}
-        # Tones of a side that do not belong to its cells, for a cell on an edge is seen from two sides.
-        self.side_tones = {}
         self.cells = np.zeros((self.n, self.n, self.n), int)
         self.tone = np.zeros((self.n, self.n, self.n))
         self.part = np.zeros((self.n, self.n, self.n), int)
@@ -245,8 +243,6 @@ class VoxelBlock:
         stuff = self.stuffs[kind]
         u, v = at[right] * self.fine + texel[0], at[up] * self.fine + texel[1]
         tone = self.patches[at] * stuff.patchy + self.tone[at]
-        if side in self.side_tones:
-            tone += self.side_tones[side][u, v]
         tone += (np.random.default_rng([u, v, at[axis], side, 7]).random() - 0.5) * 2 * stuff.rough
         if stuff.detail:
             if (kind, side) not in self.details:
