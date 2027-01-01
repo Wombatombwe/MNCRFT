@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import trees  # noqa: E402
 from trees import DRAFT, PREVIEWS, ROOT, WORDS, bpy, light, shoot
 from tree_things import portrait, save
-from crop_maker import CROPS, LIMIT, SIZE, Picture, Shape, grown, vec
+from crop_maker import CROPS, LIMIT, SIZE, Picture, Shape, crescent, grown, moon_blade, vec
 
 VOXEL, LOOKS = 1 / 32, 3
 ART = os.path.join(ROOT, "Glubina", "Assets", "_Project", "Art", "Models", "Resources", "Crops")
@@ -138,7 +138,7 @@ def item(name, kind, seeds, painted):
     """What lies in the bag: a harvest, its seeds, or one of the other things of the fields."""
     s = Shape(painted, random.Random(f"{name}{seeds}"), 0)
     if seeds:
-        tones = {"Wheat": "ear", "Tomato": "bloom", "Glowcap": "spawn"}[kind]
+        tones = {"Wheat": "ear", "Tomato": "bloom", "Glowcap": "spawn", "MoonGrass": "moon_drop"}[kind]
         # A linen bag with a few that have fallen out.
         s.stem(((0, 0, 0), (0, 0, 3), (0, 0, 9), (0, 0, 12), (0, 0, 15)), (6, 8, 7, 3.5, 5.5), "beard_bag", 8)
         s.stem(((0, 0, 11), (0, 0, 13)), (4.3, 4.3), "brass", 8)
@@ -164,6 +164,15 @@ def item(name, kind, seeds, painted):
         for x, y, high, wide in ((0, 0, 15, 10), (-9, -2, 8, 6), (8, -4, 6, 5)):
             s.stem(((x * 0.5, y, -4), (x * 0.9, y, high * 0.5), (x, y, high)), (2.6, 1.9, 1.8), "stem", 6)
             s.dome((x, y, high - 1), wide, wide * 0.75, "cap", "gills", 8)
+    elif kind == "MoonGrass":
+        # A sheaf of silver blades, tied with brass.
+        for k, a in enumerate((-1.25, -0.85, -0.45, -0.1, 0.25, 0.6, 1.0, 1.3)):
+            way, lean = (0.25 if a > 0 else math.pi - 0.25) + (k % 3 - 1) * 0.5, abs(a)
+            moon_blade(s, vec(a * 0.8, k % 2, -6), way, 24 - lean * 7, 3 + lean * 9, 4, 1.8 if k in (0, 7) else 0)
+            s.leaf((a * 0.8, 0, -5), vec(-a * 0.35 + 0.02, 0.05 * (k % 2), -1), 8, 3, "moon_blade", 0, whole=False)
+        s.stem(((0, 0, -7), (0, 0, -4)), (2.9, 2.9), "brass", 8)
+        s.stem(((0, 0, -4), (0, 0, 16)), (1, 0.8), "moon_stalk", 4)
+        crescent(s, vec(0, -1, 19), 0, 5)
     elif name.startswith("bucket"):
         s.stem(((0, 0, -9), (0, 0, -6), (0, 0, 4), (0, 0, 8)), (6.4, 7.1, 8.4, 9), "steel", 10)
         inside = "water" if name == "bucket_full" else "dark"

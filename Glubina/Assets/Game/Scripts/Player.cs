@@ -664,7 +664,7 @@ namespace Glubina
                 sounds.Play("deny", null, 0.5f);
                 if (run.Refused == Planting.NoSoil) hud.Say(Hud.Soil(Trees.KindOf(held)), 4f);
                 else if (run.Refused == Planting.TooClose) hud.Say($"Слишком близко к другому дереву ({Hud.Name(run.Neighbour).ToLowerInvariant()}): когда вырастут, им не хватит места. Отойди подальше", 5f);
-                else if (sown != CropKind.None) hud.Say(run.World.Get(hit) == Block.Crop || run.World.Get(hit) == Block.Tilled && run.World.Get(hit.Up) == Block.Crop ? "Здесь уже растёт" : run.Unsown == Sowing.NotBelow ? "Здесь слишком светло: этот гриб растёт только под землёй" : run.Unsown == Sowing.NoField ? "Сеют на вспаханную землю: возьми мотыгу и нажми правую кнопку на траве или земле" : "Здесь уже что-то растёт", 4f);
+                else if (sown != CropKind.None) hud.Say(run.World.Get(hit) == Block.Crop || run.World.Get(hit) == Block.Tilled && run.World.Get(hit.Up) == Block.Crop ? "Здесь уже растёт" : run.Unsown == Sowing.NotBelow ? "Здесь слишком светло: " + Hud.Name(sown).ToLowerInvariant() + " растёт только под землёй" : run.Unsown == Sowing.NoField ? "Сеют на вспаханную землю: возьми мотыгу и нажми правую кнопку на траве или земле" : "Здесь уже что-то растёт", 4f);
                 else if (held == Block.Torch && run.World.Water(before) > 1) hud.Say("Под водой факел не горит");
                 else if (Glazing.IsItem(held)) hud.Say("Здесь не поместится");
                 else if (Blocks.IsItem(held)) hud.Say(Hud.Describe(held, run).title + ": " + Hud.Describe(held, run).text.ToLowerInvariant(), 3f);

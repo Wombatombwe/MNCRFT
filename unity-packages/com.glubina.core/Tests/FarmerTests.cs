@@ -153,6 +153,17 @@ namespace Glubina.Core.Tests
         }
 
         [Test]
+        public void MoonGrassIsStoredAndNotEaten()
+        {
+            Plough(1);
+            world.Set(Bed(0), Block.Crop, Crops.Look(CropKind.MoonGrass, CropStage.Mature));
+            Block grass = Crops.Fruit(CropKind.MoonGrass);
+            Assert.That(Pass(60f, () => siege.Stored(grass) == Crops.Yield), Is.True);
+            Pass(Siege.DayLength + 5f);
+            Assert.That((farmer.Hungry, siege.Stored(grass)), Is.EqualTo((true, Crops.Yield)));
+        }
+
+        [Test]
         public void HisJobIsSaved()
         {
             Save saved = Save.FromBytes(new Save { Run = run, Siege = siege, Body = body }.ToBytes());

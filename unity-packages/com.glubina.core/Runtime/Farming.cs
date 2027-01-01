@@ -124,7 +124,7 @@ namespace Glubina.Core
 
         void FindSeed(Cell c, Block ground)
         {
-            Block lost = Crops.Lost(c, ground);
+            Block lost = Crops.Lost(c, ground, Light.Sky(c.Up) <= Crops.Dusk);
             if (lost != Block.Air) items[(int)lost]++;
         }
     }

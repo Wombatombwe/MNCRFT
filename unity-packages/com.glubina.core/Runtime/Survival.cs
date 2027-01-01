@@ -94,7 +94,7 @@ namespace Glubina.Core
             get
             {
                 for (CropKind kind = (CropKind)1; (int)kind < Crops.Count; kind++)
-                    if (Count(Crops.Fruit(kind)) > 0) return true;
+                    if (Crops.Info(kind).Food > 0f && Count(Crops.Fruit(kind)) > 0) return true;
                 return Count(Block.Berries) + Count(Block.Mushroom) + Count(Block.Meat) + Count(Block.Stew) > 0;
             }
         }
