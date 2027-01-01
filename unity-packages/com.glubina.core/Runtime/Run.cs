@@ -478,13 +478,14 @@ namespace Glubina.Core
             // Aimed at the wall, a door still stands on the ground.
             if (block == Block.Door && !World.IsSolid(c.Down)) c = c.Down;
             if (block == Block.Door && (!World.Contains(c.Up) || World.Get(c) != Block.Air || World.Get(c.Up) != Block.Air || c.Up.Equals(feet) || c.Equals(feet) || c.Equals(feet.Up))) return false;
+            // First of all, so that whoever plants is always told what ground it needs.
+            if (Blocks.IsSapling(item) && !Grove.Suits(Trees.KindOf(item), World.Get(c.Down))) return Refuse(Planting.NoSoil);
             if (Blocks.NeedsFloor(block) && Blocks.IsMachine(World.Get(c.Down))) return false;
             if (Blocks.NeedsFloor(block) && (!World.IsSolid(c.Down) || World.Water(c) > 1)) return false;
             if (Blocks.IsPlant(block) && !Generator.IsSoil(World.Get(c.Down))) return false;
             if (Blocks.IsSapling(item))
             {
                 TreeKind kind = Trees.KindOf(item);
-                if (!Grove.Suits(kind, World.Get(c.Down))) return Refuse(Planting.NoSoil);
                 if (Grove.Crowding(World, c, kind) is Cell other)
                 {
                     Neighbour = Trees.KindAt(World, other);

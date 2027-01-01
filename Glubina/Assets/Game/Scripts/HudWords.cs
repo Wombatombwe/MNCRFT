@@ -511,7 +511,7 @@ namespace Glubina
         public static string Name(TreeKind kind) => TreeNames[(int)kind].name;
 
         /// <summary>Where a sapling may be planted.</summary>
-        public static string Soil(TreeKind kind) => kind == TreeKind.Cactus ? "Кактус сажают только на песок" : kind == TreeKind.Palm ? "Пальму сажают на землю или на песок. На снегу, гравии и мху не приживётся" : "Сажают на землю. На песке, снегу, гравии и мху не приживётся";
+        public static string Soil(TreeKind kind) => kind == TreeKind.Cactus ? "Кактус сажают только на песок" : kind == TreeKind.Palm ? "Пальму сажают только на землю или на песок" : "Сажают только на землю: трава, земля, грязь, грибница";
 
         static (string title, string text) Sapling(TreeKind kind)
         {
