@@ -107,7 +107,7 @@ class Painter:
         self.height[where] = -0.6
         self.rgb[where] *= 0.62
 
-    def fibres(self, mask, along):
+    def fibres(self, mask, along, strong=1.0):
         """Dashes of several shades that run along a board, and the finer dark lines between them."""
         factor = np.ones((C, C))
         for row in range(C):
@@ -119,6 +119,7 @@ class Painter:
                 where = (slice(max(at, 0), max(at + long, 0)), row)
                 factor[where if along == 0 else where[::-1]] = tone
                 at += long
+        factor = 1 + (factor - 1) * strong
         self.rgb[mask] *= factor[mask][:, None]
         self.height[mask] += (factor[mask] - 1) * 1.5
 
