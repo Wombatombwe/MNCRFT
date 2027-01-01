@@ -122,7 +122,9 @@ namespace Glubina.Tests
             foreach (TreeKind kind in kinds)
             {
                 foreach (string age in new[] { "", "_Sapling", "_Young", "_Middle" }) Assert.That(Resources.Load<GameObject>("Trees/Tree_" + kind + age), Is.Not.Null, kind + age);
-                Assert.That(game.View.Woods.Model(Trees.Seed(kind)), Is.Not.Null, kind.ToString());
+                // It stands upright: the stem goes as deep into the ground as it was made, and nothing else is below.
+                Bounds size = game.View.Woods.Model(Trees.Seed(kind)).GetComponent<MeshFilter>().sharedMesh.bounds;
+                Assert.That(size.min.y, Is.EqualTo(-5f / 32).Within(0.01f), kind + " lies on its side");
                 Assert.That(Hud.Describe(Trees.Seed(kind), run).title, Does.StartWith("Саженец "));
             }
             Assert.That(game.View.Woods.Model(Block.Branch), Is.Not.Null);
@@ -142,6 +144,16 @@ namespace Glubina.Tests
             for (int i = 0; i < 20; i++) yield return null;
             Assert.That(game.View.Woods.Count, Is.GreaterThanOrEqualTo(16));
             yield return Shot("trees_ages");
+
+            // From near, over a bare floor: how saplings stand.
+            Cell bare = stage + new Cell(-20, 0, -4);
+            TreeKind[] small = { TreeKind.Cactus, TreeKind.Oak, TreeKind.Birch, TreeKind.Spruce, TreeKind.Palm, TreeKind.Bamboo, TreeKind.DeadTree };
+            for (int x = -2; x < 16; x++) for (int z = -2; z < 5; z++) World.Set(bare + new Cell(x, -1, z), Block.Sand);
+            for (int i = 0; i < small.Length; i++) World.SetThing(bare + new Cell(i * 2, 0, 2), Trees.Seed(small[i]));
+            Leap(bare + new Cell(6, 0, -3), 0f, -14f);
+            yield return Arrive();
+            for (int i = 0; i < 10; i++) yield return null;
+            yield return Shot("trees_saplings");
 
             // Put down by hand: first too near to another, then where there is room.
             Block seed = Trees.Seed(TreeKind.Maple);

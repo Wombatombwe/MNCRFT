@@ -221,9 +221,10 @@ namespace Glubina
             Material look = Look(kind);
             bool whole = age == TreeAge.Sapling;
             float cut = whole ? 0f : Trees.Cut;
-            // Whatever axes the file gave its parts: they are laid straight here, once.
+            // Whatever axes the file gave its parts: they are laid straight here, once. With a single thing in the file the turn is
+            // that of the model itself, so it must stay.
             GameObject copy = Instantiate(model);
-            copy.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            copy.transform.position = Vector3.zero;
             var made = new List<Shape>();
             MeshFilter[] parts = copy.GetComponentsInChildren<MeshFilter>(true);
             for (int i = 1; ; i++)
@@ -302,7 +303,7 @@ namespace Glubina
             {
                 // It wears the bark and the leaves of the oak, whatever it comes from.
                 GameObject copy = Instantiate(Art.Load<GameObject>(Folder + "Item_Branch"));
-                copy.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                copy.transform.position = Vector3.zero;
                 mesh = Straight(copy.GetComponentInChildren<MeshFilter>(true), 0f);
                 Destroy(copy);
             }
