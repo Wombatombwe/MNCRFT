@@ -522,10 +522,12 @@ namespace Glubina
             figure.Turn = Mathf.LerpAngle(figure.Turn, Mathf.Atan2(enemy.FaceX, enemy.FaceZ) * Mathf.Rad2Deg, 1f - Mathf.Exp(-seconds * 14f));
             Quaternion turn = Quaternion.Euler(0f, figure.Turn, 0f);
             figure.Root.transform.SetPositionAndRotation(at, turn);
-            bool busy = enemy.Reel > 0f || enemy.Asleep || enemy.Daze > 0f || enemy.Paw > 0f || enemy.Charge > 0f;
+            bool keeper = enemy == siege.Keeper, warns = keeper && (siege.Act == KeeperAct.RaiseArms || siege.Act == KeeperAct.LiftRock || siege.Act == KeeperAct.Crouch), roars = keeper && siege.Act == KeeperAct.Roar;
+            if (keeper) figure.Warrior.Acts = (siege.Act, siege.ActPart);
+            bool busy = (keeper && siege.Act != KeeperAct.Walk) || enemy.Reel > 0f || enemy.Asleep || enemy.Daze > 0f || enemy.Paw > 0f || enemy.Charge > 0f;
             figure.Warrior.Look(new Vector3(player.X, player.Y + Body.EyeHeight, player.Z), busy ? 0f : enemy.Windup > 0f ? 0.5f : 1f, seconds);
             figure.Warrior.Pose(enemy, Quaternion.Inverse(turn) * moved, seconds, enemy.Chill > 0f ? 0.45f : 1f);
-            if (!figure.Warrior.Armed)
+            if (!figure.Warrior.Armed && !keeper)
             {
                 // Whoever bites draws up before the eyes of the player and does not go through them.
                 Vector3 ahead = turn * Vector3.forward, to = new Vector3(player.X - at.x, 0f, player.Z - at.z);
@@ -534,8 +536,8 @@ namespace Glubina
             }
             Flash(enemy, figure, figure.Warrior.BladeTip);
             var middle = new Cell(Mathf.FloorToInt(at.x), Mathf.FloorToInt(enemy.MiddleY), Mathf.FloorToInt(at.z));
-            float hurt = enemy.Hurt > 0f ? 0.7f : enemy.Fuse.HasValue ? 0.4f + 0.4f * Mathf.Sin(Time.time * 40f) : 0f;
-            if (!figure.Warrior.Armed)
+            float hurt = enemy.Hurt > 0f ? keeper ? 0.35f : 0.7f : enemy.Fuse.HasValue ? 0.4f + 0.4f * Mathf.Sin(Time.time * 40f) : 0f;
+            if (!figure.Warrior.Armed && !keeper)
             {
                 // What is not made of bones gives a little when it is hit.
                 float soft = Mathf.Clamp01(enemy.Hurt / 0.18f);
@@ -553,7 +555,7 @@ namespace Glubina
                 figure.Shield.transform.localScale = Vector3.one * 0.86f;
             }
             // The fire in the eyes flares up before a blow, goes dim in whoever is open and is almost out in who sleeps.
-            float glow = enemy.Asleep ? 0.3f : enemy.Open ? 0.35f + 0.2f * Mathf.Sin(Time.time * 14f) : 1.3f + (enemy.Windup > 0f ? 0.5f : 0f) + (figure.Flashed ? 1.4f : 0f);
+            float glow = enemy.Asleep ? 0.3f : enemy.Open || keeper && siege.Act == KeeperAct.Stunned ? 0.35f + 0.2f * Mathf.Sin(Time.time * 14f) : 1.3f + (enemy.Windup > 0f || warns ? 0.5f : 0f) + (roars ? 1.5f * Mathf.Sin(siege.ActPart * Mathf.PI) : 0f) + (figure.Flashed ? 1.4f : 0f);
             Light(figure, middle, hurt + (figure.Flashed ? 0.25f : 0f), glow + hurt, enemy.Chill > 0f ? 0.75f : 0f);
         }
 
@@ -567,13 +569,16 @@ namespace Glubina
             if (one.Age >= warrior.FallTime && one.Speed <= 0f && !one.Landed)
             {
                 one.Landed = true;
-                view.Burst(cell, Block.Dirt, 12);
+                bool rock = one.Kind == EnemyKind.Keeper || one.Kind == EnemyKind.Brute || one.Kind == EnemyKind.Golem;
+                view.Burst(cell, rock ? Block.Rubble : Block.Dirt, one.Kind == EnemyKind.Keeper ? 60 : 12);
             }
-            float sink = Mathf.SmoothStep(0f, 1f, (one.Age - 3f) / 0.8f);
+            // The Keeper lies for longer, and there is more of him to go.
+            float lies = one.Kind == EnemyKind.Keeper ? 4.5f : 3f, goes = one.Kind == EnemyKind.Keeper ? 1.6f : 0.8f;
+            float sink = Mathf.SmoothStep(0f, 1f, (one.Age - lies) / goes);
             one.Figure.Root.transform.position = one.At + Vector3.down * (warrior.Sinks * sink);
             warrior.Fall(one.Age, seconds);
             Light(one.Figure, cell, 0f, 1.3f * Mathf.Clamp01(1f - one.Age), 0f);
-            return one.Age < 3.8f;
+            return one.Age < lies + goes;
         }
 
         /// <summary>Whoever dies in the air or on an edge drops to the ground first.</summary>
