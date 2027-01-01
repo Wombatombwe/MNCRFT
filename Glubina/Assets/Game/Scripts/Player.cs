@@ -48,6 +48,7 @@ namespace Glubina
         Vector2 velocity;
         /// <summary>A key pressed a moment too early still counts.</summary>
         float rollWish, blowWish;
+        bool rolled;
 
         /// <summary>The movements of the tool or weapon in the hand.</summary>
         internal ArmPlay Wielding => play;
@@ -270,7 +271,10 @@ namespace Glubina
                 wish = velocity = Vector2.zero;
             }
             Duel(keys, mouse, busy, wish, angle, seconds);
-            velocity = siege.Rolling ? new Vector2(siege.RollX, siege.RollZ) : Vector2.Lerp(velocity, wish, 1f - Mathf.Exp(-seconds * (body.Grounded ? 14f : 4f)));
+            // A roll ends where the rules say, without sliding on.
+            if (rolled && !siege.Rolling) velocity = wish;
+            rolled = siege.Rolling;
+            velocity = rolled ? new Vector2(siege.RollX, siege.RollZ) : Vector2.Lerp(velocity, wish, 1f - Mathf.Exp(-seconds * (body.Grounded ? 14f : 4f)));
 
             float x = body.X, z = body.Z;
             if (siege.Riding == null) body.Step(velocity.x, velocity.y, !busy && !siege.Rolling && keys.spaceKey.isPressed, seconds);

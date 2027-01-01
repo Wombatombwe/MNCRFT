@@ -116,8 +116,11 @@ namespace Glubina
             this.ownBody = ownBody;
             bool shadows = Settings.Now.Beauty != Beauty.Low;
             for (int i = 0; i < Suit.Parts; i++)
-                body.Hide((Part)i, from == Sight3.Eyes && (!ownBody || Array.IndexOf(AboveNeck, (Part)i) >= 0), shadows);
+                body.Hide((Part)i, from == Sight3.Eyes && (!ownBody || curled > 0f || Array.IndexOf(AboveNeck, (Part)i) >= 0), shadows);
         }
+
+        const float Uncurl = 0.15f;
+        float curled;
 
         void Drop()
         {
@@ -194,6 +197,10 @@ namespace Glubina
         internal void Place(Vector3 feet, float yaw, in Moves moves, float sky, float lamplight, bool lit, bool burning, Camera eye, float seconds, ArmPlay play = null, int shots = 0, bool thrown = false)
         {
             Dress();
+            // In a roll the eyes come down into the chest, so the body is only a shadow until it stands upright again.
+            bool was = curled > 0f;
+            curled = moves.Roll > 0f ? Uncurl : Mathf.Max(0f, curled - seconds);
+            if (was != curled > 0f) See(from, ownBody);
             var way = Quaternion.Euler(0f, yaw, 0f);
             // From the eyes one looks down along the chest, not from inside of it.
             Vector3 stands = feet - way * Vector3.forward * (from == Sight3.Eyes ? 0.24f : 0f);
