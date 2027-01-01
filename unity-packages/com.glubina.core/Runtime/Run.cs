@@ -5,7 +5,7 @@ using System.IO;
 namespace Glubina.Core
 {
     public enum RunState { Playing, Won, Lost }
-    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret, Planks, Stew, Pump, Door, Hatches, Lever, Plates, Cord, Rails, Cart, Bricks, Shingles, Lamps }
+    public enum Recipe { Supports, Torches, LampOil, IronPick, CrystalPick, IronWeapon, CrystalWeapon, Spikes, Kegs, Turret, Planks, Stew, Pump, Door, Hatches, Lever, Plates, Cord, Rails, Cart, Bricks, Shingles, Lamps, Bucket, Compost, EtherFeed }
 
     public enum Difficulty { Easy, Usual, Hard }
 
@@ -161,6 +161,7 @@ namespace Glubina.Core
             WriteRelics(to);
             Looks.Write(to);
             WriteWorn(to);
+            to.Write(BucketWater);
         }
 
         internal static Run Read(BinaryReader from, World world, int version)
@@ -204,6 +205,7 @@ namespace Glubina.Core
             if (version >= 16) run.ReadRelics(from);
             if (version >= 18) run.Looks = Persona.Read(from);
             if (version >= 19) run.ReadWorn(from);
+            if (version >= 23) run.BucketWater = Math.Max(0, Math.Min(BucketHolds, from.ReadInt32()));
             return run;
         }
 
@@ -296,6 +298,11 @@ namespace Glubina.Core
                 Chop(c, false);
                 return;
             }
+            if (block == Block.Crop)
+            {
+                Uproot(c);
+                return;
+            }
             Block thing = World.Thing(c);
             if (block == Block.Bed || block == Block.BedHead)
             {
@@ -312,7 +319,8 @@ namespace Glubina.Core
             // Nothing that needs a floor can hang in the air.
             Block above = World.Get(c.Up);
             if (above == Block.Tree || above == Block.Stump) Chop(c.Up, true);
-            if (Blocks.NeedsFloor(above))
+            if (above == Block.Crop) Uproot(c.Up);
+            else if (Blocks.NeedsFloor(above))
             {
                 if (Pick(c.Up)) above = Block.Bush;
                 Taking?.Invoke(c.Up);
@@ -321,6 +329,7 @@ namespace Glubina.Core
                 if (Blocks.IsDoor(above) && Blocks.IsDoor(World.Get(c.Up.Up))) World.Set(c.Up.Up, Block.Air);
                 items[(int)(above == Block.Bush ? above : loose)]++;
             }
+            FindSeed(c, block);
             if (block == Block.Chest) Loot(c);
             else if (block == Block.Crate) Unpack(c);
             else if (block == Block.Growth)
@@ -383,6 +392,8 @@ namespace Glubina.Core
             if (luck.Next(100) < (World.Endless && World.Land.RuinAt(c) != null ? 40 : 15)) items[(int)Armours.Find(luck, layer)]++;
             // And what he worked or fought with.
             if (luck.Next(100) < (World.Endless && World.Land.RuinAt(c) != null ? 50 : 20)) items[(int)Arms.Find(luck, layer)]++;
+            // Seeds keep for a long time in a dry chest.
+            if (luck.Next(3) == 0) items[(int)Crops.Seed((CropKind)(1 + luck.Next(Crops.Count - 1)))] += luck.Next(2, 5);
             // At the end of old rails stands what once ran on them.
             foreach (Cell side in Cell.Sideways)
                 if (World.Get(c + side) == Block.Rail)
@@ -471,6 +482,7 @@ namespace Glubina.Core
         bool Put(Cell c, Block item, int pose, Cell feet)
         {
             Refused = Planting.Fine;
+            Unsown = Sowing.Fine;
             Block block = Blocks.Base(item);
             if (State != RunState.Playing || block == Block.Air || block == Block.Heart || block == Block.Vault || Blocks.IsItem(block)) return false;
             if (!World.Contains(c) || World.Get(c) != Block.Air || Count(item) == 0) return false;
@@ -480,6 +492,12 @@ namespace Glubina.Core
             if (block == Block.Door && (!World.Contains(c.Up) || World.Get(c) != Block.Air || World.Get(c.Up) != Block.Air || c.Up.Equals(feet) || c.Equals(feet) || c.Equals(feet.Up))) return false;
             // First of all, so that whoever plants is always told what ground it needs.
             if (Blocks.IsSapling(item) && !Grove.Suits(Trees.KindOf(item), World.Get(c.Down))) return Refuse(Planting.NoSoil);
+            CropKind crop = Crops.Sown(item);
+            if (crop != CropKind.None)
+            {
+                Unsown = !Crops.Suits(crop, World.Get(c.Down)) ? Sowing.NoField : Crops.Info(crop).Below && Light.Sky(c) > Crops.Dusk ? Sowing.NotBelow : Sowing.Fine;
+                if (Unsown != Sowing.Fine) return false;
+            }
             if (Blocks.NeedsFloor(block) && Blocks.IsMachine(World.Get(c.Down))) return false;
             if (Blocks.NeedsFloor(block) && (!World.IsSolid(c.Down) || World.Water(c) > 1)) return false;
             if (Blocks.IsPlant(block) && !Generator.IsSoil(World.Get(c.Down))) return false;
@@ -501,6 +519,7 @@ namespace Glubina.Core
             // Under a wall there is no field.
             if (Blocks.IsOpaque(block) && World.Get(c.Down) == Block.Tilled) World.Set(c.Down, Block.Dirt);
             if (block == Block.Sapling) Planted?.Invoke(c);
+            if (block == Block.Crop) Sowed?.Invoke(c);
             if (block == Block.Door) World.Set(c.Up, Block.DoorTop, World.Look(c));
             if (block == Block.Bed) World.Set(head, Block.BedHead, World.Look(c));
             return true;
@@ -513,7 +532,12 @@ namespace Glubina.Core
         public bool CanTill(Cell c) => State == RunState.Playing && Arm?.Kind == ArmKind.Hoe && World.Contains(c) && Ploughs(World.Get(c)) && World.Contains(c.Up) && World.Get(c.Up) == Block.Air && World.Water(c.Up) == 0;
 
         /// <summary>Ploughs a place with the hoe in the hand.</summary>
-        public bool Till(Cell c) => CanTill(c) && World.Set(c, Block.Tilled);
+        public bool Till(Cell c)
+        {
+            if (!CanTill(c)) return false;
+            FindSeed(c, World.Get(c));
+            return World.Set(c, Block.Tilled);
+        }
 
         bool TouchesSolid(Cell c)
         {
@@ -598,7 +622,10 @@ namespace Glubina.Core
             (Of((Block.Iron, 4), (Block.Timber, 1)), Block.Cart, 1),
             (Of((Block.Stone, 4)), Block.Bricks, 4),
             (Of((Block.Slate, 2)), Block.Shingles, 4),
-            (Of((Block.Iron, 1), (Block.Coal, 1)), Block.Lamp, 2)
+            (Of((Block.Iron, 1), (Block.Coal, 1)), Block.Lamp, 2),
+            (Of((Block.Iron, 3)), Block.Bucket, 1),
+            (Of((Block.Branch, 3), (Block.Dirt, 1)), Block.Compost, 2),
+            (Of((Block.Crystal, 2), (Block.Compost, 1)), Block.EtherFeed, 1)
         };
 
         public static IReadOnlyList<(Block item, int count)> Cost(Recipe recipe) => Recipes[(int)recipe].cost;

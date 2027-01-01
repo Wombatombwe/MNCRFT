@@ -256,7 +256,8 @@ namespace Glubina
             return shapes[(kind, age)] = made.ToArray();
         }
 
-        static Mesh Straight(MeshFilter part, float down)
+        /// <summary>A part as it stands in its file, whatever axes that has, in a mesh of its own.</summary>
+        internal static Mesh Straight(MeshFilter part, float down)
         {
             Mesh from = part.sharedMesh;
             Matrix4x4 place = Matrix4x4.Translate(Vector3.down * down) * part.transform.localToWorldMatrix;

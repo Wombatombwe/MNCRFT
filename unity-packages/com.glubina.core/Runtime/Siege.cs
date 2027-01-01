@@ -1086,6 +1086,7 @@ namespace Glubina.Core
             WriteMachines(to);
             WriteRuins(to);
             Grove.Write(to);
+            Fields.Write(to);
         }
 
         internal static Siege Read(BinaryReader from, Run run, int version)
@@ -1120,6 +1121,7 @@ namespace Glubina.Core
             if (version >= 13) siege.ReadMachines(from, version);
             if (version >= 16) siege.ReadRuins(from);
             if (version >= 22) siege.Grove.Read(from);
+            if (version >= 23) siege.Fields.Read(from);
             siege.paths.Wary = siege.Detour;
             siege.random = new Random(run.World.Heart.GetHashCode() + siege.Beaten * 31 + siege.coming.Count);
             return siege;

@@ -22,11 +22,13 @@ from voxel_block import EMPTY, SIDES
 BLOCKS = {189: (lambda variant: boiler(), 1, 2),
           **{number: (lambda variant, design=design: (design(variant), 0), looks, deep) for number, design, looks, deep in (
               (3, stone, 4, 2), (1, turf, 3, 1), (2, earth, 3, 1), (29, planks, 2, 1),
-              (81, mossy_masonry, 3, 2), (86, crate, 1, 3), (9, slate, 3, 2), (184, steel, 1, 3), (186, core, 1, 4), (190, vent, 1, 4), (254, tilled, 3, 3))}}
+              (81, mossy_masonry, 3, 2), (86, crate, 1, 3), (9, slate, 3, 2), (184, steel, 1, 3), (186, core, 1, 4), (190, vent, 1, 4), (254, tilled, 3, 3),
+              # The same field when it is wet: Mesher.WetField.
+              (256, lambda variant: tilled(variant, True), 3, 3))}}
 # Blocks whose pictures have moved to the free end of the last sheet, where there is room for another look.
-MOVED = {81: 1368, 9: 1386, 184: 1404, 186: 1410, 190: 1416, 2: 1422, 254: 1440}
+MOVED = {81: 1368, 9: 1386, 184: 1404, 186: 1410, 190: 1416, 2: 1422, 254: 1440, 256: 1458}
 # Blocks that solid.py knows nothing of: they are added at the end.
-NEW = (254,)
+NEW = (254, 256)
 # The sides in the order of the game, whose y is up.
 GAME_SIDE = [0, 1, 4, 5, 2, 3]
 SHEETS = ("solid", "solid_more", "solid_old", "solid_old_more", "solid_leaves", "solid_last")

@@ -109,7 +109,9 @@ namespace Glubina.Core
         public const int LeafTiles = Stuffs.RedLeaf;
 
         static SolidModel[] models = Array.Empty<SolidModel>();
-        static readonly int[] ofBlock = new int[256], ofStuff = new int[Stuffs.Most];
+        /// <summary>The number of the model of a watered field. It is no block of its own: the cell says <see cref="Block.Tilled"/>, and its second byte that it is wet.</summary>
+        public const Block WetField = (Block)256;
+        static readonly int[] ofBlock = new int[257], ofStuff = new int[Stuffs.Most];
 
         /// <summary>Tells which blocks are put together from parts.</summary>
         /// <param name="old">The old look: only blocks that have no other pictures.</param>
@@ -125,10 +127,10 @@ namespace Glubina.Core
         }
 
         /// <summary>Whether what a model shows has no other pictures: it came after the change of the look.</summary>
-        public static bool Only(in SolidModel model) => Blocks.IsWork(model.Block) || model.Block == Block.Tilled || Blocks.IsNature(model.Block) && !Blocks.IsLeaves(model.Block) || model.Stuff >= Stuff.Maple;
+        public static bool Only(in SolidModel model) => Blocks.IsWork(model.Block) || model.Block == Block.Tilled || model.Block == WetField || Blocks.IsNature(model.Block) && !Blocks.IsLeaves(model.Block) || model.Stuff >= Stuff.Maple;
 
         /// <summary>The number of the model of a block, or -1. The runes of the hall are pictures, and so is what bears them.</summary>
-        static int ModelAt(World world, Cell c, Block block) => block == Block.Vault && (Rune(world, c, 0) || Rune(world, c, 2)) ? -1 : (block == Block.Cube ? ofStuff[(int)Shapes.StuffOf(world.Look(c))] : (int)block < ofBlock.Length ? ofBlock[(int)block] : 0) - 1;
+        static int ModelAt(World world, Cell c, Block block) => block == Block.Vault && (Rune(world, c, 0) || Rune(world, c, 2)) ? -1 : (block == Block.Cube ? ofStuff[(int)Shapes.StuffOf(world.Look(c))] : (int)block < 256 ? ofBlock[block == Block.Tilled && (world.Look(c) & 1) != 0 && ofBlock[(int)WetField] > 0 ? (int)WetField : (int)block] : 0) - 1;
 
         /// <summary>
         /// Which of its looks a block has. They follow each other in a fixed order along each axis, so each has always the same

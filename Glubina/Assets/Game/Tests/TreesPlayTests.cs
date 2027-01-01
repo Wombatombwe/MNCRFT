@@ -108,11 +108,14 @@ namespace Glubina.Tests
             yield return Shot("trees_torch");
         }
 
-        [UnityTest, Timeout(600000)]
+        [UnityTest, Timeout(1200000)]
         public IEnumerator ASaplingIsPlantedAndGrows()
         {
             yield return Wide(7);
             Finest();
+            // Smoothed edges take seconds for each picture without a video card, and the other tests of trees look at them.
+            Settings.Now.smoothing = 0;
+            Settings.Now.Apply(Camera.main);
             World.Streaming.Need(World.Land.Camp, 4);
             Cell stage = Meadow(40, 40);
             var run = game.Run;

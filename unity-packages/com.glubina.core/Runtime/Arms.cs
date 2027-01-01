@@ -199,7 +199,7 @@ namespace Glubina.Core
                     case StuffKind.Hedge: return Stock.Leaf;
                     default: return Stock.Rock;
                 }
-            if (Blocks.IsLeaves(thing) || Blocks.IsPlant(thing) || thing == Block.Sapling || Blocks.IsSapling(thing)) return Stock.Leaf;
+            if (Blocks.IsLeaves(thing) || Blocks.IsPlant(thing) || thing == Block.Sapling || thing == Block.Crop || Crops.Sown(thing) != CropKind.None || Blocks.IsSapling(thing)) return Stock.Leaf;
             if (Blocks.IsTrunk(thing) || Blocks.IsDoor(thing) || Blocks.IsHatch(thing)) return Stock.Wood;
             switch (thing)
             {

@@ -120,9 +120,11 @@ namespace Glubina.Core
                 case Block.SilverOre:
                 case Block.RubyOre:
                 case Block.EmeraldOre:
+                case Block.Compost:
+                case Block.EtherFeed:
                 case Block.Branch:
                 case Block.Bush: return true;
-                default: return Blocks.IsArmour(item);
+                default: return Blocks.IsArmour(item) || Crops.FruitOf(item) != CropKind.None;
             }
         }
 

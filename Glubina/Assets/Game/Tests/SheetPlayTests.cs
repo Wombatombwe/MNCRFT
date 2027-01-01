@@ -41,7 +41,7 @@ namespace Glubina.Tests
                 each.SetVector(WorldView.TurfId, Solids.Turf);
                 each.SetVector(WorldView.LeavesId, Solids.Leaves);
             }
-            MethodInfo fill = typeof(WorldView).GetMethod("Fill", Hidden), shaped = typeof(WorldView).GetMethod("Shaped", Hidden);
+            MethodInfo fill = typeof(WorldView).GetMethod("Fill", Hidden, null, new[] { typeof(Mesh), typeof(MeshData) }, null), shaped = typeof(WorldView).GetMethod("Shaped", Hidden);
             var names = new StringBuilder();
             Vector3 even = new Vector3(-0.566f, 0.62f, -0.566f).normalized, turned = new Vector3(-0.72f, 0.62f, -0.5f).normalized;
             int made = 0;
@@ -49,7 +49,7 @@ namespace Glubina.Tests
             Mesh Meshed(MeshData data, out bool panes)
             {
                 var mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
-                panes = (bool)fill.Invoke(view, new object[] { mesh, data, false });
+                panes = (bool)fill.Invoke(view, new object[] { mesh, data });
                 return mesh;
             }
 

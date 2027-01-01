@@ -401,6 +401,7 @@ namespace Glubina.Core
             Block block = Get(c), item = Blocks.Item(block);
             if (IsCane(c)) return Block.Bamboo;
             if (block == Block.Sapling) return Trees.Seed(Trees.KindOf(Look(c)));
+            if (block == Block.Crop) return Crops.Seed(Crops.KindOf(Look(c)));
             if (Blocks.IsTree(block)) return Blocks.Item(Trees.Info(Trees.KindAt(this, c)).Wood);
             return Blocks.HasStuff(block) ? Blocks.Of(item, Shapes.StuffOf(Look(c))) : item;
         }
@@ -564,7 +565,7 @@ namespace Glubina.Core
         public const float Surface = 0.9f;
 
         /// <summary>Puts down a thing as it is carried, in some pose.</summary>
-        internal bool SetThing(Cell c, Block item, int pose = 0) => Set(c, Blocks.Base(item), Blocks.IsSapling(item) ? Trees.Look(Trees.KindOf(item), TreeAge.Sapling) : Blocks.IsThing(item) ? Shapes.Look(Blocks.StuffOf(item), pose) : (ushort)0);
+        internal bool SetThing(Cell c, Block item, int pose = 0) => Set(c, Blocks.Base(item), Blocks.IsSapling(item) ? Trees.Look(Trees.KindOf(item), TreeAge.Sapling) : Crops.Sown(item) != CropKind.None ? Crops.Look(Crops.Sown(item), CropStage.Planted) : Blocks.IsThing(item) ? Shapes.Look(Blocks.StuffOf(item), pose) : (ushort)0);
 
         public bool Set(Cell c, Block block, ushort look = 0)
         {
