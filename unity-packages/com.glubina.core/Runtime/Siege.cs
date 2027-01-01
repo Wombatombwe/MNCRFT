@@ -20,7 +20,8 @@ namespace Glubina.Core
         AnimalHurt, AnimalDies,
         NativeWakes, BoarPaws, BoarCrashes, TongueCatches, SporesFly, ShellHit, ShardsFly,
         RuinFound, MapFound, RelicTaken,
-        Lightning }
+        Lightning,
+        Rolls, Dodges, Guards, GuardBreaks, Parries, EnemyReels }
 
     public readonly struct EnemyInfo
     {
@@ -121,8 +122,15 @@ namespace Glubina.Core
         /// <summary>The step being made. It is kept until there is ground right below.</summary>
         internal Cell? Goal;
 
+        /// <summary>Seconds until a blow that is drawn back falls.</summary>
+        public float Windup { get; internal set; }
+        /// <summary>Seconds left of reeling, and whether that came from a parry: then every blow counts for more.</summary>
+        public float Reel { get; internal set; }
+        public bool Open { get; internal set; }
+        internal float Shaken, Steady;
+
         /// <summary>1 right after a blow, falling to 0 when ready for the next.</summary>
-        public float Swing => Math.Max(0f, Math.Min(1f, Rest / Info.Every));
+        public float Swing => Windup > 0f ? 0f : Math.Max(0f, Math.Min(1f, Rest / (Info.Every - Duels.Wind(Kind))));
         public EnemyInfo Info => EnemyInfo.Of(Kind);
         public float MiddleY => Body.Y + Body.Height * 0.55f;
 
@@ -345,6 +353,7 @@ namespace Glubina.Core
             tick = seconds;
             if (run.State != RunState.Playing) return;
             RestArms(seconds);
+            PassDuel(player, seconds);
             specialRest = Math.Max(0f, specialRest - seconds);
             Soar(player, seconds);
             LiveOn(player, seconds);
@@ -446,7 +455,7 @@ namespace Glubina.Core
             if (enemy.Wild && Rests(enemy, player, seconds)) return;
             if (Flies(enemy.Kind))
             {
-                Swoop(enemy, player, pace, seconds);
+                if (!Reels(enemy, seconds)) Swoop(enemy, player, pace, seconds);
                 return;
             }
             if (enemy.Kind == EnemyKind.Scout)
@@ -462,6 +471,8 @@ namespace Glubina.Core
                 else body.Step(enemy.PushX, enemy.PushZ, false, seconds);
                 return;
             }
+
+            if (Reels(enemy, seconds) || Winds(enemy, player, pace, seconds)) return;
 
             float px = player.X - body.X, pz = player.Z - body.Z, py = player.Y - body.Y;
             float toPlayer = (float)Math.Sqrt(px * px + pz * pz);
@@ -498,7 +509,7 @@ namespace Glubina.Core
                 {
                     enemy.Rest = info.Every;
                     if (info.Reach > 5f) Spit(enemy, player.X, player.Y + 1.1f, player.Z);
-                    else Smite(enemy, player);
+                    else DrawBack(enemy);
                 }
             }
             else if (enemy.Wild)
@@ -732,18 +743,20 @@ namespace Glubina.Core
                 int steps = Math.Max(1, (int)Math.Ceiling(seconds * 40f));
                 for (int step = 0; step < steps && !gone; step++)
                 {
-                    float part = seconds / steps;
-                    shot.SpeedY -= ShotGravity * part;
-                    shot.X += shot.SpeedX * part;
-                    shot.Y += shot.SpeedY * part;
-                    shot.Z += shot.SpeedZ * part;
+                    float time = seconds / steps;
+                    shot.SpeedY -= ShotGravity * time;
+                    shot.X += shot.SpeedX * time;
+                    shot.Y += shot.SpeedY * time;
+                    shot.Z += shot.SpeedZ * time;
                     var cell = new Cell((int)Math.Floor(shot.X), (int)Math.Floor(shot.Y), (int)Math.Floor(shot.Z));
                     if (Math.Abs(shot.X - player.X) < 0.45f && Math.Abs(shot.Z - player.Z) < 0.45f
                         && shot.Y > player.Y && shot.Y < player.Y + player.Height)
                     {
-                        run.Damage(shot.Damage * run.Exposed);
-                        if (shot.Frost) Cold = 3f;
-                        Note(SiegeEvent.EnemyStrikes, shot.X, shot.Y, shot.Z);
+                        // What falls from above comes from no side, so only a roll helps.
+                        float part = shot.Falls ? Meet(shot.Damage, player.X, player.Z, player, null) : Meet(shot.Damage, player.X - shot.SpeedX, player.Z - shot.SpeedZ, player, null);
+                        run.Damage(shot.Damage * part * run.Exposed);
+                        if (shot.Frost && part >= 1f) Cold = 3f;
+                        if (part > 0f) Note(SiegeEvent.EnemyStrikes, shot.X, shot.Y, shot.Z);
                         gone = true;
                     }
                     else if (world.IsSolid(cell))
@@ -957,12 +970,13 @@ namespace Glubina.Core
             }
         }
 
-        void Hurt(Enemy enemy, float damage, float fromX, float fromZ, float push, Way? way = null)
+        void Hurt(Enemy enemy, float damage, float fromX, float fromZ, float push, Way? way = null, float? weight = null)
         {
             bool keeper = enemy == Keeper;
             if (keeper && Act == KeeperAct.Rise) return;
             damage /= run.Sturdiness;
             if (IsNative(enemy.Kind)) damage *= Armour(enemy, fromX, fromZ, way);
+            if (enemy.Open && enemy.Daze <= 0f) damage *= Duels.OpenWeakness;
             Wake(enemy);
             Suffer(enemy, way, damage);
             enemy.Health -= keeper && Act == KeeperAct.Stunned ? damage * StunnedWeakness : damage;
@@ -976,6 +990,7 @@ namespace Glubina.Core
             if (keeper) push = 0f;
             enemy.PushX += x / length * push;
             enemy.PushZ += z / length * push;
+            Shake(enemy, weight ?? Math.Abs(push) * 4f);
             Note(SiegeEvent.EnemyHurt, enemy.Body.X, enemy.MiddleY, enemy.Body.Z);
         }
 

@@ -30,7 +30,7 @@ namespace Glubina
         Player player;
         Hud hud;
         bool playing, warnedOil, warnedDark, warnedFood, toldGrowth, warnedLoud;
-        bool toldGas, toldWater, toldSwim, toldShield, wasUnder, warnedBreath, toldFlood;
+        bool toldGas, toldWater, toldSwim, toldShield, toldDuel, toldParry, wasUnder, warnedBreath, toldFlood;
         float strokeIn, laterIn;
         string later;
         AudioLowPassFilter muffle;
@@ -1174,6 +1174,34 @@ namespace Glubina
                         break;
                     case SiegeEvent.EnemyStrikes:
                         sounds.Play("enemy_strike", at);
+                        if (toldDuel) break;
+                        toldDuel = true;
+                        hud.Say("Ctrl — перекат, ПКМ с оружием — блок, R — парирование", 6f);
+                        break;
+                    case SiegeEvent.Rolls:
+                        sounds.Play("swing", null, 0.45f);
+                        sounds.Play("wear_soft", null, 0.6f);
+                        break;
+                    case SiegeEvent.Dodges:
+                        sounds.Play("swing", at, 0.6f);
+                        break;
+                    case SiegeEvent.Guards:
+                        sounds.Play("shield_hit", at, 0.8f);
+                        break;
+                    case SiegeEvent.GuardBreaks:
+                        sounds.Play("shield_breaks", at, 0.8f);
+                        player.Speak("hurt", 0.7f);
+                        hud.Say("Блок пробит: не хватило сил", 2f);
+                        break;
+                    case SiegeEvent.Parries:
+                        sounds.Play("shell_hit", at);
+                        view.Burst(cell, Block.Crystal, 10);
+                        if (toldParry) break;
+                        toldParry = true;
+                        hud.Say("Парировал! Бей, пока враг открыт: удары сильнее", 4f);
+                        break;
+                    case SiegeEvent.EnemyReels:
+                        sounds.Play("heavy", at, 0.6f);
                         break;
                     case SiegeEvent.Spit:
                         sounds.Play("spit", at);

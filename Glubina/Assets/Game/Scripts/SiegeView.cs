@@ -22,7 +22,7 @@ namespace Glubina
             /// <summary>0..1: how much a settler is walking, and how much he is at work.</summary>
             public float Stride, Toil;
             public string Model;
-            public float Walked, Turn, Phase, Pace, Wind, LookX, LookY, Clock;
+            public float Walked, Turn, Phase, Pace, Wind, LookX, LookY, Clock, Reel;
             /// <summary>The flame on a blaster's keg.</summary>
             public GameObject Spark;
             public bool Alive;
@@ -576,9 +576,12 @@ namespace Glubina
             float bank = seconds > 0f ? Mathf.Clamp(Mathf.DeltaAngle(was, figure.Turn) / seconds * -0.12f, -28f, 28f) : 0f;
 
             // A blow falls at once and fades; before the next one everybody visibly draws back.
-            float blow = Mathf.Clamp01(enemy.Swing * 3f - 2f);
-            float wish = enemy.Swing > 0f && enemy.Swing < 0.35f ? 1f - enemy.Swing / 0.35f : 0f;
-            figure.Wind = blow > 0f ? 0f : Mathf.MoveTowards(figure.Wind, wish, seconds * (wish > figure.Wind ? 8f : 2.5f));
+            bool reels = enemy.Reel > 0f;
+            float blow = reels ? 0f : Mathf.Clamp01(enemy.Swing * 3f - 2f), drawn = Duels.Wind(kind);
+            // Whoever strikes by hand draws back exactly as long as the rules give the player to answer.
+            float wish = reels ? 0f : drawn > 0f ? enemy.Windup > 0f ? 1f : 0f : enemy.Swing > 0f && enemy.Swing < 0.35f ? 1f - enemy.Swing / 0.35f : 0f;
+            figure.Wind = blow > 0f ? 0f : Mathf.MoveTowards(figure.Wind, wish, seconds * (wish <= figure.Wind ? 2.5f : drawn > 0f ? 1.5f / drawn : 8f));
+            figure.Reel = Mathf.MoveTowards(figure.Reel, reels ? enemy.Open ? 1f : 0.7f : 0f, seconds * 7f);
             float wind = Mathf.SmoothStep(0f, 1f, figure.Wind), pace = figure.Pace, t = figure.Clock + figure.Phase;
             float hurt = keeper ? 0f : Mathf.Clamp01(enemy.Hurt / 0.18f), breath = Mathf.Sin(t * 2.3f);
             float stride = figure.Walked * 9f / tall, step = Mathf.Sin(stride), lift = Mathf.Cos(stride);
@@ -587,7 +590,9 @@ namespace Glubina
             float lunge = blow * 0.24f - wind * 0.1f - hurt * 0.08f;
             Transform root = figure.Root.transform;
             if (Siege.IsNative(kind)) sunk = Buried(enemy, figure, seconds);
-            root.SetPositionAndRotation(at + turn * Vector3.forward * lunge + Vector3.down * sunk, turn);
+            // Whoever reels leans back and sways, one opened by a parry the most.
+            Quaternion sways = figure.Reel > 0f ? Quaternion.Euler(-17f * figure.Reel, 0f, 7f * figure.Reel * Mathf.Sin(t * 6f)) : Quaternion.identity;
+            root.SetPositionAndRotation(at + turn * Vector3.forward * (lunge - 0.1f * figure.Reel) + Vector3.down * sunk, turn * sways);
             Look(figure, player, at, (keeper && siege.Act != KeeperAct.Walk) || enemy.Asleep || enemy.Charge > 0f ? 0f : 1f, seconds);
             var motion = new Motion(t, pace, step, lift, wind, blow, hurt, breath, bank, seconds);
 

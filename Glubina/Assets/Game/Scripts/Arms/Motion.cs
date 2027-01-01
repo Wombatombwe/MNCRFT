@@ -123,10 +123,14 @@ namespace Glubina
             };
         }
 
+        /// <summary>Across the body against a blow.</summary>
+        public Pose Guard => Still(Left == null ? Across : AcrossBoth);
+
         public Pose Still(in Frame key) => new Pose { At = key.At, Left = key.Left ?? Left ?? Vector3.zero, Turn = Turned(key.Turn), Work = key.Work, Lean = key.Lean, Twist = key.Twist };
 
         static Quaternion Turned(Vector4 turn) => Quaternion.Euler(0f, 0f, -turn.w) * Quaternion.Euler(0f, turn.y, 0f) * Quaternion.Euler(turn.x, 0f, 0f) * Quaternion.Euler(0f, turn.z, 0f);
 
+        static readonly Frame Across = K(0, 22, -20, 44, 66, -74, 0, 6, 0, -3, 10), AcrossBoth = K(0, 26, -18, 42, 58, -70, 0, 6, 0, -3, 12);
         static readonly Frame OneHand = K(0, 34, -52, 24, 48, -6), Pole = K(0, 40, -34, 20, 4, 0), Gun = K(0, 14, -42, 28, -38, -48);
 
         static Motion Make(ArmKind kind)

@@ -348,7 +348,7 @@ namespace Glubina
     /// </summary>
     sealed class KeyLine
     {
-        static readonly Regex Key = new Regex(@"(?:^|(?<=\. )|(?<= {4}))(ЛКМ|ПКМ|Колесо|Пробел|Мышь|WASD|Shift|Tab|Esc|Enter|Backspace|[A-Z]|[0-9]|1–[0-9]|A, D)( \([^)]*\))? — ");
+        static readonly Regex Key = new Regex(@"(?:^|(?<=\. )|(?<= {4}))(ЛКМ|ПКМ|СКМ|Колесо|Пробел|Мышь|WASD|Shift|Ctrl|Tab|Esc|Enter|Backspace|[A-Z]|[0-9]|1–[0-9]|A, D)( \([^)]*\))? — ");
 
         public readonly RectTransform Area;
         readonly TextAnchor align;

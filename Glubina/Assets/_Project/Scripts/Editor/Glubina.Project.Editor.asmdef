@@ -1,0 +1,7 @@
+{
+  "name": "Glubina.Project.Editor",
+  "rootNamespace": "Glubina.Project.Editor",
+  "references": [],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}
