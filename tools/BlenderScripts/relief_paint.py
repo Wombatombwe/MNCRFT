@@ -125,7 +125,7 @@ class Painter:
 
     def knot(self, mask):
         """Where a branch was: a dark eye, and the grain goes round it."""
-        places = [(u, v) for u, v in np.argwhere(mask) if 1 < u < C - 3 and mask[u - 2:u + 4, v - 1:v + 2].all()]
+        places = [(u, v) for u, v in np.argwhere(mask) if 1 < u < C - 3 and 0 < v < C - 1 and mask[u - 2:u + 4, v - 1:v + 2].all()]
         if not places:
             return
         u, v = places[self.rng.integers(len(places))]
@@ -178,7 +178,7 @@ class Painter:
         self.height[mask] = np.clip(tone - 2.1, -1, 1)[mask] * 0.25
         self.gloss[mask] = np.where(rust, 0.12, 0.42)[mask]
 
-    def cover(self, mask, text, down):
+    def cover(self, mask, text):
         """Moss of small leaves: lit tips over dark gaps, darker towards its lower edge, and a shadow on what lies under it."""
         under = ~mask & (self.moved(mask, 0, 1) | self.moved(mask, -1, 1))
         self.scale(under, 0.55)

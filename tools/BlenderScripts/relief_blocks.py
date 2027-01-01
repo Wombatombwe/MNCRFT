@@ -147,7 +147,7 @@ def paint_masonry(side, variant, lay, depth, seeds):
             if not rim[low]:
                 moss[low] = True
     p.tint(~moss & ~rim & p.beside(moss, 2), "5b6b2c", 0.3)
-    p.cover(moss, "182810 284116 3f5f20 587b29 759734 98b64d", down=not flat)
+    p.cover(moss, "182810 284116 3f5f20 587b29 759734 98b64d")
     return p.done(gloss=0.06)
 
 
@@ -186,7 +186,7 @@ def slate(variant=0):
     block, lays = ReliefBlock("Block_Slate", 47, variant), []
     for side in range(6):
         rng, lay = np.random.default_rng([73, variant, side]), slabs((variant + side // 2 + side) % 3)
-        # Slate fills the deep, so only the long joints are carved. The short ones are painted.
+        # Slate fills the deep, so only one upright joint and the two level ones are carved. All others are painted, to save triangles.
         carved = np.zeros((C, C), int)
         for u, v, wide, high in SLABS_RIM[:1] + SLABS_RIM[4:]:
             carved[u:u + wide, v:v + high] = JOINT
@@ -220,8 +220,8 @@ def paint_slate(side, variant, lay, depth):
     tone = np.where(rim, blotches(same, 70, 0.5), blotches(own, 90, 0.6)) + np.where(rim, lump(same, 8), lump(own, 8)) * 0.5
     for k in range(1, lay.max() + 1):
         slab = lay == k
-        # One tone for a slab that other blocks go on with.
-        tone[slab] += (-0.25, 0.3)[k % 2] * 0.5 if (slab & rim).any() else own.uniform(-0.5, 0.5)
+        # One tone for a slab that other blocks go on with, told by its first cell on the rim: its number differs from look to look.
+        tone[slab] += (-0.25, 0.3)[np.argwhere(slab & rim)[0].sum() % 2] * 0.5 if (slab & rim).any() else own.uniform(-0.5, 0.5)
     p.fill(~joint, "1d2222 2c3333 3d4646 515b5b 697473 8d9795", 2.5 + tone)
     p.tint(~joint & ~rim & (lump(own, 8) > 0.45), "4a4a42", 0.3)
     p.fill(joint, "0c0e0d 151817 1f2422", 1.0 + own.uniform(-0.7, 0.7, (C, C)) * ~rim)

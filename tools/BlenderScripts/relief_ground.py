@@ -92,7 +92,7 @@ def stone(variant=0):
         if (variant + side) % 4 == 1:
             # Moss sits in the cracks.
             far = np.hypot(*(np.indices((C, C)) - p.rng.integers(9, 23, 2)[:, None, None]))
-            p.cover(far + lump(p.rng, 4) * 3 - 3 * p.beside(crack) < 4.5, "182810 284116 3f5f20 587b29 759734 98b64d", down=side < 4)
+            p.cover(far + lump(p.rng, 4) * 3 - 3 * p.beside(crack) < 4.5, "182810 284116 3f5f20 587b29 759734 98b64d")
         block.paint[side] = leaning(p.done(gloss=0.1), tilt)
     return block
 
