@@ -232,6 +232,18 @@ def crossbow():
             box(x - 0.2, -2.6, -4.2, x + 0.2, -2.2, 0.6, "a3794e", "wood"), box(x - 0.45, -2.85, -5.2, x + 0.45, -1.95, -4.1, "d8dde4", "metal")]
 
 
+def farmer():
+    """Added after all others, see add() in voxel.py: models.py --add."""
+    straw, dark = "d9b45a", "b08a3c"
+    weave = ([".d.d.d.d.d.d", "d.d.d.d.d.d.", ".d.d.d.d.d.d", "d.d.d.d.d.d."], {"d": dark})
+    hat = [box(-6.2, -6.2, 16.3, 6.2, 6.2, 17.1, straw, "cloth", top=weave), box(-5, -5, 17, 5, 5, 17.5, dark, "cloth"), box(-3.5, -3.5, 17.4, 3.5, 3.3, 19.4, straw, "cloth"), box(-3.7, -3.7, 17.4, 3.7, 3.5, 18.1, "8c3b2a", "cloth")]
+    crate = [box(-3.8, 2.4, 5.4, 3.8, 6.6, 10.6, "8a5f37", "wood"), box(-4.1, 2.3, 10.2, 4.1, 6.9, 11.2, "b98532", "metal"),
+             *(b for x, y in ((-3, 3), (-0.8, 4.4), (1.4, 3.2)) for b in (box(x, y, 10.6, x + 1.6, y + 1.6, 13, "e07a28", "cloth"), box(x + 0.4, y + 0.4, 12.8, x + 1.2, y + 1.2, 15, "4f9a3c", "hair"))),
+             *both(box(2.2, -2.75, 6.8, 3, 2.7, 11.9, "553823", "leather"))]
+    hoe = [box(-5.3, -9.6, 4.2, -4.3, 4, 5.2, "8a5f37", "wood"), box(-5.5, -9.8, 3.6, -4.1, -8.6, 5.6, "b98532", "metal"), box(-6.3, -9.7, 0.6, -3.3, -9, 4, "9aa0a8", "metal")]
+    return gnome("GnomeFarmer", "4f7a3c", "7a5a34", straw, "c9762e", "4a78b8", back=crate, held=hoe, top=hat)
+
+
 def gnomes():
     pack = [box(-4.4, 2.5, 5, 4.4, 7.4, 13, "8a5a34", "leather", back=(["yy", "KK", "yy"], {"y": "e6bc4a", "K": "553823"})), box(-4.7, 2.6, 10.6, 4.7, 7.8, 13.6, "6b4326", "leather"), box(-5.2, 3.2, 13.5, 5.2, 6.6, 16.4, "b8543c", "cloth"),
             *both(box(2.4, 3, 13.3, 3.2, 6.9, 16.7, "553823", "leather"), box(2.2, -2.7, 6.8, 3, 2.7, 11.9, "6b4326", "leather")), box(4.3, 3.6, 5.6, 5.8, 6.2, 9.2, "6b4326", "leather"), box(4.6, 4, 9, 5.5, 5.8, 10.8, "4fc4d8", "gem"),

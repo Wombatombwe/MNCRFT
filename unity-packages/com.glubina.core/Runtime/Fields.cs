@@ -28,6 +28,8 @@ namespace Glubina.Core
         /// <summary>All fields, and until when each is wet.</summary>
         readonly Dictionary<Cell, float> soils = new Dictionary<Cell, float>();
         readonly List<Cell> some = new List<Cell>();
+        /// <summary>What grew last in a bed that is empty now. Not saved: it only helps the farmer to sow the same again.</summary>
+        readonly Dictionary<Cell, CropKind> last = new Dictionary<Cell, CropKind>();
 
         internal Fields(World world, LightMap light, Func<int, Cell, bool> rains)
         {
@@ -36,16 +38,31 @@ namespace Glubina.Core
             world.Changed += (c, old, now) =>
             {
                 if (now == Block.Tilled && old != Block.Tilled) soils[c] = 0f;
-                else if (old == Block.Tilled && now != Block.Tilled) soils.Remove(c);
+                else if (old == Block.Tilled && now != Block.Tilled)
+                {
+                    soils.Remove(c);
+                    last.Remove(c.Up);
+                }
                 if (old == Block.Crop && now != Block.Crop) plants.Remove(c);
             };
         }
 
         public int Count => plants.Count;
 
+        /// <summary>The cells over all fields, and those where something grows on other ground.</summary>
+        internal IEnumerable<Cell> Beds()
+        {
+            foreach (Cell soil in soils.Keys) yield return soil.Up;
+            foreach (Cell c in plants.Keys)
+                if (!soils.ContainsKey(c.Down)) yield return c;
+        }
+
+        internal CropKind LastIn(Cell bed) => last.TryGetValue(bed, out CropKind kind) ? kind : CropKind.None;
+
         internal void Sow(Cell c, float clock)
         {
             plants[c] = new Plant { Since = clock };
+            last[c] = Crops.KindAt(world, c);
             if (world.Get(c.Down) == Block.Tilled && !soils.ContainsKey(c.Down)) soils[c.Down] = 0f;
         }
 

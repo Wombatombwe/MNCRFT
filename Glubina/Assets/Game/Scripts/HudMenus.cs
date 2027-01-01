@@ -36,7 +36,7 @@ namespace Glubina
     /// <summary>The screens that stop the game: title, pause, cards and lists.</summary>
     public sealed partial class Hud
     {
-        const int MaxCards = 4, MaxRows = 17, MaxPresses = 6;
+        const int MaxCards = 5, MaxRows = 17, MaxPresses = 6;
         const float CardWidth = 400f, CardStep = 424f, ValueWidth = 370f, RowStep = 46f;
 
         sealed class CardView
@@ -73,6 +73,7 @@ namespace Glubina
         RectTransform heading, list, help;
         Text title, details, note;
         readonly CardView[] cards = new CardView[MaxCards];
+        float cardSize = 1f;
         readonly RowView[] rows = new RowView[MaxRows];
         readonly PressView[] presses = new PressView[MaxPresses];
         readonly List<Entry> entries = new List<Entry>();
@@ -244,6 +245,8 @@ namespace Glubina
             Come(heading, new Vector2(0f, top), 0f, new Vector2(0f, 24f));
             Come(details.rectTransform, new Vector2(0f, top - 88f), 0.05f, new Vector2(0f, -10f));
             float middle = top - 100f - details.preferredHeight - 18f - 215f;
+            // Five cards are a little smaller and take the room of four.
+            cardSize = Mathf.Min(1f, 4f / Mathf.Max(1, choices.Count));
             for (int i = 0; i < choices.Count && i < MaxCards; i++)
             {
                 CardView card = cards[i];
@@ -253,7 +256,7 @@ namespace Glubina
                 card.Title.text = choices[i].Title;
                 card.Title.color = choices[i].Closed ? Ui.Soft : Ui.Gold;
                 card.Text.text = choices[i].Text;
-                Come(card.Area, new Vector2((i - (choices.Count - 1) / 2f) * CardStep, middle), 0.1f + i * 0.05f, new Vector2(0f, -36f));
+                Come(card.Area, new Vector2((i - (choices.Count - 1) / 2f) * CardStep * cardSize, middle), 0.1f + i * 0.05f, new Vector2(0f, -36f));
             }
             note.text = below;
             Come(note.rectTransform, new Vector2(0f, middle - 246f), 0.3f, Vector2.zero);
@@ -392,7 +395,7 @@ namespace Glubina
                 card.Mark = Ui.Near(card.Mark, i == markedCard ? 1f : 0f, seconds, 16f);
                 card.On.color = new Color(1f, 0.62f, 0.24f, 0.3f * card.Mark);
                 card.Chosen.color = new Color(1f, 1f, 1f, card.Mark);
-                card.Area.localScale = Vector3.one * (1f + 0.03f * card.Mark);
+                card.Area.localScale = Vector3.one * (cardSize * (1f + 0.03f * card.Mark));
             }
             for (int i = 0; i < MaxRows; i++)
             {

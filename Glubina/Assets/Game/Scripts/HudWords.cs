@@ -129,7 +129,7 @@ namespace Glubina
 
         static readonly string[] Names = { "Брун", "Хольм", "Юкка", "Ворчун", "Медун", "Тилль", "Оскар", "Гросс" };
         public static string Name(Helper helper) => Names[helper.Number % Names.Length];
-        public static string Name(Job job) => job == Job.Miner ? "Рудокоп" : job == Job.Cook ? "Повар" : job == Job.Lamplighter ? "Фонарщик" : "Страж";
+        public static string Name(Job job) => job == Job.Miner ? "Рудокоп" : job == Job.Cook ? "Повар" : job == Job.Lamplighter ? "Фонарщик" : job == Job.Farmer ? "Фермер" : "Страж";
 
         public static string About(Job job)
         {
@@ -138,6 +138,7 @@ namespace Glubina
                 case Job.Miner: return "Роет свою шахту и носит руду, корни и камень.\nБерёт то, что под силу твоей кирке";
                 case Job.Cook: return "Собирает ягоды и грибы, варит похлёбку для всех: одна из трёх";
                 case Job.Lamplighter: return "Ставит факелы в твоих ходах, чтобы не зарастали.\nНужны корни и уголь из кладовой";
+                case Job.Farmer: return $"Сеет, поливает и собирает урожай на твоих грядках, не дальше {Siege.FarmReach} блоков от Горна.\nНужны семена из кладовой и вода рядом";
                 default: return "Следит за домом и метко стреляет во врагов у Горна";
             }
         }
@@ -151,7 +152,10 @@ namespace Glubina
                 case Lack.Way: return "«Негде начать шахту. Освободи место в трёх шагах от Горна»";
                 case Lack.Torches: return "«Факелы кончились. Нужны корень и уголь в кладовой»";
                 case Lack.Food: return "«Котёл пуст, и рядом ничего не растёт»";
-                case Lack.Work: return helper.Job == Job.Cook ? "«Похлёбки полный котёл!»" : "«Во всех ходах, куда дошёл, светло»";
+                case Lack.Water: return "«Земля сухая, а воды поблизости нет. Где бы зачерпнуть?»";
+                case Lack.Seeds: return "«Грядки пустые, а сеять нечего. Оставь в кладовой семян, что растут сейчас»";
+                case Lack.Fields: return $"«Грядок рядом нет. Вспаши землю мотыгой не дальше {Siege.FarmReach} блоков от Горна»";
+                case Lack.Work: return helper.Job == Job.Farmer ? "«Всё посеяно и полито, ждём урожая»" : helper.Job == Job.Cook ? "«Похлёбки полный котёл!»" : "«Во всех ходах, куда дошёл, светло»";
                 default: return helper.Job == Job.Guard ? "«Пока я здесь, дом цел»" : "«Работа идёт»";
             }
         }
@@ -165,6 +169,8 @@ namespace Glubina
 
         public static string Name(Block ore, int count)
         {
+            if (Crops.FruitOf(ore) != CropKind.None) return $"{Name(Crops.FruitOf(ore)).ToLowerInvariant()}: {count}";
+            if (Crops.Sown(ore) != CropKind.None) return $"{CropNames[(int)Crops.Sown(ore)].seeds.ToLowerInvariant()}: {count}";
             switch (ore)
             {
                 case Block.Iron: return $"{count} железа";
@@ -706,7 +712,7 @@ namespace Glubina
 
         public static string Glyph(Hero hero) => hero == Hero.Archer ? "archer" : hero == Hero.Mage ? "mage" : hero == Hero.Sapper ? "sapper" : "warrior";
         public static string PowerGlyph(Hero hero) => hero == Hero.Archer ? "firearrow" : hero == Hero.Mage ? "frost" : hero == Hero.Sapper ? "charge" : "slam";
-        public static string Glyph(Job job) => job == Job.Miner ? "miner" : job == Job.Cook ? "cook" : job == Job.Lamplighter ? "lamp" : "guard";
+        public static string Glyph(Job job) => job == Job.Miner ? "miner" : job == Job.Cook ? "cook" : job == Job.Lamplighter ? "lamp" : job == Job.Farmer ? "petal" : "guard";
         public static string Glyph(Unlock unlock) => unlock.ToString().ToLowerInvariant();
         public static string Glyph(Deal deal) => deal.ToString().ToLowerInvariant();
         static string Glyph(SiteKind kind) => kind == SiteKind.Trader ? "trader" : kind == SiteKind.Gnome ? "gnome" : kind == SiteKind.Pack ? "pack" : kind == SiteKind.Altar ? "altar" : "cursed";
