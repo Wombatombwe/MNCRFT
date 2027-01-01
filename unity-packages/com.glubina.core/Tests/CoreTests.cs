@@ -132,7 +132,7 @@ namespace Glubina.Core.Tests
                 Assert.That((world.Get(c), run.Count(work)), Is.EqualTo((Block.Air, made)), work.ToString());
                 at++;
             }
-            for (int i = 0; i < 256; i++) Assert.That(Blocks.IsKnown((byte)i), Is.EqualTo(i < 249 && !(i >= 157 && i < 182)));
+            for (int i = 0; i < 256; i++) Assert.That(Blocks.IsKnown((byte)i), Is.EqualTo(i < 253 && !(i >= 157 && i < 182)));
             Assert.That(run.Build(Block.Stone), Is.False);
         }
 

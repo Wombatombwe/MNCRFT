@@ -38,7 +38,7 @@ Shader "VoxelSouls/URP_VoxelWindLit"
             ColorMask 0
             HLSLPROGRAM
             #pragma vertex TreeShadowVertex
-            #pragma fragment TreeNothing
+            #pragma fragment TreeShadow
             #pragma target 4.5
             #pragma multi_compile_instancing
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW

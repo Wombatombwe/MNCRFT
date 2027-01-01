@@ -78,15 +78,32 @@ TreeOut TreeShadowVertex(TreeIn v)
 
 void Holes(float2 uv) { clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).a - 0.5); }
 
+// Leaves right before the eyes thin out dot by dot, or nothing is seen under a willow. Their shadows stay whole.
+void Thin(TreeOut i)
+{
+    float2 dot32 = floor(i.uv * 128.0);
+    float chance = frac(sin(dot(dot32, float2(12.9898, 78.233))) * 43758.5453);
+    float near = (distance(i.positionWS, _WorldSpaceCameraPos) - 0.7) / 1.8;
+    clip(i.cell.w > 0.5 ? near - chance * 0.98 - 0.01 : 1.0);
+}
+
+half4 TreeShadow(TreeOut i) : SV_Target
+{
+    Holes(i.uv);
+    return 0;
+}
+
 half4 TreeNothing(TreeOut i) : SV_Target
 {
     Holes(i.uv);
+    Thin(i);
     return 0;
 }
 
 half4 TreeNormals(TreeOut i, bool front : SV_IsFrontFace) : SV_Target
 {
     Holes(i.uv);
+    Thin(i);
     return half4(normalize(i.normalWS) * (front ? 1.0 : -1.0), 0);
 }
 
@@ -94,6 +111,7 @@ half4 TreeFragment(TreeOut i, bool front : SV_IsFrontFace) : SV_Target
 {
     half4 colour = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
     clip(colour.a - 0.5);
+    Thin(i);
     Surface s;
     s.position = i.positionWS;
     s.normal = s.face = normalize(i.normalWS) * (front ? 1.0 : -1.0);

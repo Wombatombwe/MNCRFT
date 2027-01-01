@@ -28,10 +28,19 @@ namespace Glubina.Tests
             return c;
         }
 
+        /// <summary>Without a video card the game takes the plainest look by itself; the shots want the best one.</summary>
+        void Finest()
+        {
+            Settings.Now.graphic = (int)Beauty.High;
+            Settings.Now.Apply(Camera.main);
+            game.View.Adjust();
+        }
+
         [UnityTest, Timeout(600000)]
         public IEnumerator EveryKindOfTreeStandsAndFalls()
         {
             yield return Wide(7);
+            Finest();
             World.Streaming.Need(World.Land.Camp, 4);
             Cell stage = Meadow(40, 40);
             TreeKind[] kinds = Enum.GetValues(typeof(TreeKind)).Cast<TreeKind>().Where(k => k != TreeKind.None && k != TreeKind.Redwood).ToArray();
@@ -59,8 +68,11 @@ namespace Glubina.Tests
             Assert.That(run.Count(Block.Timber), Is.GreaterThan(wood));
             yield return null;
             Assert.That(game.View.Woods.FallingNow, Is.EqualTo(1));
-            yield return new WaitForSeconds(0.8f);
+            // Slowly, or a slow machine has it on the ground within one frame.
+            Time.timeScale = 0.1f;
+            yield return new WaitForSeconds(0.75f);
             yield return Shot("trees_falling");
+            Time.timeScale = 1f;
             yield return new WaitForSeconds(1f);
             yield return Shot("trees_fallen");
             yield return new WaitForSeconds(6f);
@@ -90,6 +102,7 @@ namespace Glubina.Tests
         public IEnumerator AForestIsNoRowOfCopies()
         {
             yield return Wide(7);
+            Finest();
             foreach (Biome biome in new[] { Biome.Forest, Biome.Gold, Biome.Taiga, Biome.Blossom, Biome.Swamp })
             {
                 var land = World.Land;
