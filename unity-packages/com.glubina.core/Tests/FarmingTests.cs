@@ -174,7 +174,8 @@ namespace Glubina.Core.Tests
             Meadow();
             Sow(CropKind.Carrot);
             Pass(20f);
-            Assert.That((Stage, siege.Fields.Left(Plant)), Is.EqualTo((stage, once)).Using<(CropStage s, float l)>((a, b) => a.s == b.s && Math.Abs(a.l - b.l) < 0.05f));
+            Assert.That(Stage, Is.EqualTo(stage));
+            Assert.That(siege.Fields.Left(Plant), Is.EqualTo(once).Within(0.05f));
         }
 
         void Ripen(CropKind kind) => world.Set(Plant, Block.Crop, Crops.Look(kind, CropStage.Mature));
