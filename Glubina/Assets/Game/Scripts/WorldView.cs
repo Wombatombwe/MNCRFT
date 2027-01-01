@@ -1210,8 +1210,8 @@ namespace Glubina
             Shader.SetGlobalVector(FogId, new Vector4(fog.r, fog.g, fog.b, fog.a));
             Camera.main.backgroundColor = new Color(fog.r, fog.g, fog.b).gamma;
 
-            bool tree = target.HasValue && Blocks.IsTree(run.World.Get(target.Value));
-            if (tree && progress > 0f) Woods.Shake(target.Value, progress);
+            bool tree = target.HasValue && (Blocks.IsTree(run.World.Get(target.Value)) || run.World.Get(target.Value) == Block.Sapling);
+            if (tree && progress > 0f) Woods.Shake(target.Value, progress, eyes);
             Woods.Draw(eyes, Time.deltaTime);
             if (target.HasValue && progress > 0f && !tree)
                 DrawCrack(target.Value, Mathf.Min(CrackStages - 1, (int)(progress * CrackStages)), new Color(0f, 0f, 0f, 0.85f));

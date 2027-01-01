@@ -14,6 +14,12 @@ float4 _WindWay;
 float _Glow;
 CBUFFER_END
 
+// The one tree that is being felled: middle of the trunk, height of the blow, how far it is (0 nobody). Then the side it is hit from as an
+// angle, half the width of the trunk, and 1 for a sapling, which suffers as a whole.
+float4 _TreeHurt;
+float4 _TreeHurtWay;
+TEXTURE2D(_TreeCracks);
+
 // One for each tree.
 UNITY_INSTANCING_BUFFER_START(Trees)
     UNITY_DEFINE_INSTANCED_PROP(float4, _Cells)     // sky and lamp at the foot, sky and lamp in the crown
@@ -86,6 +92,8 @@ void Thin(TreeOut i)
     float chance = frac(sin(dot(dot32, float2(12.9898, 78.233))) * 43758.5453);
     float near = (distance(i.positionWS, _WorldSpaceCameraPos) - 0.7) / 1.8;
     clip(i.cell.w > 0.5 ? near - chance * 0.98 - 0.01 : 1.0);
+    float2 away = i.positionWS.xz - _TreeHurt.xz;
+    if (_TreeHurtWay.z > 0.5 && i.cell.w > 0.5 && dot(away, away) < 2.25) clip(1.0 - chance - _TreeHurt.w * 0.55);
 }
 
 half4 TreeShadow(TreeOut i) : SV_Target
@@ -108,6 +116,19 @@ half4 TreeNormals(TreeOut i, bool front : SV_IsFrontFace) : SV_Target
     return half4(normalize(i.normalWS) * (front ? 1.0 : -1.0), 0);
 }
 
+// A gash around the trunk at the place of the blow, pixel by pixel like the bark. Saplings lose leaves as well, see Thin.
+half3 Hurt(half3 colour, TreeOut i)
+{
+    float2 away = i.positionWS.xz - _TreeHurt.xz;
+    if (_TreeHurt.w <= 0.0 || dot(away, away) > 2.25 || i.cell.w > 0.5) return colour;
+    float turn = atan2(away.x, away.y) - _TreeHurtWay.x;
+    turn -= round(turn / TWO_PI) * TWO_PI;
+    int2 at = int2(floor(float2(turn * _TreeHurtWay.y, i.positionWS.y - _TreeHurt.y) * 32.0)) + 16;
+    if (any(at < 0) || any(at > 31)) return colour;
+    half2 mark = LOAD_TEXTURE2D(_TreeCracks, int2(at.x + 32 * min(5, (int)(_TreeHurt.w * 6.0)), at.y)).rg;
+    return mark.r > 0.5 ? colour * 0.22 : mark.g > 0.5 ? saturate(colour * 1.25 + half3(0.16, 0.11, 0.06)) : colour;
+}
+
 half4 TreeFragment(TreeOut i, bool front : SV_IsFrontFace) : SV_Target
 {
     half4 colour = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
@@ -116,7 +137,7 @@ half4 TreeFragment(TreeOut i, bool front : SV_IsFrontFace) : SV_Target
     Surface s;
     s.position = i.positionWS;
     s.normal = s.face = normalize(i.normalWS) * (front ? 1.0 : -1.0);
-    s.colour = colour.rgb * i.cell.z;
+    s.colour = Hurt(colour.rgb, i) * i.cell.z;
     s.gloss = 0.12;
     s.sky = i.cell.x;
     s.lamp = i.cell.y;

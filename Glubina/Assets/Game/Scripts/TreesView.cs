@@ -20,7 +20,7 @@ namespace Glubina
         /// <summary>Seconds a felled tree lies there, and until it has sunk away.</summary>
         const float Lies = 5f, Sinks = 1.6f;
 
-        static readonly int CellsId = Shader.PropertyToID("_Cells"), StandId = Shader.PropertyToID("_Stand");
+        static readonly int CellsId = Shader.PropertyToID("_Cells"), HurtId = Shader.PropertyToID("_TreeHurt"), HurtWayId = Shader.PropertyToID("_TreeHurtWay"), StandId = Shader.PropertyToID("_Stand");
 
         /// <summary>One shape of a kind at one age. The upper part turns about the cut, the stump stands on the ground. A sapling has no stump.</summary>
         sealed class Shape
@@ -82,7 +82,9 @@ namespace Glubina
         WorldView view;
         Action<string, Vector3, float> sound;
         int nextLit;
-        Cell? shaken;
+        Cell? shaken, struck;
+        /// <summary>From where the one that is being felled is hit: as long as it is the same cell, the gash stays where it is.</summary>
+        float struckFrom;
         float shake;
 
         /// <summary>For tests.</summary>
@@ -93,6 +95,8 @@ namespace Glubina
         {
             (run, view, sound) = (newRun, newView, play);
             properties = new MaterialPropertyBlock();
+            Shader.SetGlobalTexture("_TreeCracks", Art.Load<Texture2D>(Folder + "T_Tree_Cracks"));
+            Shader.SetGlobalVector(HurtId, Vector4.zero);
             run.World.Follow(IsFoot, Appear, Vanish);
             run.World.Changed += OnChanged;
             run.World.TreeFell += OnFell;
@@ -190,11 +194,20 @@ namespace Glubina
             shaken = null;
         }
 
-        /// <summary>A blow makes the tree tremble; the more it has had, the more.</summary>
-        internal void Shake(Cell c, float progress)
+        /// <summary>A blow makes the tree tremble and leaves a gash where it is hit; the more it has had, the more.</summary>
+        internal void Shake(Cell c, float progress, Vector3 from)
         {
-            shaken = Trees.Foot(run.World, c);
+            Cell foot = Trees.Foot(run.World, c);
+            shaken = foot;
             shake = progress;
+            if (!trees.TryGetValue(foot, out Tree tree)) return;
+            if (!struck.HasValue || !struck.Value.Equals(c)) struckFrom = Mathf.Atan2(from.x - tree.At.x, from.z - tree.At.z);
+            struck = c;
+            bool sapling = tree.Age == TreeAge.Sapling;
+            // A stump is low, and so is a sapling. All heights lie on the grid of the bark.
+            float high = c.Y + (sapling ? 0.25f : tree.Felled ? 0.375f : 0.5f);
+            Shader.SetGlobalVector(HurtId, new Vector4(tree.At.x, high, tree.At.z, progress));
+            Shader.SetGlobalVector(HurtWayId, new Vector4(struckFrom, Mathf.Max(0.2f, Trees.Info(tree.Kind, tree.Age).Half), sapling ? 1f : 0f, 0f));
         }
 
         // ---- Shapes
@@ -362,6 +375,11 @@ namespace Glubina
                 Tree tree = all[nextLit];
                 Light(tree);
                 tree.Shown = view.Drawn(tree.Foot);
+            }
+            if (!shaken.HasValue)
+            {
+                if (struck.HasValue) Shader.SetGlobalVector(HurtId, Vector4.zero);
+                struck = null;
             }
             Camera eye = Camera.main;
             GeometryUtility.CalculateFrustumPlanes(eye, planes);

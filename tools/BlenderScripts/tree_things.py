@@ -1,6 +1,6 @@
-"""What trees leave in the bag: the branch, which is the same from every tree, and one sheet of small pictures of it and of all saplings.
+"""What trees leave in the bag: the branch, which is the same from every tree, and one sheet of small pictures of it and of all saplings. And the cracks of a tree that is being felled.
 
-python tools/BlenderScripts/tree_things.py [--draft=FOLDER] [--only=,Bamboo]      (with the bpy module; or blender -b -P ... -- [the same])
+python tools/BlenderScripts/tree_things.py [--draft=FOLDER] [--only=,Bamboo] [--cracks]      (with the bpy module; or blender -b -P ... -- [the same])
 
 Trees/Item_Branch.fbx takes its bark and leaves from the picture of the oak. Textures/tree_items.png has the branch first and then the saplings
 by the numbers of TreeKind; TreesView and Ui.cs know the sheet has 6 columns and 4 rows.
@@ -39,6 +39,49 @@ def branch():
     return skin
 
 
+STAGES, CRACK = 6, 32
+
+
+def cracks():
+    """A blow with an axe in six stages, 32 x 32 pixels each: a gash across the trunk with splits up and down from it. Red is the
+    groove, green the fresh wood beside it. The shader lays it around the trunk where it is hit."""
+    sheet, luck = np.zeros((CRACK, CRACK * STAGES, 4), np.float32), random.Random("cracks 2")
+    sheet[..., 3] = 1
+    lines = []
+    for n in range(16):
+        # Two long cuts first, then splits from ever further out along them.
+        across = n < 2 or n % 5 == 4
+        x, y = (16, 16 - n) if n < 2 else (16 + luck.choice((-1, 1)) * luck.uniform(0, 3 + n * 0.55), 16 + luck.uniform(-2, 2))
+        way, line = (1 if n == 0 else -1) if across else luck.choice((-1, 1)), []
+        for _ in range(13 if n < 2 else luck.randint(6, 15)):
+            line.append((int(x), int(y)))
+            if across:
+                x, y = x + way, y + luck.choice((0, 0, 0, 1, -1))
+            else:
+                x, y = x + luck.choice((0, 0, 0, 1, -1)), y + way
+        lines.append(line)
+    for stage in range(STAGES):
+        part = (stage + 1) / STAGES
+        groove = np.zeros((CRACK, CRACK), bool)
+        for n, line in enumerate(lines):
+            begins = 0 if n < 2 else (n - 1) / len(lines)
+            for x, y in line[:int(round(len(line) * min(1, max(0, (part - begins) / 0.4))))]:
+                if 0 <= x < CRACK and 0 <= y < CRACK:
+                    groove[y, x] = True
+        # In the middle the cut opens.
+        for y in range(CRACK):
+            for x in range(CRACK):
+                if abs(x - 16) / (2 + 8 * part) + abs(y - 15.5) / (0.4 + 2.4 * part) < 1:
+                    groove[y, x] = True
+        fresh = np.zeros_like(groove)
+        fresh[1:] |= groove[:-1]
+        fresh[:-1] |= groove[1:]
+        fresh &= ~groove & (np.random.default_rng(7).random(groove.shape) < 0.55)
+        tile = sheet[:, stage * CRACK:(stage + 1) * CRACK]
+        tile[..., 0], tile[..., 1] = groove, fresh
+    return sheet
+
+
 def check(skin):
     places = np.array(skin.corners, float)
     assert len(skin.faces) <= 1500, f"{len(skin.faces)} triangles"
@@ -71,8 +114,18 @@ def portrait(one, path, way=(0.45, -1, 0.35), roll=0.0):
     bpy.ops.render.render(write_still=True)
 
 
+def save(pixels, path):
+    image = bpy.data.images.new(os.path.basename(path), pixels.shape[1], pixels.shape[0], alpha=True)
+    image.pixels.foreach_set(pixels.ravel())
+    image.filepath_raw, image.file_format = path, "PNG"
+    image.save()
+
+
 if __name__ == "__main__":
     folder = DRAFT or ART
+    save(cracks(), os.path.join(folder, "T_Tree_Cracks.png"))
+    if "cracks" in trees.OPTIONS:
+        raise SystemExit
     trees.SAMPLES = 64
     sheet = np.zeros((ROWS * SIDE, COLUMNS * SIDE, 4), np.float32)
     for number, name in enumerate(NUMBERS):
@@ -105,7 +158,4 @@ if __name__ == "__main__":
         sheet[top:top + SIDE, number % COLUMNS * SIDE:(number % COLUMNS + 1) * SIDE] = pixels
         print(name or "Branch", len(skin.faces), flush=True)
     for name, where in (("tree_items", DRAFT or os.path.join(ROOT, "Glubina", "Assets", "Game", "Resources", "Textures")), ("preview_tree_items", DRAFT or PREVIEWS)):
-        image = bpy.data.images.new(name, COLUMNS * SIDE, ROWS * SIDE, alpha=True)
-        image.pixels.foreach_set(sheet.ravel())
-        image.filepath_raw, image.file_format = os.path.join(where, name + ".png"), "PNG"
-        image.save()
+        save(sheet, os.path.join(where, name + ".png"))
