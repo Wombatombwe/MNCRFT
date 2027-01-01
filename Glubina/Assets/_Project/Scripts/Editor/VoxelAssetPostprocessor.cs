@@ -7,12 +7,12 @@ using UnityEngine;
 namespace Glubina.Project.Editor
 {
     /// <summary>
-    /// Import settings for people, enemies, weapons, trees, crops, greenhouses and props in Assets/_Project/Art: crisp texels, flat sides, normal maps,
+    /// Import settings for people, enemies, weapons, trees, crops, bushes, greenhouses and props in Assets/_Project/Art: crisp texels, flat sides, normal maps,
     /// and walking clips that go round. Blocks have settings of their own and are left alone.
     /// </summary>
     sealed class VoxelAssetPostprocessor : AssetPostprocessor
     {
-        const string ArtFolder = "Assets/_Project/Art/", BlocksFolder = "/Models/Blocks/", PeopleFolder = "/Characters/", TreesFolder = "/Trees/", CropsFolder = "/Crops/", GreenhouseFolder = "/Greenhouse/";
+        const string ArtFolder = "Assets/_Project/Art/", BlocksFolder = "/Models/Blocks/", PeopleFolder = "/Characters/", TreesFolder = "/Trees/", CropsFolder = "/Crops/", WildFolder = "/Wild/", GreenhouseFolder = "/Greenhouse/";
         static readonly string[] NormalMaps = { "_Normal", "_Bump" };
         /// <summary>The words of a name: "HeroWalk", "hero_walk01" and "Hero|Walk" all have a walk, "Prune" has no run.</summary>
         static readonly Regex Words = new Regex("[A-Z]+(?![a-z])|[A-Z]?[a-z]+", RegexOptions.CultureInvariant);
@@ -23,7 +23,7 @@ namespace Glubina.Project.Editor
         bool IsOurs => assetPath.StartsWith(ArtFolder, StringComparison.Ordinal) && !assetPath.Contains(BlocksFolder);
 
         /// <summary>Raise this after changing the rules below, so existing files are imported again.</summary>
-        public override uint GetVersion() => 8;
+        public override uint GetVersion() => 9;
         /// <summary>After the general rules of the folder: what is set here counts.</summary>
         public override int GetPostprocessOrder() => 10;
 
@@ -59,7 +59,7 @@ namespace Glubina.Project.Editor
             importer.meshOptimizationFlags = MeshOptimizationFlags.Everything;
             importer.importCameras = false;
             importer.importLights = false;
-            bool plant = assetPath.Contains(TreesFolder) || assetPath.Contains(CropsFolder) || assetPath.Contains(GreenhouseFolder);
+            bool plant = assetPath.Contains(TreesFolder) || assetPath.Contains(CropsFolder) || assetPath.Contains(WildFolder) || assetPath.Contains(GreenhouseFolder);
             if (!plant && !assetPath.Contains(PeopleFolder)) return;
             // Bones stay as they are, each with its name: weapons hang on them. Movements are played from code, frame by frame.
             importer.animationType = ModelImporterAnimationType.Generic;

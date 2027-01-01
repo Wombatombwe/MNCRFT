@@ -169,7 +169,7 @@ namespace Glubina
         {
             Block held = run.Bag.Held;
             Arm? arm = run.Arm;
-            GameObject wood = view.Woods.Model(held) ?? view.Sown.Model(held) ?? view.Panes.Model(held);
+            GameObject wood = view.Woods.Model(held) ?? view.Sown.Model(held) ?? view.Wild.Model(held) ?? view.Panes.Model(held);
             string model = wood || Pieces.Has(held) ? "Piece" + (int)held + (held == Block.Bucket && run.BucketWater > 0 ? " full" : "") : Pictures.Model(held), wanted = held == Block.Air ? "" : arm is Arm it ? $"Arm {it.Kind} {it.Ore} {it.Own}" : model ?? view.Style + held;
             if (shownTool == wanted) return;
             shownTool = wanted;

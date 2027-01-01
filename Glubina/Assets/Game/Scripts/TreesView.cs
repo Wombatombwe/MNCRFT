@@ -9,14 +9,12 @@ namespace Glubina
 {
     /// <summary>
     /// Draws the trees: all of one shape in one go, each with its own place, turn and light. Felled ones fall, lie for a while
-    /// and go. The shapes were grown by tools/BlenderScripts/trees.py, eight of every kind at every age.
+    /// and go. The shapes were grown by tools/BlenderScripts/trees.py, eight of every kind at every age, and once more rough, for who is far away.
     /// </summary>
     public sealed class TreesView : MonoBehaviour
     {
         const string Folder = "Trees/";
         const int AtOnce = 256;
-        /// <summary>From here on loose sprigs are left out, in metres.</summary>
-        const float SprigsSeen = 48f;
         /// <summary>Seconds a felled tree lies there, and until it has sunk away.</summary>
         const float Lies = 5f, Sinks = 1.6f;
 
@@ -27,7 +25,10 @@ namespace Glubina
         {
             /// <summary>How high above the foot the upper part begins.</summary>
             public Matrix4x4 Lift;
-            public Mesh Upper, Sparse, Stump;
+            public Mesh Upper, Stump;
+            /// <summary>The whole tree once more with a fourth of the triangles, and from how many metres on it is drawn. Saplings have none.</summary>
+            public Mesh Far;
+            public float FarFrom = float.PositiveInfinity;
             public float Tall, Reach;
             public Material Look;
             public readonly List<Tree> Standing = new List<Tree>(), Stumps = new List<Tree>();
@@ -74,7 +75,7 @@ namespace Glubina
             public int Count;
         }
 
-        readonly Batch near = new Batch(), behind = new Batch(), far = new Batch();
+        readonly Batch near = new Batch(), behind = new Batch(), far = new Batch(), farBehind = new Batch();
         MaterialPropertyBlock properties;
         readonly Plane[] planes = new Plane[6];
 
@@ -90,6 +91,12 @@ namespace Glubina
         /// <summary>For tests.</summary>
         internal int Count => trees.Count;
         internal int FallingNow => falling.Count;
+        /// <summary>Triangles of one shape as it stands near by and far away.</summary>
+        internal (int near, int far) Triangles(TreeKind kind, TreeAge age, int shape)
+        {
+            Shape one = Family(kind, age)[shape];
+            return ((int)(one.Upper.GetIndexCount(0) + (one.Stump ? one.Stump.GetIndexCount(0) : 0)) / 3, one.Far ? (int)one.Far.GetIndexCount(0) / 3 : 0);
+        }
 
         internal void Show(Run newRun, WorldView newView, Action<string, Vector3, float> play)
         {
@@ -119,8 +126,8 @@ namespace Glubina
             foreach (Shape[] kind in shapes.Values)
                 foreach (Shape shape in kind)
                 {
-                    if (shape.Sparse != shape.Upper) Destroy(shape.Sparse);
                     Destroy(shape.Upper);
+                    if (shape.Far) Destroy(shape.Far);
                     if (shape.Stump) Destroy(shape.Stump);
                 }
         }
@@ -245,15 +252,34 @@ namespace Glubina
                 MeshFilter upper = Array.Find(parts, part => part.name == (whole ? "Sapling_" : "Upper_") + i), stump = Array.Find(parts, part => part.name == "Stump_" + i);
                 if (!upper || !stump && !whole) break;
                 var shape = new Shape { Look = look, Upper = Straight(upper, cut), Stump = whole ? null : Straight(stump, 0f), Lift = Matrix4x4.Translate(Vector3.up * cut) };
-                shape.Sparse = WithoutSprigs(shape.Upper);
                 Bounds bounds = shape.Upper.bounds;
                 shape.Tall = bounds.max.y + cut;
                 shape.Reach = Mathf.Max(shape.Tall, bounds.extents.x + Mathf.Abs(bounds.center.x), bounds.extents.z + Mathf.Abs(bounds.center.z)) * 0.5f + 1f;
                 made.Add(shape);
             }
             Destroy(copy);
+            if (!whole) Rough(kind, age, made);
             if (made.Count != Trees.Shapes) Debug.LogError($"{name} has {made.Count} shapes, not {Trees.Shapes}");
             return shapes[(kind, age)] = made.ToArray();
+        }
+
+        static void Rough(TreeKind kind, TreeAge age, List<Shape> family)
+        {
+            GameObject model = Art.Load<GameObject>($"{Folder}Tree_{kind}_Far");
+            if (!model) return;
+            GameObject copy = Instantiate(model);
+            copy.transform.position = Vector3.zero;
+            MeshFilter[] parts = copy.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < family.Count; i++)
+            {
+                string name = $"{age}_{i + 1}";
+                MeshFilter part = Array.Find(parts, one => one.name == name);
+                if (!part) continue;
+                family[i].Far = Straight(part, 0f);
+                // The larger it is, the longer one can tell.
+                family[i].FarFrom = Mathf.Clamp(family[i].Tall * 8f, 32f, 72f);
+            }
+            Destroy(copy);
         }
 
         /// <summary>A part as it stands in its file, whatever axes that has, in a mesh of its own.</summary>
@@ -273,31 +299,6 @@ namespace Glubina
                 for (int i = 0; i < triangles.Length; i += 3) (triangles[i], triangles[i + 1]) = (triangles[i + 1], triangles[i]);
             mesh.triangles = triangles;
             mesh.RecalculateBounds();
-            return mesh;
-        }
-
-        /// <summary>The same without the loose sprigs, which take a corner of the picture of their own. A crown of nothing else keeps them.</summary>
-        static Mesh WithoutSprigs(Mesh from)
-        {
-            int[] triangles = from.triangles;
-            Vector2[] uv = from.uv;
-            Vector3[] corners = from.vertices;
-            var kept = new List<int>();
-            float area = 0f, left = 0f;
-            for (int i = 0; i < triangles.Length; i += 3)
-            {
-                Vector2 middle = (uv[triangles[i]] + uv[triangles[i + 1]] + uv[triangles[i + 2]]) / 3f;
-                float size = Vector3.Cross(corners[triangles[i + 1]] - corners[triangles[i]], corners[triangles[i + 2]] - corners[triangles[i]]).magnitude;
-                area += size;
-                if (middle.x > 0.5f && middle.y > 0.25f && middle.y < 0.5f) continue;
-                left += size;
-                for (int k = 0; k < 3; k++) kept.Add(triangles[i + k]);
-            }
-            if (left < area * 0.72f || kept.Count == triangles.Length) return from;
-            Mesh mesh = Instantiate(from);
-            mesh.name = from.name + "_Sparse";
-            mesh.SetTriangles(kept, 0);
-            mesh.Optimize();
             return mesh;
         }
 
@@ -406,7 +407,8 @@ namespace Glubina
                     if (away > sight) continue;
                     bool seen = Seen(tree.At + Vector3.up * shape.Tall * 0.5f, shape.Reach), casts = away < shade + shape.Tall;
                     if (!seen && !casts) continue;
-                    Batch batch = !seen ? behind : away < SprigsSeen ? near : far;
+                    bool rough = standing && away > shape.FarFrom;
+                    Batch batch = seen ? rough ? far : near : rough ? farBehind : behind;
                     batch.Places[batch.Count] = Matrix4x4.TRS(tree.At, shaken.HasValue && shaken.Value.Equals(tree.Foot) ? Trembling() * tree.Turn : tree.Turn, Vector3.one);
                     batch.Cells[batch.Count] = tree.Light;
                     batch.Stands[batch.Count] = tree.Stand;
@@ -415,6 +417,7 @@ namespace Glubina
                 Flush(shape, near, standing, wide);
                 Flush(shape, far, standing, wide);
                 Flush(shape, behind, standing, wide);
+                Flush(shape, farBehind, standing, wide);
             }
         }
 
@@ -435,13 +438,15 @@ namespace Glubina
             var parameters = new RenderParams(shape.Look)
             {
                 matProps = properties, worldBounds = wide, receiveShadows = true,
-                shadowCastingMode = batch == behind ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On
+                shadowCastingMode = batch == behind || batch == farBehind ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On
             };
-            if (shape.Stump) Graphics.RenderMeshInstanced(parameters, shape.Stump, 0, batch.Places, batch.Count);
-            if (standing)
+            bool rough = batch == far || batch == farBehind;
+            if (rough) Graphics.RenderMeshInstanced(parameters, shape.Far, 0, batch.Places, batch.Count);
+            else if (shape.Stump) Graphics.RenderMeshInstanced(parameters, shape.Stump, 0, batch.Places, batch.Count);
+            if (standing && !rough)
             {
                 for (int i = 0; i < batch.Count; i++) batch.Places[i] *= shape.Lift;
-                Graphics.RenderMeshInstanced(parameters, batch == near ? shape.Upper : shape.Sparse, 0, batch.Places, batch.Count);
+                Graphics.RenderMeshInstanced(parameters, shape.Upper, 0, batch.Places, batch.Count);
             }
             batch.Count = 0;
         }
