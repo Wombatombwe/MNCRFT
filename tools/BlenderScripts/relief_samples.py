@@ -78,13 +78,13 @@ def main(models, previews):
     clear_scene()
     Path(previews).mkdir(parents=True, exist_ok=True)
     studio()
-    for make, many in ((mossy_masonry, 2), (crate, 1)):
+    for make, many in ((mossy_masonry, 3), (crate, 1)):
         looks = []
         for look in range(many):
-            block, filled = make(look)
-            block.name += "_Var" + "AB"[look] if many > 1 else ""
+            block = make(look)
+            block.name += "_Var" + "ABC"[look] if many > 1 else ""
             made = block.build(models, below=False)
-            print(f"BLOCK {block.name}: {check(made)} triangles, {filled} joint cells filled")
+            print(f"BLOCK {block.name}: {check(made)} triangles")
             export(made, models)
             made.hide_render = True
             looks.append(made)

@@ -19,6 +19,7 @@ from voxel_block import clear_scene
 
 SIZE, ACROSS = 160, 12
 ICONS = {1: turf, 3: stone, 29: planks, 81: mossy_masonry, 86: crate}
+RELIEF = (81, 86)
 
 
 def main(resources):
@@ -51,7 +52,8 @@ def main(resources):
     pixels = pixels.reshape(high, wide, 4)
     with tempfile.TemporaryDirectory() as folder:
         for number, design in ICONS.items():
-            made = design()[0].build(folder)
+            made = design()
+            made = (made if number in RELIEF else made[0]).build(folder)
             scene.render.filepath = f"{folder}/icon{number}.png"
             bpy.ops.render.render(write_still=True)
             icon = bpy.data.images.load(scene.render.filepath)
