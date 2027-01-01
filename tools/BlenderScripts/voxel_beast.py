@@ -245,7 +245,7 @@ class Beast:
 
     def check_bones(self):
         """What Blender shows is what was reckoned here."""
-        clip = "Attack_1" if "Attack_1" in self.clips else "Walk"
+        clip = next(c for c in ("Attack_1", "Walk", "Run") if c in self.clips)
         frames = list(self.frames(clip))
         length, frame, p = frames[len(frames) // 2]
         self.rig.thing.animation_data.action = bpy.data.actions[clip]
