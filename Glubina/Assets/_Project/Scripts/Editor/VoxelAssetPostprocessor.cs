@@ -16,14 +16,14 @@ namespace Glubina.Project.Editor
         static readonly string[] NormalMaps = { "_Normal", "_Bump" };
         /// <summary>The words of a name: "HeroWalk", "hero_walk01" and "Hero|Walk" all have a walk, "Prune" has no run.</summary>
         static readonly Regex Words = new Regex("[A-Z]+(?![a-z])|[A-Z]?[a-z]+", RegexOptions.CultureInvariant);
-        static readonly HashSet<string> Loops = new HashSet<string> { "idle", "walk", "walking", "run", "running", "strafe", "strafing" };
+        static readonly HashSet<string> Loops = new HashSet<string> { "idle", "idles", "idling", "walk", "walks", "walking", "run", "runs", "running", "strafe", "strafes", "strafing" };
         /// <summary>A clip that leads from one to another, or is over at some time, does not go round.</summary>
         static readonly HashSet<string> Once = new HashSet<string> { "start", "stop", "begin", "end", "to", "attack", "jump", "hit", "die", "death", "stagger" };
 
         bool IsOurs => assetPath.StartsWith(ArtFolder, StringComparison.Ordinal) && !assetPath.Contains(BlocksFolder);
 
         /// <summary>Raise this after changing the rules below, so existing files are imported again.</summary>
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
         /// <summary>After the general rules of the folder: what is set here counts.</summary>
         public override int GetPostprocessOrder() => 10;
 
