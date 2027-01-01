@@ -30,7 +30,7 @@ namespace Glubina
         {
             this.shader = shader;
             samples = new Samples(portrait, null);
-            arms = new Samples(portrait, null, 16, 14, 128);
+            arms = new Samples(portrait, null, 16, (Arms.Kinds * Arms.Ores + 15) / 16, 128);
             for (Block item = Block.Hide; item == Block.Hide || Blocks.IsArmour(item); item++) samples.Want(Cell(item), item, From(item));
             Now = this;
         }

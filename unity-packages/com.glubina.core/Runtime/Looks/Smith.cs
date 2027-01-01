@@ -338,6 +338,20 @@ namespace Glubina.Core
                     Cut("....mmmmm.....|..mmmmmmmmm...|.mmmeeeeemmmm.|.mme.....eemmm|mme........emm|mme.........em|mme..........e|ttt...........|ttt...........", -1.5f, 13f, false, 1f, 0.7f);
                     break;
 
+                case ArmKind.Hoe:
+                    Handle(-9f, 21f, 0.8f, -7f, 0f);
+                    // A socket on the handle, a bent neck, and a broad blade across it that looks down.
+                    Rod(17.6f, 22.4f, 1.3f, trim);
+                    Box(-1.5f, 19.2f, -0.5f, 1.5f, 20.6f, 0.5f, dark);
+                    Box(-0.9f, 19.6f, 1.3f, 0.9f, 21.6f, 5f, main);
+                    Box(-1.4f, 18.2f, 4.4f, 1.4f, 21.9f, 6.2f, main);
+                    Box(-3.2f, 16.6f, 5.2f, 3.2f, 19.2f, 6.4f, main);
+                    Box(-3.9f, 13.8f, 5.7f, 3.9f, 16.8f, 6.8f, main);
+                    Box(-0.6f, 14.6f, 6.6f, 0.6f, 18.6f, 7.1f, main.Darker());
+                    Box(-4.2f, 12.4f, 6.1f, 4.2f, 14f, 6.9f, edge);
+                    if (ore >= Ore.Crystal) Box(-1.6f, 20.9f, -0.8f, 1.6f, 22f, 0.8f, stone);
+                    break;
+
                 case ArmKind.Dagger:
                     Handle(-4.5f, 2f, 0.8f, -3.5f, 1.4f);
                     Cut("t.ttt.t|ttttttt", -3.5f, 4f);

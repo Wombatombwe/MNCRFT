@@ -126,7 +126,8 @@ namespace Glubina.Core
         /// <summary>Running takes strength only in a fight. False when there is none left.</summary>
         public bool Sprint(Body player, float seconds) => !Threatened(player) || Spend(Duels.SprintCost * seconds);
 
-        bool Threatened(Body player) => enemies.Exists(e => e.Health > 0f && !e.Asleep && Away(e, player.X, player.Y, player.Z) < Duels.LockReach);
+        /// <summary>Whether somebody near means harm.</summary>
+        public bool Threatened(Body player) => enemies.Exists(e => e.Health > 0f && !e.Asleep && Away(e, player.X, player.Y, player.Z) < Duels.LockReach);
 
         /// <summary>
         /// What is left of a blow after rolling, parrying and guarding, from 0 to 1. By is the one who strikes with his own hand,

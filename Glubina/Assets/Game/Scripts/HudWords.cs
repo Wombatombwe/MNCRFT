@@ -356,6 +356,7 @@ namespace Glubina
                 case Block.Support: return ("Опора", "Ход с опорами не зарастает");
                 case Block.Torch: return ("Факел", "Светит всегда и отгоняет теневиков. Ход рядом с ним не зарастает");
                 case Block.Dirt: return ("Земля", "Быстро ставится, быстро ломается");
+                case Block.Tilled: return ("Вспаханная земля", "Готова под посев. Пашут мотыгой");
                 case Block.Stone: return ("Камень", "Крепкая стена. Идёт на рычаги и плиты");
                 case Block.Gravel: return ("Гравий", "Сойдёт, чтобы засыпать яму");
                 case Block.Rubble: return ("Щебень", "Сойдёт, чтобы засыпать яму");

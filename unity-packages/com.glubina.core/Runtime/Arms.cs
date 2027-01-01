@@ -8,7 +8,9 @@ namespace Glubina.Core
     {
         Pick, Hatchet, Spade, Sledge, Drill, Sickle,
         Dagger, Sword, Sabre, Rapier, Greatsword, Battleaxe, Mace, Hammer, Flail, Spear, Halberd, Scythe, Claws, Whip,
-        Bow, Longbow, Crossbow, Repeater, Sling, Knives, Javelin, Boomerang, Pistol, Revolver, Musket, Blunderbuss, Mortar, Flamer, Bomb, Staff, Wand
+        Bow, Longbow, Crossbow, Repeater, Sling, Knives, Javelin, Boomerang, Pistol, Revolver, Musket, Blunderbuss, Mortar, Flamer, Bomb, Staff, Wand,
+        /// <summary>A tool, though it came after the weapons.</summary>
+        Hoe
     }
 
     /// <summary>What the working part is made of. Saved by number: append only, eight at most.</summary>
@@ -64,7 +66,7 @@ namespace Glubina.Core
     /// <summary>Tools and weapons as things of the bag.</summary>
     public static class Arms
     {
-        public const int Kinds = 37, Ores = 6;
+        public const int Kinds = 38, Ores = 6;
         internal const int Stride = 8, Room = 48;
         /// <summary>With a weapon of the hero's own trade blows are so much stronger.</summary>
         public const float Trade = 1.2f;
@@ -119,14 +121,16 @@ namespace Glubina.Core
             new ArmInfo(2.2f, 0.1f, 0.05f, FlameReach, 0.88f, 0.4f, 7, Block.Coal, 6), // Flamer
             new ArmInfo(16f, 1.05f, 0.18f, 19f, 0f, 6f, 3, Block.Coal, 3),           // Bomb
             new ArmInfo(11f, 0.56f, 0.12f, 20f, 0f, 2.5f, 4, Block.Timber, 2),       // Staff
-            new ArmInfo(5f, 0.26f, 0.05f, 20f, 0f, 1f, 3, Block.Timber)              // Wand
+            new ArmInfo(5f, 0.26f, 0.05f, 20f, 0f, 1f, 3, Block.Timber),             // Wand
+
+            new ArmInfo(6f, 0.55f, 0.2f, 2.7f, 0.8f, 3f, 2, Block.Timber)            // Hoe
         };
 
         static readonly float[] might = { 1f, 1.3f, 1.3f, 1.7f, 2.7f, 3f }, pace = { 1f, 1.4f, 2.6f, 1.6f, 2.2f, 2.4f };
         static readonly int[] tiers = { 0, 0, 0, 1, 2, 2 };
 
         public static ArmInfo Info(ArmKind kind) => infos[(int)kind];
-        public static ArmGroup GroupOf(ArmKind kind) => kind <= ArmKind.Sickle ? ArmGroup.Tool : kind <= ArmKind.Whip ? ArmGroup.Melee : ArmGroup.Shot;
+        public static ArmGroup GroupOf(ArmKind kind) => kind <= ArmKind.Sickle || kind == ArmKind.Hoe ? ArmGroup.Tool : kind <= ArmKind.Whip ? ArmGroup.Melee : ArmGroup.Shot;
         /// <summary>How much more harm an ore does than stone.</summary>
         public static float Might(Ore ore) => might[(int)ore];
         /// <summary>How much faster it digs than stone.</summary>
@@ -162,7 +166,7 @@ namespace Glubina.Core
         }
 
         /// <summary>Whose trade it is: blades of the warrior, what flies of the archer, powder of the sapper, magic of the mage.</summary>
-        public static Hero TradeOf(ArmKind kind) => kind <= ArmKind.Whip ? Hero.Warrior : kind <= ArmKind.Boomerang ? Hero.Archer : kind <= ArmKind.Bomb ? Hero.Sapper : Hero.Mage;
+        public static Hero TradeOf(ArmKind kind) => kind <= ArmKind.Whip || kind == ArmKind.Hoe ? Hero.Warrior : kind <= ArmKind.Boomerang ? Hero.Archer : kind <= ArmKind.Bomb ? Hero.Sapper : Hero.Mage;
 
         static Block Raw(Ore ore)
         {
@@ -207,6 +211,7 @@ namespace Glubina.Core
                 case Block.Lightfruit: return Stock.Leaf;
                 case Block.Grass:
                 case Block.Dirt:
+                case Block.Tilled:
                 case Block.Gravel:
                 case Block.Rubble:
                 case Block.Sand:
@@ -296,6 +301,7 @@ namespace Glubina.Core
                 case ArmKind.Drill: return pace * (Oil > 0f ? 1.8f : 0.5f);
                 case ArmKind.Hatchet: return Arms.StockOf(thing) == Stock.Wood ? pace * 2.6f : (float?)null;
                 case ArmKind.Spade: return Arms.StockOf(thing) == Stock.Soil ? pace * 2.6f : (float?)null;
+                case ArmKind.Hoe: return Arms.StockOf(thing) == Stock.Soil ? pace : (float?)null;
                 default: return Arms.StockOf(thing) == Stock.Leaf ? pace * 3f : (float?)null;
             }
         }

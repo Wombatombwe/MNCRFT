@@ -1,6 +1,7 @@
 """Puts the blocks in the cube style into the game, in the place of those that tools/assets/solid.py has made of the same kind.
 
-Usage: python tools/BlenderScripts/cube_blocks_to_game.py Glubina/Assets/Game/Resources   (needs numpy and pillow, no Blender)
+Usage: python tools/BlenderScripts/cube_blocks_to_game.py Glubina/Assets/Game/Resources [NUMBER...]   (needs numpy and pillow, no Blender)
+With numbers of blocks it makes only these.
 Changes their shapes in Textures/solid_parts.bytes, their pictures on the sheets sculpt_solid*.png and nothing else.
 Run it again after solid.py, which writes all blocks anew.
 """
@@ -13,7 +14,7 @@ from PIL import Image
 
 from cube_blocks import boiler
 from relief_blocks import ReliefBlock, crate, mossy_masonry, slate
-from relief_ground import earth, planks, stone, turf
+from relief_ground import earth, planks, stone, tilled, turf
 from relief_machines import core, steel, vent
 from voxel_block import EMPTY, SIDES
 
@@ -21,9 +22,11 @@ from voxel_block import EMPTY, SIDES
 BLOCKS = {189: (lambda variant: boiler(), 1, 2),
           **{number: (lambda variant, design=design: (design(variant), 0), looks, deep) for number, design, looks, deep in (
               (3, stone, 4, 2), (1, turf, 3, 1), (2, earth, 3, 1), (29, planks, 2, 1),
-              (81, mossy_masonry, 3, 2), (86, crate, 1, 3), (9, slate, 3, 2), (184, steel, 1, 3), (186, core, 1, 4), (190, vent, 1, 4))}}
+              (81, mossy_masonry, 3, 2), (86, crate, 1, 3), (9, slate, 3, 2), (184, steel, 1, 3), (186, core, 1, 4), (190, vent, 1, 4), (254, tilled, 3, 3))}}
 # Blocks whose pictures have moved to the free end of the last sheet, where there is room for another look.
-MOVED = {81: 1368, 9: 1386, 184: 1404, 186: 1410, 190: 1416, 2: 1422}
+MOVED = {81: 1368, 9: 1386, 184: 1404, 186: 1410, 190: 1416, 2: 1422, 254: 1440}
+# Blocks that solid.py knows nothing of: they are added at the end.
+NEW = (254,)
 # The sides in the order of the game, whose y is up.
 GAME_SIDE = [0, 1, 4, 5, 2, 3]
 SHEETS = ("solid", "solid_more", "solid_old", "solid_old_more", "solid_leaves", "solid_last")
@@ -128,11 +131,27 @@ def pictures(block, side, deep):
     return [np.round(p).astype(np.uint8).repeat(CELL // (block.n * fine), 0).repeat(CELL // (block.n * fine), 1) for p in (colour, relief)]
 
 
-def main(resources):
+def main(resources, *only):
+    blocks = {n: made for n, made in BLOCKS.items() if not only or str(n) in only}
     folder = Path(resources) / "Textures"
     old = (folder / "solid_parts.bytes").read_bytes()
-    new, at, places = bytearray(old[:4]), 4, {}
-    for _ in range(struct.unpack_from("<i", old)[0]):
+    count, known = struct.unpack_from("<i", old)[0], set()
+    new, at, places = bytearray(), 4, {}
+
+    def put(number, many, picture):
+        design, looks, deep = blocks[number]
+        assert looks == many or number in MOVED, "the game has another number of looks"
+        many, picture = looks, MOVED.get(number, picture)
+        made = [design(v)[0] for v in range(many)]
+        new.extend(struct.pack("<HBBi6f", number, 0, many, picture, *[deep * made[0].unit + BEHIND] * 6))
+        for v, block in enumerate(made):
+            data, triangles = shape(block, deep)
+            new.extend(data)
+            for k, side in enumerate(GAME_SIDE):
+                places[picture + v * 6 + k] = pictures(block, side, deep)
+            print(block.name, v, triangles, "triangles")
+
+    for _ in range(count):
         begun = at
         number, stuff, many, picture = struct.unpack_from("<HBBi", old, at)
         at += 32
@@ -142,21 +161,16 @@ def main(resources):
             for _ in range(pieces):
                 points, triangles = struct.unpack_from("<HH", old, at + 7)
                 at += 11 + 13 * points + 6 * triangles
-        if stuff or number not in BLOCKS:
+        known.add(number)
+        if stuff or number not in blocks:
             new += old[begun:at]
             continue
-        design, looks, deep = BLOCKS[number]
-        assert looks == many or number in MOVED, "the game has another number of looks"
-        many, picture = looks, MOVED.get(number, picture)
-        made = [design(v)[0] for v in range(many)]
-        new += struct.pack("<HBBi6f", number, stuff, many, picture, *[deep * made[0].unit + BEHIND] * 6)
-        for v, block in enumerate(made):
-            data, count = shape(block, deep)
-            new += data
-            for k, side in enumerate(GAME_SIDE):
-                places[picture + v * 6 + k] = pictures(block, side, deep)
-            print(block.name, v, count, "triangles")
+        put(number, many, picture)
     assert at == len(old)
+    for number in NEW:
+        if number in blocks and number not in known:
+            put(number, 0, 0)
+            count += 1
     for k, ending in enumerate(("", "_relief")):
         for number, name in enumerate(SHEETS):
             mine = {p: both[k] for p, both in places.items() if p >> 8 == number}
@@ -171,8 +185,8 @@ def main(resources):
                 sheet[y:y + CELL, x:x + CELL] = pixels
             Image.fromarray(sheet).save(path)
             print("SHEET", path.name, len(mine), "pictures")
-    (folder / "solid_parts.bytes").write_bytes(new)
+    (folder / "solid_parts.bytes").write_bytes(struct.pack("<i", count) + new)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

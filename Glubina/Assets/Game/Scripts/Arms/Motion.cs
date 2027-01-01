@@ -193,6 +193,15 @@ namespace Glubina
                     (m.Base, m.Tip) = (U(0, 12, 2), U(0, 8, 11));
                     break;
 
+                case ArmKind.Hoe:
+                    m.Left = U(0, -6, 0);
+                    m.Ready = r = K(0, 26, -32, 36, 20, -18, 0, 8, 0, 0, 12);
+                    m.Carry = Pole;
+                    // Into the earth ahead, and towards oneself.
+                    m.Blows = new[] { Blow(r, K(.55f, 26, 2, 14, -40, 8, 0, 0, 0, -6, 12), K(1, 12, -34, 58, 92, -4, 0, 0, 0, 20, -4), K(1.25f, 13, -37, 46, 94, -4, 0, 0, 0, 20, -2), K(1.5f, 16, -38, 30, 84, -6, 0, 0, 0, 14, 4)) };
+                    (m.Base, m.Tip, m.Sound) = (U(0, 14, 6), U(0, 21, 6), "stab");
+                    break;
+
                 // ---- One hand
                 case ArmKind.Dagger:
                     m.Ready = r = K(0, 28, -32, 42, 42, -22, 0, 12);

@@ -14,7 +14,7 @@ import numpy as np
 from mathutils import Vector
 
 from relief_blocks import C, crate, mossy_masonry, slate
-from relief_ground import earth, planks, stone, turf
+from relief_ground import earth, planks, stone, tilled, turf
 from relief_machines import core, steel, vent
 from voxel_block import clear_scene, export
 
@@ -37,6 +37,28 @@ def check(made):
         uv = np.array([layer[k].uv for k in p.loop_indices]) * (wide, high)
         assert math.isclose(np.prod(np.ptp(uv, axis=0)), p.area * C * C, rel_tol=1e-3), "not 32 texels to a metre"
     return many
+
+
+def draw_field(looks, folder):
+    """A ploughed field with turf round it, as it lies in the game."""
+    scene, made = bpy.context.scene, []
+    around = [turf(look).build(tempfile.mkdtemp(), below=False) for look in range(3)]
+    for o in around:
+        o.hide_render = True
+    for x in range(6):
+        for y in range(5):
+            field = 0 < x < 5 and 0 < y < 4 or (x, y) == (5, 2)
+            o = bpy.data.objects.new("Copy", (looks if field else around)[(x + y) % 3].data)
+            o.location = (x, y, 0)
+            scene.collection.objects.link(o)
+            made.append(o)
+    way = Vector((1, -1, 0.95)).normalized()
+    scene.camera.location, scene.camera.data.ortho_scale = Vector((3, 2.5, 0.5)) + way * 16, 8.2
+    scene.camera.rotation_euler = way.to_track_quat("Z", "Y").to_euler()
+    scene.render.filepath = str(Path(folder).resolve() / "preview_tilled_field.png")
+    bpy.ops.render.render(write_still=True)
+    for o in made:
+        bpy.data.objects.remove(o)
 
 
 def draw(looks, name, folder):
@@ -81,7 +103,7 @@ def main(models, previews, *only):
     clear_scene()
     Path(previews).mkdir(parents=True, exist_ok=True)
     studio()
-    for make, many in (one for one in ((mossy_masonry, 3), (crate, 1), (slate, 3), (steel, 1), (core, 1), (vent, 1), (stone, 4), (earth, 3), (turf, 3), (planks, 2)) if not only or one[0].__name__ in only):
+    for make, many in (one for one in ((mossy_masonry, 3), (crate, 1), (slate, 3), (steel, 1), (core, 1), (vent, 1), (stone, 4), (earth, 3), (tilled, 3), (turf, 3), (planks, 2)) if not only or one[0].__name__ in only):
         looks = []
         for look in range(many):
             block = make(look)
@@ -92,6 +114,8 @@ def main(models, previews, *only):
             made.hide_render = True
             looks.append(made)
         draw(looks, make.__name__, previews)
+        if make is tilled:
+            draw_field(looks, previews)
 
 
 main(*sys.argv[sys.argv.index("--") + 1:])

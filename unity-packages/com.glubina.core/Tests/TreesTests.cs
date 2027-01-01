@@ -356,7 +356,7 @@ namespace Glubina.Core.Tests
                     world.Set(Foot, Block.Air);
                 }
             }
-            Block[] earth = { Block.Grass, Block.Dirt, Block.Mud, Block.Mycelium }, sand = { Block.Sand, Block.RedSand };
+            Block[] earth = { Block.Grass, Block.Dirt, Block.Mud, Block.Mycelium, Block.Tilled }, sand = { Block.Sand, Block.RedSand };
             Try(kind != TreeKind.Cactus, earth);
             Try(kind == TreeKind.Cactus || kind == TreeKind.Palm, sand);
             // Whatever else there is to stand on.

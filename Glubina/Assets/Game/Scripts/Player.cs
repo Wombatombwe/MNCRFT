@@ -301,11 +301,13 @@ namespace Glubina
                 {
                     run.StopMining();
                     coming = false;
+                    furrow = null;
                     play.Keep(false, seconds);
                 }
                 else
                 {
-                    if (!Fight(mouse)) Dig(mouse, seconds);
+                    if (Till()) run.StopMining();
+                    else if (!Fight(mouse)) Dig(mouse, seconds);
                     if (mouse.rightButton.wasPressedThisFrame) Put();
                 }
             }
@@ -313,6 +315,7 @@ namespace Glubina
             {
                 run.StopMining();
                 coming = false;
+                furrow = null;
                 play.Keep(false, seconds);
             }
             if (busy) return;
@@ -353,14 +356,57 @@ namespace Glubina
                 play.Parry();
                 sounds.Play("swing", null, 0.6f);
             }
-            siege.Guard(free && armedForIt && !coming && mouse.rightButton.isPressed, ahead.x, ahead.y);
+            Plough(free, mouse);
+            siege.Guard(free && armedForIt && !coming && !ploughing && mouse.rightButton.isPressed, ahead.x, ahead.y);
             play.Guards = siege.Guarding;
             if (siege.Guarding || siege.Rolling) gesturing = 0f;
+        }
+
+        /// <summary>The right button was pressed to plough with the hoe, and is still held: until then it raises no guard.</summary>
+        bool ploughing;
+        /// <summary>Where the hoe is about to fall.</summary>
+        Cell? furrow;
+
+        /// <summary>With a hoe the right button ploughs when it is pressed over earth and nobody near means harm. In a fight, and over anything else, it guards as with every tool.</summary>
+        void Plough(bool free, Mouse mouse)
+        {
+            bool held = free && mouse.rightButton.isPressed && run.Arm?.Kind == ArmKind.Hoe && !siege.Threatened(body);
+            if (!held) ploughing = false;
+            else if (mouse.rightButton.wasPressedThisFrame)
+            {
+                ploughing = found && run.CanTill(hit);
+                if (!ploughing && found && Run.Ploughs(run.World.Get(hit))) hud.Say("Пахать можно только открытую землю: сверху не должно быть ни блоков, ни воды", 3f);
+            }
+        }
+
+        /// <summary>Ploughs one place after another as long as the button is held. True while the hoe is at it.</summary>
+        bool Till()
+        {
+            if (furrow is Cell c)
+            {
+                if (run.Arm?.Kind != ArmKind.Hoe || !play.Busy) furrow = null;
+                else if (play.Lands())
+                {
+                    furrow = null;
+                    if (run.Till(c))
+                    {
+                        sounds.Play("dig_" + Sounds.Material(Block.Tilled), WorldView.Centre(c), 0.9f);
+                        view.Burst(c.Up, Block.Dirt, 10);
+                    }
+                }
+                return true;
+            }
+            if (!ploughing) return false;
+            if (play.Busy || !found || !run.CanTill(hit)) return true;
+            furrow = hit;
+            Swing(run.Arm.Value.Info.Wind);
+            return true;
         }
 
         /// <summary>A blow that has begun does not land.</summary>
         void BreakOff()
         {
+            furrow = null;
             coming = false;
             run.StopMining();
             play.Stop();

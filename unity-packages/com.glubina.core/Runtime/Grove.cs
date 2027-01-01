@@ -33,7 +33,7 @@ namespace Glubina.Core
         static bool IsSand(Block block) => block == Block.Sand || block == Block.RedSand;
 
         /// <summary>All kinds of earth there are. A new one is to be added here; whatever is not named is forbidden.</summary>
-        static bool IsEarth(Block block) => block == Block.Grass || block == Block.Dirt || block == Block.Mud || block == Block.Mycelium;
+        static bool IsEarth(Block block) => block == Block.Grass || block == Block.Dirt || block == Block.Mud || block == Block.Mycelium || block == Block.Tilled;
 
         // ---- The place of a tree
 
