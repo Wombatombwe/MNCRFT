@@ -94,7 +94,9 @@ namespace Glubina.Core.Tests
             Fall? fall = null;
             world.TreeFell += f => fall = f;
             Assert.That(new Run(world).Blast(Foot.Up, Foot + new Cell(-2, 0, 0)), Is.True);
-            Assert.That((fall?.X, fall?.Z), Is.EqualTo((1f, 0f)));
+            // Unity counts the last digit another way than .NET does.
+            Assert.That(fall?.X, Is.EqualTo(1f).Within(1e-5f));
+            Assert.That(fall?.Z, Is.EqualTo(0f).Within(1e-5f));
         }
 
         [Test]
