@@ -237,7 +237,9 @@ namespace Glubina.Core
 
         void Punish(Body player, float damage)
         {
-            run.Damage(damage * run.Exposed);
+            float part = Meet(damage, Keeper.Body.X, Keeper.Body.Z, player, Keeper);
+            if (part <= 0f) return;
+            run.Damage(damage * part * run.Exposed);
             Note(SiegeEvent.EnemyStrikes, player.X, player.Y + 1f, player.Z);
         }
 

@@ -8,7 +8,7 @@ namespace Glubina
     /// <summary>Turns input into movement and digging, and animates the camera and the hands.</summary>
     public sealed class Player : MonoBehaviour
     {
-        const float WalkSpeed = 4.3f, RunSpeed = 6.2f, Reach = 4.6f, MouseSpeed = 0.09f;
+        const float WalkSpeed = 4.3f, RunSpeed = 6.2f, GuardPace = 0.55f, ReelPace = 0.35f, Buffer = 0.25f, Reach = 4.6f, MouseSpeed = 0.09f;
 
         Run run;
         Siege siege;
@@ -46,6 +46,9 @@ namespace Glubina
         float lampAside, breath;
         float yaw, pitch, walked, stepAt, digSoundIn, smoothY, sitting;
         Vector2 velocity;
+        /// <summary>A key pressed a moment too early still counts.</summary>
+        float rollWish, blowWish;
+        bool rolled;
 
         /// <summary>The movements of the tool or weapon in the hand.</summary>
         internal ArmPlay Wielding => play;
@@ -247,11 +250,17 @@ namespace Glubina
             if (keys == null || mouse == null) return;
 
             Vector2 look = busy ? Vector2.zero : mouse.delta.ReadValue() * (MouseSpeed * Settings.Now.mouse / 100f);
-            yaw += look.x;
-            pitch = Mathf.Clamp(pitch + (Settings.Now.invert ? look.y : -look.y), -89f, 89f);
+            if (!busy && !HandsBusy && mouse.middleButton.wasPressedThisFrame) Watch();
+            if (siege.Locked is Enemy foe && !busy) Follow(foe, seconds);
+            else
+            {
+                yaw += look.x;
+                pitch = Mathf.Clamp(pitch + (Settings.Now.invert ? look.y : -look.y), -89f, 89f);
+            }
 
             Vector2 wish = busy ? Vector2.zero : new Vector2(Axis(keys.dKey, keys.aKey), Axis(keys.wKey, keys.sKey));
-            float speed = (keys.leftShiftKey.isPressed ? RunSpeed : WalkSpeed) * (run.Hero == Hero.Archer ? 1.1f : 1f) * siege.Pace;
+            bool hurries = keys.leftShiftKey.isPressed && wish != Vector2.zero && !siege.Guarding && siege.Reeling <= 0f && !siege.Rolling && siege.Riding == null && siege.Sprint(body, seconds);
+            float speed = (hurries ? RunSpeed : WalkSpeed) * (siege.Reeling > 0f ? ReelPace : siege.Guarding ? GuardPace : 1f) * (run.Hero == Hero.Archer ? 1.1f : 1f) * siege.Pace;
             float angle = yaw * Mathf.Deg2Rad;
             wish = Vector2.ClampMagnitude(wish, 1f) * speed;
             wish = new Vector2(wish.x * Mathf.Cos(angle) + wish.y * Mathf.Sin(angle), wish.y * Mathf.Cos(angle) - wish.x * Mathf.Sin(angle));
@@ -261,10 +270,14 @@ namespace Glubina
                 siege.Drive(way.x, way.y);
                 wish = velocity = Vector2.zero;
             }
-            velocity = Vector2.Lerp(velocity, wish, 1f - Mathf.Exp(-seconds * (body.Grounded ? 14f : 4f)));
+            Duel(keys, mouse, busy, wish, angle, seconds);
+            // A roll ends where the rules say, without sliding on.
+            if (rolled && !siege.Rolling) velocity = wish;
+            rolled = siege.Rolling;
+            velocity = rolled ? new Vector2(siege.RollX, siege.RollZ) : Vector2.Lerp(velocity, wish, 1f - Mathf.Exp(-seconds * (body.Grounded ? 14f : 4f)));
 
             float x = body.X, z = body.Z;
-            if (siege.Riding == null) body.Step(velocity.x, velocity.y, !busy && keys.spaceKey.isPressed, seconds);
+            if (siege.Riding == null) body.Step(velocity.x, velocity.y, !busy && !siege.Rolling && keys.spaceKey.isPressed, seconds);
             if (body.LandingDamage > 0f) run.Land(body.LandingDamage);
             if (body.Grounded && siege.Riding == null) walked += new Vector2(body.X - x, body.Z - z).magnitude;
             if (walked >= stepAt)
@@ -283,7 +296,7 @@ namespace Glubina
             if (!busy)
             {
                 Aim();
-                if (HandsBusy)
+                if (HandsBusy || siege.Rolling || siege.Reeling > 0f)
                 {
                     run.StopMining();
                     coming = false;
@@ -314,6 +327,65 @@ namespace Glubina
             }
         }
 
+        /// <summary>Rolls, guards and pushes blows aside.</summary>
+        void Duel(Keyboard keys, Mouse mouse, bool busy, Vector2 wish, float angle, float seconds)
+        {
+            bool free = !busy && !HandsBusy;
+            rollWish = !free ? 0f : keys.leftCtrlKey.wasPressedThisFrame ? Buffer : rollWish - seconds;
+            blowWish = !free ? 0f : mouse.leftButton.wasPressedThisFrame ? Buffer : blowWish - seconds;
+            var ahead = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
+            if (rollWish > 0f)
+            {
+                // Without a way to go it goes back, away from the blow.
+                Vector2 way = wish.sqrMagnitude > 0.01f ? wish : -ahead;
+                if (siege.Roll(body, way.x, way.y))
+                {
+                    rollWish = 0f;
+                    moves.RollWay = Mathf.Atan2(way.x, way.y) * Mathf.Rad2Deg;
+                    BreakOff();
+                }
+            }
+            bool armedForIt = run.Arm is Arm arm && arm.Group != ArmGroup.Shot;
+            if (free && keys.rKey.wasPressedThisFrame && armedForIt && siege.Parry(ahead.x, ahead.y))
+            {
+                BreakOff();
+                play.Parry();
+                sounds.Play("swing", null, 0.6f);
+            }
+            siege.Guard(free && armedForIt && !coming && mouse.rightButton.isPressed, ahead.x, ahead.y);
+            play.Guards = siege.Guarding;
+            if (siege.Guarding || siege.Rolling) gesturing = 0f;
+        }
+
+        /// <summary>A blow that has begun does not land.</summary>
+        void BreakOff()
+        {
+            coming = false;
+            run.StopMining();
+            play.Stop();
+        }
+
+        /// <summary>Keeps an enemy in view, or lets go of it.</summary>
+        void Watch()
+        {
+            bool had = siege.Locked != null;
+            if (siege.Lock(eyes.x, eyes.y, eyes.z, along.x, along.y, along.z)) sounds.Play("lever", null, 0.3f);
+            else if (!had) hud.Say("Рядом нет врага, за которым можно следить", 2f);
+        }
+
+        static Vector3 Middle(Enemy foe) => new Vector3(foe.Body.X, foe.MiddleY, foe.Body.Z);
+
+        /// <summary>The eyes go after an enemy, quickly but not at once.</summary>
+        void Follow(Enemy foe, float seconds)
+        {
+            Vector3 to = Middle(foe) - eyes;
+            var flat = new Vector2(to.x, to.z);
+            float soon = 1f - Mathf.Exp(-seconds * 12f);
+            // Someone right overhead or underfoot would only spin the picture.
+            if (flat.magnitude > 0.3f) yaw += Mathf.DeltaAngle(yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg) * soon;
+            pitch = Mathf.Clamp(Mathf.Lerp(pitch, -Mathf.Atan2(to.y, flat.magnitude) * Mathf.Rad2Deg * 0.8f + (sight == Sight3.Eyes ? 0f : 6f), soon), -70f, 70f);
+        }
+
         static float Axis(UnityEngine.InputSystem.Controls.KeyControl plus, UnityEngine.InputSystem.Controls.KeyControl minus) =>
             (plus.isPressed ? 1f : 0f) - (minus.isPressed ? 1f : 0f);
 
@@ -337,6 +409,7 @@ namespace Glubina
         {
             bool pressed = mouse.leftButton.isPressed;
             Vector3 from = eyes;
+            if (siege.Guarding && !mouse.leftButton.wasPressedThisFrame) pressed = false;
             if (!Arms.IsWeapon(run.Bag.Held))
             {
                 if (!pressed || !siege.Punch(from.x, from.y, from.z, along.x, along.y, along.z, out bool hitting)) return false;
@@ -369,7 +442,10 @@ namespace Glubina
                     if (run.Arm is Arm gun && Arms.IsGun(gun.Kind)) view.Flash(Muzzle, along, gun.Kind == ArmKind.Revolver || gun.Kind == ArmKind.Pistol ? 0.7f : gun.Kind == ArmKind.Musket ? 1f : 1.6f);
                 }
             }
+            pressed |= blowWish > 0f;
             if (!pressed) return coming;
+            // Breathless or still pushing a blow aside: the arm does not even rise.
+            if (!siege.Fit) return true;
             ArmInfo info = siege.Armed.Info;
             float every = siege.WeaponEvery, wind = info.Wind * every / info.Every;
             if (coming || thrown || siege.WeaponRest > wind || play.Reloading || play.Rise > 0.5f) return true;
@@ -379,7 +455,9 @@ namespace Glubina
                 hud.Say("Оружием породу не взять: возьми в руку кирку", 4f);
             }
             coming = true;
+            blowWish = 0f;
             gesturing = 0f;
+            play.Guards = false;
             play.Strike(siege.Blow, wind, every);
             return true;
         }
@@ -469,7 +547,7 @@ namespace Glubina
 
         void Dig(Mouse mouse, float seconds)
         {
-            if (!mouse.leftButton.isPressed || !found)
+            if (!mouse.leftButton.isPressed || !found || siege.Guarding)
             {
                 run.StopMining();
                 digSoundIn = 0f;
@@ -557,10 +635,19 @@ namespace Glubina
             // The camera itself never sways or shakes, only the hands do.
             float bob = Mathf.Sin(walked * 3.3f) * 0.035f * Mathf.Clamp01(velocity.magnitude / WalkSpeed);
             eyes = new Vector3(body.X, smoothY + Body.EyeHeight - sitting, body.Z);
+            moves.Roll = siege.RollPart;
+            moves.Reel = Mathf.MoveTowards(moves.Reel, siege.Reeling > 0f ? 1f : 0f, Time.deltaTime * 6f);
+            // From the eyes a roll is only a dive: nobody likes to see the world turn over.
+            if (sight == Sight3.Eyes) eyes.y -= 0.65f * Mathf.Sin(moves.Roll * Mathf.PI);
             Quaternion gaze = Quaternion.Euler(pitch, yaw, 0f);
             along = gaze * Vector3.forward;
             if (sight == Sight3.Eyes) eye.transform.SetPositionAndRotation(eyes, gaze);
             else StepAway(gaze);
+            Enemy foe = siege.Locked;
+            // What is struck by hand goes at the one who is watched, wherever the camera stands.
+            if (foe != null && run.Arm?.Group == ArmGroup.Melee) along = (Middle(foe) - eyes).normalized;
+            Vector3 there = foe == null ? default : eye.WorldToViewportPoint(Middle(foe) + Vector3.up * (foe.Body.Height * 0.55f + 0.15f));
+            hud.Watch(shown ? foe : null, there.z > 0f ? new Vector2(there.x, there.y) : (Vector2?)null, Time.deltaTime);
             recoil = Mathf.MoveTowards(recoil, 0f, Time.deltaTime * 5f);
             thrust = Mathf.MoveTowards(thrust, 0f, Time.deltaTime * 4.5f);
             rise = Mathf.MoveTowards(rise, 0f, Time.deltaTime * 6f);
@@ -570,7 +657,7 @@ namespace Glubina
             // The lamp makes room when both hands are needed.
             lampAside = Mathf.MoveTowards(lampAside, armed != null && (play.Motion.Left != null || armed.Twin) ? 1f : 0f, Time.deltaTime * 8f);
             lamp.localPosition = new Vector3(-0.47f, -0.42f - 0.5f * lampAside * lampAside, 0.78f);
-            hand.localPosition = new Vector3(Mathf.Sin(walked * 1.65f) * 0.012f, -Mathf.Abs(bob) * 0.6f, 0f);
+            hand.localPosition = new Vector3(Mathf.Sin(walked * 1.65f) * 0.012f, -Mathf.Abs(bob) * 0.6f - 0.28f * Mathf.Sin(moves.Roll * Mathf.PI), 0f);
 
             Cell head = body.Feet.Up;
             float sky = run.Light.Sky(head) / 15f, light = run.Light.Lamp(head) / 15f;

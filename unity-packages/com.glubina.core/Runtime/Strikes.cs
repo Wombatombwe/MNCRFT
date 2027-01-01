@@ -62,8 +62,10 @@ namespace Glubina.Core
         public bool Strike(float x, float y, float z, float dx, float dy, float dz)
         {
             Block item = ArmedItem;
-            if (Rest(item) > 0f || run.State != RunState.Playing) return false;
+            if (Rest(item) > 0f || run.State != RunState.Playing || Rolling || Reeling > 0f || parryRest > 0f) return false;
             Arm arm = Armed;
+            if (!Spend(Duels.Cost(arm))) return false;
+            Guarding = false;
             ArmInfo info = arm.Info;
             if (sinceBlow > InARow + Every(arm)) Blow = 0;
             float every = Every(arm), damage = DamageOf(arm);
@@ -121,7 +123,7 @@ namespace Glubina.Core
                 }
                 float push = info.Push * (arm.Ore == Ore.Iron && !arm.Own ? Arms.IronPush : 1f);
                 bool around = arm.Kind == ArmKind.Rapier || arm.Kind == ArmKind.Flail;
-                Hurt(enemy, harm, fromX, fromZ, around ? -push : push, Way.Blade);
+                Hurt(enemy, harm, fromX, fromZ, around ? -push : push, Way.Blade, Duels.Weight(arm));
                 if (arm.Kind == ArmKind.Mace) enemy.Rest = Math.Max(enemy.Rest, Arms.Stagger);
                 Touch(arm, enemy, harm);
                 run.Rest(1.5f * run.Has(Perk.Bloodthirst) + (arm.Kind == ArmKind.Scythe ? Arms.Drain : 0f), 0f);

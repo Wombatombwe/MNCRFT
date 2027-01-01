@@ -394,9 +394,7 @@ namespace Glubina.Core
                 {
                     enemy.Charge = 0f;
                     enemy.Rest = enemy.Info.Every;
-                    Smite(enemy, player, 1.4f);
-                    shoveX = enemy.FaceX * 13f;
-                    shoveZ = enemy.FaceZ * 13f;
+                    if (Smite(enemy, player, 1.4f)) (shoveX, shoveZ) = (enemy.FaceX * 13f, enemy.FaceZ * 13f);
                 }
                 else if (Math.Abs(body.X - fromX) + Math.Abs(body.Z - fromZ) < speed * seconds * 0.25f)
                 {
@@ -414,11 +412,15 @@ namespace Glubina.Core
         }
 
         /// <summary>A blow of an enemy that has reached the player, with what this kind does besides.</summary>
-        void Smite(Enemy enemy, Body player, float force = 1f)
+        /// <returns>Whether it struck home, neither dodged nor held off.</returns>
+        bool Smite(Enemy enemy, Body player, float force = 1f)
         {
-            run.Damage(enemy.Info.Damage * force * run.Exposed);
+            float part = Meet(enemy.Info.Damage * force, enemy.Body.X, enemy.Body.Z, player, enemy);
+            if (part <= 0f) return false;
+            run.Damage(enemy.Info.Damage * force * part * run.Exposed);
             Note(SiegeEvent.EnemyStrikes, player.X, player.Y + 1f, player.Z);
             if (run.Suited(Mail.Crystal)) Hurt(enemy, enemy.Info.Damage * force * Armours.Thorns, player.X, player.Z, 3f);
+            if (part < 1f) return false;
             switch (enemy.Kind)
             {
                 case EnemyKind.Scorpion: Poison = 5f; break;
@@ -436,6 +438,7 @@ namespace Glubina.Core
                     enemy.Wait = 1.3f + (float)random.NextDouble() * 1.4f;
                     break;
             }
+            return true;
         }
 
         void Puff(float x, float y, float z)
@@ -518,6 +521,7 @@ namespace Glubina.Core
         void Recover()
         {
             Poison = Aflame = Cold = Bound = shoveX = shoveZ = 0f;
+            RestFromDuel();
             clouds.Clear();
         }
     }
