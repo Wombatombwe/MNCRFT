@@ -274,6 +274,8 @@ namespace Glubina
         {
             var part = new GameObject("Part");
             part.transform.SetParent(parent.transform, false);
+            // The pane looks at the player; roofs rise away.
+            part.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
             part.AddComponent<MeshFilter>().sharedMesh = mesh;
             part.AddComponent<MeshRenderer>().sharedMaterial = material;
         }

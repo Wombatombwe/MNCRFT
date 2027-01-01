@@ -89,7 +89,7 @@ namespace Glubina.Tests
                     World.Set(bed, Block.Air);
                     if (x == 2 && z < 3) continue;
                     World.Set(bed.Down, Block.Tilled, 1);
-                    World.Set(bed, Block.Crop, Crops.Look(kinds[x - 1], CropStage.Ready));
+                    World.Set(bed, Block.Crop, Crops.Look(kinds[x - 1], CropStage.Mature));
                 }
             Greenhouse(o);
             Assert.That(game.Siege.Fields.IsSheltered(o + new Cell(1, 0, 2)), Is.True);
