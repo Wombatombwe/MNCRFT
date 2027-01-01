@@ -14,8 +14,8 @@ namespace Glubina
     {
         const string Folder = "Characters/";
         const float FramesASecond = 24f;
-        static readonly string[] Names = { "Idle", "Walk", "Walk_Back", "Strafe_L", "Strafe_R", "Attack_1", "Attack_2", "Attack_3", "Hit", "Stagger", "Die", "Run" };
-        const int Idle = 0, Walk = 1, Back = 2, Left = 3, Right = 4, Blows = 4, Hit = 8, Stagger = 9, Die = 10, Run = 11;
+        static readonly string[] Names = { "Idle", "Walk", "Walk_Back", "Strafe_L", "Strafe_R", "Attack_1", "Attack_2", "Attack_3", "Hit", "Stagger", "Die", "Run", "Feed", "Paw", "Dive" };
+        const int Idle = 0, Walk = 1, Back = 2, Left = 3, Right = 4, Blows = 4, Hit = 8, Stagger = 9, Die = 10, Run = 11, Feed = 12, Paw = 13, Dive = 14;
 
         /// <summary>What belongs to one kind: its files and the numbers that go with its movements.</summary>
         sealed class Build
@@ -28,6 +28,10 @@ namespace Glubina
             public float Lands, Sinks;
             /// <summary>How far the head turns after the player, in degrees.</summary>
             public float Neck;
+            /// <summary>One in the air goes over from hanging to flying at this speed. It strikes out of a dive, without drawing back.</summary>
+            public float Flies;
+            /// <summary>It digs for food while nobody disturbs it, and paws the ground before it charges.</summary>
+            public bool Charges;
         }
 
         // The speeds are those that the scripts in tools/BlenderScripts print.
@@ -35,7 +39,10 @@ namespace Glubina
         {
             [EnemyKind.Skeleton] = new Build { Model = "SkeletonWarrior", Weapon = "RustySword", Walk = 1.25f, Back = 0.57f, Aside = 0.5f, Lands = 20f, Sinks = 0.6f },
             [EnemyKind.Wolf] = new Build { Model = "Wolf", Walk = 1.36f, Run = 4.1f, Lands = 14f, Sinks = 0.9f, Neck = 42f },
-            [EnemyKind.Crawler] = new Build { Model = "Spider", Walk = 1.48f, Run = 2.81f, Lands = 13f, Sinks = 1f, Neck = 16f }
+            [EnemyKind.Crawler] = new Build { Model = "Spider", Walk = 1.48f, Run = 2.81f, Lands = 13f, Sinks = 1f, Neck = 16f },
+            [EnemyKind.Boar] = new Build { Model = "Boar", Walk = 1.17f, Run = 4.19f, Lands = 16f, Sinks = 1f, Neck = 24f, Charges = true },
+            [EnemyKind.Flyer] = new Build { Model = "Flyer", Flies = 2.5f, Lands = 10f, Sinks = 0.7f, Neck = 30f },
+            [EnemyKind.Hornet] = new Build { Model = "Hornet", Flies = 2.5f, Lands = 10f, Sinks = 0.8f, Neck = 24f }
         };
 
         public static bool Has(EnemyKind kind) => Builds.ContainsKey(kind);
@@ -139,7 +146,7 @@ namespace Glubina
         }
 
         /// <summary>Whether a figure is not whole without a movement.</summary>
-        bool Needs(int clip) => clip == Run ? build.Run > 0f : clip == Back ? build.Back > 0f : clip == Left || clip == Right ? build.Aside > 0f : clip <= Blows + 1 || clip >= Hit || Armed;
+        bool Needs(int clip) => clip == Walk ? build.Walk > 0f : clip == Run ? build.Run > 0f || build.Flies > 0f : clip == Feed || clip == Paw ? build.Charges : clip == Dive ? build.Flies > 0f : clip == Back ? build.Back > 0f : clip == Left || clip == Right ? build.Aside > 0f : clip <= Blows + 1 || clip >= Hit || Armed;
 
         void OnDestroy()
         {
@@ -196,10 +203,30 @@ namespace Glubina
                 Over(Blows + enemy.Stroke, seconds, lastStroke != 0 && lastStroke != enemy.Stroke ? 0.12f : 0.1f);
                 lastStroke = enemy.Stroke;
             }
+            else if (enemy.Daze > 0f)
+            {
+                At(Stagger, (1f - Mathf.Clamp01(enemy.Daze / Siege.DazeTime)) * lengths[Stagger]);
+                Over(Stagger, seconds, 0.05f);
+            }
+            else if (enemy.Paw > 0f && build.Charges)
+            {
+                At(Paw, (1f - Mathf.Clamp01(enemy.Paw / Siege.PawTime)) * lengths[Paw]);
+                Over(Paw, seconds, 0.12f);
+            }
             else if (bite >= 0f)
             {
                 At(Blows + 1, bite);
                 Over(Blows + 1, seconds, 0.08f);
+            }
+            else if (build.Flies > 0f)
+            {
+                idle += seconds * quick;
+                float goes = Mathf.SmoothStep(0f, 1f, Mathf.Sqrt(forward * forward + aside * aside) / build.Flies);
+                At(Idle, Mathf.Repeat(idle, lengths[Idle]));
+                At(Run, Mathf.Repeat(idle, lengths[Run]));
+                At(Dive, Mathf.Repeat(idle, lengths[Dive]));
+                for (int i = 0; i < weights.Length; i++)
+                    weights[i] = Mathf.MoveTowards(weights[i], i == Dive ? enemy.Diving ? 1f : 0f : enemy.Diving ? 0f : i == Idle ? 1f - goes : i == Run ? goes : 0f, seconds / 0.14f);
             }
             else if (!Armed)
             {
@@ -208,11 +235,14 @@ namespace Glubina
                 float goes = Mathf.Sqrt(forward * forward + aside * aside), runs = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(build.Walk * 1.2f, build.Run * 0.8f, goes)), moves = Mathf.Clamp01(goes * 1.6f);
                 float once = Mathf.Lerp(build.Walk * lengths[Walk], build.Run * lengths[Run], runs);
                 steps = Mathf.Repeat(steps + (forward < -0.1f ? -1f : 1f) * seconds * Mathf.Min(goes, build.Run * 2.2f) / Mathf.Max(0.1f, once), 1f);
+                // Who feels safe digs for food.
+                bool feeds = build.Charges && enemy.Asleep;
                 At(Idle, Mathf.Repeat(idle, lengths[Idle]));
+                if (feeds) At(Feed, Mathf.Repeat(idle, lengths[Feed]));
                 At(Walk, steps * lengths[Walk]);
                 At(Run, steps * lengths[Run]);
                 for (int i = 0; i < weights.Length; i++)
-                    weights[i] = Mathf.MoveTowards(weights[i], i == Idle ? 1f - moves : i == Walk ? moves * (1f - runs) : i == Run ? moves * runs : 0f, seconds / 0.16f);
+                    weights[i] = Mathf.MoveTowards(weights[i], i == (feeds ? Feed : Idle) ? 1f - moves : i == Walk ? moves * (1f - runs) : i == Run ? moves * runs : 0f, seconds / 0.16f);
             }
             else
             {
@@ -245,7 +275,7 @@ namespace Glubina
             if (enemy.Reel > 0f) bite = -1f;
             else if (enemy.Windup > 0f) bite = wind - enemy.Windup;
             else if (lastWindup > 0f && bite >= 0f) bite = wind;
-            else if (swing > 0.9f && lastSwing < 0.5f) bite = wind - 0.1f;
+            else if (swing > 0.9f && lastSwing < 0.5f) bite = Mathf.Max(0f, wind - 0.1f);
             else if (bite >= 0f)
             {
                 bite += seconds;

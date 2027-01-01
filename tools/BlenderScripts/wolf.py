@@ -6,11 +6,12 @@ import math
 import os
 import sys
 
-from mathutils import Quaternion, Vector
+from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from voxel_beast import DRAFT, SIDES, Beast, Coat, Fur, blend, limb, mirrored, mix, steps, trunk, turn  # noqa: E402
-from voxel_character import VOXEL, Model  # noqa: E402
+from four_legs import poses, solver, speed, wave  # noqa: E402
+from voxel_beast import DRAFT, SIDES, Beast, Coat, Fur, blend, mirrored, mix, steps, trunk  # noqa: E402
+from voxel_character import Model  # noqa: E402
 
 BACK, FLANK, PALE, CREAM = (0.165, 0.16, 0.19), (0.33, 0.315, 0.335), (0.62, 0.54, 0.47), (0.80, 0.70, 0.59)
 PAINTS = Coat({
@@ -184,44 +185,7 @@ READY = dict(
     fl=(6, 0, 10), fr=(-6, 0, 7), bl=(6.5, 0, -17), br=(-6.5, 0, -13), flt=(0,), frt=(0,), blt=(0,), brt=(0,), fall=(0, 0, 0), drop=(0, 0, 0), air=(0,))
 
 
-def pose(base=None, **other):
-    made = dict(base or READY)
-    for k, v in other.items():
-        assert k in made and len(made[k]) == len(v), k
-        made[k] = v
-    return made
-
-
-def solve(p):
-    turns, places = {"Root": Quaternion()}, {"Pelvis": Vector(p["body"])}
-    turns["Pelvis"], turns["Spine"] = turn(*p["hips"]), turn(*p["chest"])
-    turns["Mane"] = turns["Spine"] @ turn(p["mane"][0])
-    turns["Neck"] = turns["Spine"] @ turn(*p["neck"])
-    turns["Head"] = turns["Neck"] @ turn(*p["head"])
-    turns["Jaw"] = turns["Head"] @ turn(p["jaw"][0])
-    for name, s, k in (("L", 1, 0), ("R", -1, 1)):
-        # Ears go back with a turn outwards.
-        turns[f"Ear_{name}"] = turns["Head"] @ turn(-p["ears"][k], s * p["ears"][k] * 0.5, -s * p["ears"][k] * 0.3)
-    turns["Tail_1"] = turns["Pelvis"] @ turn(p["tail"][0], p["tail"][1])
-    turns["Tail_2"] = turns["Tail_1"] @ turn(p["tip"][0], p["tip"][1])
-    seat = AT["Pelvis"] + places["Pelvis"]
-    waist = seat + turns["Pelvis"] @ (AT["Spine"] - AT["Pelvis"])
-    for name, low in (("L", "l"), ("R", "r")):
-        for part, first, bone, at, upper, lower, high, bend in (
-                ("f", "FrontLeg", "Spine", waist, SHOULDER - CARPUS, CARPUS - WRIST, WRIST, 1), ("b", "BackLeg", "Pelvis", seat, HIP - KNEE, KNEE - HOCK, HOCK, 1)):
-            stem = first[:-3]
-            foot = turn(p[f"{part}{low}t"][0])
-            # The sole turns about the ball of the foot when the heel goes up.
-            ball = Vector((0, 0, 3))
-            end = Vector(p[part + low]) + ball + foot @ (Vector((0, high, 0)) - ball)
-            start = at + turns[bone] @ (AT[f"{first}_{name}"] - AT[bone])
-            turns[f"{first}_{name}"], turns[f"{stem}Shin_{name}"], _ = limb(start, end, upper, lower, turns[bone] @ Vector((0, 0.1, bend)))
-            turns[f"{stem}Foot_{name}"] = foot
-    return turns, places
-
-
-def wave(t, far=1.0, late=0.0):
-    return far * math.sin((t - late) * 2 * math.pi)
+pose, solve = poses(READY), solver(BONES)
 
 
 def idle():
@@ -234,12 +198,6 @@ def idle():
 
 
 WALK, RUN = (16, 0.62, 18.0), (12, 0.32, 21.0)
-
-
-def speed(gait):
-    """Metres in a second that the ground goes by under standing feet."""
-    frames, stance, stroke = gait
-    return stroke * VOXEL / (frames / 24 * stance)
 
 
 def walk():

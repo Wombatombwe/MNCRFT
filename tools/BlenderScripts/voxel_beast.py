@@ -120,11 +120,12 @@ def track(keys, frame):
 class Beast:
     """Bones, a model and a way to turn a pose into turns of bones. A kind of body says how in solve(pose)."""
 
-    def __init__(self, name, bones, model, solve, clips, loops, rolls=()):
+    def __init__(self, name, bones, model, solve, clips, loops, rolls=(), flies=()):
+        """Clips in rolls are laid on the ground whatever the pose; those in flies need not touch it."""
         self.name, self.bones, self.model, self.solve, self.clips, self.loops, self.rolls = name, bones, model, solve, clips, loops, rolls
         self.at = {bone: Vector(p) for bone, p, _ in bones}
         self.parent = {bone: parent for bone, _, parent in bones}
-        self.lows = {}
+        self.lows, self.flies = {}, flies
 
     def joints(self, turns, places):
         """Where every joint comes."""
@@ -218,7 +219,7 @@ class Beast:
                 rig.key(turns, places, frame)
                 lows = {bone: c[:, 1].min() for bone, c in self.corners(turns, places).items()}
                 bone = min(lows, key=lows.get)
-                off = lows[bone] - p["air"][0]
+                off = min(0.0, lows[bone] + 3) if clip in self.flies else lows[bone] - p["air"][0]
                 if abs(off) > abs(worst[0]):
                     worst = (off, frame, bone)
             for curve in action.fcurves:
@@ -286,7 +287,7 @@ class Beast:
 
     def finish(self, preview, poses, target, far=1.0, lens=62):
         """Exports, then takes the pictures: as a draft only those asked for with --show=clip:frame:view,..."""
-        eyes = {"q": (1.7, -2.3, 1.25), "f": (0, -3.2, 0.9), "l": (3.4, 0, 0.8), "r": (-3.4, 0, 0.8), "b": (-1.7, 2.6, 1.5), "u": (0.3, -1.0, 4.2), "c": (2.6, -1.3, 0.75)}
+        eyes = {"q": (1.7, -2.3, 1.25), "f": (0, -3.2, 0.9), "l": (3.4, 0, 0.8), "r": (-3.4, 0, 0.8), "b": (-1.7, 2.6, 1.5), "u": (0.3, -1.0, 4.2), "c": (2.6, -1.3, 0.75), "s": (1.5, 0.1, 0.5)}
         eyes = {k: tuple(Vector(v) * far) for k, v in eyes.items()}
         wanted = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--show=")]
         if not DRAFT or "--export" in sys.argv:
