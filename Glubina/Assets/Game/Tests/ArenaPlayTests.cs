@@ -24,7 +24,8 @@ namespace Glubina.Tests
             return low;
         }
 
-        static Transform Skeleton() => UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).FirstOrDefault(t => t.name == "Skeleton");
+        static Transform Skeleton() => Shown(EnemyKind.Skeleton);
+        static Transform Shown(EnemyKind kind) => UnityEngine.Object.FindObjectsByType<Warrior>(FindObjectsSortMode.None).FirstOrDefault(w => w.name == kind.ToString())?.transform;
 
         IEnumerator NewScene(Key key)
         {
@@ -33,6 +34,76 @@ namespace Glubina.Tests
             yield return null;
             yield return null;
             SceneManager.sceneLoaded -= Seed;
+        }
+
+        /// <summary>A beast on bones: how it stands, goes, bites, reels and falls, and whether its feet stay on the ground and its fangs arrive.</summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator BeastsBite([Values(EnemyKind.Wolf, EnemyKind.Crawler)] EnemyKind kind)
+        {
+            faults.Clear();
+            yield return Tap(Key.Enter);
+            yield return new WaitForSeconds(1f);
+            yield return Tap(Key.Escape);
+            yield return NewScene(Key.B);
+            yield return new WaitForSecondsRealtime(1f);
+            yield return Shot("b0_choice");
+            yield return Tap(kind == EnemyKind.Wolf ? Key.Digit4 : Key.Digit5);
+            Siege siege = game.Siege;
+            Check(siege.Enemies.Count == 1 && siege.Enemies[0].Kind == kind, kind + " stands there");
+            Time.captureDeltaTime = 1f / 30f;
+            string name = "b_" + kind;
+            yield return null;
+            yield return null;
+            Transform figure = Shown(kind);
+            Check(figure, "it is drawn");
+            float ground = game.Player.Body.Y, worst = 0f, near = float.MaxValue;
+            int shots = 0, flashes = 0;
+            bool flashed = false, bitten = false;
+            for (int i = 0; i < 900 && !(bitten && shots > 5); i++)
+            {
+                Run.Rest(100f, 0f);
+                Enemy foe = siege.Enemies[0];
+                LookAt(foe);
+                float before = foe.Windup;
+                yield return null;
+                worst = Mathf.Max(worst, Mathf.Abs(Lowest(figure) - ground));
+                if (foe.Flashes && !flashed) flashes++;
+                flashed = foe.Flashes;
+                if (before > 0f && foe.Windup <= 0f && foe.Reel <= 0f)
+                {
+                    bitten = true;
+                    Vector3 to = figure.GetComponent<Warrior>().BladeTip - new Vector3(game.Player.Body.X, game.Player.Body.Y + 0.8f, game.Player.Body.Z);
+                    to.y = 0f;
+                    near = Mathf.Min(near, to.magnitude);
+                    yield return Shot(name + "_bites");
+                }
+                else if (i % 25 == 10 && shots < 6) yield return Shot($"{name}_{shots++}{(foe.Windup > 0f ? "_wind" : "")}");
+            }
+            Check(bitten && flashes > 0, $"it bites, and flashes before it: {flashes}");
+            Check(near < 1.1f, $"its fangs come close to the player: {near:0.00} m");
+            Check(worst < 0.35f, $"it keeps to the ground: {worst:0.00} m off at the worst");
+
+            bool open = false;
+            for (int i = 0; i < 1500 && !open; i++)
+            {
+                Run.Rest(100f, 0f);
+                Enemy foe = siege.Enemies[0];
+                LookAt(foe);
+                InputSystem.QueueStateEvent(keys, foe.Windup > 0f && foe.Windup < 0.14f ? new KeyboardState(Key.R) : new KeyboardState());
+                yield return null;
+                open = foe.Open;
+            }
+            InputSystem.QueueStateEvent(keys, new KeyboardState());
+            Check(open, "a parry opens it");
+            for (int i = 0; i < 15; i++) yield return null;
+            yield return Shot(name + "_stagger");
+
+            siege.Enemies[0].Health = 0f;
+            for (int i = 0; i < 45; i++) yield return null;
+            figure = Shown(kind);
+            Check(figure && Mathf.Abs(Lowest(figure) - ground) < 0.12f, figure ? $"it lies on the ground: {Lowest(figure) - ground:0.00}" : "it lies there");
+            yield return Shot(name + "_dead");
+            Assert.That(faults, Is.Empty);
         }
 
         [UnityTest, Timeout(600000)]

@@ -1732,8 +1732,10 @@ namespace Glubina.Tests
             float until = Time.time + 1f;
             while (Time.time < until) yield return null;
             yield return Shot("18_lying");
-            until = Time.time + 2.5f;
-            while (Time.time < until) { Run.Rest(100f, 0f); yield return null; }
+            // Whoever is on bones lies for three seconds before he sinks. A slow picture must not hold him up.
+            Time.captureDeltaTime = 0.1f;
+            until = Time.time + 5f;
+            while (Time.time < until && siegeView.Falling >= falling) { Run.Rest(100f, 0f); yield return null; }
             Assert.That(siegeView.Falling, Is.LessThan(falling));
         }
 

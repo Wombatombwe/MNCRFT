@@ -1,10 +1,11 @@
 """Grows a family of trees for every kind and every age of it, checks them, and writes files for Unity and previews.
 
-python tools/BlenderScripts/trees.py [Oak Birch ...] [--age=Sapling,Young,Middle,Grown] [--many=8] [--draft=FOLDER] [--sheet]      (with the bpy module)
+python tools/BlenderScripts/trees.py [Oak Birch ...] [--age=Sapling,Young,Middle,Grown] [--many=8] [--draft=FOLDER] [--sheet] [--far]      (with the bpy module)
 blender -b --python-exit-code 1 -P tools/BlenderScripts/trees.py -- [the same]
 
 Tree_Oak.fbx holds grown oaks, Tree_Oak_Sapling, _Young and _Middle what comes before; all ages of a kind share one picture.
 Without names all kinds are made, without --age all ages. --draft writes only pictures, into a folder of its own. --sheet draws only the pictures of all kinds together.
+Tree_Oak_Far.fbx holds the same trees of all ages but saplings once more, rough, for who is far away; --far writes only these, and a picture of both side by side.
 """
 import math
 import os
@@ -22,7 +23,7 @@ import bpy  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
 from tree_kinds import KINDS, SMALL, STAGES, aged  # noqa: E402
-from tree_maker import APART, CUT_HIGH, LIMIT, VOXEL, family, likeness  # noqa: E402
+from tree_maker import APART, CUT_HIGH, LIMITS, VOXEL, family, likeness  # noqa: E402
 from tree_paint import SIZE, Picture  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -30,6 +31,7 @@ ART = os.path.join(ROOT, "Glubina", "Assets", "_Project", "Art", "Models", "Reso
 PREVIEWS = os.path.join(ROOT, "docs", "Previews")
 WORDS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
 OPTIONS = dict((w[2:].split("=", 1) + [""])[:2] for w in WORDS if w.startswith("--"))
+FAR_LIMIT = 700
 DRAFT = OPTIONS.get("draft")
 MANY = int(OPTIONS.get("many", 8))
 SAMPLES = int(OPTIONS.get("samples", 24))
@@ -91,7 +93,7 @@ def check(kind, trees, made):
         name = f"{kind.name} {upper.name}"
         assert not tree.faults(), f"{name}: {tree.faults()}"
         triangles = sum(len(p.vertices) - 2 for part in parts for p in part.data.polygons)
-        assert triangles <= LIMIT, f"{name}: {triangles} triangles"
+        assert triangles <= LIMITS[kind.stage], f"{name}: {triangles} triangles"
         for part in parts:
             places = np.array([v.co for v in part.data.vertices]) / VOXEL
             assert np.abs(places - np.round(places)).max() < 1e-3, f"{part.name}: a corner is off the grid"
@@ -148,6 +150,30 @@ def files(kind, made, folder):
         return
     fall.animation_data_clear()
     fall.rotation_euler, fall.location = (0, 0, 0), (0, 0, CUT_HIGH)
+
+
+def far(name, folder, paint, grown):
+    """The rough ones of all ages, Young_1 to Grown_8, each in one piece on the ground."""
+    made, said = [], []
+    for stage, found in grown.items():
+        for i, tree in enumerate(found):
+            skin = tree.rough()
+            what, places = f"{name} {stage} far {i + 1}", np.array(skin.corners) * VOXEL
+            assert len(skin.faces) <= FAR_LIMIT and len(skin.faces) < tree.triangles * 0.6, f"{what}: {len(skin.faces)} triangles instead of {tree.triangles}"
+            assert all(float(c).is_integer() for corner in skin.corners for c in corner), f"{what}: a corner is off the grid"
+            tall, wide = tree.size()
+            assert abs(places[:, 2].max() - tall) < 1 and abs(np.ptp(places[:, :2], 0).max() - wide) < 0.3 * wide + 0.5, f"{what}: not as large as the tree it stands for"
+            made.append(thing(skin, f"{stage or 'Grown'}_{i + 1}", paint))
+            said.append(len(skin.faces))
+    bpy.ops.object.select_all(action="DESELECT")
+    for one in made:
+        one.select_set(True)
+    if not DRAFT:
+        bpy.ops.export_scene.fbx(filepath=os.path.join(folder, f"Tree_{name}_Far.fbx"), use_selection=True, object_types={"MESH"}, apply_unit_scale=True, apply_scale_options="FBX_SCALE_ALL", axis_forward="-Z",
+                                 axis_up="Y", add_leaf_bones=False, mesh_smooth_type="FACE", colors_type="LINEAR", bake_anim=False, path_mode="STRIP")
+    for one in made:
+        bpy.data.objects.remove(one)
+    return f"{name}: far {min(said)}-{max(said)} triangles instead of {min(t.triangles for f in grown.values() for t in f)}-{max(t.triangles for f in grown.values() for t in f)}"
 
 
 # ------------------------------------------------------------------------------------------------- pictures
@@ -240,7 +266,33 @@ def stand(tree, x, paint, y=0):
     thing(tree.upper, "Upper", paint).location = (x, y, 0 if tree.kind.stage == "Sapling" else CUT_HIGH)
 
 
+def only_far(name):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    # The pictures are there already and stay as they are.
+    return far(name, DRAFT or ART, material(KINDS[name], "/tmp"), {stage: family(aged(KINDS[name], stage), MANY)[0] for stage in (STAGES[1:] if name not in SMALL else [""])})
+
+
+def both(row):
+    """Of every kind the whole tree and the rough one: near by, and as they are seen where one takes the place of the other."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    light()
+    x, high = 0, 0
+    for name in SHEET[row]:
+        tree = family(KINDS[name], 2)[0][1]
+        tall, wide = tree.size()
+        paint = material(KINDS[name], "/tmp")
+        stand(tree, x + wide / 2, paint)
+        thing(tree.rough(), "Far", paint).location = (x + wide * 1.5 + 0.2, 0, 0)
+        x += 2 * wide + 0.9
+        high = max(high, tall)
+    back = x * 1.03 / 36 * 70
+    shoot(os.path.join(DRAFT or PREVIEWS, f"preview_trees_far_{row + 1}.png"), (x / 2, -back, high * 0.5 + back * 0.1), (x / 2, 0, high * 0.47), (2400, int(2400 * high * 1.12 / (x * 1.03))), 70)
+    return f"far{row + 1}: done"
+
+
 def work(name):
+    if "far" in OPTIONS:
+        return only_far(name)
     folder, said, grown = DRAFT or ART, [], {}
     for stage in AGES if name not in SMALL else [""]:
         kind = aged(KINDS[name], stage)
@@ -260,6 +312,9 @@ def work(name):
         triangles, sizes = [t.triangles for t in trees], np.array([t.size() for t in trees])
         said.append(f"{kind.name}: {len(trees)} trees of {tried} tried {thrown or ''}, {min(triangles)}-{max(triangles)} triangles, "
                     f"{sizes[:, 0].min():.1f}-{sizes[:, 0].max():.1f} m tall, {sizes[:, 1].min():.1f}-{sizes[:, 1].max():.1f} m wide")
+    if all(stage in grown for stage in (STAGES[1:] if name not in SMALL else [""])):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        said.append(far(name, folder, material(KINDS[name], folder), {stage: trees for stage, trees in grown.items() if stage != "Sapling"}))
     if name not in SMALL:
         if "" not in grown:
             grown[""] = family(KINDS[name], 1)[0]
@@ -317,9 +372,9 @@ if __name__ == "__main__":
     for folder in (DRAFT,) if DRAFT else (ART, PREVIEWS):
         os.makedirs(folder, exist_ok=True)
     if "sheet" in OPTIONS:
-        names = [n for n in [f"sheet{row + 1}" for row in range(len(SHEET))] + [f"ages{row + 1}" for row in range(len(AGED))] if len(names) > 1 or names[0] == n]
+        names = [n for n in [f"sheet{row + 1}" for row in range(len(SHEET))] + [f"ages{row + 1}" for row in range(len(AGED))] + [f"far{row + 1}" for row in range(len(SHEET))] if len(names) > 1 or names[0] == n]
     if len(names) == 1:
-        print((sheet if names[0][0] == "s" else ages)(int(names[0][-1]) - 1) if "sheet" in OPTIONS else work(names[0]), flush=True)
+        print({"s": sheet, "a": ages, "f": both}[names[0][0]](int(names[0][-1]) - 1) if "sheet" in OPTIONS else work(names[0]), flush=True)
         sys.exit()
     # Every kind in a process of its own, as many at once as there are processors.
     start = [sys.executable] if os.path.basename(sys.executable).startswith("python") and not bpy.app.binary_path else [bpy.app.binary_path, "-b", "--python-exit-code", "1", "-P"]

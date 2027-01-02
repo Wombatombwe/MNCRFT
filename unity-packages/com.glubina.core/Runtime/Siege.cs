@@ -108,6 +108,10 @@ namespace Glubina.Core
         /// <summary>Seconds left: a boar pawing the ground, running, and dazed by a wall; a tongue that has caught the player.</summary>
         public float Paw { get; internal set; }
         public float Charge { get; internal set; }
+        /// <summary>A charge or a dive that is about to strike home. It stays so until the run or the dive is over.</summary>
+        internal bool Coming;
+        /// <summary>The last moment before a blow, drawn back or brought along at a run or from the air: now is the time to answer.</summary>
+        public bool Flashes => (Windup > 0f && Windup <= Core.Stroke.Flash) || (Coming && (Diving || Paw > 0f || Charge > 0f));
         public float Daze { get; internal set; }
         public float Tongue { get; internal set; }
         internal float Wait, Calm, Lost, Mind, Aside;

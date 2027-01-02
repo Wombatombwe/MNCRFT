@@ -13,7 +13,9 @@ import numpy as np
 
 from tree_paint import BRASS, CUT, FRUIT, LEAVES, RESIN, SPRIGS
 
-VOXEL, CUT_HIGH, DEEP, LIMIT = 1 / 32, 0.625, 5 / 32, 2500
+VOXEL, CUT_HIGH, DEEP = 1 / 32, 0.625, 5 / 32
+# Triangles at most, by age.
+LIMITS = {"Sapling": 350, "Young": 1000, "Middle": 2500, "": 2500}
 GOLDEN = math.pi * (3 - math.sqrt(5))
 
 
@@ -95,6 +97,7 @@ class Skin:
 class Limb:
     """A line of centres with a radius at each, and a frame that does not twist."""
     def __init__(self, centres, radii, level=False):
+        self.level = level
         self.centres, self.radii = [np.array(c, float) for c in centres], list(radii)
         self.frames, side = [], vec(1, 0, 0)
         for i in range(len(centres)):
@@ -123,6 +126,12 @@ class Limb:
 
 
 class Tree:
+    def __new__(cls, *_):
+        """Keeps what it is put together from, to build the rough one: see `rough`."""
+        made = object.__new__(cls)
+        made.limbs, made.clumps, made.tiers, made.fronds, made.cards, made.sprigs, made.lumps = [], [], [], [], [], [], []
+        return made
+
     def __init__(self, kind, seed):
         self.kind, self.seed = kind, seed
         self.luck = random.Random(f"{kind.name} {seed}")
@@ -147,6 +156,7 @@ class Tree:
     # ---- Pieces
     def bark(self, skin, limb, sides, uneven=None, start=None, end=None, wind=0.0, light=1.0, v=0.0):
         """The sides of a limb. start and end: None leaves it open, 'cut' shows the rings, 'bark' closes it."""
+        self.limbs.append((skin, limb, wind, light))
         uneven = uneven or [1.0] * sides
         turns = [2 * math.pi * (s + 0.5) / sides for s in range(sides)]
         rings = [[c + (a * math.cos(t) + b * math.sin(t)) * r * uneven[s] for s, t in enumerate(turns)] for c, r, (a, b) in zip(limb.centres, limb.radii, limb.frames)]
@@ -204,6 +214,7 @@ class Tree:
         turn = self.luck.random() * 6.28
         spin = np.array(((math.cos(turn), -math.sin(turn), 0), (math.sin(turn), math.cos(turn), 0), (0, 0, flat)))
         placed = [centre + spin @ p * size * self.luck.uniform(0.85, 1.15) for p in points]
+        self.lumps.append((centre, size, place, wind))
         for f in faces:
             self.patch(skin, [placed[i] for i in f], place, wind, 1.0, 0.0)
 
@@ -456,6 +467,7 @@ class Tree:
             far = self.luck.uniform(0.86, 1.13)
             # Flatter below than on top.
             placed.append(centre + vec((p[0] * c - p[1] * s) * wide, (p[0] * s + p[1] * c) * wide, p[2] * high * (1 if p[2] > 0 else 0.72)) * far)
+        self.clumps.append((n, centre, placed[:12]))
         for f in faces:
             corners = [placed[i] for i in f]
             if self.hidden(n, corners):
@@ -478,6 +490,7 @@ class Tree:
                 middle = spot - (0, 0, hangs / 64 + piece * 0.84 * hangs / 32)
                 if middle[2] < self.base + 0.3 * min(1, k.part * 2):
                     break
+                self.cards.append((len(self.upper.faces), i + piece))
                 self.card(self.upper, middle + out * 0.04 * piece, vec(-out[1], out[0], 0), unit(vec(-out[0] * 0.1, -out[1] * 0.1, 1)), 16, hangs, (SPRIGS[0] + 32 + 16 * self.luck.randrange(2), SPRIGS[1]), self.leaf_wind, self.leaf_light(out * 0.5))
 
     def sprig(self, spot, normal):
@@ -485,6 +498,7 @@ class Tree:
         size, loose = self.spray, unit(normal + vec(*(self.luck.uniform(-0.55, 0.55) for _ in range(3))))
         across = unit(np.cross(loose, vec(*(self.luck.uniform(-1, 1) for _ in range(3)))))
         uv = (SPRIGS[0] + 32 * self.luck.randrange(1 if self.kind.hangs else 2) + (32 - size) // 2, SPRIGS[1] + (32 - size) // 2)
+        self.sprigs.append(len(self.upper.faces))
         self.card(self.upper, spot + loose * 0.1 * size / 32, across, loose, size, size, uv, self.leaf_wind, self.leaf_light(unit(normal + (0, 0, 0.6))))
 
     def crown_of_skirts(self, _):
@@ -516,6 +530,7 @@ class Tree:
                     middle = centre * 0.55 + peak * 0.45
                     mid.append(middle + (math.cos(turn) * far, math.sin(turn) * far, 0))
             under = vec(centre[0], centre[1], base + (head - base) * 0.3)
+            self.tiers.append((peak, rim, under))
             for j in range(points):
                 a, b, c, d, e = rim[2 * j - 1], rim[2 * j], rim[2 * j + 1], mid[j], mid[(j + 1) % points]
                 for face in ((d, e, peak), (a, b, d), (b, c, d), (d, c, e)):
@@ -525,6 +540,7 @@ class Tree:
                     self.patch(self.upper, face, LEAVES, self.leaf_wind, lambda p: 0.36)
                 if self.luck.random() < k.sprays * min(1, reach):
                     way = unit(b - peak)
+                    self.sprigs.append(len(self.upper.faces))
                     self.card(self.upper, b + way * 0.1 * self.spray / 32, unit(np.cross(way, vec(0, 0, 1))), -way, self.spray, self.spray, (SPRIGS[0] + 32 * self.luck.randrange(2) + (32 - self.spray) // 2, SPRIGS[1]), self.leaf_wind, self.leaf_light(vec(0, 0, 0.6)))
 
     def crown_of_fronds(self, _):
@@ -549,6 +565,7 @@ class Tree:
                 broad = 1.0 if long == 1 else max(0.5, long)
                 for half, s in ((0, 1), (1, -1)):
                     edge = [p + unit(side * s + d * 0.55 * (1 if d[2] < 0 else -1)) * 15 / 32 * broad for p, d in zip(line, downs)]
+                    self.fronds.append((line, edge, half, s, layer, long, broad))
                     for j in range(steps):
                         x0, x1, y = SPRIGS[0] + 64 * (1 - long) + 64 * long * j / steps, SPRIGS[0] + 64 * (1 - long) + 64 * long * (j + 1) / steps, SPRIGS[1] + 16 * half
                         points, uv = [line[j], line[j + 1], edge[j + 1], edge[j]], [(x0, y), (x1, y), (x1, y + 15 * broad), (x0, y + 15 * broad)]
@@ -617,6 +634,7 @@ class Tree:
                 way = self.luck.random() * 6.28
                 along = unit(vec(math.cos(way), math.sin(way), self.luck.uniform(-0.2, 0.7)))
                 across = unit(np.cross(along, vec(self.luck.uniform(-0.7, 0.7), self.luck.uniform(-0.7, 0.7), 0.6)))
+                self.cards.append((len(self.upper.faces), 0))
                 self.card(self.upper, spot + along * 0.3 * self.spray / 32, across, unit(np.cross(across, along)), self.spray, self.spray, (SPRIGS[0] + (32 - self.spray) // 2, SPRIGS[1] + (32 - self.spray) // 2), sway, self.leaf_light(vec(0, 0, 0.5)))
 
     # ---- Dieselpunk
@@ -654,6 +672,61 @@ class Tree:
                 self.lump(self.upper, centre + vec(math.cos(way), math.sin(way), 0) * r * 0.96, self.luck.uniform(0.07, 0.14), RESIN, 0.0, 1.5)
                 z -= self.luck.uniform(0.1, 0.2)
 
+    # ---- For who is far away
+    def rough(self):
+        """The same tree with a fourth of the sides, in one piece that stands on the ground: no roots, no brass, few loose sprigs, which
+        nobody can tell from so far, and every clump, bough and frond in its place."""
+        k, skin = self.kind, Skin()
+
+        def copied(first):
+            """A card with holes as it is, out of the upper part."""
+            lift = vec(0, 0, self.upper.sink)
+            for f in range(first, min(first + 2, len(self.upper.faces))):
+                found = [skin.corner((np.array(self.upper.corners[c], float) + lift) * VOXEL) for c in self.upper.faces[f]]
+                skin.faces.append(tuple(found))
+                skin.uvs += self.upper.uvs[f * 3:f * 3 + 3]
+                skin.colours += self.upper.colours[f * 3:f * 3 + 3]
+        for part, limb, wind, light in list(self.limbs):
+            main = limb is self.trunk or limb is self.stub
+            if part is self.stump and not main and k.crown != "canes":
+                continue
+            sides, pieces = (6, 4) if k.crown == "arms" else (5, 3 if self.high < 12 else 5) if main else (3, 2)
+            last = len(limb.centres) - 1
+            kept = sorted({round(i * last / min(pieces, last)) for i in range(min(pieces, last) + 1)})
+            # Fewer sides leave less of it.
+            thin = Limb([limb.centres[i] for i in kept], [limb.radii[i] * (1.2 if sides == 3 else 1.06) for i in kept], limb.level)
+            self.bark(skin, thin, sides, end="bark" if k.crown == "arms" and part is self.upper else None, wind=wind, light=light)
+        for n, centre, placed in self.clumps:
+            placed = [centre + (p - centre) * 1.16 for p in placed]
+            for f in SPHERES[False][1]:
+                corners = [placed[i] for i in f]
+                if not self.hidden(n, corners):
+                    self.patch(skin, corners, LEAVES, self.leaf_wind, self.leaf_light(unit(np.cross(corners[1] - corners[0], corners[2] - corners[0]))))
+        for peak, rim, under in self.tiers:
+            tips = [p + (p - peak) * (0.03, 0.03, 0) for p in rim[::2]]
+            for a, b in zip(tips, tips[1:] + tips[:1]):
+                self.patch(skin, (a, b, peak), LEAVES, self.leaf_wind, self.leaf_light(unit(np.cross(b - a, peak - a))))
+                self.patch(skin, (b, a, under), LEAVES, self.leaf_wind, lambda p: 0.36)
+        for line, edge, half, side, layer, long, broad in self.fronds:
+            for i, j in ((0, 2), (2, 5)):
+                x0, x1 = (SPRIGS[0] + 64 * (1 - long) + 64 * long * n / 5 for n in (i, j))
+                y = SPRIGS[1] + 16 * half
+                points, uv = [line[i], line[j], edge[j], edge[i]], [(x0, y), (x1, y), (x1, y + 15 * broad), (x0, y + 15 * broad)]
+                skin.face(points[::side], uv[::side], lambda p: 0.45 + 0.55 * min(1, np.linalg.norm(p - self.heart) / 2), 0.7 + 0.14 * layer, 1.0)
+        for first, number in self.cards:
+            if k.crown == "canes" or number % 2 == 0:
+                copied(first)
+        # Some of the loose sprigs, or the crowns would look shorn when one takes the place of the other.
+        for first in self.sprigs[::3]:
+            copied(first)
+        points = [vec(*p) for p in ((1, 0, 0), (0, 1, 0), (-1, 0, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]
+        for centre, size, place, wind in self.lumps:
+            # What glows is seen from far.
+            if place in (RESIN, FRUIT):
+                for f in ((0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (1, 0, 5), (2, 1, 5), (3, 2, 5), (0, 3, 5)):
+                    self.patch(skin, [centre + points[i] * size * 1.15 for i in f], place, wind, 1.0, 0.0)
+        return skin
+
     # ---- The look at the whole
     def size(self):
         points = np.array(self.upper.corners) * VOXEL
@@ -679,7 +752,7 @@ class Tree:
             found.append(f"tall {tall:.1f}")
         if not k.wide[0] <= wide <= k.wide[1]:
             found.append(f"wide {wide:.1f}")
-        if self.triangles > LIMIT:
+        if self.triangles > LIMITS[k.stage]:
             found.append(f"{self.triangles} triangles")
         return found
 

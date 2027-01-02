@@ -8,8 +8,10 @@ namespace Glubina
     /// <summary>Draws water and shows where gas is: the skin of the water by chunks, wisps, bubbles, burning gas and the sound of a stream.</summary>
     public sealed class FluidView : MonoBehaviour
     {
-        const float RebuildEvery = 0.1f, WispReach = 14f, StreamHeard = 16f, FlowFades = 0.7f;
-        const int WispBox = 9, FlamesAtMost = 220, ChunksAtOnce = 12;
+        const float ListEvery = 0.1f, WispReach = 14f, StreamHeard = 16f, FlowFades = 0.7f;
+        const int WispBox = 9, FlamesAtMost = 220;
+        /// <summary>Time in one frame for the skins of the water. A river that runs out keeps many of them busy for minutes.</summary>
+        const float BuildMilliseconds = 1.5f;
         static readonly int TintId = Shader.PropertyToID("_Tint");
 
         Run run;
@@ -18,17 +20,21 @@ namespace Glubina
         AudioSource stream;
         readonly Dictionary<Cell, MeshFilter> sheets = new Dictionary<Cell, MeshFilter>();
         readonly HashSet<Cell> dirty = new HashSet<Cell>();
+        /// <summary>What waits to be drawn anew, the nearest last.</summary>
         readonly List<Cell> due = new List<Cell>();
+        readonly System.Diagnostics.Stopwatch watch = new System.Diagnostics.Stopwatch();
         readonly WaterMesh shape = new WaterMesh();
         readonly List<Vector3> positions = new List<Vector3>(), normals = new List<Vector3>();
         readonly List<Vector4> shades = new List<Vector4>();
         readonly List<(Cell cell, int gas)> near = new List<(Cell, int)>();
         Vector3 eye, flowAt;
-        float flow, nextLook, nextBuild, wispsOwed, bubblesOwed;
+        float flow, nextLook, nextList, wispsOwed, bubblesOwed;
 
         /// <summary>For tests.</summary>
         internal int Sheets => sheets.Count;
         internal int Wisps => wisps.particleCount;
+        internal int Waiting => dirty.Count;
+        internal Mesh Sheet(Cell chunk) => sheets.TryGetValue(chunk, out MeshFilter sheet) ? sheet.sharedMesh : null;
 
         public void Show(Run newRun)
         {
@@ -63,10 +69,10 @@ namespace Glubina
 
         void OnFlowed(Cell c)
         {
-            const int size = World.ChunkSize;
-            for (int y = (c.Y - 1) / size; y <= (c.Y + 1) / size; y++)
-            for (int z = (c.Z - 1) / size; z <= (c.Z + 1) / size; z++)
-            for (int x = (c.X - 1) / size; x <= (c.X + 1) / size; x++) dirty.Add(new Cell(x, y, z));
+            // Shifted, not divided: west and north of the origin a division names the wrong chunk.
+            for (int y = (c.Y - 1) >> 4; y <= (c.Y + 1) >> 4; y++)
+            for (int z = (c.Z - 1) >> 4; z <= (c.Z + 1) >> 4; z++)
+            for (int x = (c.X - 1) >> 4; x <= (c.X + 1) >> 4; x++) dirty.Add(new Cell(x, y, z));
             if (run.World.Water(c) == 0) return;
             Vector3 at = WorldView.Centre(c);
             float away = Vector3.Distance(at, eye);
@@ -90,23 +96,7 @@ namespace Glubina
         public void Draw(Vector3 from, IReadOnlyCollection<Cell> burning, HashSet<Cell> shown, float seconds)
         {
             eye = from;
-            if (Time.unscaledTime >= nextBuild && dirty.Count > 0)
-            {
-                nextBuild = Time.unscaledTime + RebuildEvery;
-                due.Clear();
-                due.AddRange(dirty);
-                due.Sort((a, b) => Away(a).CompareTo(Away(b)));
-                int built = 0;
-                foreach (Cell chunk in due)
-                {
-                    if (shown.Contains(chunk))
-                    {
-                        if (built >= ChunksAtOnce) continue;
-                        if (Build(chunk)) built++;
-                    }
-                    dirty.Remove(chunk);
-                }
-            }
+            Renew(shown);
             flow = Mathf.Min(1.4f, flow * Mathf.Exp(-seconds / FlowFades));
             stream.transform.position = flowAt;
             stream.volume = Mathf.MoveTowards(stream.volume, Mathf.Clamp01(flow) * 0.8f * Settings.Now.effects / 100f, seconds * 1.2f);
@@ -118,15 +108,39 @@ namespace Glubina
             Burn(burning);
         }
 
+        /// <summary>
+        /// A few in each frame: all at once would hold up the picture. They go by lists, and a list is done before the next
+        /// one begins, or water that moves all the time near by would never let what is further off have its turn.
+        /// </summary>
+        void Renew(HashSet<Cell> shown)
+        {
+            if (due.Count == 0)
+            {
+                if (dirty.Count == 0 || Time.unscaledTime < nextList) return;
+                nextList = Time.unscaledTime + ListEvery;
+                due.AddRange(dirty);
+                due.Sort((a, b) => Away(b).CompareTo(Away(a)));
+            }
+            watch.Restart();
+            do
+            {
+                Cell chunk = due[due.Count - 1];
+                due.RemoveAt(due.Count - 1);
+                // It may have been dropped in the meantime.
+                if (dirty.Remove(chunk) && shown.Contains(chunk)) Build(chunk);
+            }
+            while (due.Count > 0 && watch.Elapsed.TotalMilliseconds < BuildMilliseconds);
+        }
+
         float Away(Cell chunk) => (new Vector3(chunk.X + 0.5f, chunk.Y + 0.5f, chunk.Z + 0.5f) * World.ChunkSize - eye).sqrMagnitude;
 
-        bool Build(Cell chunk)
+        void Build(Cell chunk)
         {
             shape.Build(run.World, run.Light, chunk);
             if (shape.VertexCount == 0)
             {
                 Drop(chunk);
-                return false;
+                return;
             }
             if (!sheets.TryGetValue(chunk, out MeshFilter sheet))
             {
@@ -156,7 +170,6 @@ namespace Glubina
             mesh.SetNormals(normals);
             mesh.SetUVs(0, shades);
             mesh.SetTriangles(shape.Triangles, 0);
-            return true;
         }
 
         // Gas itself is hard to see: only yellowish wisps drift where it is thick.

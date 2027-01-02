@@ -416,5 +416,22 @@ namespace Glubina.Core.Tests
             back.Siege.Grove.Grow(back.Siege.Clock + 2f * Siege.DayLength, world.Land.Camp);
             Assert.That(Trees.AgeAt(back.Run.World, c), Is.EqualTo(TreeAge.Young));
         }
+
+        [Test]
+        public void TorchesAreMadeOfBranchesAsWellAsOfWood()
+        {
+            var run = new Run(Field());
+            int had = run.Count(Block.Torch), timber = run.Count(Block.Timber);
+            run.Give(Block.Coal, 2 - run.Count(Block.Coal));
+            run.Give(Block.Branch, 1);
+            Assert.That(run.Craft(Recipe.BranchTorches), Is.False, "one is too few");
+            run.Give(Block.Branch, 2);
+            Assert.That(run.Craft(Recipe.BranchTorches), Is.True);
+            Assert.That((run.Count(Block.Torch) - had, run.Count(Block.Branch), run.Count(Block.Coal), run.Count(Block.Timber)), Is.EqualTo((4, 1, 1, timber)));
+            // The old way stays as it was.
+            run.Give(Block.Timber, 1);
+            Assert.That(run.Craft(Recipe.Torches), Is.True);
+            Assert.That((run.Count(Block.Torch) - had, run.Count(Block.Branch), run.Count(Block.Timber)), Is.EqualTo((8, 1, timber)));
+        }
     }
 }
