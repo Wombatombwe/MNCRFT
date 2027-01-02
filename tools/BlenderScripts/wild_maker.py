@@ -27,7 +27,7 @@ SIZE, LOOKS, CROWN = 256, 6, (0, 160)
 LIMITS = {"Bush": 1000, "BerryBush": 1500, "Mushroom": 400, "Bush_Far": 160, "BerryBush_Far": 260}
 
 BUSH = Kind("Bush", "Куст", tall=(0.7, 1.05), wide=(0.85, 1.38), trunk=(0.3, 0.4), thick=(0.05, 0.06), crown="bush", ball=(0.19, 0.25), flat=0.86, leaf="round",
-            leaves=("#14260e", "#254517", "#3b6724", "#588a34", "#8cba52"), accent=("#5c0c14", "#a31623", "#d8324a", "#ff8a8e"), moss=0.2)
+            leaves=("#28471b", "#3f6c27", "#5a9235", "#7db348", "#b0d96a"), accent=("#5c0c14", "#a31623", "#d8324a", "#ff8a8e"), moss=0.2)
 
 
 class Picture(crop_maker.Picture):
