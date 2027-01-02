@@ -306,7 +306,7 @@ class Picture:
         self.lump(RESIN, ("#a83a06", "#d9600c", "#f58a1c", "#ffc04e"), 1.0)
 
     def fruit(self):
-        if self.kind.crown == "fronds":
+        if self.kind.crown in ("fronds", "bush"):
             self.lump(FRUIT, self.kind.accent, 0.0)
         else:
             self.lump(FRUIT, ("#e8891a", "#ffb53a", "#ffdb78", "#fff3c4"), 1.0)

@@ -183,6 +183,13 @@ namespace Glubina
                 image.uvRect = new Rect(at % 6 / 6f, 1f - (at / 6 + 1) / 4f, 1f / 6f, 1f / 4f);
                 return;
             }
+            if (Blocks.IsPlant((Block)picture))
+            {
+                // tools/BlenderScripts/wild.py drew them.
+                image.texture = Art.Load<Texture2D>("Textures/wild_items");
+                image.uvRect = new Rect((picture == (int)Block.Bush ? 0 : picture == (int)Block.BerryBush ? 1 : 2) / 4f, 0f, 1f / 4f, 1f);
+                return;
+            }
             // The works and all that came later have no pictures on the sheet, so the game draws them itself.
             bool thing = (Blocks.IsThing((Block)picture) || Blocks.IsWork((Block)picture) || Blocks.IsNature((Block)picture)) && Things.Now != null, piece = Pieces.Has((Block)picture) && Pieces.Now != null;
             image.texture = piece ? Pieces.Now.Sheet((Block)picture) : thing ? Things.Now.Sheet : Sheet;
@@ -204,8 +211,6 @@ namespace Glubina
                 case Block.Spikes:
                 case Block.Keg:
                 case Block.Turret:
-                case Block.Bush:
-                case Block.Mushroom:
                 case Block.Berries:
                 case Block.Stew:
                 case Block.Pump:
