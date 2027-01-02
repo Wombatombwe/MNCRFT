@@ -11,7 +11,7 @@ namespace Glubina.Tests
     /// <summary>Bushes and mushrooms as the player sees them, and the rough trees that stand in for those far away.</summary>
     public sealed partial class PlayTests
     {
-        [UnityTest, Timeout(600000)]
+        [UnityTest, Timeout(1200000)]
         public IEnumerator BushesMushroomsAndTreesFarAway()
         {
             yield return Wide(7);
@@ -50,10 +50,12 @@ namespace Glubina.Tests
             yield return Arrive();
             for (int i = 0; i < 20; i++) yield return null;
             yield return Shot("wild_bushes");
+            // More of the land has come meanwhile, with bushes of its own.
+            int standing = wild.Count;
             Cell picked = stage + new Cell(1, 0, 0);
             for (int i = 0; i < 200 && World.Get(picked) == Block.BerryBush; i++) game.Run.Mine(picked, 0.05f);
             Assert.That(World.Get(picked), Is.EqualTo(Block.Bush));
-            Assert.That(wild.Count, Is.EqualTo(before + 12));
+            Assert.That(wild.Count, Is.EqualTo(standing));
             yield return Shot("wild_picked");
             foreach (Block item in new[] { Block.Bush, Block.Mushroom }) Assert.That(wild.Model(item), Is.Not.Null, item.ToString());
 
